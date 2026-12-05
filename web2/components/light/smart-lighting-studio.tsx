@@ -42,6 +42,18 @@ import { RemoteTypeCapabilities } from "./remote-data";
 import { FixtureCatalogGrid } from "./fixture-catalog-grid";
 import { ENRICHED_24GHZ_CATALOG, EnrichedCatalogFixture } from "./offline-catalog-thumbs";
 import { StudioLang } from "./catalog-i18n";
+import {
+  AREA_ICON_CATALOG,
+  AREA_ACCENT_THEMES,
+  CRYSTAL_DOCK_BAR_CLS,
+  CRYSTAL_ALL_ACTIVE_CLS,
+  CRYSTAL_ALL_IDLE_CLS,
+  AreaAccentKey,
+  HouseAreaDef,
+  HouseOrgConfig,
+  inferAreaStyleFromName,
+  normalizeHouseOrg,
+} from "@/lib/house-org-sync";
 
 type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
 type GroupStateUpdate = z.infer<typeof schemas.NormalizedGroupState>;
@@ -87,6 +99,18 @@ function loadZoneStacks(): Record<string, ZoneFixtureEntry[]> {
 function saveZoneStacks(next: Record<string, ZoneFixtureEntry[]>) {
   try {
     localStorage.setItem(ZONE_STACK_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("miboxer-stacks-updated", { detail: next }));
+    fetch("/api/remotes/studio_meta")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((meta: any) => {
+        const curOrg = (meta && typeof meta === "object" && meta._house_org) ? meta._house_org : {};
+        return fetch("/api/remotes/studio_meta", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ _house_org: { ...curOrg, zone_stacks: next } }),
+        });
+      })
+      .catch(() => {});
   } catch {}
 }
 
@@ -350,6 +374,39 @@ const HUB_BUILT_IN_PRESETS: BuiltInPreset[] = [
 ];
 
 export function SmartLightingStudio() {
+  const [studioAreaId, setStudioAreaId] = useState<string>("all");
+  const [rawHouseOrg, setRawHouseOrg] = useState<any>(null);
+  const [dashAreaModalOpen, setDashAreaModalOpen] = useState<boolean>(false);
+  const [dashEditingAreaId, setDashEditingAreaId] = useState<string | null>(null);
+  const [dashNewAreaDraft, setDashNewAreaDraft] = useState<string>("");
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/remotes/studio_meta")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((meta: any) => {
+        if (!alive || !meta || typeof meta !== "object") return;
+        if (meta._house_org) {
+          setRawHouseOrg(meta._house_org);
+          if (meta._house_org.zone_stacks && typeof meta._house_org.zone_stacks === "object") {
+            setStacksByZone((prev) => {
+              const merged = { ...meta._house_org.zone_stacks, ...prev };
+              try { localStorage.setItem(ZONE_STACK_STORAGE_KEY, JSON.stringify(merged)); } catch {}
+              return merged;
+            });
+          }
+        }
+      })
+      .catch(() => {});
+    const onExternalStacks = (ev: any) => {
+      if (ev?.detail && typeof ev.detail === "object") setStacksByZone(ev.detail);
+    };
+    window.addEventListener("miboxer-stacks-updated", onExternalStacks as any);
+    return () => {
+      alive = false;
+      window.removeEventListener("miboxer-stacks-updated", onExternalStacks as any);
+    };
+  }, []);
   const { lightStates, dispatch } = useLightState();
   const { lastMessage } = useWebSocketContext();
   const toast = useToast();
@@ -942,10 +999,39 @@ export function SmartLightingStudio() {
     );
   };
 
+  const dashAliasList = lights.map((l) => ({
+    alias: l.device.alias || `Zone ${l.device.group_id}`,
+    device_id: Number(l.device.device_id),
+    zone: Number(l.device.group_id),
+    device_type: String(l.device.device_type || "fut089"),
+  }));
+  const dashHouseOrg: HouseOrgConfig = normalizeHouseOrg(rawHouseOrg, dashAliasList, isZh);
+  const persistDashHouseOrg = async (nextOrg: HouseOrgConfig) => {
+    setRawHouseOrg(nextOrg);
+    try {
+      await fetch("/api/remotes/studio_meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ _house_org: nextOrg }),
+      });
+    } catch {}
+  };
+  const areaFilteredLights = studioAreaId === "all"
+    ? lights
+    : lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === studioAreaId);
+  const activeDashArea = studioAreaId !== "all" ? dashHouseOrg.areas.find((a) => a.id === studioAreaId) || null : null;
+  const activeDashTheme = activeDashArea ? AREA_ACCENT_THEMES[(activeDashArea.accent as AreaAccentKey) || "sky"] : null;
+  const ActiveDashWatermark = activeDashArea?.icon ? (AREA_ICON_CATALOG[activeDashArea.icon] || AREA_ICON_CATALOG.home) : null;
+
   return (
-    <div className="w-full px-2.5 sm:px-4 lg:px-6 2xl:px-8 py-3 space-y-3.5">
+    <div className={`relative overflow-hidden rounded-2xl transition-colors duration-300 w-full px-2.5 sm:px-4 lg:px-6 2xl:px-8 py-3 space-y-3 ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
+      {ActiveDashWatermark && activeDashTheme && (
+        <div className={`pointer-events-none select-none fixed bottom-2 right-4 z-0 ${activeDashTheme.watermarkCls}`}>
+          <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
+        </div>
+      )}
       {/* 1. Full-Bleed Responsive Command Header */}
-      <header className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs px-3.5 py-2.5">
+      <header className={`rounded-2xl px-3.5 py-2.5 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">
@@ -1051,6 +1137,46 @@ export function SmartLightingStudio() {
             </div>
           </div>
         </div>
+        <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setStudioAreaId("all")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
+              }`}
+            >
+              {isZh ? "全部区域" : "All Areas"} ({lights.length})
+            </button>
+            {dashHouseOrg.areas.map((ar) => {
+              const zCnt = lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id).length;
+              const active = studioAreaId === ar.id;
+              const IconComp = AREA_ICON_CATALOG[ar.icon || "home"] || AREA_ICON_CATALOG.home;
+              const theme = AREA_ACCENT_THEMES[(ar.accent as AreaAccentKey) || "sky"];
+              return (
+                <button
+                  key={ar.id}
+                  type="button"
+                  onClick={() => setStudioAreaId(ar.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
+                    active ? theme.tabActiveCls : theme.tabIdleCls
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{ar.name}</span>
+                  {zCnt > 0 && <span className="opacity-85 font-mono text-[10px]">({zCnt}Z)</span>}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setDashAreaModalOpen(true)}
+              className="px-2 py-1 rounded-lg text-[11px] font-bold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            >
+              {isZh ? "+ 管理区域" : "+ Areas"}
+            </button>
+          </div>
+        </div>
       </header>
 
       {/* 2. Adaptive Full-Screen Grid (Scales from 1-col Mobile Portrait -> 2/3-col Landscape/Tablet -> 4-col HD -> 5/6-col 4K!) */}
@@ -1077,7 +1203,7 @@ export function SmartLightingStudio() {
               gap: "12px",
             }}
           >
-            {lights.map((light) => {
+            {areaFilteredLights.map((light) => {
               const zKey = makeZoneKey(light.device);
               const isInspected = inspectedZoneKey === zKey;
               const aura = computeLivingAura(light);
@@ -1463,7 +1589,136 @@ export function SmartLightingStudio() {
         </DialogContent>
       </Dialog>
 
-      {/* Add Zone Modal */}
+      {dashAreaModalOpen && (
+        <div onClick={() => { setDashEditingAreaId(null); setDashAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{isZh ? "管理家庭区域分组" : "Manage Household Areas"}</div>
+                <div className="text-[11px] text-slate-500">{isZh ? "与遥控与面板工坊共享同一套空间图标与配色" : "Synced across Lighting Studio & Remotes Studio"}</div>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => { setDashEditingAreaId(null); setDashAreaModalOpen(false); }}>{isZh ? "关闭" : "Close"} ✕</Button>
+            </div>
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {dashHouseOrg.areas.map((ar) => {
+                const IconComp = AREA_ICON_CATALOG[ar.icon || "home"] || AREA_ICON_CATALOG.home;
+                const theme = AREA_ACCENT_THEMES[(ar.accent as AreaAccentKey) || "sky"];
+                const isPicking = dashEditingAreaId === ar.id;
+                return (
+                  <div key={ar.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDashEditingAreaId(isPicking ? null : ar.id)}
+                        className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer ${theme.tabActiveCls}`}
+                      >
+                        <IconComp className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="text"
+                        value={ar.name}
+                        onChange={(e) => {
+                          const nextAreas = dashHouseOrg.areas.map((x) => (x.id === ar.id ? { ...x, name: e.target.value } : x));
+                          persistDashHouseOrg({ ...dashHouseOrg, areas: nextAreas });
+                        }}
+                        className="flex-1 bg-transparent font-bold text-xs text-slate-900 dark:text-slate-100 outline-hidden border-b border-transparent focus:border-rose-500 px-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setDashEditingAreaId(isPicking ? null : ar.id)}
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer"
+                      >
+                        {isZh ? "图标" : "Icon"}
+                      </button>
+                      {dashHouseOrg.areas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextAreas = dashHouseOrg.areas.filter((x) => x.id !== ar.id);
+                            if (studioAreaId === ar.id) setStudioAreaId("all");
+                            persistDashHouseOrg({ ...dashHouseOrg, areas: nextAreas });
+                          }}
+                          className="text-[11px] text-rose-600 font-bold cursor-pointer px-1"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                    {isPicking && (
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold text-slate-500">{isZh ? "主题配色" : "Space Accent"}</span>
+                          <div className="flex items-center gap-1.5">
+                            {(Object.keys(AREA_ACCENT_THEMES) as AreaAccentKey[]).map((accKey) => (
+                              <button
+                                key={accKey}
+                                type="button"
+                                onClick={() => {
+                                  const nextAreas = dashHouseOrg.areas.map((x) => (x.id === ar.id ? { ...x, accent: accKey } : x));
+                                  persistDashHouseOrg({ ...dashHouseOrg, areas: nextAreas });
+                                }}
+                                className={`h-4 w-4 rounded-full cursor-pointer ${AREA_ACCENT_THEMES[accKey].swatchCls} ${ar.accent === accKey ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white scale-110" : "opacity-70"}`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-9 gap-1">
+                          {Object.entries(AREA_ICON_CATALOG).map(([iconKey, CandidateIcon]) => (
+                            <button
+                              key={iconKey}
+                              type="button"
+                              onClick={() => {
+                                const nextAreas = dashHouseOrg.areas.map((x) => (x.id === ar.id ? { ...x, icon: iconKey } : x));
+                                persistDashHouseOrg({ ...dashHouseOrg, areas: nextAreas });
+                              }}
+                              className={`h-7 rounded-md border flex items-center justify-center cursor-pointer ${(ar.icon || "home") === iconKey ? theme.tabActiveCls : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"}`}
+                            >
+                              <CandidateIcon className="w-3.5 h-3.5" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 pt-1">
+              <input
+                type="text"
+                value={dashNewAreaDraft}
+                onChange={(e) => setDashNewAreaDraft(e.target.value)}
+                placeholder={isZh ? "输入新区域名称..." : "New area name (e.g. Upstairs, Patio)..."}
+                className="flex-1 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && dashNewAreaDraft.trim()) {
+                    const trimmed = dashNewAreaDraft.trim();
+                    const slug = "area_" + Date.now().toString(36);
+                    const st = inferAreaStyleFromName(trimmed, slug);
+                    persistDashHouseOrg({ ...dashHouseOrg, areas: [...dashHouseOrg.areas, { id: slug, name: trimmed, icon: st.icon, accent: st.accent }] });
+                    setDashNewAreaDraft("");
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!dashNewAreaDraft.trim()) return;
+                  const trimmed = dashNewAreaDraft.trim();
+                  const slug = "area_" + Date.now().toString(36);
+                  const st = inferAreaStyleFromName(trimmed, slug);
+                  persistDashHouseOrg({ ...dashHouseOrg, areas: [...dashHouseOrg.areas, { id: slug, name: trimmed, icon: st.icon, accent: st.accent }] });
+                  setDashNewAreaDraft("");
+                }}
+              >
+                {isZh ? "添加区域" : "Add Area"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+            {/* Add Zone Modal */}
       <Dialog open={addZoneOpen} onOpenChange={setAddZoneOpen}>
         <DialogContent className="w-[94vw] max-w-xl">
           <DialogHeader>

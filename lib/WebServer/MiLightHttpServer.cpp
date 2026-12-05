@@ -37,7 +37,11 @@ void MiLightHttpServer::begin() {
 
   server
     .buildHandler("/miboxer_catalog.js")
-    .onSimple(HTTP_GET, std::bind(&MiLightHttpServer::handleServe_P, this, miboxer_catalog_js_gz, miboxer_catalog_js_gz_len, "application/javascript"));
+    .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
+      server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.sendHeader("Cache-Control", "no-cache");
+      this->handleServe_P(miboxer_catalog_js_gz, miboxer_catalog_js_gz_len, "application/javascript");
+    });
 
   server
     .buildHandler("/remote-studio.js")
@@ -1334,7 +1338,7 @@ void MiLightHttpServer::handleUpsertRemote(RequestContext& request) {
   if (ok && (body.containsKey("facia") || body.containsKey("calibration"))) {
     String hx = normalizeHexKey(item.deviceId);
     if (hx.length() > 0) {
-      DynamicJsonDocument metaDoc(4096);
+      DynamicJsonDocument metaDoc(16384);
       loadStudioMetaDoc(metaDoc);
       JsonObject metaRoot = metaDoc.as<JsonObject>();
       JsonObject entry = metaRoot.containsKey(hx) ? metaRoot[hx].as<JsonObject>() : metaRoot.createNestedObject(hx);
@@ -1364,7 +1368,7 @@ void MiLightHttpServer::handleDeleteRemote(RequestContext& request) {
   bool ok = RemoteRegistry::instance().remove(devId);
   if (devId > 0) {
     String hx = normalizeHexKey(devId);
-    DynamicJsonDocument metaDoc(4096);
+    DynamicJsonDocument metaDoc(16384);
     loadStudioMetaDoc(metaDoc);
     JsonObject metaRoot = metaDoc.as<JsonObject>();
     if (metaRoot.containsKey(hx)) {
@@ -1377,7 +1381,7 @@ void MiLightHttpServer::handleDeleteRemote(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleStudioMetaGet(RequestContext& request) {
-  DynamicJsonDocument metaDoc(4096);
+  DynamicJsonDocument metaDoc(16384);
   loadStudioMetaDoc(metaDoc);
   String out;
   serializeJson(metaDoc, out);
@@ -1420,12 +1424,25 @@ static bool areShellsCompatibleServer(const String& customVisualModel, const Dyn
 
 void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
   JsonVariant bodyVar = request.getJsonBody();
-  DynamicJsonDocument metaDoc(4096);
+  DynamicJsonDocument metaDoc(16384);
   loadStudioMetaDoc(metaDoc);
   JsonObject metaRoot = metaDoc.as<JsonObject>();
 
   if (bodyVar.is<JsonObject>()) {
     JsonObject body = bodyVar.as<JsonObject>();
+    if (body.containsKey("_house_org")) {
+      if (body["_house_org"].isNull()) {
+        metaRoot.remove("_house_org");
+      } else {
+        metaRoot["_house_org"] = body["_house_org"];
+      }
+      if (body.size() == 1) {
+        bool okOrg = saveStudioMetaDoc(metaDoc);
+        server.sendHeader("Access-Control-Allow-Origin", "*");
+        server.send(okOrg ? 200 : 500, APPLICATION_JSON, okOrg ? "{\"success\":true}" : "{\"success\":false}");
+        return;
+      }
+    }
     const char* singleHex = body["hex_id"] | (body["hex"] | "");
     uint16_t devId = body["device_id"] | 0;
     if ((singleHex && singleHex[0]) || devId > 0) {
@@ -1487,7 +1504,7 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleCustomModelsGet(RequestContext& request) {
-  DynamicJsonDocument cmDoc(4096);
+  DynamicJsonDocument cmDoc(16384);
   loadCustomModelsDoc(cmDoc);
   String out;
   serializeJson(cmDoc, out);
@@ -1506,7 +1523,7 @@ void MiLightHttpServer::handleCustomModelsPost(RequestContext& request) {
     return;
   }
 
-  DynamicJsonDocument cmDoc(4096);
+  DynamicJsonDocument cmDoc(16384);
   loadCustomModelsDoc(cmDoc);
   JsonArray arr = cmDoc.as<JsonArray>();
 
@@ -1547,7 +1564,7 @@ void MiLightHttpServer::handleCustomModelsDelete(RequestContext& request) {
     return;
   }
 
-  DynamicJsonDocument cmDoc(4096);
+  DynamicJsonDocument cmDoc(16384);
   loadCustomModelsDoc(cmDoc);
   JsonArray arr = cmDoc.as<JsonArray>();
 

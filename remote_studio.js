@@ -741,6 +741,63 @@
   // ============================================================================
   // 1. INTERACTIVE STAGE CONTROLLER (Finger Pucks, Segmented Pads & Step/Hold)
   // ============================================================================
+  // Exact MiBoxer Glass Color Ring <-> Standard HSV Hue (0=Red, 120=Green, 240=Blue) piecewise converter!
+  // Matches colorRing() stops in miboxer_catalog.js (0°=12h Royal Blue, 68°=Cyan, 135°=Green, 182°=Yellow, 232°=Red, 305°=Purple)!
+  const MBX_RING_DEG_TO_HSV = [
+    [0,   240], // 12:00 Royal Blue
+    [35,  202], // 1:10  Cerulean
+    [68,  185], // 2:15  Cyan
+    [105, 152], // 3:30  Emerald
+    [135, 125], // 4:30  Green
+    [162,  84], // 5:25  Lime
+    [182,  54], // 6:00  Pure Yellow
+    [206,  25], // 6:50  Orange
+    [232,   0], // 7:45  Vivid Red
+    [265, 332], // 8:50  Magenta / Rose
+    [305, 280], // 10:10 Purple
+    [335, 255], // 11:10 Indigo
+    [360, 240]  // 12:00 Royal Blue wrap
+  ];
+  function mbxRingClockDegToHsv(clockDeg) {
+    const d = ((Number(clockDeg) % 360) + 360) % 360;
+    for (let i = 0; i < MBX_RING_DEG_TO_HSV.length - 1; i++) {
+      const [d0, h0] = MBX_RING_DEG_TO_HSV[i];
+      const [d1, h1] = MBX_RING_DEG_TO_HSV[i + 1];
+      if (d >= d0 && d <= d1) {
+        const t = (d - d0) / Math.max(0.001, d1 - d0);
+        const effH0 = (d0 === 232 && h1 > 180) ? 360 : h0;
+        const effH1 = (d1 === 232 && h0 < 180) ? 0   : h1;
+        return Math.round(((effH0 + (effH1 - effH0) * t) % 360 + 360) % 360) % 360;
+      }
+    }
+    return 240;
+  }
+  function mbxHsvToRingClockDeg(hsvDeg) {
+    const h = ((Number(hsvDeg) % 360) + 360) % 360;
+    const segs = [
+      [240, 202,   0,  35],
+      [202, 185,  35,  68],
+      [185, 152,  68, 105],
+      [152, 125, 105, 135],
+      [125,  84, 135, 162],
+      [ 84,  54, 162, 182],
+      [ 54,  25, 182, 206],
+      [ 25,   0, 206, 232],
+      [360, 332, 232, 265],
+      [332, 280, 265, 305],
+      [280, 255, 305, 335],
+      [255, 240, 335, 360]
+    ];
+    for (let i = 0; i < segs.length; i++) {
+      const [hStart, hEnd, dStart, dEnd] = segs[i];
+      if (h <= hStart && h >= hEnd) {
+        const t = (hStart - h) / Math.max(0.001, hStart - hEnd);
+        return ((dStart + (dEnd - dStart) * t) % 360 + 360) % 360;
+      }
+    }
+    return 232;
+  }
+
   function mountInteractiveStage(stageEl, opts) {
     injectStudioStyles(stageEl);
     const Cat = root.MiBoxerCatalog;
@@ -783,20 +840,94 @@
     svgEl.style.display = 'block';
     svgEl.style.userSelect = 'none';
 
-    const updateZoneHighlight = () => {
-      svgEl.querySelectorAll('.mbx-hit[data-act="zone"], .mbx-hit[data-act="zone_on"]').forEach(el => {
-        const pKey = el.getAttribute('data-pad-key');
-        const target = (pKey && svgEl.querySelector(`g[data-pad-key="${pKey}"] > rect`)) || el;
-        target.classList.toggle('zone-active', Number(el.getAttribute('data-zone')) === activeZone);
+    function updateZoneHighlight() {
+      svgEl.querySelectorAll('.zone-active').forEach(el => el.classList.remove('zone-active'));
+      const frames = svgEl.querySelectorAll(`[data-zone-frame="${activeZone}"]`);
+      if (frames.length > 0) {
+        frames.forEach(f => f.classList.add('zone-active'));
+        return;
+      }
+      svgEl.querySelectorAll(`.mbx-hit[data-zone="${activeZone}"]`).forEach(el => {
+        const a = el.getAttribute('data-act') || '';
+        if (a !== 'zone_off' && a !== 'off') el.classList.add('zone-active');
       });
-    };
+    }
     updateZoneHighlight();
+
+    // Dual-Mode Shared Slider State (FUT089, FUT089S, B8, B8-B, C8, FUT100, FUT088):
+    // Physical remotes switch this bar between CCT/Kelvin (White Mode, via W) and Color Saturation (Color Mode, via Color Ring)!
+    let workingMode = opts.workingMode === 'color' ? 'color' : 'white';
+    let lastRingHue = 330;
+    const rememberedSliderByZone = {}; // { [z]: { cct: 50, sat: 100 } }
+    const hasDualSliderEl = Boolean(svgEl.querySelector('[data-dual-slider="1"]'));
+    function updateDualSliderHueTint(hueDeg) {
+      if (typeof hueDeg === 'number' && !Number.isNaN(hueDeg)) lastRingHue = ((hueDeg % 360) + 360) % 360;
+      const vivid = `hsl(${Math.round(lastRingHue)}, 92%, 52%)`;
+      const mid   = `hsl(${Math.round(lastRingHue)}, 88%, 74%)`;
+      svgEl.querySelectorAll('[data-sat-vivid="1"]').forEach(st => st.setAttribute('stop-color', vivid));
+      svgEl.querySelectorAll('[data-sat-mid="1"]').forEach(st => st.setAttribute('stop-color', mid));
+    }
+    function applyDualSliderWorkingMode(nextMode, silent) {
+      if (nextMode !== 'white' && nextMode !== 'color') return;
+      const changed = (workingMode !== nextMode);
+      workingMode = nextMode;
+      svgEl.querySelectorAll('[data-dual-slider="1"]').forEach(dsEl => {
+        const targetAct = workingMode === 'color' ? 'saturation' : 'kelvin';
+        dsEl.setAttribute('data-act', targetAct);
+        dsEl.querySelectorAll('[data-dual-vis="white"]').forEach(wEl => {
+          wEl.style.display = workingMode === 'white' ? '' : 'none';
+        });
+        dsEl.querySelectorAll('[data-dual-vis="color"]').forEach(cEl => {
+          cEl.style.display = workingMode === 'color' ? '' : 'none';
+        });
+        dsEl.querySelectorAll('[data-dual-border="1"]').forEach(bEl => {
+          bEl.setAttribute('stroke', workingMode === 'color' ? '#ec4899' : '#f59e0b');
+        });
+      });
+      if (changed) {
+        const zMem = rememberedSliderByZone[activeZone];
+        const memVal = zMem ? (workingMode === 'color' ? zMem.sat : zMem.cct) : undefined;
+        if (typeof memVal === 'number' && typeof lookupHitPoint === 'function') {
+          const pt = lookupHitPoint(workingMode === 'color' ? 'saturation' : 'kelvin', memVal, activeZone);
+          if (pt && typeof showFingerPuck === 'function') {
+            showFingerPuck(pt.x, pt.y, `${Math.round(memVal)}%`, false, 'ui_analog');
+          }
+        }
+      }
+      if (!silent && changed && typeof opts.onWorkingModeChange === 'function') {
+        opts.onWorkingModeChange(workingMode);
+      }
+    }
+    function notifyActionWithModeSync(actName, valNum, zNum, lblStr, metaObj) {
+      if (hasDualSliderEl) {
+        const _a = String(actName || '');
+        const _ringSeg = Boolean(opts.touchZones && opts.touchZones.hue_ring && opts.touchZones.hue_ring.enabled);
+        if (_a === 'hue' && !_ringSeg) {
+          updateDualSliderHueTint(Number(valNum));
+          applyDualSliderWorkingMode('color', false);
+        } else if (_a === 'set_white' || _a === 'white') {
+          applyDualSliderWorkingMode('white', false);
+        } else if (_a === 'kelvin' || _a === 'color_temp') {
+          if (!rememberedSliderByZone[zNum]) rememberedSliderByZone[zNum] = {};
+          rememberedSliderByZone[zNum].cct = Number(valNum);
+        } else if (_a === 'saturation') {
+          if (!rememberedSliderByZone[zNum]) rememberedSliderByZone[zNum] = {};
+          rememberedSliderByZone[zNum].sat = Number(valNum);
+        }
+      }
+      if (typeof opts.onAction === 'function') {
+        opts.onAction(actName, valNum, zNum, lblStr, metaObj);
+      }
+    }
+    updateDualSliderHueTint(lastRingHue);
+    applyDualSliderWorkingMode(workingMode, true);
 
     // Coordinated Finger-Press Reticle Layer
     const puckLayer = document.createElementNS(SVG_NS, 'g');
     puckLayer.setAttribute('pointer-events', 'none');
     svgEl.appendChild(puckLayer);
     const puckTimers = {};
+    let lastLocalScrubMs = 0;
 
     function showFingerPuck(svgX, svgY, labelText, isRf, keyName, customOpts) {
       const cOpts = customOpts || {};
@@ -917,16 +1048,29 @@
         const cx = isCirc0 ? parseFloat(c0.getAttribute('cx')) : (bb.x + bb.width / 2);
         const cy = isCirc0 ? parseFloat(c0.getAttribute('cy')) : (bb.y + bb.height / 2);
         const r = isCirc0 ? parseFloat(c0.getAttribute('r')) : (Math.max(bb.width, bb.height) * 0.42);
-        const deg = isRf ? physicalHueToWheelDeg(numVal, cal) : (((numVal % 360) + 360) % 360);
+        let adjHsv = ((numVal % 360) + 360) % 360;
+        if (cal && cal.hue_invert) adjHsv = (360 - adjHsv) % 360;
+        adjHsv = (adjHsv - Number((cal && cal.hue_offset) || 0) + 360) % 360;
+        const deg = mbxHsvToRingClockDeg(adjHsv);
         const pt = polarPt(cx, cy, r, deg);
-        return { x: pt.x, y: pt.y, text: `${Math.round(numVal)}°` };
+        return { x: pt.x, y: pt.y, text: `${Math.round(deg) % 360}°` };
       }
 
       const vert = bb.height > bb.width * 1.2;
+      // VERTICAL_KELVIN_COOL_TOP: vcct gradient has Cool Blue (100%) at TOP and Warm Yellow (0%) at BOTTOM!
+      if (normAct === 'kelvin' && vert) {
+        const coolPct = numVal > 100 ? Math.max(0, Math.min(100, ((370 - numVal) / (370 - 153)) * 100)) : Math.max(0, Math.min(100, numVal));
+        const fracFromTop = 1 - (coolPct / 100);
+        return {
+          x: bb.x + bb.width / 2,
+          y: bb.y + 4 + fracFromTop * Math.max(4, bb.height - 8),
+          text: `${Math.round(coolPct)}%`
+        };
+      }
       if (normAct === 'saturation' && vert) {
-        // Physical vertical saturation slider has 0% at TOP and 100% at BOTTOM!
+        // Vertical saturation slider: 0% (White) at BOTTOM, 100% (Vivid Color) at TOP!
         const rawPct = Math.max(0, Math.min(100, numVal > 100 ? (numVal / 255) * 100 : numVal));
-        const fracFromTop = rawPct / 100;
+        const fracFromTop = 1 - (rawPct / 100);
         return {
           x: bb.x + bb.width / 2,
           y: bb.y + 4 + fracFromTop * Math.max(4, bb.height - 8),
@@ -944,6 +1088,13 @@
     }
 
     function pulseAction(action, zone, isRf, value) {
+      if (!isRf && (Date.now() - lastLocalScrubMs < 400)) {
+        if (zone !== undefined && zone !== null && !isNaN(Number(zone))) {
+          activeZone = Number(zone);
+          updateZoneHighlight();
+        }
+        return;
+      }
       if (zone !== undefined && zone !== null && !isNaN(Number(zone))) {
         activeZone = Number(zone);
         updateZoneHighlight();
@@ -1042,6 +1193,7 @@
       });
           const stageApi = {
       svgEl,
+      stageUid: String(opts.uid || ''),
       hexId: String(opts.hexId || (model && model.hex) || '').toUpperCase(),
       modelId: String((model && (model.baseModel || model.base || model.id)) || '').toUpperCase(),
       facia,
@@ -1349,10 +1501,11 @@
         let dragging = false, lastTxMs = 0;
         const scrub = (ev, forceTx) => {
           if (el.getAttribute('data-blanked') === '1') return;
+          const liveAct = el.getAttribute('data-dual-slider') === '1' ? (workingMode === 'color' ? 'saturation' : 'kelvin') : (el.getAttribute('data-act') || act);
           const bb = el.getBBox();
           const sp = clientToSvgPoint(ev.clientX, ev.clientY);
           let outVal = 0, px = sp.x, py = sp.y, lbl = '';
-          if (act === 'hue' && (tag === 'circle' || bb.height > bb.width * 0.75)) {
+          if (liveAct === 'hue' && (tag === 'circle' || bb.height > bb.width * 0.75)) {
             const hasCirc = tag === 'circle' && el.hasAttribute('r');
             const cx = hasCirc ? parseFloat(el.getAttribute('cx')) : (bb.x + bb.width / 2);
             const cy = hasCirc ? parseFloat(el.getAttribute('cy')) : (bb.y + bb.height / 2);
@@ -1365,24 +1518,26 @@
             const clampedR = Math.max(rIn + 1.5, Math.min(rOut - 1.5, rawDist || rMid));
             const snap = polarPt(cx, cy, clampedR, deg);
             px = snap.x; py = snap.y;
-            let calDeg = (deg - Number(cal.hue_offset || 0) + 360) % 360;
+            const baseHsv = mbxRingClockDegToHsv(deg);
+            let calDeg = (baseHsv + Number(cal.hue_offset || 0) + 360) % 360;
             if (cal.hue_invert) calDeg = (360 - calDeg) % 360;
-            outVal = Math.round(calDeg) % 360; lbl = `${outVal}°`;
+            outVal = Math.round(calDeg) % 360; const clockDisp = Math.round(deg) % 360; lbl = `${clockDisp}°`;
           } else {
             const vert = bb.height > bb.width * 1.3;
             let frac = Math.max(0, Math.min(1, vert ? (1 - (sp.y - bb.y) / bb.height) : ((sp.x - bb.x) / bb.width)));
             px = vert ? (bb.x + bb.width / 2) : (bb.x + frac * bb.width);
             py = vert ? (bb.y + (1 - frac) * bb.height) : (bb.y + bb.height / 2);
-            const inv = act === 'brightness' ? cal.bri_invert : act === 'kelvin' ? cal.cct_invert : cal.sat_invert;
+            const inv = liveAct === 'brightness' ? cal.bri_invert : liveAct === 'kelvin' ? cal.cct_invert : cal.sat_invert;
             if (inv) frac = 1 - frac;
             outVal = Math.round(frac * 100); lbl = `${outVal}%`;
           }
-          showFingerPuck(px, py, lbl, false, 'ui_analog');
-          if (typeof opts.onScrubPreview === 'function') opts.onScrubPreview(act, outVal);
+          lastLocalScrubMs = Date.now();
+          showFingerPuck(px, py, lbl, false, 'ui');
+          if (typeof opts.onScrubPreview === 'function') opts.onScrubPreview(liveAct, outVal);
           const now = Date.now();
           if (forceTx || now - lastTxMs >= 135) {
             lastTxMs = now;
-            if (typeof opts.onAction === 'function') opts.onAction(act, outVal, fixedZ !== null ? fixedZ : activeZone);
+            if (typeof opts.onAction === 'function') opts.onAction(liveAct, outVal, fixedZ !== null ? fixedZ : activeZone);
           }
         };
         const onContMove = (ev) => { if (dragging) scrub(ev, false); };
@@ -1411,6 +1566,7 @@
 
         const stageApi = {
       svgEl,
+      stageUid: String(opts.uid || ''),
       hexId: String(opts.hexId || (model && model.hex) || '').toUpperCase(),
       modelId: String((model && (model.baseModel || model.base || model.id)) || '').toUpperCase(),
       facia,
@@ -5657,11 +5813,54 @@
     render();
     return { expand: () => { collapsed = false; localStorage.setItem(storeKey, '0'); render(); } };
   }
-
-  root.MiLightRemoteStudio = {
-    version: '2.5.0',
-    normalizeTouchZones, defaultCalibration, resolvePhysicalToCustomAction, resolveCustomToPhysicalAction, mountInteractiveStage, mountPeelableStage, downloadTextFile, mountShowcaseTour, mountWorkflowLauncher,
-    buildPodOrderPayload, buildOneToOnePrintSvg, openPrintSheetWindow, openFaciaDesigner, openSampleRemotesBrowser, openDeviceRecommenderWizard, loadWipDrafts, loadPublishedRemotes, openWipDraftsManager, openPublishQrModal, mountPublishedWebRemoteView, dispatchTo3dTwin: (typeof mlrsDispatchTo3dTwin === 'function' ? mlrsDispatchTo3dTwin : null)
+  function syncWorkingModeEverywhere(devIds, hexIds, mode, hueDeg) {
+    const idSet = new Set((devIds || []).map(x => String(x)));
+    const hxSet = new Set((hexIds || []).map(x => String(x || '').toUpperCase()).filter(Boolean));
+    if (window.__mlrsMountedStages) {
+      window.__mlrsMountedStages.forEach(s => {
+        if (!s || !s.svgEl || !s.svgEl.isConnected) {
+          window.__mlrsMountedStages.delete(s);
+          return;
+        }
+        const u = String(s.stageUid || '');
+        let match = (s.hexId && hxSet.has(String(s.hexId).toUpperCase()));
+        if (!match) {
+          idSet.forEach(id => {
+            if (u === `dash_${id}` || u === `dash_bare_${id}` || u === `spot_${id}` || u === `spot_peel_${id}` || u === `hub_${id}` || u.startsWith(`kiosk_${id}_`)) {
+              match = true;
+            }
+          });
+        }
+        if (match) {
+          if (typeof hueDeg === 'number' && !Number.isNaN(hueDeg) && typeof s.setActiveHue === 'function') {
+            s.setActiveHue(hueDeg);
+          }
+          if ((mode === 'white' || mode === 'color') && typeof s.setWorkingMode === 'function') {
+            s.setWorkingMode(mode);
+          }
+        }
+      });
+    }
+    // Direct DOM guarantee across every mounted mini-tile & popup SVG on the page:
+    idSet.forEach(id => {
+      document.querySelectorAll('svg [data-dual-slider="1"]').forEach(dsEl => {
+        const svgRoot = dsEl.ownerSVGElement;
+        const svgHtml = (svgRoot && svgRoot.innerHTML) || dsEl.innerHTML || '';
+        if (svgHtml.includes(`dash_${id}_`) || svgHtml.includes(`dash_${id}"`) || svgHtml.includes(`dash_bare_${id}`) || svgHtml.includes(`spot_${id}`) || svgHtml.includes(`hub_${id}`) || svgHtml.includes(`kiosk_${id}_`)) {
+          if (typeof hueDeg === 'number' && !Number.isNaN(hueDeg)) {
+            const h = ((Math.round(hueDeg) % 360) + 360) % 360;
+            dsEl.querySelectorAll('[data-sat-vivid="1"]').forEach(st => st.setAttribute('stop-color', `hsl(${h}, 92%, 52%)`));
+            dsEl.querySelectorAll('[data-sat-mid="1"]').forEach(st => st.setAttribute('stop-color', `hsl(${h}, 88%, 74%)`));
+          }
+          if (mode === 'white' || mode === 'color') {
+            dsEl.setAttribute('data-act', mode === 'color' ? 'saturation' : 'kelvin');
+            dsEl.querySelectorAll('[data-dual-vis="white"]').forEach(wEl => { wEl.style.display = mode === 'white' ? '' : 'none'; });
+            dsEl.querySelectorAll('[data-dual-vis="color"]').forEach(cEl => { cEl.style.display = mode === 'color' ? '' : 'none'; });
+            dsEl.querySelectorAll('[data-dual-border="1"]').forEach(bEl => { bEl.setAttribute('stroke', mode === 'color' ? '#ec4899' : '#f59e0b'); });
+          }
+        }
+      });
+    });
   };
 
   if (typeof window !== 'undefined' && window.location && window.location.search) {
@@ -5674,5 +5873,15 @@
         else setTimeout(bootFn, 250);
       }
     } catch (_) {}
+  }
+  if (typeof window !== 'undefined' && typeof mountInteractiveStage === 'function') {
+    window.MiLightRemoteStudio = window.MiLightRemoteStudio || {
+      mountInteractiveStage,
+      syncWorkingModeEverywhere
+    };
+  }
+  if (typeof window !== 'undefined' && window.MiLightRemoteStudio) {
+    window.MiLightRemoteStudio.hsvToRingClockDeg = mbxHsvToRingClockDeg;
+    window.MiLightRemoteStudio.ringClockDegToHsv = mbxRingClockDegToHsv;
   }
 })(typeof window !== 'undefined' ? window : globalThis);

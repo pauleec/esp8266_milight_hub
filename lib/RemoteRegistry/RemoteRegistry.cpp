@@ -149,8 +149,76 @@ void RemoteRegistry::sendMqtt(const char* topic, const char* payload, bool retai
   }
 }
 
+void RemoteRegistry::fireSinglePairStep(const PendingPairBurst& pb) {
+  if (milightClientPtr == nullptr || *milightClientPtr == nullptr) return;
+  MiLightClient* mc = *milightClientPtr;
+  mc->setInternalOrigin(true);
+
+  String effType = pb.remoteType;
+  uint8_t grp = pb.groupId;
+  if (effType == "rgb" || effType == "fut020") {
+    grp = 0;
+  } else {
+    if (grp == 0) grp = 1;
+    // Guard: 4-zone rgb_cct encodes arg 5..9 as OFF! Auto-promote Zones 5..8 to 8-zone fut089
+    if (grp > 4 && effType == "rgb_cct") {
+      effType = "fut089";
+    }
+  }
+
+  MiLightRemoteType rType = MiLightRemoteTypeHelpers::remoteTypeFromString(effType);
+  mc->prepare(rType, pb.deviceId, grp);
+
+  const bool isV2 = (effType == "fut089" || effType == "rgb_cct" || effType == "fut091");
+  if (!pb.isUnpair) {
+    if (isV2) {
+      // Match physical FUT089 multi-frame tap density: 3 distinct seq-numbered Zone ON frames per burst!
+      for (uint8_t k = 0; k < 3; k++) {
+        mc->updateStatus(MiLightStatus::ON, grp);
+      }
+    } else if (effType == "cct" || effType == "rgbw") {
+      for (uint8_t k = 0; k < 3; k++) {
+        mc->updateStatus(MiLightStatus::ON);
+      }
+    } else if (effType == "rgb") {
+      mc->pair();
+    } else if (effType == "fut020") {
+      mc->pair();
+    } else {
+      mc->pair();
+    }
+  } else {
+    if (isV2) {
+      // Verified working V2 Unlink: 2 rapid Group-0 ON frames per tick with packet[7] = grp
+      for (uint8_t k = 0; k < 2; k++) {
+        mc->command(0x01, 0x00);
+      }
+    } else if (effType == "rgbw") {
+      mc->unpair();
+    } else if (effType == "cct") {
+      for (uint8_t k = 0; k < 3; k++) {
+        mc->updateStatus(MiLightStatus::ON);
+      }
+    } else {
+      mc->unpair();
+    }
+  }
+}
+
 void RemoteRegistry::tick() {
   uint32_t now = millis();
+
+  // 0. Process active non-blocking 2.4 GHz Link / Unlink multi-burst sequence
+  if (pairBurst.active && (int32_t)(now - pairBurst.nextBurstMs) >= 0) {
+    fireSinglePairStep(pairBurst);
+    if (pairBurst.burstsRemaining > 1) {
+      pairBurst.burstsRemaining--;
+      pairBurst.nextBurstMs = now + pairBurst.intervalMs;
+    } else {
+      pairBurst.active = false;
+      pairBurst.burstsRemaining = 0;
+    }
+  }
 
   // 1. Process expired Multi-Tap gesture windows (1x / 2x / 3x)
   for (auto it = tapTrackers.begin(); it != tapTrackers.end(); ) {
@@ -613,9 +681,28 @@ void RemoteRegistry::handlePacket(uint16_t deviceId, uint8_t groupId, const Stri
     return;
   }
 
-  if ((action == "color_temp" || action == "kelvin") && zoneAllowed(r->cctBar)) {
+  // SUPPRESS_B8_INTERLEAVED_SLIDER_COMPANIONS: Physical B8 panels interleave `set_white` (with 0x03 CCT)
+    // and `ON` (with 0x04 Sat) frames inside the same capacitive slider touch burst! When cct_bar or sat_bar
+    // is segmented into Stencil buttons/split-sliders, ignore those companion frames during an active bar touch!
+    static uint32_t s_lastSegBarTouchMs = 0;
+    static uint16_t s_lastSegBarDevId = 0;
+    const bool sharedDualSliderProto = (remoteTypeName == "fut089" || remoteTypeName == "fut100");
+    if (!fromVirtual && sharedDualSliderProto && (zoneAllowed(r->cctBar) || zoneAllowed(r->satBar))) {
+      if (action == "color_temp" || action == "kelvin" || action == "saturation") {
+        s_lastSegBarTouchMs = now;
+        s_lastSegBarDevId = deviceId;
+      } else if (deviceId == s_lastSegBarDevId && (now - s_lastSegBarTouchMs < 260) && (action == "set_white" || action == "on")) {
+        return;
+      }
+    }
+  const bool isCctEvt = (action == "color_temp" || action == "kelvin");
+  const bool isSatEvt = (action == "saturation");
+  const bool routeToCctBar = zoneAllowed(r->cctBar) && (isCctEvt || (sharedDualSliderProto && isSatEvt && !zoneAllowed(r->satBar)));
+  const bool routeToSatBar = !routeToCctBar && zoneAllowed(r->satBar) && (isSatEvt || (sharedDualSliderProto && isCctEvt && !zoneAllowed(r->cctBar)));
+
+  if (routeToCctBar) {
     uint32_t sk = ((uint32_t)deviceId << 16) | ((uint32_t)groupId << 4) | 2u;
-    int32_t pct = (value > 100) ? constrain((int)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f), 0, 100) : constrain((int)value, 0, 100);
+    int32_t pct = (isCctEvt && value > 100) ? constrain((int)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f), 0, 100) : constrain((int)value, 0, 100);
     uint8_t seg = computeLinearSegment(pct, r->cctBar, sk);
     String lbl = (seg >= 1 && seg <= 12) ? r->cctBar.labels[seg - 1] : "";
     if (lbl.length() == 0) lbl = "CCT Slot " + String(seg);
@@ -630,9 +717,9 @@ void RemoteRegistry::handlePacket(uint16_t deviceId, uint8_t groupId, const Stri
     return;
   }
 
-  if (action == "saturation" && zoneAllowed(r->satBar)) {
+  if (routeToSatBar) {
     uint32_t sk = ((uint32_t)deviceId << 16) | ((uint32_t)groupId << 4) | 3u;
-    int32_t pct = constrain((int)value, 0, 100);
+    int32_t pct = (isCctEvt && value > 100) ? constrain((int)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f), 0, 100) : constrain((int)value, 0, 100);
     uint8_t seg = computeLinearSegment(pct, r->satBar, sk);
     String lbl = (seg >= 1 && seg <= 12) ? r->satBar.labels[seg - 1] : "";
     if (lbl.length() == 0) lbl = "Sat Slot " + String(seg);
@@ -815,6 +902,36 @@ void RemoteRegistry::emitResolvedEvent(
 }
 
 bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName, uint8_t groupId, const String& action, int32_t value) {
+  if (action == "pair_abort" || action == "unlink_abort") {
+    pairBurst.active = false;
+    pairBurst.burstsRemaining = 0;
+    return true;
+  }
+  if (action == "pair" || action == "pair_burst" || action == "link" ||
+      action == "unpair" || action == "unpair_burst" || action == "unlink") {
+    const bool isUnp = (action == "unpair" || action == "unpair_burst" || action == "unlink");
+    uint8_t safeGrp = (remoteTypeName == "rgb" || remoteTypeName == "fut020") ? 0 : ((groupId == 0) ? 1 : groupId);
+    pairBurst.active = true;
+    pairBurst.isUnpair = isUnp;
+    pairBurst.deviceId = deviceId;
+    pairBurst.groupId = safeGrp;
+    pairBurst.remoteType = remoteTypeName;
+    pairBurst.intervalMs = isUnp ? 210 : 220;
+    uint8_t totalBursts = isUnp
+      ? ((value >= 1 && value <= 25) ? (uint8_t)value : 15)
+      : ((value >= 1 && value <= 25) ? (uint8_t)value : 16);
+    fireSinglePairStep(pairBurst);
+    if (totalBursts > 1) {
+      pairBurst.burstsRemaining = totalBursts - 1;
+      pairBurst.nextBurstMs = millis() + pairBurst.intervalMs;
+    } else {
+      pairBurst.active = false;
+      pairBurst.burstsRemaining = 0;
+    }
+    const RegisteredRemote* regPtr = find(deviceId);
+    emitResolvedEvent(regPtr, deviceId, safeGrp, remoteTypeName, isUnp ? "unpair" : "pair", "single", totalBursts, true);
+    return true;
+  }
   // Support direct segmented virtual clicks (e.g., hue_seg_2, cct_seg_3) without transmitting raw bulb RF if desired
   if (action.startsWith("hue_seg_") || action.startsWith("cct_seg_") || action.startsWith("sat_seg_") || action.startsWith("bri_seg_")) {
     const RegisteredRemote* r = find(deviceId);
@@ -851,16 +968,22 @@ bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName
     MiLightRemoteType rType = MiLightRemoteTypeHelpers::remoteTypeFromString(remoteTypeName);
     mc->prepare(rType, deviceId, groupId);
 
-    if (action == "on") {
+    if (action == "on" || action == "zone_on") {
       mc->updateStatus(MiLightStatus::ON);
       fakeObj["state"] = "ON";
-    } else if (action == "off") {
+    } else if (action == "off" || action == "zone_off") {
       mc->updateStatus(MiLightStatus::OFF);
       fakeObj["state"] = "OFF";
     } else if (action == "set_white" || action == "white") {
       mc->updateColorWhite();
       fakeObj["command"] = "set_white";
-    } else if (action == "night_mode") {
+    } else if (action == "pair") {
+      mc->pair();
+      fakeObj["command"] = "pair";
+    } else if (action == "unpair") {
+      mc->unpair();
+      fakeObj["command"] = "unpair";
+    } else if (action == "night_mode" || action == "night") {
       mc->enableNightMode();
       fakeObj["command"] = "night_mode";
     } else if (action == "brightness") {
@@ -873,7 +996,7 @@ bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName
       fakeObj["hue"] = h;
     } else if (action == "kelvin" || action == "color_temp") {
       uint8_t k = (uint8_t)constrain(value, 0, 100);
-      mc->updateTemperature(k);
+      mc->updateTemperature(100 - k); // PacketFormatter: 100 = Warmest (370 mireds), 0 = Coolest (153 mireds)
       fakeObj["color_temp"] = (uint16_t)roundf(370.0f - (k / 100.0f) * (370.0f - 153.0f));
     } else if (action == "saturation") {
       uint8_t s = (uint8_t)constrain(value, 0, 100);

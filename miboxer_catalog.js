@@ -1,3 +1,4 @@
+;(function() { /* MBX_CAT_SAFE_IIFE_GUARD */
 // Hardware-Accurate MiBoxer / Mi-Light SVG Catalog (Shared by ESP32 Hub /remotes-ui & Homebridge v2.0)
 (function(root){
   const MODELS = [
@@ -174,8 +175,30 @@
     </g>`;
   }
 
-  function vSatPill2D(x, y, w, h, u, strokeCol){
+  function vSatPill2D(x, y, w, h, u, strokeCol, isDualMode){
     const cid = `vsat_${u}_${Math.round(x)}_${Math.round(y)}`;
+    const satGradId = `vsat_live_${u}_${Math.round(x)}_${Math.round(y)}`;
+    if (isDualMode) {
+      return `<g class="mbx-hit" data-act="kelvin" data-dual-slider="1" data-dual-orient="v" data-val="50" style="cursor:pointer">
+        <defs>
+          <linearGradient id="${satGradId}" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="48%" data-sat-mid="1" stop-color="#f472b6"/>
+            <stop offset="100%" data-sat-vivid="1" stop-color="#ec4899"/>
+          </linearGradient>
+        </defs>
+        <clipPath id="${cid}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}"/></clipPath>
+        <g clip-path="url(#${cid})">
+          <g data-dual-vis="white">
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#vcct_${u})"/>
+          </g>
+          <g data-dual-vis="color" style="display:none">
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${satGradId})"/>
+          </g>
+        </g>
+        <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}" fill="none" stroke="${strokeCol}" stroke-width="0.8"/>
+      </g>`;
+    }
     return `<g class="mbx-hit" data-act="saturation" data-val="50" style="cursor:pointer">
       <clipPath id="${cid}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}"/></clipPath>
       <g clip-path="url(#${cid})">
@@ -227,13 +250,26 @@
   // Dual-layer CCT + RGB/Sat horizontal pill (FUT089, FUT089S, FUT100, FUT088)
   function dualCctSatPillH(x, y, w, h, u){
     const cid = `clip_${u}_${Math.round(x)}_${Math.round(y)}`;
-    return `<g class="mbx-hit" data-act="kelvin" data-val="50" style="cursor:pointer">
+    const satGradId = `hsat_live_${u}_${Math.round(x)}_${Math.round(y)}`;
+    return `<g class="mbx-hit" data-act="kelvin" data-dual-slider="1" data-dual-orient="h" data-val="50" style="cursor:pointer">
+      <defs>
+        <linearGradient id="${satGradId}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="52%" data-sat-mid="1" stop-color="#f472b6"/>
+          <stop offset="100%" data-sat-vivid="1" stop-color="#ec4899"/>
+        </linearGradient>
+      </defs>
       <clipPath id="${cid}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}"/></clipPath>
       <g clip-path="url(#${cid})">
-        <rect x="${x}" y="${y}" width="${w}" height="${h*0.52}" fill="url(#dual_top_${u})"/>
-        <rect x="${x}" y="${y + h*0.48}" width="${w}" height="${h*0.52}" fill="url(#hrgb_${u})"/>
+        <g data-dual-vis="white">
+          <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#cct_${u})"/>
+        </g>
+        <g data-dual-vis="color" style="display:none">
+          <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${satGradId})"/>
+          
+        </g>
       </g>
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="none" stroke="#cbd5e1" stroke-width="0.6"/>
+      <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="none" stroke="#cbd5e1" stroke-width="0.75"/>
     </g>`;
   }
 
@@ -255,13 +291,13 @@
   // Horizontal zone rocker [ |   Z   O ] (FUT089, FUT089S, FUT100, C8, C1)
   function hZoneRocker(x, y, w, h, z, label, hi, p){
     return `<g>
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3.2" fill="${p.key}" stroke="${hi?'#0ea5e9':p.keyStr}" stroke-width="${hi?1.6:0.8}"/>
+      <rect data-zone-frame="${z}" x="${x}" y="${y}" width="${w}" height="${h}" rx="3.2" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85"/>
       <line x1="${x+7}" y1="${y+h/2-3.2}" x2="${x+7}" y2="${y+h/2+3.2}" stroke="${p.txt}" stroke-width="1.5" stroke-linecap="round"/>
-      <text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" fill="${hi?'#0ea5e9':p.txt}" font-size="8" font-weight="700">${label}</text>
+      <text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" fill="${p.txt}" font-size="8" font-weight="700">${label}</text>
       <circle cx="${x+w-8}" cy="${y+h/2}" r="2.8" fill="none" stroke="${p.txt}" stroke-width="1.2"/>
-      <rect class="mbx-hit" data-act="zone_on" data-zone="${z}" x="${x}" y="${y}" width="${w*0.45}" height="${h}" fill="transparent" style="cursor:pointer"/>
-      <rect class="mbx-hit" data-act="zone" data-zone="${z}" x="${x+w*0.45}" y="${y}" width="${w*0.15}" height="${h}" fill="transparent" style="cursor:pointer"/>
-      <rect class="mbx-hit" data-act="zone_off" data-zone="${z}" x="${x+w*0.6}" y="${y}" width="${w*0.4}" height="${h}" fill="transparent" style="cursor:pointer"/>
+      <rect class="mbx-hit" data-act="zone_on" data-zone="${z}" x="${x}" y="${y}" width="${(w*0.42).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
+      <rect class="mbx-hit" data-act="zone" data-zone="${z}" x="${(x+w*0.42).toFixed(1)}" y="${y}" width="${(w*0.16).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
+      <rect class="mbx-hit" data-act="zone_off" data-zone="${z}" x="${(x+w*0.58).toFixed(1)}" y="${y}" width="${(w*0.42).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
     </g>`;
   }
 
@@ -317,7 +353,7 @@
         <text x="22" y="25" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         <text x="168" y="24" text-anchor="end" fill="${p.txt}" font-size="6.5" font-weight="800">2.4G RF</text>
         <!-- Left V-Bar + Center Wheel (with W) + Right Blue Sun V-Bar -->
-        ${vSatPill2D(25, 42, 10.5, 86, u, p.keyStr)}
+        ${vSatPill2D(25, 42, 10.5, 86, u, p.keyStr, true)}
         ${colorRing(95, 85, 36, 12)}
         <g class="mbx-hit" data-act="set_white" style="cursor:pointer">
           <circle cx="95" cy="85" r="14" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="0.9"/>
@@ -880,7 +916,7 @@
         <rect x="10" y="4" width="104" height="274" rx="12" fill="#22262e" stroke="#3b4252" stroke-width="2"/>
         ${colorRing(62, 54, 28, 13)}
         ${is8 ? `<rect x="22" y="96" width="80" height="12" rx="6" fill="#161920" stroke="#334155" stroke-width="0.8"/>
-                 <rect class="mbx-hit" data-act="kelvin" data-val="50" x="32" y="100" width="60" height="4" rx="2" fill="url(#cct_${u})" style="cursor:pointer"/>` : ''}
+                 <g class="mbx-hit" data-act="kelvin" data-dual-slider="1" data-dual-orient="h" data-val="50" style="cursor:pointer"><rect data-dual-vis="white" x="32" y="100" width="60" height="4" rx="2" fill="url(#cct_${u})"/><defs><linearGradient id="c8sat_${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" data-sat-mid="1" stop-color="#f472b6"/><stop offset="100%" data-sat-vivid="1" stop-color="#ec4899"/></linearGradient></defs><g data-dual-vis="color" style="display:none"><rect x="32" y="100" width="60" height="4" rx="2" fill="url(#c8sat_${u})"/></g></g>` : ''}
         <rect x="22" y="${is8?115:104}" width="80" height="12" rx="6" fill="#161920" stroke="#334155" stroke-width="0.8"/>
         <rect class="mbx-hit" data-act="brightness" data-val="80" x="32" y="${is8?119:108}" width="58" height="4" rx="2" fill="#cbd5e1" style="cursor:pointer"/>
         ${keyBox(22, 136, 24, 15, 'ON', 'zone_on', p, {zone:0, fs:7})}
@@ -3648,3 +3684,4 @@
     renderModelSvg: renderStudioSvg
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+})();

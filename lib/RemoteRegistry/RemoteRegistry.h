@@ -82,6 +82,17 @@ struct LastSeenRemoteEvent {
   String rawJson;
 };
 
+struct PendingPairBurst {
+  bool active = false;
+  bool isUnpair = false;
+  uint16_t deviceId = 0;
+  uint8_t groupId = 1;
+  String remoteType = "fut089";
+  uint8_t burstsRemaining = 0;
+  uint16_t intervalMs = 360;
+  uint32_t nextBurstMs = 0;
+};
+
 struct PendingTapTracker {
   bool active = false;
   uint16_t deviceId = 0;
@@ -177,6 +188,8 @@ private:
   std::map<uint32_t, PendingSegmentSettle> segSettleTrackers;
   std::map<uint32_t, uint8_t> lastSegmentBySurface;
   std::map<uint16_t, ChildLockRuntime> childLockStates;
+  PendingPairBurst pairBurst;
+  void fireSinglePairStep(const PendingPairBurst& pb);
 public:
   bool isRemoteLocked(uint16_t deviceId) const;
   void setRemoteLockState(uint16_t deviceId, bool locked);

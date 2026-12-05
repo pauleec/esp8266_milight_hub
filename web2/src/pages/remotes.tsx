@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n";
 import { useWebSocketContext } from "@/lib/websocket";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +8,133 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { useLightState } from "@/lib/light-state";
+import { LampCeiling, Plus as IconPlus, Minus as IconMinus } from "lucide-react";
+import {
+  SharedFixtureStackItem,
+  readLocalZoneStacks,
+  writeLocalZoneStacks,
+  resolveStackForZone,
+  parseWattsSpec,
+  computeZoneLivingAura,
+  ZoneFixtureBrowserModal,
+  CRYSTAL_DOCK_BAR_CLS,
+  CRYSTAL_SUBTRAY_CLS,
+  CRYSTAL_ALL_ACTIVE_CLS,
+  CRYSTAL_ALL_IDLE_CLS,
+  AREA_ACCENT_THEMES as SHARED_CRYSTAL_THEMES,
+} from "@/lib/house-org-sync";
+import {
+  Home as AreaIconHome,
+  Sofa as AreaIconSofa,
+  BedDouble as AreaIconBed,
+  Utensils as AreaIconUtensils,
+  Bath as AreaIconBath,
+  Tv as AreaIconTv,
+  Lamp as AreaIconLamp,
+  Trees as AreaIconTrees,
+  Fence as AreaIconFence,
+  Sun as AreaIconSun,
+  Waves as AreaIconWaves,
+  Cpu as AreaIconCpu,
+  Briefcase as AreaIconOffice,
+  Car as AreaIconCar,
+  Wrench as AreaIconWrench,
+  Building2 as AreaIconBuilding,
+  Sparkles as AreaIconSparkles,
+} from "lucide-react";
+
+const AREA_ICON_CATALOG: Record<string, React.ComponentType<{ className?: string }>> = {
+  home: AreaIconHome,
+  sofa: AreaIconSofa,
+  bed: AreaIconBed,
+  utensils: AreaIconUtensils,
+  bath: AreaIconBath,
+  tv: AreaIconTv,
+  lamp: AreaIconLamp,
+  trees: AreaIconTrees,
+  fence: AreaIconFence,
+  sun: AreaIconSun,
+  waves: AreaIconWaves,
+  cpu: AreaIconCpu,
+  office: AreaIconOffice,
+  car: AreaIconCar,
+  wrench: AreaIconWrench,
+  building: AreaIconBuilding,
+  sparkles: AreaIconSparkles,
+};
+
+type AreaAccentKey = "sky" | "emerald" | "violet" | "amber" | "rose" | "cyan";
+
+const AREA_ACCENT_THEMES: Record<AreaAccentKey, {
+  swatchCls: string;
+  tabActiveCls: string;
+  tabIdleCls: string;
+  panelTintCls: string;
+  watermarkCls: string;
+}> = {
+  sky: {
+    swatchCls: "bg-sky-500",
+    tabActiveCls: "bg-sky-600 text-white border-sky-600 shadow-xs",
+    tabIdleCls: "bg-sky-500/8 border-sky-500/25 text-sky-950 dark:text-sky-200 hover:bg-sky-500/15",
+    panelTintCls: "bg-gradient-to-br from-sky-500/[0.06] via-transparent to-indigo-500/[0.04] border-sky-500/30",
+    watermarkCls: "text-sky-500/[0.07] dark:text-sky-400/[0.08]",
+  },
+  emerald: {
+    swatchCls: "bg-emerald-500",
+    tabActiveCls: "bg-emerald-600 text-white border-emerald-600 shadow-xs",
+    tabIdleCls: "bg-emerald-500/8 border-emerald-500/25 text-emerald-950 dark:text-emerald-200 hover:bg-emerald-500/15",
+    panelTintCls: "bg-gradient-to-br from-emerald-500/[0.07] via-transparent to-teal-500/[0.04] border-emerald-500/30",
+    watermarkCls: "text-emerald-500/[0.07] dark:text-emerald-400/[0.08]",
+  },
+  violet: {
+    swatchCls: "bg-violet-500",
+    tabActiveCls: "bg-violet-600 text-white border-violet-600 shadow-xs",
+    tabIdleCls: "bg-violet-500/8 border-violet-500/25 text-violet-950 dark:text-violet-200 hover:bg-violet-500/15",
+    panelTintCls: "bg-gradient-to-br from-violet-500/[0.07] via-transparent to-fuchsia-500/[0.04] border-violet-500/30",
+    watermarkCls: "text-violet-500/[0.07] dark:text-violet-400/[0.08]",
+  },
+  amber: {
+    swatchCls: "bg-amber-500",
+    tabActiveCls: "bg-amber-600 text-white border-amber-600 shadow-xs",
+    tabIdleCls: "bg-amber-500/8 border-amber-500/25 text-amber-950 dark:text-amber-200 hover:bg-amber-500/15",
+    panelTintCls: "bg-gradient-to-br from-amber-500/[0.07] via-transparent to-orange-500/[0.04] border-amber-500/30",
+    watermarkCls: "text-amber-500/[0.08] dark:text-amber-400/[0.08]",
+  },
+  rose: {
+    swatchCls: "bg-rose-500",
+    tabActiveCls: "bg-rose-600 text-white border-rose-600 shadow-xs",
+    tabIdleCls: "bg-rose-500/8 border-rose-500/25 text-rose-950 dark:text-rose-200 hover:bg-rose-500/15",
+    panelTintCls: "bg-gradient-to-br from-rose-500/[0.06] via-transparent to-pink-500/[0.04] border-rose-500/30",
+    watermarkCls: "text-rose-500/[0.07] dark:text-rose-400/[0.08]",
+  },
+  cyan: {
+    swatchCls: "bg-cyan-500",
+    tabActiveCls: "bg-cyan-600 text-white border-cyan-600 shadow-xs",
+    tabIdleCls: "bg-cyan-500/8 border-cyan-500/25 text-cyan-950 dark:text-cyan-200 hover:bg-cyan-500/15",
+    panelTintCls: "bg-gradient-to-br from-cyan-500/[0.07] via-transparent to-sky-500/[0.04] border-cyan-500/30",
+    watermarkCls: "text-cyan-500/[0.07] dark:text-cyan-400/[0.08]",
+  },
+};
+
+function inferAreaStyleFromName(name: string, fallbackId?: string): { icon: string; accent: AreaAccentKey } {
+  const s = ((name || "") + " " + (fallbackId || "")).toLowerCase();
+  if (/fence|perimeter|gate/.test(s)) return { icon: "fence", accent: "emerald" };
+  if (/garden|yard|tree|lawn|bush|outdoor/.test(s)) return { icon: "trees", accent: "emerald" };
+  if (/patio|deck|balcony|sun|veranda/.test(s)) return { icon: "sun", accent: "amber" };
+  if (/pool|spa|water|pond/.test(s)) return { icon: "waves", accent: "cyan" };
+  if (/bed|master|sleep|guest/.test(s)) return { icon: "bed", accent: "violet" };
+  if (/kitchen|dining|cook|bar|eat/.test(s)) return { icon: "utensils", accent: "amber" };
+  if (/bath|ensuite|shower|wash/.test(s)) return { icon: "bath", accent: "cyan" };
+  if (/lounge|living|sofa|family/.test(s)) return { icon: "sofa", accent: "sky" };
+  if (/tv|media|cinema|theatre|movie/.test(s)) return { icon: "tv", accent: "rose" };
+  if (/studio|lab|server|tech|smart/.test(s)) return { icon: "cpu", accent: "violet" };
+  if (/office|study|work|desk/.test(s)) return { icon: "office", accent: "sky" };
+  if (/garage|car|driveway/.test(s)) return { icon: "car", accent: "amber" };
+  if (/shed|shop|tool|workshop/.test(s)) return { icon: "wrench", accent: "amber" };
+  if (/upstairs|flat|granny|floor|level|unit/.test(s)) return { icon: "building", accent: "violet" };
+  return { icon: "home", accent: "sky" };
+}
 
 declare global {
   interface Window {
@@ -33,6 +161,7 @@ interface CatalogModel {
   readonly?: boolean;
   isCustom?: boolean;
   baseModel?: string;
+  base?: string;
   facia?: any;
   touchZones?: any;
 }
@@ -156,6 +285,637 @@ function describeRingWedge(cx: number, cy: number, rInner: number, rOuter: numbe
   ].join(" ");
 }
 
+
+
+// Zero-dependency ISO/IEC 18004 QR Code SVG Generator (Versions 1-6, Byte mode, ECC Level L) — 100% offline LAN scannable!
+function buildScannableQrSvg(text: string, pxSize = 116): string {
+  const data = Array.from(new TextEncoder().encode(text));
+  // Version capacities for Byte Mode, ECC-L: [version, totalCodewords, ecCodewords, dataBytesMax]
+  const VTAB: [number, number, number, number][] = [
+    [1, 26, 7, 17],
+    [2, 44, 10, 32],
+    [3, 70, 15, 53],
+    [4, 100, 20, 78],
+    [5, 134, 26, 106],
+    [6, 172, 36, 134], // 2 blocks of (68 data + 18 ec) -> handled via single/dual block table below
+  ];
+  const BLOCKS: Record<number, [number, number][]> = {
+    1: [[19, 7]],
+    2: [[34, 10]],
+    3: [[55, 15]],
+    4: [[80, 20]],
+    5: [[108, 26]],
+    6: [[68, 18], [68, 18]],
+  };
+  let ver = 6;
+  for (const [v, , , maxB] of VTAB) {
+    if (data.length <= maxB) { ver = v; break; }
+  }
+  const blkSpec = BLOCKS[ver];
+  const totalDataCw = blkSpec.reduce((s, b) => s + b[0], 0);
+
+  // Bit buffer: Mode 0100 (Byte), 8-bit length, payload, terminator, pad 0xEC / 0x11
+  const bits: number[] = [];
+  const pushBits = (val: number, len: number) => {
+    for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  };
+  pushBits(0b0100, 4);
+  pushBits(data.length, 8);
+  for (const b of data) pushBits(b, 8);
+  const maxBits = totalDataCw * 8;
+  for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const dataCw: number[] = [];
+  for (let i = 0; i < bits.length && dataCw.length < totalDataCw; i += 8) {
+    let byte = 0;
+    for (let j = 0; j < 8; j++) byte = (byte << 1) | (bits[i + j] || 0);
+    dataCw.push(byte);
+  }
+  let padToggle = true;
+  while (dataCw.length < totalDataCw) {
+    dataCw.push(padToggle ? 0xEC : 0x11);
+    padToggle = !padToggle;
+  }
+
+  // GF(256) Reed-Solomon (primitive 0x11D)
+  const gfExp = new Uint8Array(512);
+  const gfLog = new Uint8Array(256);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    gfExp[i] = x;
+    gfLog[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11D;
+  }
+  for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+  const gfMul = (a: number, b: number) => (a === 0 || b === 0 ? 0 : gfExp[gfLog[a] + gfLog[b]]);
+
+  const rsEncode = (msg: number[], ecLen: number): number[] => {
+    let gen = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const next = new Array(gen.length + 1).fill(0);
+      for (let j = 0; j < gen.length; j++) {
+        next[j] ^= gen[j];
+        next[j + 1] ^= gfMul(gen[j], gfExp[i]);
+      }
+      gen = next;
+    }
+    const rem = new Array(ecLen).fill(0);
+    for (const b of msg) {
+      const factor = b ^ rem[0];
+      rem.shift();
+      rem.push(0);
+      for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(gen[j + 1], factor);
+    }
+    return rem;
+  };
+
+  const dataBlocks: number[][] = [];
+  const ecBlocks: number[][] = [];
+  let offset = 0;
+  for (const [dLen, eLen] of blkSpec) {
+    const blk = dataCw.slice(offset, offset + dLen);
+    offset += dLen;
+    dataBlocks.push(blk);
+    ecBlocks.push(rsEncode(blk, eLen));
+  }
+  const finalCw: number[] = [];
+  const maxDLen = Math.max(...dataBlocks.map((b) => b.length));
+  for (let i = 0; i < maxDLen; i++) for (const b of dataBlocks) if (i < b.length) finalCw.push(b[i]);
+  const maxELen = Math.max(...ecBlocks.map((b) => b.length));
+  for (let i = 0; i < maxELen; i++) for (const b of ecBlocks) if (i < b.length) finalCw.push(b[i]);
+
+  const size = ver * 4 + 17;
+  const grid: (number | null)[][] = Array.from({ length: size }, () => Array(size).fill(null));
+  const reserved: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+
+  const setMod = (r: number, c: number, v: number, res = true) => {
+    if (r >= 0 && r < size && c >= 0 && c < size) {
+      grid[r][c] = v;
+      if (res) reserved[r][c] = true;
+    }
+  };
+  const placeFinder = (tr: number, tc: number) => {
+    for (let r = -1; r <= 7; r++) {
+      for (let c = -1; c <= 7; c++) {
+        const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+        const inRing = r === 0 || r === 6 || c === 0 || c === 6;
+        const inCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        setMod(tr + r, tc + c, inOuter && (inRing || inCore) ? 1 : 0, true);
+      }
+    }
+  };
+  placeFinder(0, 0);
+  placeFinder(0, size - 7);
+  placeFinder(size - 7, 0);
+
+  for (let i = 8; i < size - 8; i++) {
+    if (!reserved[6][i]) setMod(6, i, i % 2 === 0 ? 1 : 0, true);
+    if (!reserved[i][6]) setMod(i, 6, i % 2 === 0 ? 1 : 0, true);
+  }
+  if (ver >= 2) {
+    const pos = [6, size - 7];
+    for (const ar of pos) {
+      for (const ac of pos) {
+        if (reserved[ar][ac]) continue;
+        for (let r = -2; r <= 2; r++) {
+          for (let c = -2; c <= 2; c++) {
+            const v = Math.max(Math.abs(r), Math.abs(c)) !== 1 ? 1 : 0;
+            setMod(ar + r, ac + c, v, true);
+          }
+        }
+      }
+    }
+  }
+  setMod(size - 8, 8, 1, true);
+  for (let i = 0; i < 9; i++) {
+    if (!reserved[8][i]) reserved[8][i] = true;
+    if (!reserved[i][8]) reserved[i][8] = true;
+  }
+  for (let i = 0; i < 8; i++) {
+    if (!reserved[8][size - 1 - i]) reserved[8][size - 1 - i] = true;
+    if (!reserved[size - 1 - i][8]) reserved[size - 1 - i][8] = true;
+  }
+
+  const streamBits: number[] = [];
+  for (const cw of finalCw) for (let i = 7; i >= 0; i--) streamBits.push((cw >>> i) & 1);
+  let bitIdx = 0;
+  let upward = true;
+  for (let col = size - 1; col >= 1; col -= 2) {
+    if (col === 6) col--;
+    for (let step = 0; step < size; step++) {
+      const r = upward ? size - 1 - step : step;
+      for (const dc of [0, -1]) {
+        const c = col + dc;
+        if (!reserved[r][c]) {
+          const b = bitIdx < streamBits.length ? streamBits[bitIdx++] : 0;
+          // Mask 0: (r + c) % 2 === 0
+          grid[r][c] = ((r + c) % 2 === 0) ? (b ^ 1) : b;
+        }
+      }
+    }
+    upward = !upward;
+  }
+
+  // Format info for ECC-L (01) + Mask 0 (000) -> 0x77C4
+  const fmt = 0x77C4;
+  const fCoords1: [number, number][] = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+  const fCoords2: [number, number][] = [[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+  for (let i = 0; i < 15; i++) {
+    const bit = (fmt >>> (14 - i)) & 1;
+    grid[fCoords1[i][0]][fCoords1[i][1]] = bit;
+    grid[fCoords2[i][0]][fCoords2[i][1]] = bit;
+  }
+
+  const quiet = 3;
+  const tot = size + quiet * 2;
+  let pathD = "";
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (grid[r][c] === 1) pathD += `M${c + quiet},${r + quiet}h1v1h-1z`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot} ${tot}" width="${pxSize}" height="${pxSize}" shape-rendering="crispEdges"><rect width="${tot}" height="${tot}" fill="#ffffff" rx="1.5"/><path d="${pathD}" fill="#0f172a"/></svg>`;
+}
+
+// Resolve built-in Showcase Stencil Artwork (B0 Suite, B4-B Matte Hybrid, B8 Petal Estate) when /api/remotes/custom_models is empty
+function resolveStencilSpec(rem: any, Cat: any, studioMetaMap: Record<string, any>) {
+  const allModels: any[] = Cat?.MODELS || [];
+  const customList: any[] = Cat?.CUSTOM_MODELS || [];
+  const vm = String(rem?.visual_model || "");
+  const metaEntry = studioMetaMap[String(rem?.hex_id || "").toUpperCase()] || studioMetaMap[String(rem?.hex_id || "")] || {};
+  const custEntry =
+    customList.find((c: any) => c.id === vm) ||
+    allModels.find((m: any) => m.id === vm && (m.isCustom || m.facia || m.touchZones || m.touch_zones));
+
+  // Determine exact base hardware model (keep -B black finish when hybrid matte B4-B!)
+  let baseId = String(custEntry?.baseModel || custEntry?.base || rem?.base_model || "");
+  if (!baseId) {
+    if (vm === "CUST_B4_3D_HYBRID" || /B4-B/i.test(String(rem?.name || ""))) baseId = "B4-B";
+    else if (vm === "CUST_B8_3D_ESTATE" || vm.startsWith("CUST_B8")) baseId = "B8";
+    else if (vm === "CUST_B0_3D_SUITE" || vm.startsWith("CUST_B0")) baseId = "B0";
+    else if (vm.startsWith("CUST_")) baseId = vm.replace(/^CUST_/, "").split("_")[0];
+    else baseId = vm || "FUT089";
+  }
+  const baseMod =
+    allModels.find((m: any) => m.id === baseId && !m.isCustom) ||
+    allModels.find((m: any) => m.id === baseId.replace(/-B$/i, "") && !m.isCustom) ||
+    allModels.find((m: any) => m.proto === rem?.remote_type && !m.isCustom) ||
+    allModels[0];
+
+  // Fallback to MiBoxerCatalog.getSamplePresetsForModel(baseMod) so built-in Showcase Stencils ALWAYS have full facia artwork!
+  let samplePreset: any = null;
+  if (vm.startsWith("CUST_") && typeof Cat?.getSamplePresetsForModel === "function" && baseMod) {
+    const presets: any[] = Cat.getSamplePresetsForModel(baseMod) || [];
+    if (vm === "CUST_B0_3D_SUITE") samplePreset = presets.find((p) => p.id === "b0_smart_suite") || presets[0];
+    else if (vm === "CUST_B8_3D_ESTATE") samplePreset = presets.find((p) => p.id === "b8_petal_zone1_3d_home") || presets[0];
+    else if (vm === "CUST_B4_3D_HYBRID") samplePreset = presets.find((p) => /hybrid|apartment/i.test(String(p.id || ""))) || presets[0];
+    else samplePreset = presets[0] || null;
+  }
+
+  const effFacia = rem?.facia || metaEntry.facia || custEntry?.facia || samplePreset?.facia || undefined;
+  const effTz = rem?.touch_zones || metaEntry.touch_zones || custEntry?.touchZones || custEntry?.touch_zones || samplePreset?.touch_zones || undefined;
+  const effCal = rem?.calibration || metaEntry.calibration || custEntry?.calibration || undefined;
+
+  // Build synthetic overlayModel object for mountPeelableStage so peelable view ALSO renders the full stencil!
+  const overlayMod = effFacia
+    ? { ...(baseMod || {}), id: vm || baseMod?.id, baseModel: baseMod?.id || baseId, isCustom: true, name: rem?.name, facia: effFacia, touchZones: effTz }
+    : (custEntry || baseMod);
+
+  return { baseId, baseMod, overlayMod, effFacia, effTz, effCal };
+}
+
+
+// Convert MiBoxer / HSV Hue (240°=12:00 Blue, 185°=Cyan, 125°=Green, 54°=6:00 Yellow, 0°=Red, 332°=9:00 Rose)
+// back to intuitive physical ring compass degrees (0°=12:00 Top, 90°=3:00 Right, 180°=6:00 Bottom, 270°=9:00 Left)!
+function mbxHsvToClockDeg(hsvDeg: number): number {
+  const h = ((Number(hsvDeg) % 360) + 360) % 360;
+  const segs: [number, number, number, number][] = [
+    [240, 202,   0,  35],
+    [202, 185,  35,  68],
+    [185, 152,  68, 105],
+    [152, 125, 105, 135],
+    [125,  84, 135, 162],
+    [ 84,  54, 162, 182],
+    [ 54,  25, 182, 206],
+    [ 25,   0, 206, 232],
+    [360, 332, 232, 265],
+    [332, 280, 265, 305],
+    [280, 255, 305, 335],
+    [255, 240, 335, 360],
+  ];
+  for (let i = 0; i < segs.length; i++) {
+    const [hStart, hEnd, dStart, dEnd] = segs[i];
+    if (h <= hStart && h >= hEnd) {
+      const t = (hStart - h) / Math.max(0.001, hStart - hEnd);
+      return Math.round(((dStart + (dEnd - dStart) * t) % 360 + 360) % 360) % 360;
+    }
+  }
+  return 232;
+}
+
+function hasSharedCctSatSlider(rem: RegisteredRemote | null | undefined, baseShellId?: string): boolean {
+  if (!rem) return false;
+  const sh = String(baseShellId || rem.visual_model || "").toUpperCase().replace(/-B$/, "");
+  if (sh === "B8" || sh === "FUT089" || sh === "FUT089S" || sh === "C8" || sh === "FUT100" || sh === "FUT088") return true;
+  return rem.remote_type === "fut089" || rem.remote_type === "fut100";
+}
+
+const SYM_STAR = String.fromCharCode(0x2605);
+const SYM_R    = String.fromCharCode(0x2192);
+const SYM_L    = String.fromCharCode(0x2190);
+const SYM_DOT  = String.fromCharCode(0x2022);
+// DASH_BILINGUAL_DICT: Locked-in EN + Simplified Chinese parity (Plain-English "Smart Home" & "View", Zero Developer Jargon)
+const DASH_I18N: Record<"en" | "zh", Record<string, string>> = {
+  en: {
+    viewDashboard: "Remote Dashboard View",
+    viewStudio: "Remote Studio",
+    syncBtn: "Sync",
+    addRemoteBtn: "+ Add Remote",
+    keymapLabel: "COLOR KEY:",
+    kmZoneMaster: "\u2605 Zone Master \u2192 Real Lights",
+    kmPhysRelay: "Physical Relay \u2192 Real Lights",
+    kmStencilPhys: "Stencil on Physical Remote",
+    kmPhysMqtt: "Real Physical \u2192 Smart Home",
+    kmStencilVirt: "Stencil on Virtual MiLight",
+    kmPureVirt: "Pure Virtual (Smart Home)",
+    kmHybrid: "Hybrid (Lights + Smart Home)",
+    hideKey: "Hide Key",
+    showKey: "Show Key",
+    wipHidden: "+{n} Unconfigured Hidden",
+    wipHide: "Hide Unconfigured ({n})",
+    roleZoneMaster: "\u2605 Zone Master ({n} Real Zones)",
+    roleZoneMasterDetail: "Primary Hub Controller paired directly to {n} Real House Light Zones",
+    roleStencilPhys: "Stencil on Real {shell} ({hex})",
+    roleStencilPhysDetail: "Custom Stencil Overlay mounted on Real Hardware ({name})",
+    rolePhysRelay: "Physical Relay \u2192 {target} ({hex})",
+    rolePhysRelayDetail: "Real Physical Panel controlling {target} ({hex})",
+    roleHybrid: "Hybrid \u2192 {hex} + Smart Home",
+    roleHybridDetail: "Controlling Real Lights ({target}) AND Smart Home Automations",
+    roleStencilVirt: "Stencil on Virtual {shell}",
+    roleStencilVirtDetail: "Custom Stencil Overlay on Virtual {shell} Remote (3D & Smart Home)",
+    rolePureVirt: "Virtual MiLight (Smart Home)",
+    rolePureVirtDetail: "Virtual MiLight Remote for 3D House & Smart Home Automations",
+    rolePhysMqtt: "Real Physical \u2192 Smart Home",
+    rolePhysMuted: "Real Physical (Paused)",
+    rolePhysMqttDetail: "Real Physical 2.4GHz Remote driving Smart Home Automations",
+    relMasterRelayed: "\u2190 Controlled by: {list}",
+    relMasterDirect: "Controls {n} Paired House Light Zones Directly",
+    relStencilPhys: "Stencil \u2192 Physical {name} ({hex})",
+    relRelayMuted: "Controls {target} ({hex}) \u00B7 Smart Home Paused",
+    relStencilVirt: "Underlying: Virtual {shell} \u00B7 Smart Home Ready",
+    relSmartHomeReady: "Sends button presses to Smart Home & 3D View",
+    houseZonesCount: "{n} House Zones:",
+    relayFromLabel: "\u2190 Relay from:",
+    mountStencilLabel: "Mount Stencil onto Real or Virtual {shell}:",
+    optVirtualShell: "\u25C6 Virtual {shell} Remote (3D & Smart Home)",
+    optRealPhys: "\u2605 Real Physical: {name} ({hex})",
+    modeLabel: "Controls:",
+    modeLiveRf: "Real Lights",
+    modeVirtual: "Smart Home",
+    modeBoth: "Both",
+    optVirtOnly: "-- Smart Home & 3D Only (No Bulb Relay) --",
+    optMasterPrefix: "\u2605 Lights: ",
+    optRfPrefix: "\u25CF Remote: ",
+    studioBtn: "Edit in Studio \u2192",
+    inspectBtn: "View",
+    qrShortBtn: "QR",
+    peelBtn: "Peel",
+    peelResetBtn: "Stencil",
+    underVirtBadge: "Underlying Virtual {shell} (Standard Mi-Light)",
+    underPhysBadge: "Underlying Physical {shell} ({hex})",
+    underVirtTitle: "Virtual {shell} Standard Remote",
+    underVirtDesc: "Standard factory {shell} layout (smooth color ring & standard sliders).",
+    underPhysDesc: "Physical {shell} hardware ({hex}) underneath custom stencil.",
+    stencilSurfaceIdle: "Stencil Ready \u2014 click any button/slice to preview action",
+    rawSurfaceIdle: "Standard {shell} Ready \u2014 click to test factory button",
+    interpStencilTag: "Stencil",
+    interpRawTag: "Standard {shell}",
+    srcRf: "2.4G RF",
+    srcClick: "Click/Phone",
+    zoneShort: "Z{z}",
+    actSlice: "{surface} Button #{idx}: \"{label}\"",
+    actPad: "Button \"{label}\" ({act})",
+    actHue: "Color Ring {val}\u00B0",
+    actBri: "Brightness {val}%",
+    actCct: "Warm/Cool White {val}%",
+    actSat: "Color Saturation {val}%",
+    actOn: "Turn ON",
+    actOff: "Turn OFF",
+    actWhite: "Pure White",
+    actNight: "Night Light",
+    actMode: "Lighting Effect {val}",
+    actSpeedUp: "Effect Speed +",
+    actSpeedDown: "Effect Speed -",
+    outputModeBar: "Controls:",
+    liveLightsOnly: "Real Lights Only",
+    virtualDemoOnly: "Smart Home / 3D Only",
+    bothLiveVirtual: "Both (Lights + Smart Home)",
+    compatRfTarget: "Target Lights / Remote ({n}):",
+    spotSubtitle: "Read-only overview \u2014 click buttons, peel stencil, or scan QR to use on your phone",
+    spotDualInterp: "Live Button Press Readout",
+    spotStencilBox: "Stencil Action (Custom Buttons & Slices)",
+    spotRawBox: "Standard Mi-Light Action (Underlying Surface)",
+    spotNoPressYet: "Click any button on the remote or scan the QR code on your phone to test live.",
+    spotConfigSummary: "Remote Setup Summary (Read-Only)",
+    spotSegments: "Custom Touch Slices:",
+    spotSegmentsNone: "Standard smooth color ring & sliders",
+    spotGestures: "Tap Actions Enabled:",
+    spotQrStencilTitle: "Phone Web Remote (Stencil Layout)",
+    spotQrRawTitle: "Phone Web Remote (Standard {shell} Layout)",
+    spotQrHint: "Scan with phone camera or click Open to run multiple Web Remotes side-by-side",
+    spotOpenWebBtn: "Open Web Remote \u2197",
+    spotFullStudioBtn: "Edit in Remote Studio \u2192",
+    linkShortBtn: "\uD83D\uDD17 Link",
+    linkModalBtn: "\uD83D\uDD17 Link / Unlink Light",
+    linkModalTitle: "2.4 GHz Light Link / Unlink Assistant",
+    linkModalSub: "Pair a new Mi-Light / MiBoxer bulb or clear an existing zone assignment",
+    linkModePair: "\uD83D\uDD17 Link Light (Pair)",
+    linkModePairSub: "Blinks 3\u00D7 slowly when linked",
+    linkModeUnpair: "\uD83D\uDD13 Unlink Light (Clear)",
+    linkModeUnpairSub: "Blinks 10\u00D7 rapidly when cleared",
+    linkTargetLabel: "Transmitting Identity:",
+    linkRelayNotice: "Relayed via {panel} ({phex}) \u2192 Pairing directly to Master {master} ({mhex})",
+    linkUseRelayMaster: "Target Master ({hex})",
+    linkUseOwnId: "Panel Own ID ({hex})",
+    linkZoneSelectLabel: "Select Target Zone to Link / Unlink:",
+    linkSingleChanNote: "Single-Channel Protocol (Group 0 — no zone selection required)",
+    linkStep1Title: "1. Power Light OFF (5+ sec)",
+    linkStep1Body: "Switch the physical bulb or controller mains power completely OFF for at least 5 seconds.",
+    linkStep2Title: "2. Start Broadcast & Flip Power ON",
+    linkStep2BodyPair: "Click Start below, then immediately switch the light power ON within 3 seconds. The bulb will blink 3 times slowly.",
+    linkStep2BodyUnpair: "Click Start below, then immediately switch the light power ON within 3 seconds. The bulb will blink 10 times rapidly.",
+    linkStartPairBtn: "\uD83D\uDCE1 Start 3.5s Link Broadcast",
+    linkStartUnpairBtn: "\uD83D\uDCE1 Start 3.2s Unlink Broadcast",
+    linkStopBtn: "\u23F9 Stop Broadcast",
+    linkBroadcastingPair: "Broadcasting 2.4 GHz LINK bursts to {hex} \u00B7 Zone {z}...",
+    linkBroadcastingUnpair: "Broadcasting 2.4 GHz UNLINK bursts to {hex} \u00B7 Zone {z}...",
+    linkDonePair: "\u2705 Link broadcast finished! Did the light blink 3\u00D7 slowly? Test it below:",
+    linkDoneUnpair: "\u2705 Unlink broadcast finished! Did the light blink 10\u00D7 rapidly?",
+    linkTestOnBtn: "Test ON",
+    linkTestOffBtn: "Test OFF",
+    areaAllTab: "All Areas",
+    areaIndoorDef: "Indoor",
+    areaOutdoorDef: "Outdoor & Fence",
+    areaManageBtn: "+ Areas",
+    areaModalTitle: "Manage Household Areas",
+    areaModalSub: "Group remotes, wall panels, and zones into clean room/outdoor tabs",
+    areaInputPlaceholder: "New area name (e.g. Upstairs, Backyard, Shed)...",
+    areaAddBtn: "Add Area",
+    areaUnassigned: "Unassigned / General",
+    subTabRemotes: "Remotes & Panels",
+    subTabZones: "Zones & Receivers",
+    compactZonesPill: "{n} Paired Zones",
+    viewZonesBtn: "Zones \u2192",
+    ledModeLabel: "5-in-1 Receiver LED:",
+    ledModeRgbCct: "\uD83D\uDD35 Blue \u00B7 RGB+CCT (5ch)",
+    ledModeRgbw: "\uD83D\uDFE2 Green \u00B7 RGBW (4ch)",
+    ledModeCct: "\uD83D\uDFE1 Yellow \u00B7 CCT (Dual White)",
+    ledModeRgb: "\uD83D\uDD34 Red \u00B7 RGB (3ch)",
+    ledModeDimmer: "\u26AA White \u00B7 Single Dimmer",
+    ledHintRgbCct: "Full Color Ring + Saturation + Warm/Cool CCT + W",
+    ledHintRgbw: "4ch RGBW Mode: Color + Sat (W-mix) + W Pure White (CCT slider disabled -> routes to set_white)",
+    ledHintCct: "Dual-White Mode: Warm/Cool CCT & Brightness only (Color Ring disabled)",
+    ledHintRgb: "3ch RGB Strip: Color Ring, Brightness & Dynamic Modes (CCT & W disabled)",
+    ledHintDimmer: "Single-Channel Dimmer: ON / OFF / Night & Brightness only",
+    zonesEmptyArea: "No paired zones assigned to this area yet.",
+    remotesEmptyArea: "No remotes assigned to this area yet. Assign an area on any remote or zone, or switch to All Areas.",
+    areaAssignLabel: "Area:",
+    closeBtn: "Close",
+    kioskGlowOn: "Glow ON",
+    kioskGlowOff: "Glow",
+    kioskStandardBadge: "Standard Mi-Light",
+    kioskStencilBadge: "Custom Stencil",
+    wmWhiteBadge: "\u2600\uFE0F White \u00B7 CCT",
+    wmColorBadge: "\uD83C\uDFA8 Color \u00B7 Sat",
+    wmWhiteTip: "Slider Mode: White CCT Temperature (click W or Color Ring, or click here to toggle)",
+    wmColorTip: "Slider Mode: Color Saturation (click W to return to White CCT mode)",
+    kioskReady: "Tap any button or slider \u2014 live synced with Hub",
+    kioskClosedTitle: "Web Remote Closed",
+    kioskClosedSub: "You can now close or swipe away this browser tab.",
+    kioskReopenBtn: "Reopen Remote",
+  },
+  zh: {
+    viewDashboard: "\u9065\u63a7\u9762\u677f\u603b\u89c8",
+    viewStudio: "\u9065\u63a7\u914d\u7f6e\u5de5\u574a",
+    syncBtn: "\u540c\u6b65",
+    addRemoteBtn: "+ \u6dfb\u52a0\u9065\u63a7\u5668",
+    keymapLabel: "\u989c\u8272\u56fe\u4f8b\uff1a",
+    kmZoneMaster: "\u2605 \u4e3b\u63a7\u7f51\u5173 \u2192 \u5b9e\u4f53\u706f\u5177",
+    kmPhysRelay: "\u5b9e\u4f53\u9762\u677f \u2192 \u5b9e\u4f53\u706f\u5177",
+    kmStencilPhys: "\u5b9a\u5236\u8d34\u819c \u2192 \u5b9e\u4f53\u9065\u63a7",
+    kmPhysMqtt: "\u5b9e\u4f53\u9065\u63a7 \u2192 \u667a\u80fd\u5bb6\u5c45",
+    kmStencilVirt: "\u5b9a\u5236\u8d34\u819c \u2192 \u865a\u62df\u9065\u63a7",
+    kmPureVirt: "\u7eaf\u865a\u62df (\u667a\u80fd\u5bb6\u5c45)",
+    kmHybrid: "\u6df7\u5408\u53cc\u63a7 (\u706f\u5177 + \u667a\u80fd\u5bb6\u5c45)",
+    hideKey: "\u9690\u85cf\u56fe\u4f8b",
+    showKey: "\u663e\u793a\u56fe\u4f8b",
+    wipHidden: "\u5df2\u9690\u85cf {n} \u4e2a\u672a\u914d\u7f6e",
+    wipHide: "\u9690\u85cf\u672a\u914d\u7f6e ({n})",
+    roleZoneMaster: "\u2605 \u4e3b\u63a7\u7f51\u5173 ({n} \u4e2a\u5b9e\u4f53\u5206\u533a)",
+    roleZoneMasterDetail: "\u76f4\u8fde\u63a7\u5236 {n} \u4e2a\u5168\u5c4b\u5b9e\u4f53\u706f\u5177\u5206\u533a",
+    roleStencilPhys: "\u5b9e\u4f53 {shell} \u5b9a\u5236\u8d34\u819c ({hex})",
+    roleStencilPhysDetail: "\u5b9a\u5236\u8d34\u819c\u5df2\u7ed1\u5b9a\u81f3\u5b9e\u4f53\u786c\u4ef6 ({name})",
+    rolePhysRelay: "\u5b9e\u4f53\u8f6c\u53d1 \u2192 {target} ({hex})",
+    rolePhysRelayDetail: "\u5b9e\u4f53\u9762\u677f\u76f4\u63a5\u63a7\u5236 {target} ({hex})",
+    roleHybrid: "\u6df7\u5408\u53cc\u63a7 \u2192 {hex} + \u667a\u80fd\u5bb6\u5c45",
+    roleHybridDetail: "\u540c\u65f6\u63a7\u5236\u5b9e\u4f53\u706f\u5177 ({target}) \u4e0e\u667a\u80fd\u5bb6\u5c45\u8054\u52a8",
+    roleStencilVirt: "\u865a\u62df {shell} \u5b9a\u5236\u8d34\u819c",
+    roleStencilVirtDetail: "\u6302\u8f7d\u5728\u865a\u62df {shell} \u4e0a\u7684\u5b9a\u5236\u8d34\u819c (3D \u4e0e\u667a\u80fd\u5bb6\u5c45)",
+    rolePureVirt: "\u865a\u62df\u9065\u63a7 (\u667a\u80fd\u5bb6\u5c45)",
+    rolePureVirtDetail: "\u7528\u4e8e 3D \u5168\u5c4b\u4e0e\u667a\u80fd\u5bb6\u5c45\u8054\u52a8\u7684\u865a\u62df\u9065\u63a7\u5668",
+    rolePhysMqtt: "\u5b9e\u4f53\u9065\u63a7 \u2192 \u667a\u80fd\u5bb6\u5c45",
+    rolePhysMuted: "\u5b9e\u4f53\u9065\u63a7 (\u5df2\u6682\u505c)",
+    rolePhysMqttDetail: "\u5b9e\u4f53 2.4GHz \u9065\u63a7\u5668\u89e6\u53d1\u667a\u80fd\u5bb6\u5c45\u573a\u666f\u4e0e\u8bbe\u5907",
+    relMasterRelayed: "\u2190 \u53d7\u63a7\u4e8e\uff1a{list}",
+    relMasterDirect: "\u76f4\u63a5\u63a7\u5236 {n} \u4e2a\u5df2\u914d\u5bf9\u706f\u5177\u5206\u533a",
+    relStencilPhys: "\u8d34\u819c \u2192 \u5b9e\u4f53 {name} ({hex})",
+    relRelayMuted: "\u63a7\u5236 {target} ({hex}) \u00B7 \u667a\u80fd\u5bb6\u5c45\u8054\u52a8\u5df2\u6682\u505c",
+    relStencilVirt: "\u5e95\u5c42\uff1a\u865a\u62df {shell} \u00B7 \u667a\u80fd\u5bb6\u5c45\u5df2\u5c31\u7eea",
+    relSmartHomeReady: "\u6309\u952e\u52a8\u4f5c\u53d1\u9001\u81f3\u667a\u80fd\u5bb6\u5c45\u4e0e 3D \u89c6\u56fe",
+    houseZonesCount: "{n} \u4e2a\u5168\u5c4b\u5206\u533a\uff1a",
+    relayFromLabel: "\u2190 \u8f6c\u53d1\u6765\u6e90\uff1a",
+    mountStencilLabel: "\u5c06\u8d34\u819c\u5b89\u88c5\u81f3\u5b9e\u4f53\u6216\u865a\u62df {shell}\uff1a",
+    optVirtualShell: "\u25C6 \u865a\u62df {shell} \u9065\u63a7\u5668 (3D \u4e0e\u667a\u80fd\u5bb6\u5c45)",
+    optRealPhys: "\u2605 \u5b9e\u4f53\u786c\u4ef6\uff1a{name} ({hex})",
+    modeLabel: "\u63a7\u5236\uff1a",
+    modeLiveRf: "\u5b9e\u4f53\u706f\u5177",
+    modeVirtual: "\u667a\u80fd\u5bb6\u5c45",
+    modeBoth: "\u540c\u65f6\u63a7\u5236",
+    optVirtOnly: "-- \u4ec5\u667a\u80fd\u5bb6\u5c45\u4e0e 3D (\u4e0d\u76f4\u63a7\u706f\u5177) --",
+    optMasterPrefix: "\u2605 \u706f\u5177\uff1a",
+    optRfPrefix: "\u25CF \u9065\u63a7\uff1a",
+    studioBtn: "\u8fdb\u5165\u5de5\u574a \u2192",
+    inspectBtn: "\u67e5\u770b",
+    qrShortBtn: "\u4e8c\u7ef4\u7801",
+    peelBtn: "\u63ed\u819c",
+    peelResetBtn: "\u8d34\u819c",
+    underVirtBadge: "\u5e95\u5c42\u865a\u62df {shell}\uff08\u6807\u51c6 Mi-Light\uff09",
+    underPhysBadge: "\u5e95\u5c42\u5b9e\u4f53 {shell} ({hex})",
+    underVirtTitle: "\u865a\u62df {shell} \u6807\u51c6\u9065\u63a7\u5668",
+    underVirtDesc: "\u539f\u5382\u6807\u51c6 {shell} \u9762\u677f\uff08\u8fde\u7eed\u8272\u73af\u4e0e\u6807\u51c6\u8c03\u5149\u6ed1\u6761\uff09\u3002",
+    underPhysDesc: "\u5b9a\u5236\u8d34\u819c\u4e0b\u65b9\u7684\u5b9e\u4f53 {shell} \u786c\u4ef6 ({hex})\u3002",
+    stencilSurfaceIdle: "\u8d34\u819c\u5c31\u7eea \u2014 \u70b9\u51fb\u6309\u952e/\u5206\u6bb5\u9884\u89c8\u529f\u80fd",
+    rawSurfaceIdle: "\u6807\u51c6 {shell} \u5c31\u7eea \u2014 \u70b9\u51fb\u6d4b\u8bd5\u539f\u5382\u6309\u952e",
+    interpStencilTag: "\u8d34\u819c\u529f\u80fd",
+    interpRawTag: "\u6807\u51c6 {shell}",
+    srcRf: "2.4G\u5c04\u9891",
+    srcClick: "\u70b9\u51fb/\u624b\u673a",
+    zoneShort: "{z}\u533a",
+    actSlice: "{surface}\u6309\u952e #{idx}\uff1a\u201c{label}\u201d",
+    actPad: "\u6309\u952e\u201c{label}\u201d ({act})",
+    actHue: "\u8272\u73af {val}\u00B0",
+    actBri: "\u4eae\u5ea6 {val}%",
+    actCct: "\u8272\u6e29 {val}%",
+    actSat: "\u9971\u548c\u5ea6 {val}%",
+    actOn: "\u5f00\u706f",
+    actOff: "\u5173\u706f",
+    actWhite: "\u7eaf\u767d\u5149",
+    actNight: "\u591c\u706f",
+    actMode: "\u52a8\u6001\u6a21\u5f0f {val}",
+    actSpeedUp: "\u901f\u5ea6 +",
+    actSpeedDown: "\u901f\u5ea6 -",
+    outputModeBar: "\u63a7\u5236\u76ee\u6807\uff1a",
+    liveLightsOnly: "\u4ec5\u63a7\u5b9e\u4f53\u706f\u5177",
+    virtualDemoOnly: "\u4ec5\u667a\u80fd\u5bb6\u5c45 / 3D",
+    bothLiveVirtual: "\u540c\u65f6\u63a7\u5236 (\u706f\u5177+\u667a\u80fd\u5bb6\u5c45)",
+    compatRfTarget: "\u5bf9\u5e94\u706f\u5177 / \u4e3b\u63a7 ({n})\uff1a",
+    spotSubtitle: "\u53ea\u8bfb\u9884\u89c8 \u2014 \u53ef\u76f4\u63a5\u70b9\u51fb\u6d4b\u8bd5\u3001\u63ed\u819c\u5bf9\u6bd4\uff0c\u6216\u624b\u673a\u626b\u7801\u5168\u5c4f\u4f7f\u7528",
+    spotDualInterp: "\u6309\u952e\u52a8\u4f5c\u5b9e\u65f6\u8bc6\u522b",
+    spotStencilBox: "\u5b9a\u5236\u8d34\u819c\u52a8\u4f5c\uff08\u5206\u6bb5 / \u573a\u666f\u6309\u952e\uff09",
+    spotRawBox: "\u5e95\u5c42\u6807\u51c6 Mi-Light \u6309\u952e\u52a8\u4f5c",
+    spotNoPressYet: "\u8bf7\u70b9\u51fb\u5de6\u4fa7\u9065\u63a7\u5668\u6216\u7528\u624b\u673a\u626b\u7801\u5b9e\u65f6\u6d4b\u8bd5\u3002",
+    spotConfigSummary: "\u9065\u63a7\u5668\u914d\u7f6e\u6982\u89c8\uff08\u53ea\u8bfb\uff09",
+    spotSegments: "\u5df2\u542f\u7528\u5206\u6bb5\uff1a",
+    spotSegmentsNone: "\u6807\u51c6\u8fde\u7eed\u8272\u73af\u4e0e\u6ed1\u6761",
+    spotGestures: "\u652f\u6301\u6309\u952e\u65b9\u5f0f\uff1a",
+    spotQrStencilTitle: "\u624b\u673a\u7f51\u9875\u9065\u63a7\uff08\u5b9a\u5236\u8d34\u819c\u7248\uff09",
+    spotQrRawTitle: "\u624b\u673a\u7f51\u9875\u9065\u63a7\uff08\u6807\u51c6 {shell} \u7248\uff09",
+    spotQrHint: "\u624b\u673a\u76f8\u673a\u626b\u7801\u6216\u70b9\u51fb\u6253\u5f00\uff0c\u652f\u6301\u591a\u90e8\u624b\u673a\u540c\u65f6\u8fd0\u884c\u4e0d\u540c\u9065\u63a7\u5668",
+    spotOpenWebBtn: "\u6253\u5f00\u7f51\u9875\u9065\u63a7 \u2197",
+    spotFullStudioBtn: "\u8fdb\u5165\u5de5\u574a\u7f16\u8f91 \u2192",
+    linkShortBtn: "\uD83D\uDD17 \u914d\u5bf9",
+    linkModalBtn: "\uD83D\uDD17 \u914d\u5bf9 / \u89e3\u7ed1\u706f\u5177",
+    linkModalTitle: "2.4 GHz \u706f\u5177\u914d\u5bf9 / \u89e3\u7ed1\u5411\u5bfc",
+    linkModalSub: "\u5c06\u65b0\u7684 Mi-Light / MiBoxer \u706f\u5177\u7ed1\u5b9a\u5230\u5206\u533a\uff0c\u6216\u6e05\u9664\u5df2\u6709\u7ed1\u5b9a",
+    linkModePair: "\uD83D\uDD17 \u914d\u5bf9\u706f\u5177\uff08\u7ed1\u5b9a\uff09",
+    linkModePairSub: "\u6210\u529f\u65f6\u706f\u5177\u6162\u95ea 3 \u6b21",
+    linkModeUnpair: "\uD83D\uDD13 \u89e3\u7ed1\u706f\u5177\uff08\u6e05\u9664\uff09",
+    linkModeUnpairSub: "\u6210\u529f\u65f6\u706f\u5177\u5feb\u95ea 10 \u6b21",
+    linkTargetLabel: "\u5f53\u524d\u53d1\u5c04\u8eab\u4efd\uff1a",
+    linkRelayNotice: "\u901a\u8fc7 {panel} ({phex}) \u8f6c\u53d1 \u2192 \u76f4\u63a5\u914d\u5bf9\u81f3\u4e3b\u63a7 {master} ({mhex})",
+    linkUseRelayMaster: "\u914d\u5bf9\u4e3b\u63a7 ({hex})",
+    linkUseOwnId: "\u9762\u677f\u672c\u673a ID ({hex})",
+    linkZoneSelectLabel: "\u9009\u62e9\u8981\u914d\u5bf9 / \u89e3\u7ed1\u7684\u76ee\u6807\u5206\u533a\uff1a",
+    linkSingleChanNote: "\u5355\u8def\u8c03\u5149/\u5f69\u5149\u534f\u8bae\uff08\u9ed8\u8ba4\u5206\u7ec4 0\uff0c\u65e0\u9700\u9009\u62e9\u5206\u533a\uff09",
+    linkStep1Title: "1. \u5148\u5c06\u706f\u5177\u65ad\u7535\uff085 \u79d2\u4ee5\u4e0a\uff09",
+    linkStep1Body: "\u5173\u95ed\u706f\u5177\u7684\u5899\u58c1\u7269\u7406\u5f00\u5173\u6216\u4e3b\u7535\u6e90\uff0c\u7b49\u5f85\u81f3\u5c11 5 \u79d2\u8ba9\u7535\u5bb9\u5b8c\u5168\u653e\u7535\u3002",
+    linkStep2Title: "2. \u70b9\u51fb\u5f00\u59cb\u5e7f\u64ad\u5e76\u7acb\u5373\u901a\u7535",
+    linkStep2BodyPair: "\u70b9\u51fb\u4e0b\u65b9\u5f00\u59cb\u5e7f\u64ad\uff0c\u5e76\u5728 3 \u79d2\u5185\u6253\u5f00\u706f\u5177\u7535\u6e90\u5f00\u5173\u3002\u706f\u5177\u6162\u95ea 3 \u6b21\u5373\u8868\u793a\u914d\u5bf9\u6210\u529f\u3002",
+    linkStep2BodyUnpair: "\u70b9\u51fb\u4e0b\u65b9\u5f00\u59cb\u5e7f\u64ad\uff0c\u5e76\u5728 3 \u79d2\u5185\u6253\u5f00\u706f\u5177\u7535\u6e90\u5f00\u5173\u3002\u706f\u5177\u5feb\u95ea 10 \u6b21\u5373\u8868\u793a\u89e3\u7ed1\u6210\u529f\u3002",
+    linkStartPairBtn: "\uD83D\uDCE1 \u5f00\u59cb 3.5 \u79d2\u8fde\u7eed\u914d\u5bf9\u5e7f\u64ad",
+    linkStartUnpairBtn: "\uD83D\uDCE1 \u5f00\u59cb 3.2 \u79d2\u8fde\u7eed\u89e3\u7ed1\u5e7f\u64ad",
+    linkStopBtn: "\u23F9 \u505c\u6b62\u5e7f\u64ad",
+    linkBroadcastingPair: "\u6b63\u5728\u5411 {hex} \u00B7 {z} \u533a\u8fde\u7eed\u53d1\u9001 2.4 GHz \u914d\u5bf9\u4fe1\u53f7...",
+    linkBroadcastingUnpair: "\u6b63\u5728\u5411 {hex} \u00B7 {z} \u533a\u8fde\u7eed\u53d1\u9001 2.4 GHz \u89e3\u7ed1\u4fe1\u53f7...",
+    linkDonePair: "\u2705 \u914d\u5bf9\u5e7f\u64ad\u5df2\u5b8c\u6210\uff01\u706f\u5177\u662f\u5426\u5df2\u6162\u95ea 3 \u6b21\uff1f\u53ef\u76f4\u63a5\u6d4b\u8bd5\uff1a",
+    linkDoneUnpair: "\u2705 \u89e3\u7ed1\u5e7f\u64ad\u5df2\u5b8c\u6210\uff01\u706f\u5177\u662f\u5426\u5df2\u5feb\u95ea 10 \u6b21\uff1f",
+    linkTestOnBtn: "\u6d4b\u8bd5\u5f00\u706f",
+    linkTestOffBtn: "\u6d4b\u8bd5\u5173\u706f",
+    areaAllTab: "\u5168\u90e8\u533a\u57df",
+    areaIndoorDef: "\u5ba4\u5185\u7a7a\u95f4",
+    areaOutdoorDef: "\u6237\u5916\u4e0e\u56f4\u680f",
+    areaManageBtn: "+ \u7ba1\u7406\u533a\u57df",
+    areaModalTitle: "\u7ba1\u7406\u5bb6\u5ead\u533a\u57df\u5206\u7ec4",
+    areaModalSub: "\u6309\u623f\u95f4\u6216\u6237\u5916\u533a\u57df\u5f52\u7c7b\u9065\u63a7\u5668\u3001\u5899\u58c1\u9762\u677f\u4e0e\u706f\u5177\u5206\u533a",
+    areaInputPlaceholder: "\u8f93\u5165\u65b0\u533a\u57df\u540d\u79f0\uff08\u5982\uff1a\u4e8c\u697c\u3001\u540e\u9662\u3001\u8f66\u5e93\uff09...",
+    areaAddBtn: "\u6dfb\u52a0\u533a\u57df",
+    areaUnassigned: "\u672a\u5206\u7ec4 / \u901a\u7528",
+    subTabRemotes: "\u9065\u63a7\u4e0e\u9762\u677f",
+    subTabZones: "\u5206\u533a\u4e0e\u63a5\u6536\u5668",
+    compactZonesPill: "{n} \u4e2a\u5df2\u914d\u5bf9\u5206\u533a",
+    viewZonesBtn: "\u5206\u533a \u2192",
+    ledModeLabel: "5\u54081\u63a5\u6536\u5668\u6307\u793a\u706f\uff1a",
+    ledModeRgbCct: "\uD83D\uDD35 \u84dd\u706f \u00B7 RGB+CCT (\u4e94\u8def)",
+    ledModeRgbw: "\uD83D\uDFE2 \u7eff\u706f \u00B7 RGBW (\u56db\u8def)",
+    ledModeCct: "\uD83D\uDFE1 \u9ec4\u706f \u00B7 CCT (\u53cc\u8272\u6e29)",
+    ledModeRgb: "\uD83D\uDD34 \u7ea2\u706f \u00B7 RGB (\u4e09\u8def)",
+    ledModeDimmer: "\u26AA \u767d\u706f \u00B7 \u5355\u8def\u8c03\u5149",
+    ledHintRgbCct: "\u5168\u529f\u80fd\uff1a\u8272\u73af + \u9971\u548c\u5ea6 + \u51b7\u6696\u8272\u6e29 + W\u767d\u5149",
+    ledHintRgbw: "\u56db\u8def RGBW \u6a21\u5f0f\uff1a\u8272\u73af + \u9971\u548c\u5ea6(\u6df7\u767d) + W\u7eaf\u767d\uff08\u81ea\u52a8\u5c4f\u853d\u65e0\u6548\u8272\u6e29\u5e76\u8f6c\u4e3a set_white\uff09",
+    ledHintCct: "\u53cc\u8272\u6e29\u6a21\u5f0f\uff1a\u4ec5\u51b7\u6696\u8272\u6e29\u4e0e\u4eae\u5ea6\uff08\u5df2\u5c4f\u853d\u5f69\u5149\u8272\u73af\uff09",
+    ledHintRgb: "\u4e09\u8def RGB \u706f\u5e26\uff1a\u8272\u73af\u3001\u4eae\u5ea6\u4e0e\u52a8\u6001\u6a21\u5f0f\uff08\u5df2\u5c4f\u853d\u8272\u6e29\u4e0e W\uff09",
+    ledHintDimmer: "\u5355\u8def\u8c03\u5149\uff1a\u4ec5\u5f00/\u5173/\u591c\u706f\u4e0e\u4eae\u5ea6\u6ed1\u6761",
+    zonesEmptyArea: "\u5f53\u524d\u533a\u57df\u6682\u65e0\u5df2\u5206\u914d\u7684\u706f\u5177\u5206\u533a\u3002",
+    remotesEmptyArea: "\u5f53\u524d\u533a\u57df\u6682\u65e0\u9065\u63a7\u5668\uff0c\u53ef\u5207\u6362\u81f3\u201c\u5168\u90e8\u533a\u57df\u201d\u8fdb\u884c\u5206\u914d\u3002",
+    areaAssignLabel: "\u6240\u5c5e\u533a\u57df\uff1a",
+    closeBtn: "\u5173\u95ed",
+    kioskGlowOn: "\u591c\u5149\u5f00",
+    kioskGlowOff: "\u591c\u5149",
+    kioskStandardBadge: "\u6807\u51c6\u9762\u677f",
+    kioskStencilBadge: "\u5b9a\u5236\u8d34\u819c",
+    wmWhiteBadge: "\u2600\uFE0F \u767d\u5149 \u00B7 \u8272\u6e29",
+    wmColorBadge: "\uD83C\uDFA8 \u5f69\u5149 \u00B7 \u9971\u548c\u5ea6",
+    wmWhiteTip: "\u5f53\u524d\u6ed1\u6761\u6a21\u5f0f\uff1a\u767d\u5149\u8272\u6e29 CCT\uff08\u89e6\u6478\u8272\u73af\u5207\u6362\u4e3a\u9971\u548c\u5ea6\uff0c\u6216\u70b9\u51fb\u6b64\u5904\u5207\u6362\uff09",
+    wmColorTip: "\u5f53\u524d\u6ed1\u6761\u6a21\u5f0f\uff1a\u5f69\u5149\u9971\u548c\u5ea6\uff08\u6309 W \u952e\u5207\u56de\u767d\u5149\u8272\u6e29\u6a21\u5f0f\uff09",
+    kioskReady: "\u8bf7\u70b9\u51fb\u6309\u952e\u6216\u6ed1\u52a8\u8c03\u8282 \u2014 \u4e0e\u7f51\u5173\u5b9e\u65f6\u540c\u6b65",
+    kioskClosedTitle: "\u7f51\u9875\u9065\u63a7\u5668\u5df2\u5173\u95ed",
+    kioskClosedSub: "\u60a8\u73b0\u5728\u53ef\u4ee5\u76f4\u63a5\u5173\u95ed\u6216\u5212\u8d70\u6b64\u6d4f\u89c8\u5668\u6807\u7b7e\u9875\u3002",
+    kioskReopenBtn: "\u91cd\u65b0\u6253\u5f00\u9065\u63a7\u5668",
+  },
+};
+
+function dashFmt(isZh: boolean, key: string, vars?: Record<string, string | number>): string {
+  const table = isZh ? DASH_I18N.zh : DASH_I18N.en;
+  let out = table[key] ?? DASH_I18N.en[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      out = out.split("{" + k + "}").join(String(v));
+    }
+  }
+  return out;
+}
+
 export default function RemotesPage() {
   const { toast } = useToast();
   const [catalogReady, setCatalogReady] = useState<boolean>(Boolean(window.MiBoxerCatalog));
@@ -163,9 +923,240 @@ export default function RemotesPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeZone, setActiveZone] = useState<number>(1);
   const [zoneBridges, setZoneBridges] = useState<any[]>([]);
+  const [pairedAliasDevIds, setPairedAliasDevIds] = useState<number[]>([]);
+  const [showKeymap, setShowKeymap] = useState<boolean>(true);
+  const [remoteViewMode, setRemoteViewMode] = useState<"dashboard" | "studio">("dashboard");
+  const [showWipRemotes, setShowWipRemotes] = useState<boolean>(false);
+  const [dashHydrated, setDashHydrated] = useState<boolean>(false);
+  const _dashI18nCtx: any = useI18n();
+  const isZh = (() => {
+    const raw = String(_dashI18nCtx?.lang || _dashI18nCtx?.language || _dashI18nCtx?.locale || "").toLowerCase();
+    if (raw) return raw.startsWith("zh");
+    if (typeof _dashI18nCtx?.t === "function") {
+      const probe = String(_dashI18nCtx.t("remotes") || _dashI18nCtx.t("nav.remotes") || "");
+      if (/[\u4e00-\u9fa5]/.test(probe)) return true;
+    }
+    return false;
+  })();
+  const dtx = useCallback((key: string, vars?: Record<string, string | number>) => dashFmt(isZh, key, vars), [isZh]);
+  const [studioMetaMap, setStudioMetaMap] = useState<Record<string, any>>({});
+  const [tilePeelMap, setTilePeelMap] = useState<Record<number, number>>({});
+  const [remoteWorkModeMap, setRemoteWorkModeMap] = useState<Record<number, 'white' | 'color'>>({});
+  const remoteWorkModeRef = useRef<Record<number, 'white' | 'color'>>({});
+  const lastHueByDevRef = useRef<Record<number, number>>({});
+  remoteWorkModeRef.current = remoteWorkModeMap;
+  const kioskCtrlRef = useRef<any>(null);
+  const syncRemoteWorkingMode = useCallback((devId: number, mode: 'white' | 'color', hueDeg?: number) => {
+    // Bidirectional relay sync: link B8 (0x4542) <-> Master FUT089 (0x125C) via relayTargetMap & zoneBridges!
+    const peerIds = new Set<number>([devId]);
+    const rMap = relayTargetMapRef.current || {};
+    if (rMap[devId]) peerIds.add(Number(rMap[devId]));
+    Object.entries(rMap).forEach(([srcIdStr, tgtId]) => {
+      if (Number(tgtId) === devId) peerIds.add(Number(srcIdStr));
+    });
+    const parseAnyDevId = (v: any): number => {
+      if (typeof v === 'number') return v;
+      if (typeof v === 'string' && v.trim()) {
+        const s = v.trim();
+        return s.startsWith('0x') || s.startsWith('0X') ? parseInt(s, 16) : parseInt(s, 10);
+      }
+      return 0;
+    };
+    (zoneBridgesRef.current || []).forEach((zb: any) => {
+      const sId = parseAnyDevId(zb?.source_device_id ?? zb?.source_id);
+      const tId = parseAnyDevId(zb?.target_device_id ?? zb?.target_id);
+      if (sId === devId && tId > 0) peerIds.add(tId);
+      if (tId === devId && sId > 0) peerIds.add(sId);
+    });
+    const peerHexes = new Set<string>();
+    const validPeerIds: number[] = [];
+    peerIds.forEach((id) => {
+      const rm = remotesRef.current.find((x) => x.device_id === id);
+      if (!rm || hasSharedCctSatSlider(rm) || id === devId) {
+        validPeerIds.push(id);
+        if (rm?.hex_id) peerHexes.add(rm.hex_id.toUpperCase());
+      }
+    });
+    validPeerIds.forEach((id) => {
+      remoteWorkModeRef.current[id] = mode;
+      if (typeof hueDeg === 'number' && !Number.isNaN(hueDeg)) {
+        lastHueByDevRef.current[id] = hueDeg;
+      }
+    });
+    setRemoteWorkModeMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      validPeerIds.forEach((id) => { if (next[id] !== mode) { next[id] = mode; changed = true; } });
+      return changed ? next : prev;
+    });
+    const effHue = typeof hueDeg === 'number' ? hueDeg : lastHueByDevRef.current[devId];
+    (window as any).MiLightRemoteStudio?.syncWorkingModeEverywhere?.(validPeerIds, Array.from(peerHexes), mode, effHue);
+    validPeerIds.forEach((id) => {
+      if (typeof effHue === 'number') {
+        dashStageCtrlsRef.current[id]?.setActiveHue?.(effHue);
+        dashBareCtrlsRef.current[id]?.setActiveHue?.(effHue);
+        if (inspectedIdRef.current === id) spotlightCtrlRef.current?.setActiveHue?.(effHue);
+      }
+      dashStageCtrlsRef.current[id]?.setWorkingMode?.(mode);
+      dashBareCtrlsRef.current[id]?.setWorkingMode?.(mode);
+      if (inspectedIdRef.current === id) spotlightCtrlRef.current?.setWorkingMode?.(mode);
+    });
+    if (typeof effHue === 'number') kioskCtrlRef.current?.setActiveHue?.(effHue);
+    kioskCtrlRef.current?.setWorkingMode?.(mode);
+  }, []);
+  // KEEP_ALL_TILES_MORPHED_EFFECT: ensure any newly mounted or re-rendered tile SVG immediately matches remoteWorkModeMap!
+  useEffect(() => {
+    Object.entries(remoteWorkModeMap).forEach(([idStr, mode]) => {
+      const id = Number(idStr);
+      const rem = remotesRef.current.find((r) => r.device_id === id);
+      const hue = lastHueByDevRef.current[id];
+      (window as any).MiLightRemoteStudio?.syncWorkingModeEverywhere?.([id], rem?.hex_id ? [rem.hex_id] : [], mode, hue);
+      dashStageCtrlsRef.current[id]?.setWorkingMode?.(mode);
+      dashBareCtrlsRef.current[id]?.setWorkingMode?.(mode);
+    });
+  }, [remoteWorkModeMap, remotes]);
+  const [tileSurfaceLog, setTileSurfaceLog] = useState<Record<number, {
+    stencil?: { isRf: boolean; en: string; zh: string; ts: number };
+    raw?: { isRf: boolean; en: string; zh: string; ts: number };
+  }>>({});
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
+  const dashBareElsRef = useRef<Record<number, HTMLDivElement | null>>({});
+  const dashBareCtrlsRef = useRef<Record<number, any>>({});
+  const spotlightStageRef = useRef<HTMLDivElement | null>(null);
+  const spotlightCtrlRef = useRef<any>(null);
+  const inspectedIdRef = useRef<number | null>(null);
+  inspectedIdRef.current = inspectedId;
+  const suppressAutoStencilLogRef = useRef<boolean>(false);
+  const [qrPopover, setQrPopover] = useState<{ devId: number; surface: 'stencil' | 'raw' } | null>(null);
+  const [pairModal, setPairModal] = useState<{
+    sourceDevId: number;
+    useOwnId: boolean;
+    mode: "pair" | "unpair";
+    zone: number;
+  } | null>(null);
+  const [pairBroadcastEndMs, setPairBroadcastEndMs] = useState<number>(0);
+  const [pairBroadcastTotalMs, setPairBroadcastTotalMs] = useState<number>(3500);
+  const [pairNowMs, setPairNowMs] = useState<number>(0);
+  const [pairDoneMode, setPairDoneMode] = useState<"pair" | "unpair" | null>(null);
+  const [pairZoneLabels, setPairZoneLabels] = useState<Record<string, string>>({});
+  type ReceiverLedMode = "rgb_cct" | "rgbw" | "cct" | "rgb" | "dimmer";
+  interface HouseAreaDef { id: string; name: string; icon?: string; accent?: AreaAccentKey; }
+  const [editingAreaStyleId, setEditingAreaStyleId] = useState<string | null>(null);
+  const { lightStates, dispatch: dispatchLightState } = useLightState();
+  const [sharedStacksMap, setSharedStacksMap] = useState<Record<string, SharedFixtureStackItem[]>>(() => readLocalZoneStacks());
+  const [fixturePickerTarget, setFixturePickerTarget] = useState<{ devId: number; zone: number; rType: string; title: string } | null>(null);
+  const [pairAliasDraft, setPairAliasDraft] = useState<string>("");
+
+  useEffect(() => {
+    const syncStacks = () => setSharedStacksMap(readLocalZoneStacks());
+    window.addEventListener("miboxer-stacks-updated", syncStacks);
+    window.addEventListener("storage", syncStacks);
+    return () => {
+      window.removeEventListener("miboxer-stacks-updated", syncStacks);
+      window.removeEventListener("storage", syncStacks);
+    };
+  }, []);
+  interface ZoneReceiverProfile { mode?: ReceiverLedMode; area_id?: string; }
+  interface HouseOrgConfig {
+    areas: HouseAreaDef[];
+    remote_areas: Record<string, string>;
+    zone_profiles: Record<string, ZoneReceiverProfile>;
+    zone_stacks?: Record<string, SharedFixtureStackItem[]>;
+  }
+  const [selectedAreaId, setSelectedAreaId] = useState<string>("all");
+  const [dashSubTab, setDashSubTab] = useState<"remotes" | "zones">("remotes");
+  const [areaModalOpen, setAreaModalOpen] = useState<boolean>(false);
+  const [newAreaDraft, setNewAreaDraft] = useState<string>("");
+  const [allAliasEntries, setAllAliasEntries] = useState<Array<{ alias: string; device_id: number; zone: number; device_type: string }>>([]);
+  const houseOrgRef = useRef<HouseOrgConfig>({ areas: [], remote_areas: {}, zone_profiles: {} });
+
+  useEffect(() => {
+    if (!pairModal) return;
+    let cancelled = false;
+    fetch("/aliases")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((aData) => {
+        if (cancelled || !aData || !Array.isArray(aData.aliases)) return;
+        const map: Record<string, string> = {};
+        for (const x of aData.aliases) {
+          const dNum = Number(x.device_id);
+          const gNum = Number(x.group_id);
+          if (dNum > 0 && gNum >= 1 && x.alias) {
+            map[`${dNum}:${gNum}`] = String(x.alias);
+          }
+        }
+        setPairZoneLabels(map);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [pairModal?.sourceDevId]);
+
+  useEffect(() => {
+    if (!pairBroadcastEndMs) return;
+    const iv = window.setInterval(() => {
+      const now = Date.now();
+      setPairNowMs(now);
+      if (now >= pairBroadcastEndMs) {
+        setPairBroadcastEndMs(0);
+        if (pairModal) setPairDoneMode(pairModal.mode);
+      }
+    }, 80);
+    return () => window.clearInterval(iv);
+  }, [pairBroadcastEndMs, pairModal]);
+
+  const openPairModalFor = (devId: number, preferredZone?: number) => {
+    const zInit = preferredZone && preferredZone >= 1 ? preferredZone : 1;
+    setPairDoneMode(null);
+    setPairBroadcastEndMs(0);
+    setPairModal({ sourceDevId: devId, useOwnId: false, mode: "pair", zone: zInit });
+  };
+
+  const stopPairBroadcast = async (targetDevId?: number, remoteType?: string) => {
+    setPairBroadcastEndMs(0);
+    try {
+      await fetch("/api/remotes/virtual_send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: targetDevId ?? 0x125c,
+          remote_type: remoteType ?? "fut089",
+          group_id: 1,
+          action: "pair_abort",
+          value: 0,
+        }),
+      });
+    } catch {}
+  };
+  const [kioskGlow, setKioskGlow] = useState<boolean>(false);
+  const [kioskReadout, setKioskReadout] = useState<string>('');
+  const [kioskClosed, setKioskClosed] = useState<boolean>(false);
+  const sendVirtualTxRef = useRef<any>(null);
+  const kioskStageRef = useRef<HTMLDivElement | null>(null);
+  const kioskReadoutElRef = useRef<HTMLDivElement | null>(null);
+  const [kioskParams, setKioskParams] = useState<{ hexOrId: string; surface: 'stencil' | 'raw' } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sp = new URLSearchParams(window.location.search);
+    const hashQ = window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?')) : '';
+    const hp = new URLSearchParams(hashQ);
+    const wr = sp.get('web_remote') || hp.get('web_remote');
+    const sf = (sp.get('surface') || hp.get('surface') || 'stencil') === 'raw' ? 'raw' : 'stencil';
+    return wr ? { hexOrId: wr, surface: sf } : null;
+  });
+  const buildWebRemoteUrl = useCallback((rem: RegisteredRemote, surface: 'stencil' | 'raw') => {
+    if (typeof window === 'undefined') return '';
+    const origin = window.location.origin;
+    return `${origin}/?web_remote=${encodeURIComponent(rem.hex_id)}&surface=${surface}#/remotes`;
+  }, []);
+  const [aliasCountByDev, setAliasCountByDev] = useState<Record<number, number>>({});
+  const [aliasNamesByDev, setAliasNamesByDev] = useState<Record<number, string[]>>({});
+  const [tileActivity, setTileActivity] = useState<Record<number, { isRf: boolean; text: string; ts: number }>>({});
+  const dashStageElsRef = useRef<Record<number, HTMLDivElement | null>>({});
+  const dashStageCtrlsRef = useRef<Record<number, any>>({});
   const [routingBusy, setRoutingBusy] = useState<boolean>(false);
   const [relayTargetMap, setRelayTargetMap] = useState<Record<number, number>>({});
   const zoneBridgesRef = useRef<any[]>([]);
+  const relayTargetMapRef = useRef<Record<number, number>>({});
+  relayTargetMapRef.current = relayTargetMap;
   zoneBridgesRef.current = zoneBridges;
   const [lastRf, setLastRf] = useState<RemoteEventItem | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
@@ -292,35 +1283,31 @@ export default function RemotesPage() {
       .mbx-seg-hit.fire-ui {
         fill: rgba(245, 158, 11, 0.65) !important; stroke: #d97706 !important; stroke-width: 3px !important;
       }
+    
+      [data-dash-mini-stage] > div {
+        min-height: 0 !important;
+        max-height: 126px !important;
+        height: 126px !important;
+        width: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        overflow: hidden !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      [data-dash-mini-stage] svg {
+        min-height: 0 !important;
+        max-height: 122px !important;
+        max-width: 96px !important;
+        width: auto !important;
+        height: auto !important;
+        display: block !important;
+        margin: 0 auto !important;
+        flex-shrink: 0 !important;
+      }
     `;
     document.head.appendChild(st);
-  }, []);
-
-  useEffect(() => {
-    if (window.MiBoxerCatalog) {
-      setCatalogReady(true);
-      return;
-    }
-    const loadScript = (src: string) =>
-      new Promise<void>((resolve) => {
-        const s = document.createElement("script");
-        s.src = src;
-        s.async = false;
-        s.onload = () => resolve();
-        s.onerror = () => resolve();
-        document.head.appendChild(s);
-      });
-    (async () => {
-      for (let attempt = 0; attempt < 3 && !window.MiBoxerCatalog; attempt++) {
-        await loadScript(`/miboxer_catalog.js?v=v15_${attempt}`);
-      }
-      for (let attempt = 0; attempt < 3 && !(window as any).MiLightRemoteStudio; attempt++) {
-        await loadScript(`/remote-studio.js?v=v15_${attempt}`);
-      }
-      await window.MiBoxerCatalog?.syncCustomModelsFromHub?.("");
-      setCatalogReady(true);
-      setCatalogTick((t) => t + 1);
-    })();
   }, []);
 
   const loadRemotes = useCallback(async () => {
@@ -353,7 +1340,38 @@ export default function RemotesPage() {
   }, []);
 
   useEffect(() => {
-    loadRemotes();
+    let cancelled = false;
+    const loadScript = (url: string) =>
+      new Promise<boolean>((resolve) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.async = false;
+        s.onload = () => resolve(true);
+        s.onerror = () => { s.remove(); resolve(false); };
+        document.head.appendChild(s);
+      });
+    (async () => {
+      // Step 1: Load catalog & studio JS sequentially (prevents saturating ESP32 lwIP socket backlog!)
+      if (!window.MiBoxerCatalog) {
+        for (let attempt = 0; attempt < 3 && !window.MiBoxerCatalog; attempt++) {
+          await loadScript("/miboxer_catalog.js?v=v32");
+          if (!window.MiBoxerCatalog) await new Promise((r) => setTimeout(r, 180));
+        }
+      }
+      if (!(window as any).MiLightRemoteStudio) {
+        for (let attempt = 0; attempt < 3 && !(window as any).MiLightRemoteStudio; attempt++) {
+          await loadScript("/remote-studio.js?v=v32");
+          if (!(window as any).MiLightRemoteStudio) await new Promise((r) => setTimeout(r, 180));
+        }
+      }
+      await window.MiBoxerCatalog?.syncCustomModelsFromHub?.("");
+      if (cancelled) return;
+      setCatalogReady(true);
+      setCatalogTick((t) => t + 1);
+      // Step 2: Load /api/remotes AFTER scripts finish so zero sockets collide
+      await loadRemotes();
+    })();
+    return () => { cancelled = true; };
   }, [loadRemotes]);
 
   const currentRemote = remotes.find((r) => r.device_id === selectedId) || null;
@@ -408,6 +1426,117 @@ export default function RemotesPage() {
       catalogModels[0]
     : null;
 
+  const formatRawActionBilingual = useCallback((action: string, val: number | undefined, z: number, shell: string, isRf: boolean) => {
+    const mk = (langZh: boolean) => {
+      const srcTag = dashFmt(langZh, isRf ? 'srcRf' : 'srcClick');
+      const zTag = dashFmt(langZh, 'zoneShort', { z });
+      const head = dashFmt(langZh, 'interpRawTag', { shell }) + ` [${srcTag}] ${zTag} \u2192 `;
+      const a = String(action || '').toLowerCase();
+      const v = val !== undefined && val !== -1 ? Number(val) : 0;
+      if (a === 'hue') return head + dashFmt(langZh, 'actHue', { val: mbxHsvToClockDeg(v) });
+      if (a === 'brightness' || a === 'level') return head + dashFmt(langZh, 'actBri', { val: Math.round(v) });
+      if (a === 'kelvin' || a === 'color_temp' || a === 'cct') return head + dashFmt(langZh, 'actCct', { val: Math.round(v) });
+      if (a === 'saturation') return head + dashFmt(langZh, 'actSat', { val: Math.round(v) });
+      if (a === 'on' || a === 'zone_on') return head + dashFmt(langZh, 'actOn');
+      if (a === 'off' || a === 'zone_off') return head + dashFmt(langZh, 'actOff');
+      if (a === 'white' || a === 'set_white') return head + dashFmt(langZh, 'actWhite');
+      if (a === 'night_mode' || a === 'night') return head + dashFmt(langZh, 'actNight');
+      if (a === 'mode') return head + dashFmt(langZh, 'actMode', { val: v });
+      if (a === 'mode_speed_up' || a === 'speed_up') return head + dashFmt(langZh, 'actSpeedUp');
+      if (a === 'mode_speed_down' || a === 'speed_down') return head + dashFmt(langZh, 'actSpeedDown');
+      return head + `${action}${val !== undefined && val !== -1 ? ` (${val})` : ''}`;
+    };
+    return { en: mk(false), zh: mk(true) };
+  }, []);
+
+  const formatStencilActionBilingual = useCallback((action: string, val: number | undefined, z: number, label: string | undefined, isRf: boolean) => {
+    const mk = (langZh: boolean) => {
+      const srcTag = dashFmt(langZh, isRf ? 'srcRf' : 'srcClick');
+      const zTag = dashFmt(langZh, 'zoneShort', { z });
+      const head = dashFmt(langZh, 'interpStencilTag') + ` [${srcTag}] ${zTag} \u2192 `;
+      const segM = String(action || '').match(/^(hue|cct|bri|sat)_seg_(\d+)$/i);
+      if (segM) {
+        const surfMapEn: Record<string, string> = { hue: 'Hue', cct: 'CCT', bri: 'Bri', sat: 'Sat' };
+        const surfMapZh: Record<string, string> = { hue: '\u8272\u73af', cct: '\u8272\u6e29', bri: '\u4eae\u5ea6', sat: '\u9971\u548c\u5ea6' };
+        const sk = segM[1].toLowerCase();
+        const surf = langZh ? (surfMapZh[sk] || sk) : (surfMapEn[sk] || sk);
+        return head + dashFmt(langZh, 'actSlice', { surface: surf, idx: segM[2], label: label || action });
+      }
+      if (label) return head + dashFmt(langZh, 'actPad', { label, act: action });
+      return head + `${action}${val !== undefined && val !== -1 ? ` (${val})` : ''}`;
+    };
+    return { en: mk(false), zh: mk(true) };
+  }, []);
+
+  const pulseMiniTile = useCallback((devId: number, action: string, zone: number, isRf: boolean, val?: number, label?: string, surfaceHint?: 'stencil' | 'raw') => {
+    // AUTO_SYNC_DUAL_SLIDER_MODE: mirror physical B8/FUT089 MCU mode + sync active ring hue to Saturation slider!
+    const _remObj = remotesRef.current.find((x) => x.device_id === devId);
+    const _actStr = String(action || '');
+    const _valNum = Number(val ?? 0);
+    const _rfFlag = Boolean(isRf);
+    const _surfStr = typeof surfaceHint === 'string' ? surfaceHint : '';
+    if (_remObj && hasSharedCctSatSlider(_remObj)) {
+      const _ringSegOn = Boolean(_remObj.touch_zones?.hue_ring?.enabled);
+      const _barSegOn  = Boolean(_remObj.touch_zones?.cct_bar?.enabled || _remObj.touch_zones?.sat_bar?.enabled);
+      if (_actStr === 'hue' && (!_ringSegOn || _surfStr === 'raw')) {
+        syncRemoteWorkingMode(devId, 'color', _valNum);
+      } else if (_actStr === 'set_white' || _actStr === 'white') {
+        syncRemoteWorkingMode(devId, 'white');
+      } else if (_rfFlag && !_barSegOn && _actStr === 'saturation') {
+        syncRemoteWorkingMode(devId, 'color');
+      } else if (_rfFlag && !_barSegOn && (_actStr === 'color_temp' || _actStr === 'kelvin')) {
+        syncRemoteWorkingMode(devId, 'white');
+      }
+    }
+    const rem = remotesRef.current.find((r) => r.device_id === devId);
+    const vm = String(rem?.visual_model || 'MiLight');
+    const shell = vm.replace(/^CUST_/, '').split('_')[0] || 'MiLight';
+    const summary = `${isRf ? 'RF' : 'UI'} Z${zone} \u00B7 ${label || action}${val !== undefined && val !== -1 && !label ? ` (${val})` : ''}`;
+    setTileActivity((prev) => ({ ...prev, [devId]: { isRf, text: summary, ts: Date.now() } }));
+
+    const wAny = window as any;
+    const Cat = wAny.MiBoxerCatalog;
+    const catMod = Cat?.MODELS?.find((m: any) => m.id === vm);
+    const effTz = rem?.touch_zones || catMod?.touchZones || catMod?.touch_zones;
+    const isStencilRem = Boolean(vm.startsWith('CUST_') || catMod?.isCustom || rem?.facia || (effTz && (effTz.hue_ring?.enabled || effTz.cct_bar?.enabled || effTz.bri_bar?.enabled || effTz.sat_bar?.enabled)));
+
+    if (surfaceHint === 'raw' || !isStencilRem) {
+      const rawTxt = formatRawActionBilingual(action, val, zone, shell, isRf);
+      setTileSurfaceLog((prev) => ({ ...prev, [devId]: { ...prev[devId], raw: { isRf, ...rawTxt, ts: Date.now() } } }));
+      const bareCtrl = dashBareCtrlsRef.current[devId] || dashStageCtrlsRef.current[devId];
+      if (bareCtrl?.pulseAction) bareCtrl.pulseAction(action, zone, isRf, val);
+      return;
+    }
+
+    if (suppressAutoStencilLogRef.current && surfaceHint !== 'stencil') return;
+
+    // Resolve Stencil interpretation AND underlying Raw Mi-Light equivalent simultaneously!
+    let stAct = action;
+    let stVal = val;
+    let stLbl = label;
+    if (!stLbl && wAny.MiLightRemoteStudio?.resolvePhysicalToCustomAction && effTz) {
+      const conv = wAny.MiLightRemoteStudio.resolvePhysicalToCustomAction(action, val ?? -1, zone, effTz, rem?.calibration);
+      if (conv?.converted) { stAct = conv.action; stVal = conv.value; stLbl = conv.label; }
+    }
+    let rawAct = action;
+    let rawVal = val;
+    if (/^(hue|cct|bri|sat)_seg_\d+$/i.test(stAct) && wAny.MiLightRemoteStudio?.resolveCustomToPhysicalAction && effTz) {
+      const rev = wAny.MiLightRemoteStudio.resolveCustomToPhysicalAction(stAct, stVal, zone, effTz, rem?.calibration);
+      if (rev?.action) { rawAct = rev.action; rawVal = rev.value; }
+    }
+    const stTxt = formatStencilActionBilingual(stAct, stVal, zone, stLbl, isRf);
+    const rwTxt = formatRawActionBilingual(rawAct, rawVal, zone, shell, isRf);
+    setTileSurfaceLog((prev) => ({
+      ...prev,
+      [devId]: {
+        stencil: { isRf, ...stTxt, ts: Date.now() },
+        raw: { isRf, ...rwTxt, ts: Date.now() },
+      },
+    }));
+    if (dashStageCtrlsRef.current[devId]?.pulseAction) dashStageCtrlsRef.current[devId].pulseAction(stAct, zone, isRf, stVal);
+    if (dashBareCtrlsRef.current[devId]?.pulseAction) dashBareCtrlsRef.current[devId].pulseAction(rawAct, zone, isRf, rawVal);
+  }, [formatRawActionBilingual, formatStencilActionBilingual]);
+
   const pulseFaceplate = useCallback((action: string, zone: number, isRf: boolean, val?: number) => {
     if (companionCtrlRef.current && companionCtrlRef.current.pulseAction && linkedPartner) {
       const wAny = window as any;
@@ -460,12 +1589,58 @@ export default function RemotesPage() {
 
   const sendVirtualTx = useCallback(
     async (action: string, value: number, zoneOverride?: number, remOverride?: RegisteredRemote | null, customLabel?: string) => {
+    // HARD_DUAL_SLIDER_FIREWALL: impossible for shared slider to emit CCT while in Color mode (or Sat while in White mode)!
+    const _txTarget = remOverride || currentRemote;
+    if (_txTarget && hasSharedCctSatSlider(_txTarget)) {
+      const _hasSegBar = Boolean(_txTarget.touch_zones?.cct_bar?.enabled || _txTarget.touch_zones?.sat_bar?.enabled);
+      if (!_hasSegBar) {
+        const _wm = remoteWorkModeRef.current[_txTarget.device_id] || 'white';
+        if (_wm === 'color' && (action === 'kelvin' || action === 'color_temp')) action = 'saturation';
+        else if (_wm === 'white' && action === 'saturation') action = 'kelvin';
+      }
+    }
       const rem = remOverride ?? currentRemote;
       if (!rem) return;
       const z = zoneOverride !== undefined ? zoneOverride : activeZoneRef.current;
-      const apiAction = action === "kelvin" ? "color_temp" : action;
+      const _rbTx = zoneBridgesRef.current.find((b: any) => Number(b.source_device_id) === rem.device_id && Number(b.target_device_id) !== rem.device_id);
+      const _effDevId = _rbTx ? Number(_rbTx.target_device_id) : rem.device_id;
+      const _zKey = `${_effDevId}:${z}`;
+      const _explicitMode = houseOrgRef.current.zone_profiles?.[_zKey]?.mode;
+      if (_explicitMode && z >= 1) {
+        if (_explicitMode === "rgbw") {
+          if (action === "kelvin" || action === "color_temp") {
+            action = "set_white";
+            value = 0;
+          }
+        } else if (_explicitMode === "cct") {
+          if (action === "hue" || action === "saturation" || action === "mode" || action === "next_mode") {
+            return;
+          }
+          if (action === "white" || action === "set_white") {
+            action = "color_temp";
+            value = 50;
+          }
+        } else if (_explicitMode === "rgb") {
+          if (action === "kelvin" || action === "color_temp" || action === "white" || action === "set_white") {
+            return;
+          }
+        } else if (_explicitMode === "dimmer") {
+          if (action === "hue" || action === "saturation" || action === "kelvin" || action === "color_temp" || action === "mode" || action === "next_mode") {
+            return;
+          }
+        }
+      }
+      const apiAction =
+        action === "kelvin" ? "color_temp" :
+        action === "zone_on" ? "on" :
+        action === "zone_off" ? "off" :
+        action === "white" ? "set_white" :
+        action === "night" ? "night_mode" : action;
       localUiSuppressRef.current[`${rem.device_id}:${z}:${apiAction}`] = Date.now();
       pulseFaceplate(apiAction, z, false, value);
+      pulseMiniTile(rem.device_id, apiAction, z, false, value, customLabel);
+      const rBridge = zoneBridgesRef.current.find((b: any) => Number(b.source_device_id) === rem.device_id && Number(b.target_device_id) !== rem.device_id);
+      if (rBridge) pulseMiniTile(Number(rBridge.target_device_id), apiAction, z, false, value, 'Relayed ' + (customLabel || apiAction));
       const stamp = new Date().toLocaleTimeString();
       setSvgCaption(`[Virtual UI] Zone ${z} → ${customLabel ? `${apiAction} ("${customLabel}")` : `${apiAction}(${value})`}`);
       setLogs((prev) => [
@@ -474,7 +1649,8 @@ export default function RemotesPage() {
       ]);
 
       try {
-        await fetch("/api/remotes/virtual_send", {
+        await fetch(`${window.location.origin}/api/remotes/virtual_send`, {
+          keepalive: true,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -566,6 +1742,8 @@ export default function RemotesPage() {
       stageCtrlRef.current = wAny.MiLightRemoteStudio.mountInteractiveStage(stage, {
         model: currentCatalogModel,
         uid: `hub_${currentRemote.device_id}`,
+        workingMode: remoteWorkModeRef.current[currentRemote.device_id] || 'white',
+        onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(currentRemote.device_id, m),
         maxHeight: "clamp(370px, 56vh, 600px)",
         facia: currentRemote.facia,
         touchZones: currentRemote.touch_zones,
@@ -601,7 +1779,7 @@ export default function RemotesPage() {
     const zBit = activeZone < 16 ? 1 << activeZone : 0x8000;
 
     // Helper: Draw Segmented Ring Overlay directly onto the SVG Color Wheel!
-    if (svgEl && tz.hue_ring.enabled && (tz.hue_ring.zoneMask & zBit)) {
+    if (svgEl && tz.hue_ring.enabled && (tz.hue_ring.zone_mask & zBit)) {
       const hueEl = svgEl.querySelector('.mbx-hit[data-act="hue"]') as SVGGraphicsElement | null;
       if (hueEl) {
         const bb = hueEl.getBBox();
@@ -663,7 +1841,7 @@ export default function RemotesPage() {
 
     // Helper: Draw Segmented Bar Overlays onto CCT / Saturation / Brightness sliders!
     const drawBarSegments = (selector: string, cfg: SurfaceSegmentConfig, prefixAct: string) => {
-      if (!svgEl || !cfg.enabled || !(cfg.zoneMask & zBit)) return;
+      if (!svgEl || !cfg.enabled || !(cfg.zone_mask & zBit)) return;
       const barEl = svgEl.querySelector(selector) as SVGGraphicsElement | null;
       if (!barEl) return;
       const bb = barEl.getBBox();
@@ -787,7 +1965,250 @@ export default function RemotesPage() {
         sendVirtualTx(act, val, zNext, currentRemote);
       };
     });
-  }, [catalogReady, currentCatalogModel, currentRemote, activeZone, sendVirtualTx]);
+  }, [catalogReady, currentCatalogModel, currentRemote, activeZone, sendVirtualTx, remoteViewMode]);
+
+  // MOUNT_DASHBOARD_MINI_SVGS: Render FULL Stencil Artwork (model=baseMod + facia=effFacia) on Top & Bare Factory Mi-Light Underneath!
+  useEffect(() => {
+    if (remoteViewMode !== 'dashboard' || kioskParams || !catalogReady || !dashHydrated || !window.MiBoxerCatalog) return;
+    const wAny = window as any;
+    const Cat = window.MiBoxerCatalog as any;
+    const timer = setTimeout(() => {
+      for (const rem of remotes) {
+        const el = dashStageElsRef.current[rem.device_id];
+        const bareEl = dashBareElsRef.current[rem.device_id];
+        const linkedCust = remotes.find((c) => c.linked_device_id === rem.device_id && areRemotesCompat(c, rem)) || null;
+        const linkedPhys = rem.linked_device_id ? remotes.find((p) => p.device_id === rem.linked_device_id) : null;
+        const srcRem: any = linkedCust || rem;
+        const spec = resolveStencilSpec(srcRem, Cat, studioMetaMap);
+        if (!spec.baseMod) continue;
+
+        // A. Top Stage: pass model = spec.baseMod + facia = spec.effFacia + touchZones = spec.effTz (exact same contract as Web Remote!)
+        if (el) {
+          if (wAny.MiLightRemoteStudio?.mountInteractiveStage) {
+            const ctrl = wAny.MiLightRemoteStudio.mountInteractiveStage(el, {
+              model: spec.baseMod,
+              uid: `dash_${rem.device_id}`,
+              workingMode: remoteWorkModeRef.current[rem.device_id] || 'white',
+              onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(rem.device_id, m),
+              maxHeight: '122px',
+              squareHeight: '116px',
+              facia: spec.effFacia,
+              touchZones: spec.effTz,
+              calibration: spec.effCal,
+              activeZone: 1,
+              editMode: false,
+              onAction: (act: string, val: number, z: number, lbl?: string) => {
+                pulseMiniTile(rem.device_id, act, z !== undefined ? z : 1, false, val, lbl, spec.effFacia || spec.effTz ? 'stencil' : 'raw');
+                suppressAutoStencilLogRef.current = true;
+                sendVirtualTx(act, val, z !== undefined ? z : 1, rem, lbl).finally(() => { suppressAutoStencilLogRef.current = false; });
+              },
+            });
+            dashStageCtrlsRef.current[rem.device_id] = ctrl;
+            const _initMode = remoteWorkModeRef.current[rem.device_id] || 'white';
+            const _initHue  = lastHueByDevRef.current[rem.device_id];
+            if (typeof _initHue === 'number') ctrl?.setActiveHue?.(_initHue);
+            ctrl?.setWorkingMode?.(_initMode);
+          } else {
+            el.innerHTML = Cat.renderModelSvg(spec.baseMod, { size: 'small', uid: `dash_${rem.device_id}` });
+          }
+        }
+
+        // B. Underneath Peeled Stage: only mount on Stencil tiles that actually have a Peel layer (cuts SVG mount time in half!)
+        const isTileStencil = Boolean(spec.effFacia || String(srcRem?.visual_model || '').startsWith('CUST_'));
+        if (bareEl && isTileStencil) {
+          if (wAny.MiLightRemoteStudio?.mountInteractiveStage) {
+            const bareCtrl = wAny.MiLightRemoteStudio.mountInteractiveStage(bareEl, {
+              model: spec.baseMod,
+              uid: `dash_bare_${rem.device_id}`,
+              workingMode: remoteWorkModeRef.current[rem.device_id] || 'white',
+              onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(rem.device_id, m),
+              maxHeight: '122px',
+              squareHeight: '116px',
+              facia: undefined,
+              touchZones: undefined,
+              calibration: linkedPhys?.calibration || spec.effCal,
+              activeZone: 1,
+              editMode: false,
+              onAction: (rawAct: string, rawVal: number, z: number) => {
+                pulseMiniTile(rem.device_id, rawAct, z !== undefined ? z : 1, false, rawVal, undefined, 'raw');
+                suppressAutoStencilLogRef.current = true;
+                sendVirtualTx(rawAct, rawVal, z !== undefined ? z : 1, linkedPhys || rem, undefined).finally(() => { suppressAutoStencilLogRef.current = false; });
+              },
+            });
+            dashBareCtrlsRef.current[rem.device_id] = bareCtrl;
+          } else {
+            bareEl.innerHTML = Cat.renderModelSvg(spec.baseMod, { size: 'small', uid: `dash_bare_${rem.device_id}` });
+          }
+        }
+      }
+    }, 15);
+    return () => clearTimeout(timer);
+  }, [remoteViewMode, kioskParams, catalogReady, dashHydrated, remotes, catalogModels, catalogTick, studioMetaMap, sendVirtualTx, pulseMiniTile, showWipRemotes]);
+
+  // Mount Read-Only View Modal Stage (Single Native Blue Peel Bar, Compact Zero-Scroll Height!)
+  useEffect(() => {
+    const stage = spotlightStageRef.current;
+    if (!stage || inspectedId === null || !catalogReady || !window.MiBoxerCatalog) return;
+    const rem = remotes.find((r) => r.device_id === inspectedId);
+    if (!rem) return;
+    const wAny = window as any;
+    const Cat = window.MiBoxerCatalog as any;
+    const spec = resolveStencilSpec(rem, Cat, studioMetaMap);
+    const linkedPhys = rem.linked_device_id ? remotes.find((p) => p.device_id === rem.linked_device_id) : null;
+    const isSt = Boolean(spec.effFacia || String(rem.visual_model || '').startsWith('CUST_'));
+    const initPeel = tilePeelMap[rem.device_id] || 0;
+
+    if (isSt && wAny.MiLightRemoteStudio?.mountPeelableStage) {
+      const ctrl = wAny.MiLightRemoteStudio.mountPeelableStage(stage, {
+        overlayModel: spec.overlayMod,
+        physicalModel: spec.baseMod,
+        uid: `spot_peel_${rem.device_id}`,
+        workingMode: remoteWorkModeRef.current[rem.device_id] || 'white',
+        onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(rem.device_id, m),
+        maxHeight: '305px',
+        squareHeight: '285px',
+        initialPeelPct: initPeel,
+        facia: spec.effFacia,
+        touchZones: spec.effTz,
+        calibration: spec.effCal,
+        physicalCalibration: linkedPhys?.calibration || spec.effCal,
+        activeZone: 1,
+        linkedBadgeText: linkedPhys ? `${rem.hex_id} \u2192 ${linkedPhys.hex_id}` : `${rem.hex_id} (${spec.baseMod?.id || spec.baseId})`,
+        onCustomAction: (act: string, val: number, z: number, lbl?: string) => {
+          pulseMiniTile(rem.device_id, act, z !== undefined ? z : 1, false, val, lbl, 'stencil');
+          suppressAutoStencilLogRef.current = true;
+          sendVirtualTx(act, val, z !== undefined ? z : 1, rem, lbl).finally(() => { suppressAutoStencilLogRef.current = false; });
+        },
+        onPhysicalAction: (rawAct: string, rawVal: number, z: number) => {
+          pulseMiniTile(rem.device_id, rawAct, z !== undefined ? z : 1, false, rawVal, undefined, 'raw');
+          suppressAutoStencilLogRef.current = true;
+          sendVirtualTx(rawAct, rawVal, z !== undefined ? z : 1, linkedPhys || rem, undefined).finally(() => { suppressAutoStencilLogRef.current = false; });
+        },
+      });
+      spotlightCtrlRef.current = ctrl;
+    } else if (wAny.MiLightRemoteStudio?.mountInteractiveStage) {
+      spotlightCtrlRef.current = wAny.MiLightRemoteStudio.mountInteractiveStage(stage, {
+        model: spec.baseMod,
+        uid: `spot_${rem.device_id}`,
+        workingMode: remoteWorkModeRef.current[rem.device_id] || 'white',
+        onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(rem.device_id, m),
+        maxHeight: '320px',
+        squareHeight: '295px',
+        facia: spec.effFacia,
+        touchZones: spec.effTz,
+        calibration: spec.effCal,
+        activeZone: 1,
+        editMode: false,
+        onAction: (act: string, val: number, z: number, lbl?: string) => {
+          pulseMiniTile(rem.device_id, act, z !== undefined ? z : 1, false, val, lbl, 'raw');
+          suppressAutoStencilLogRef.current = true;
+          sendVirtualTx(act, val, z !== undefined ? z : 1, rem, lbl).finally(() => { suppressAutoStencilLogRef.current = false; });
+        },
+      });
+    }
+    stage.querySelectorAll('svg').forEach((svg: SVGSVGElement) => { svg.style.minHeight = '0px'; });
+  }, [inspectedId, catalogReady, remotes, studioMetaMap, sendVirtualTx, pulseMiniTile]);
+
+  // Mount Standalone Multi-Phone Fullscreen Web Remote (?web_remote=0xHEX&surface=stencil|raw)
+  useEffect(() => {
+    const stage = kioskStageRef.current;
+    if (!stage || !kioskParams || kioskClosed || !catalogReady || !window.MiBoxerCatalog || remotes.length === 0) return;
+    const q = kioskParams.hexOrId.toUpperCase();
+    const rem = remotes.find((r) => r.hex_id.toUpperCase() === q || String(r.device_id) === q);
+    if (!rem) return;
+    const wAny = window as any;
+    const Cat = window.MiBoxerCatalog as any;
+    const spec = resolveStencilSpec(rem, Cat, studioMetaMap);
+    const linkedPhys = rem.linked_device_id ? remotes.find((p) => p.device_id === rem.linked_device_id) : null;
+    const isRawMode = kioskParams.surface === 'raw';
+    const faciaForKiosk = isRawMode
+      ? undefined
+      : kioskGlow && spec.effFacia
+      ? { ...spec.effFacia, enabled: true, luminous: { enabled: true, border: true, header: true, slots: true } }
+      : spec.effFacia;
+    let currentKioskZone = 1;
+    if (wAny.MiLightRemoteStudio?.mountInteractiveStage) {
+      kioskCtrlRef.current = wAny.MiLightRemoteStudio.mountInteractiveStage(stage, {
+        model: spec.baseMod,
+        uid: `kiosk_${rem.device_id}_${kioskParams.surface}`,
+        workingMode: remoteWorkModeRef.current[rem.device_id] || 'white',
+        onWorkingModeChange: (m: 'white' | 'color') => syncRemoteWorkingMode(rem.device_id, m),
+        maxHeight: 'min(74dvh, 640px)',
+        squareHeight: 'min(68dvh, 520px)',
+        facia: faciaForKiosk,
+        touchZones: isRawMode ? undefined : spec.effTz,
+        calibration: isRawMode ? (linkedPhys?.calibration || spec.effCal) : spec.effCal,
+        luminousPreview: !isRawMode && kioskGlow,
+        pinTouchPuck: true,
+        hasBoundDevice: true,
+        activeZone: 1,
+        editMode: false,
+        onZoneChange: (nz: number) => {
+          currentKioskZone = Number(nz);
+        },
+        onAction: async (act: string, val: number, z: number, lbl?: string) => {
+          const zoneNum = z !== undefined && z !== null ? Number(z) : currentKioskZone;
+          currentKioskZone = zoneNum;
+          const targetRem = isRawMode ? (linkedPhys || rem) : rem;
+          const shell = String(spec.baseMod?.id || 'MiLight');
+          let normAct =
+            act === 'kelvin' ? 'color_temp' :
+            act === 'zone_on' || act === 'zone' ? 'on' :
+            act === 'zone_off' ? 'off' :
+            act === 'white' ? 'set_white' :
+            act === 'night' ? 'night_mode' : act;
+          // Sync Kiosk working mode & dual-slider firewall identically to Dashboard tiles!
+          if (hasSharedCctSatSlider(targetRem)) {
+            const ringSegOn = !isRawMode && Boolean(spec.effTz?.hue_ring?.enabled);
+            const barSegOn  = !isRawMode && Boolean(spec.effTz?.cct_bar?.enabled || spec.effTz?.sat_bar?.enabled);
+            if (normAct === 'hue' && !ringSegOn) {
+              syncRemoteWorkingMode(targetRem.device_id, 'color', Number(val ?? 0));
+            } else if (normAct === 'set_white') {
+              syncRemoteWorkingMode(targetRem.device_id, 'white');
+            } else if (!barSegOn) {
+              const curWm = remoteWorkModeRef.current[targetRem.device_id] || 'white';
+              if (curWm === 'color' && normAct === 'color_temp') normAct = 'saturation';
+              else if (curWm === 'white' && normAct === 'saturation') normAct = 'color_temp';
+            }
+          }
+          const msg = isRawMode
+            ? formatRawActionBilingual(normAct, val, zoneNum, shell, false)
+            : formatStencilActionBilingual(normAct, val, zoneNum, lbl, false);
+          const txt = isZh ? msg.zh : msg.en;
+          if (kioskReadoutElRef.current) kioskReadoutElRef.current.textContent = txt + ' \u2026';
+          try {
+            const r = await fetch(`${window.location.origin}/api/remotes/virtual_send`, {
+              method: 'POST',
+              keepalive: true,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                device_id: targetRem.device_id,
+                remote_type: targetRem.remote_type,
+                group_id: zoneNum,
+                action: normAct,
+                value: Number(val ?? 0),
+              }),
+            });
+            if (kioskReadoutElRef.current) {
+              kioskReadoutElRef.current.textContent = r.ok ? `${txt} \u2713` : `${txt} [HTTP ${r.status}]`;
+            }
+          } catch (err: any) {
+            if (kioskReadoutElRef.current) {
+              kioskReadoutElRef.current.textContent = `${txt} [Net Error]`;
+            }
+          }
+        },
+      });
+      const _kTargetId = (isRawMode ? (linkedPhys || rem) : rem).device_id;
+      const _kHue = lastHueByDevRef.current[_kTargetId];
+      const _kMode = remoteWorkModeRef.current[_kTargetId] || 'white';
+      if (typeof _kHue === 'number') kioskCtrlRef.current?.setActiveHue?.(_kHue);
+      kioskCtrlRef.current?.setWorkingMode?.(_kMode);
+      stage.querySelectorAll('svg').forEach((svg: SVGSVGElement) => {
+        svg.style.touchAction = 'none';
+      });
+    }
+  }, [kioskParams, kioskClosed, kioskGlow, catalogReady, remotes, studioMetaMap, isZh, formatRawActionBilingual, formatStencilActionBilingual]);
 
   // Poll /api/remotes/last_seen @ 320ms
   useEffect(() => {
@@ -895,6 +2316,17 @@ export default function RemotesPage() {
             }
           }
 
+          // DASHBOARD_ALL_REMOTE_PULSE
+          pulseMiniTile(ev.device_id, ev.action, ev.group_id, !isVirtual, ev.value, ev.label);
+          const evRelay = zoneBridgesRef.current.find((b: any) => Number(b.source_device_id) === ev.device_id && Number(b.target_device_id) !== ev.device_id);
+          if (evRelay && !isVirtual) {
+            pulseMiniTile(Number(evRelay.target_device_id), ev.action, ev.group_id, true, ev.value, 'Relayed from ' + ev.hex_id);
+          }
+          for (const rLinked of remotesRef.current) {
+            if (rLinked.linked_device_id === ev.device_id) {
+              pulseMiniTile(rLinked.device_id, ev.action, ev.group_id, !isVirtual, ev.value, ev.label);
+            }
+          }
           const selRem = remotesRef.current.find((r) => r.device_id === selectedIdRef.current);
           const evRem = remotesRef.current.find((r) => r.device_id === ev.device_id);
           const isDirect = ev.device_id === selectedIdRef.current;
@@ -1121,25 +2553,184 @@ export default function RemotesPage() {
   const activeZoneBit = activeZone < 16 ? 1 << activeZone : 0x8000;
   const activeSegmentedBadges = curTz
     ? [
-        curTz.hue_ring.enabled && (curTz.hue_ring.zoneMask & activeZoneBit) ? `Wheel: ${curTz.hue_ring.segments} Slices` : null,
-        curTz.cct_bar.enabled && (curTz.cct_bar.zoneMask & activeZoneBit) ? `CCT: ${curTz.cct_bar.segments} Slots` : null,
-        curTz.sat_bar.enabled && (curTz.sat_bar.zoneMask & activeZoneBit) ? `Sat: ${curTz.sat_bar.segments} Slots` : null,
-        curTz.bri_bar.enabled && (curTz.bri_bar.zoneMask & activeZoneBit) ? `Bri: ${curTz.bri_bar.segments} Slots` : null,
+        curTz.hue_ring.enabled && (curTz.hue_ring.zone_mask & activeZoneBit) ? `Wheel: ${curTz.hue_ring.segments} Slices` : null,
+        curTz.cct_bar.enabled && (curTz.cct_bar.zone_mask & activeZoneBit) ? `CCT: ${curTz.cct_bar.segments} Slots` : null,
+        curTz.sat_bar.enabled && (curTz.sat_bar.zone_mask & activeZoneBit) ? `Sat: ${curTz.sat_bar.segments} Slots` : null,
+        curTz.bri_bar.enabled && (curTz.bri_bar.zone_mask & activeZoneBit) ? `Bri: ${curTz.bri_bar.segments} Slots` : null,
       ].filter(Boolean)
     : [];
 
   useEffect(() => {
-    fetch("/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => { if (s && Array.isArray(s.zone_bridges)) setZoneBridges(s.zone_bridges); })
-      .catch(() => {});
+    if (remotes.length === 0) return;
+    let alive = true;
+    (async () => {
+      try {
+        const sRes = await fetch("/settings");
+        const s = sRes.ok ? await sRes.json() : null;
+        if (!alive) return;
+        if (s && Array.isArray(s.zone_bridges)) setZoneBridges(s.zone_bridges);
+
+        const aRes = await fetch("/aliases");
+        const a = aRes.ok ? await aRes.json() : null;
+        if (!alive) return;
+        if (a && Array.isArray(a.aliases)) {
+          const counts: Record<number, number> = {};
+          const names: Record<number, string[]> = {};
+          for (const x of a.aliases) {
+            const id = Number(x.device_id);
+            if (id > 0) {
+              counts[id] = (counts[id] || 0) + 1;
+              if (!names[id]) names[id] = [];
+              if (x.alias) names[id].push(String(x.alias));
+            }
+          }
+          setPairedAliasDevIds(Object.keys(counts).map(Number));
+          setAliasCountByDev(counts);
+          setAliasNamesByDev(names);
+          const parsedEntries: Array<{ alias: string; device_id: number; zone: number; device_type: string }> = [];
+          const seenZk = new Set<string>();
+          for (const x of a.aliases) {
+            const dNum = Number(x.device_id);
+            const zNum = Number(x.group_id);
+            if (dNum > 0 && zNum >= 1 && x.alias) {
+              const zk = `${dNum}:${zNum}`;
+              seenZk.add(zk);
+              parsedEntries.push({
+                alias: String(x.alias),
+                device_id: dNum,
+                zone: zNum,
+                device_type: String(x.device_type || "fut089"),
+              });
+            }
+          }
+          for (const [alName, spec] of Object.entries((s?.group_id_aliases || {}) as Record<string, any>)) {
+            if (Array.isArray(spec) && spec.length >= 3) {
+              const rawD = spec[1];
+              const dNum = typeof rawD === "number" ? rawD : parseInt(String(rawD), String(rawD).startsWith("0x") || String(rawD).startsWith("0X") ? 16 : 10);
+              const zNum = Number(spec[2]);
+              const zk = `${dNum}:${zNum}`;
+              if (!Number.isNaN(dNum) && zNum >= 1 && !seenZk.has(zk)) {
+                parsedEntries.push({ alias: alName, device_id: dNum, zone: zNum, device_type: String(spec[0] || "fut089") });
+              }
+            }
+          }
+          parsedEntries.sort((p, q) => p.device_id - q.device_id || p.zone - q.zone);
+          setAllAliasEntries(parsedEntries);
+        }
+
+        const mRes = await fetch("/api/remotes/studio_meta");
+        const meta = mRes.ok ? await mRes.json() : null;
+        if (!alive) return;
+        if (meta && typeof meta === 'object') {
+          setStudioMetaMap(meta);
+          if (meta._house_org?.zone_stacks && typeof meta._house_org.zone_stacks === 'object') {
+            const merged = { ...meta._house_org.zone_stacks, ...readLocalZoneStacks() };
+            writeLocalZoneStacks(merged);
+            setSharedStacksMap(merged);
+          }
+        }
+      } catch (_) {}
+      if (alive) setDashHydrated(true);
+    })();
+    return () => { alive = false; };
   }, [remotes]);
 
+  // Exclude self-bridges (source === target) so only cross-remote relays count
   const getRemoteBridges = (devId: number) =>
-    zoneBridges.filter((b: any) => Number(b.source_device_id) === Number(devId));
+    zoneBridges.filter((b: any) => Number(b.source_device_id) === Number(devId) && Number(b.target_device_id) !== Number(devId));
+
+  const getIncomingRelaySources = (devId: number): RegisteredRemote[] => {
+    const srcIds = Array.from(new Set(
+      zoneBridges
+        .filter((b: any) => Number(b.target_device_id) === Number(devId) && Number(b.source_device_id) !== Number(devId))
+        .map((b: any) => Number(b.source_device_id))
+    ));
+    return srcIds.map((id) => remotes.find((r) => r.device_id === id)).filter(Boolean) as RegisteredRemote[];
+  };
+
+  const hasCustomStencil = (r: RegisteredRemote | null | undefined): boolean => {
+    if (!r) return false;
+    const vm = String(r.visual_model || '');
+    const mod = catalogModels.find((m) => m.id === vm);
+    const meta = studioMetaMap[String(r.hex_id || '').toUpperCase()] || {};
+    const tz = r.touch_zones || meta.touch_zones || (mod as any)?.touchZones || (mod as any)?.touch_zones;
+    const hasSegs = Boolean(tz && (tz.hue_ring?.enabled || tz.cct_bar?.enabled || tz.sat_bar?.enabled || tz.bri_bar?.enabled));
+    return Boolean(vm.startsWith('CUST_') || mod?.isCustom || (r as any).facia || meta.facia || hasSegs);
+  };
+
+  const isVirtualShowcaseRemote = (r: RegisteredRemote | null | undefined): boolean => {
+    if (!r) return false;
+    const vm = String(r.visual_model || '');
+    const nm = String(r.name || '');
+    const tp = String(r.topic_prefix || '');
+    return vm.startsWith('CUST_') || /\[showcase\]|\[\u793a\u8303\]|3d\s*(suite|home|hybrid|virtual)/i.test(nm) || tp.includes('showcase');
+  };
+
+  const controlsRealHouseLights = (r: RegisteredRemote | null | undefined): boolean => {
+    if (!r) return false;
+    return pairedAliasDevIds.includes(Number(r.device_id));
+  };
+
+  const isDeployedRemote = (r: RegisteredRemote): boolean => {
+    if (controlsRealHouseLights(r)) return true;
+    if (getRemoteBridges(r.device_id).length > 0) return true;
+    if (getIncomingRelaySources(r.device_id).length > 0) return true;
+    if (r.linked_device_id && r.linked_device_id > 0) return true;
+    if (remotes.some((c) => c.linked_device_id === r.device_id)) return true;
+    if (hasCustomStencil(r) || isVirtualShowcaseRemote(r)) return true;
+    if (r.gestures?.double || r.gestures?.triple || r.child_lock?.enabled) return true;
+    const tp = String(r.topic_prefix || '').trim();
+    const nm = String(r.name || '').trim();
+    const isRawAutoTopic = /^milight\/actions\/rem_[0-9a-f]+$/i.test(tp);
+    const isRawModelHexName = /^[A-Z0-9_-]+\s*\(0x[0-9A-F]{4}\)$/i.test(nm) || /^Remote\s*0x/i.test(nm);
+    if (isRawAutoTopic || isRawModelHexName) return false;
+    return true;
+  };
+
+  const isRfRelayCompatible = (srcRem: RegisteredRemote, cand: RegisteredRemote): boolean => {
+    if (srcRem.device_id === cand.device_id) return false;
+    const candRelaysIntoSrc = getRemoteBridges(cand.device_id).some((b: any) => Number(b.target_device_id) === srcRem.device_id);
+    if (candRelaysIntoSrc) return false;
+    const existingTgt = getRemoteBridges(srcRem.device_id)[0]?.target_device_id;
+    if (isVirtualShowcaseRemote(cand) && Number(existingTgt) !== cand.device_id) return false;
+    const sType = String(srcRem.remote_type || '').toLowerCase();
+    const tType = String(cand.remote_type || '').toLowerCase();
+    const rgbCctFamily = ['fut089', 'rgb_cct', 'fut092', 'b8', 'b4', 'b0'];
+    const cctFamily    = ['cct', 'fut091', 'fut007'];
+    const rgbwFamily   = ['rgbw', 'fut096', 'fut095'];
+    const rgbFamily    = ['rgb', 'fut098'];
+    const dimFamily    = ['fut020', 'dimmer'];
+    let protoOk = sType === tType;
+    if (rgbCctFamily.includes(sType) && rgbCctFamily.includes(tType)) protoOk = true;
+    if (cctFamily.includes(sType) && (cctFamily.includes(tType) || rgbCctFamily.includes(tType))) protoOk = true;
+    if (rgbwFamily.includes(sType) && (rgbwFamily.includes(tType) || rgbCctFamily.includes(tType))) protoOk = true;
+    if (rgbFamily.includes(sType) && (rgbFamily.includes(tType) || rgbwFamily.includes(tType) || rgbCctFamily.includes(tType))) protoOk = true;
+    if (dimFamily.includes(sType) && dimFamily.includes(tType)) protoOk = true;
+    if (!protoOk) return false;
+    const sZones = Number(srcRem.num_zones) || 8;
+    const tZones = Number(cand.num_zones) || 8;
+    if (sZones > 4 && tZones < 4 && Number(existingTgt) !== cand.device_id) return false;
+    return true;
+  };
+
+  const getCompatibleRelayTargets = (srcRem: RegisteredRemote | null | undefined): RegisteredRemote[] => {
+    if (!srcRem) return [];
+    if (controlsRealHouseLights(srcRem) && getRemoteBridges(srcRem.device_id).length === 0) return [];
+    return remotes
+      .filter((cand) => isRfRelayCompatible(srcRem, cand) && (isDeployedRemote(cand) || Number(getRemoteBridges(srcRem.device_id)[0]?.target_device_id) === cand.device_id))
+      .sort((a, b) => {
+        const aReal = controlsRealHouseLights(a) ? 1 : 0;
+        const bReal = controlsRealHouseLights(b) ? 1 : 0;
+        if (aReal !== bReal) return bReal - aReal;
+        const aSame = a.remote_type === srcRem.remote_type ? 1 : 0;
+        const bSame = b.remote_type === srcRem.remote_type ? 1 : 0;
+        return bSame - aSame;
+      });
+  };
 
   const getDefaultRelayTarget = (srcRem: RegisteredRemote | null | undefined): RegisteredRemote | undefined => {
     if (!srcRem) return undefined;
+    const compat = getCompatibleRelayTargets(srcRem);
     const existing = getRemoteBridges(srcRem.device_id)[0];
     if (existing) {
       const found = remotes.find((r) => r.device_id === Number(existing.target_device_id));
@@ -1147,93 +2738,396 @@ export default function RemotesPage() {
     }
     const mappedId = relayTargetMap[srcRem.device_id];
     if (mappedId) {
-      const found = remotes.find((r) => r.device_id === mappedId && r.device_id !== srcRem.device_id);
+      const found = compat.find((r) => r.device_id === mappedId);
       if (found) return found;
     }
-    return (
-      remotes.find((r) => r.device_id !== srcRem.device_id && !String(r.visual_model || "").startsWith("CUST_") && r.remote_type === srcRem.remote_type) ||
-      remotes.find((r) => r.device_id !== srcRem.device_id && !String(r.visual_model || "").startsWith("CUST_")) ||
-      remotes.find((r) => r.device_id !== srcRem.device_id)
-    );
+    return compat[0];
   };
 
-  const applyRoutingMode = async (mode: "rf_relay" | "virtual_only" | "both", targetIdOverride?: number) => {
-    if (!currentRemote || routingBusy) return;
+  // Diagonal top-right peel polygon for Whole-Tile Stencil Peel-Back (0..100%)
+  const computeTilePeelClip = (pct: number): string => {
+    const p = Math.max(0, Math.min(100, Number(pct) || 0)) / 100;
+    if (p <= 0.01) return 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+    if (p >= 0.99) return 'polygon(0% 100%, 0% 100%, 0% 100%)';
+    const d = p * 200;
+    if (d <= 100) {
+      return `polygon(0% 0%, ${(100 - d).toFixed(1)}% 0%, 100% ${d.toFixed(1)}%, 100% 100%, 0% 100%)`;
+    }
+    return `polygon(0% ${(d - 100).toFixed(1)}%, ${(200 - d).toFixed(1)}% 100%, 0% 100%)`;
+  };
+
+  type RemoteVisualRole = {
+    key: 'zone_master' | 'phys_relay' | 'stencil_phys' | 'phys_mqtt' | 'hybrid' | 'stencil_virt' | 'virt_pure';
+    sortRank: number;
+    shortLabel: string;
+    detailLabel: string;
+    relationNote: string;
+    cardBg: string;
+    cardSolidBg: string;
+    cardSelBg: string;
+    pillCls: string;
+    dotCls: string;
+    headerBannerCls: string;
+    titleCls: string;
+  };
+
+  const classifyRemoteRole = (r: RegisteredRemote): RemoteVisualRole => {
+    const rb = getRemoteBridges(r.device_id);
+    const hasRelay = rb.length > 0;
+    const tgtRem = hasRelay ? remotes.find((x) => x.device_id === Number(rb[0].target_device_id)) : undefined;
+    const tgtHex = hasRelay ? ('0x' + Number(rb[0].target_device_id).toString(16).toUpperCase().padStart(4, '0')) : '';
+    const incoming = getIncomingRelaySources(r.device_id);
+    const linkedPhys = r.linked_device_id ? remotes.find((x) => x.device_id === r.linked_device_id) : undefined;
+    const childStencil = remotes.find((c) => c.linked_device_id === r.device_id && areRemotesCompat(c, r));
+    const mqttOn = r.active !== false;
+    const isShowcase = isVirtualShowcaseRemote(r);
+    const isStencil = hasCustomStencil(r);
+    const hasRealZones = controlsRealHouseLights(r);
+    const zCount = aliasCountByDev[r.device_id] || 0;
+    const baseShell = (() => {
+      const mod = catalogModels.find((m) => m.id === r.visual_model);
+      return String((mod as any)?.baseModel || (mod as any)?.base || r.visual_model || '').replace(/^CUST_/, '').split('_')[0] || 'B8';
+    })();
+
+    if (hasRealZones) {
+      const inList = incoming.map((s) => `${s.name} (${s.hex_id})`).join(', ');
+      return {
+        key: 'zone_master',
+        sortRank: 1,
+        shortLabel: dtx('roleZoneMaster', { n: zCount }),
+        detailLabel: dtx('roleZoneMasterDetail', { n: zCount }),
+        relationNote: inList ? dtx('relMasterRelayed', { list: inList }) : dtx('relMasterDirect', { n: zCount }),
+        cardBg: 'bg-cyan-500/12 border-cyan-500/50 hover:bg-cyan-500/16',
+        cardSolidBg: 'bg-cyan-50 dark:bg-cyan-950 border-cyan-500/55',
+        cardSelBg: 'bg-cyan-500/22 border-cyan-600 ring-1 ring-cyan-500/40',
+        pillCls: 'bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 border border-cyan-500/45',
+        dotCls: 'bg-cyan-500',
+        headerBannerCls: 'bg-cyan-500/12 border-cyan-500/45 text-cyan-950 dark:text-cyan-100',
+        titleCls: 'text-cyan-950 dark:text-cyan-100',
+      };
+    }
+
+    if ((isStencil && linkedPhys && !isVirtualShowcaseRemote(linkedPhys)) || (!isShowcase && childStencil)) {
+      const partner = linkedPhys || childStencil;
+      return {
+        key: 'stencil_phys',
+        sortRank: 3,
+        shortLabel: dtx('roleStencilPhys', { shell: partner?.visual_model || baseShell, hex: partner?.hex_id || r.hex_id }),
+        detailLabel: dtx('roleStencilPhysDetail', { name: partner?.name || r.name }),
+        relationNote: dtx('relStencilPhys', { name: partner?.name || '', hex: partner?.hex_id || '' }),
+        cardBg: 'bg-indigo-500/12 border-indigo-500/45 hover:bg-indigo-500/16',
+        cardSolidBg: 'bg-indigo-50 dark:bg-indigo-950 border-indigo-500/55',
+        cardSelBg: 'bg-indigo-500/22 border-indigo-600 ring-1 ring-indigo-500/40',
+        pillCls: 'bg-indigo-500/20 text-indigo-950 dark:text-indigo-100 border border-indigo-500/45',
+        dotCls: 'bg-indigo-500',
+        headerBannerCls: 'bg-indigo-500/12 border-indigo-500/45 text-indigo-950 dark:text-indigo-100',
+        titleCls: 'text-indigo-950 dark:text-indigo-100',
+      };
+    }
+
+    if (!isShowcase && hasRelay && !mqttOn) {
+      return {
+        key: 'phys_relay',
+        sortRank: 2,
+        shortLabel: dtx('rolePhysRelay', { target: tgtRem?.name || tgtHex, hex: tgtHex }),
+        detailLabel: dtx('rolePhysRelayDetail', { target: tgtRem?.name || tgtHex, hex: tgtHex }),
+        relationNote: dtx('relRelayMuted', { target: tgtRem?.name || tgtHex, hex: tgtHex }),
+        cardBg: 'bg-emerald-500/12 border-emerald-500/50 hover:bg-emerald-500/16',
+        cardSolidBg: 'bg-emerald-50 dark:bg-emerald-950 border-emerald-500/55',
+        cardSelBg: 'bg-emerald-500/22 border-emerald-600 ring-1 ring-emerald-500/40',
+        pillCls: 'bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 border border-emerald-500/45',
+        dotCls: 'bg-emerald-500',
+        headerBannerCls: 'bg-emerald-500/12 border-emerald-500/45 text-emerald-950 dark:text-emerald-100',
+        titleCls: 'text-emerald-950 dark:text-emerald-100',
+      };
+    }
+
+    if (hasRelay && mqttOn) {
+      return {
+        key: 'hybrid',
+        sortRank: 5,
+        shortLabel: dtx('roleHybrid', { hex: tgtHex }),
+        detailLabel: dtx('roleHybridDetail', { target: tgtRem?.name || tgtHex }),
+        relationNote: `RF \u2192 ${tgtHex} + Smart Home`,
+        cardBg: 'bg-amber-500/12 border-amber-500/45 hover:bg-amber-500/16',
+        cardSolidBg: 'bg-amber-50 dark:bg-amber-950 border-amber-500/55',
+        cardSelBg: 'bg-amber-500/22 border-amber-500 ring-1 ring-amber-500/40',
+        pillCls: 'bg-amber-500/20 text-amber-950 dark:text-amber-100 border border-amber-500/45',
+        dotCls: 'bg-amber-500',
+        headerBannerCls: 'bg-amber-500/12 border-amber-500/45 text-amber-950 dark:text-amber-100',
+        titleCls: 'text-amber-950 dark:text-amber-100',
+      };
+    }
+
+    if (isStencil || String(r.visual_model || '').startsWith('CUST_')) {
+      return {
+        key: 'stencil_virt',
+        sortRank: 6,
+        shortLabel: dtx('roleStencilVirt', { shell: baseShell }),
+        detailLabel: dtx('roleStencilVirtDetail', { shell: baseShell }),
+        relationNote: dtx('relStencilVirt', { shell: baseShell, topic: r.topic_prefix }),
+        cardBg: 'bg-fuchsia-500/10 border-fuchsia-500/45 hover:bg-fuchsia-500/15',
+        cardSolidBg: 'bg-fuchsia-50 dark:bg-fuchsia-950 border-fuchsia-500/55',
+        cardSelBg: 'bg-fuchsia-500/22 border-fuchsia-500 ring-1 ring-fuchsia-500/40',
+        pillCls: 'bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45',
+        dotCls: 'bg-fuchsia-500',
+        headerBannerCls: 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-950 dark:text-fuchsia-100',
+        titleCls: 'text-fuchsia-950 dark:text-fuchsia-100',
+      };
+    }
+
+    if (isShowcase) {
+      return {
+        key: 'virt_pure',
+        sortRank: 7,
+        shortLabel: dtx('rolePureVirt'),
+        detailLabel: dtx('rolePureVirtDetail'),
+        relationNote: dtx('relSmartHomeReady'),
+        cardBg: 'bg-violet-500/10 border-violet-500/45 hover:bg-violet-500/15',
+        cardSolidBg: 'bg-violet-50 dark:bg-violet-950 border-violet-500/55',
+        cardSelBg: 'bg-violet-500/22 border-violet-500 ring-1 ring-violet-500/40',
+        pillCls: 'bg-violet-500/20 text-violet-950 dark:text-violet-100 border border-violet-500/45',
+        dotCls: 'bg-violet-500',
+        headerBannerCls: 'bg-violet-500/10 border-violet-500/40 text-violet-950 dark:text-violet-100',
+        titleCls: 'text-violet-950 dark:text-violet-100',
+      };
+    }
+
+    return {
+      key: 'phys_mqtt',
+      sortRank: 4,
+      shortLabel: mqttOn ? dtx('rolePhysMqtt') : dtx('rolePhysMuted'),
+      detailLabel: dtx('rolePhysMqttDetail'),
+      relationNote: mqttOn ? dtx('relSmartHomeReady') : dtx('rolePhysMuted'),
+      cardBg: 'bg-sky-500/10 border-sky-500/45 hover:bg-sky-500/15',
+      cardSolidBg: 'bg-sky-50 dark:bg-sky-950 border-sky-500/55',
+      cardSelBg: 'bg-sky-500/22 border-sky-500 ring-1 ring-sky-500/40',
+      pillCls: 'bg-sky-500/20 text-sky-950 dark:text-sky-100 border border-sky-500/45',
+      dotCls: 'bg-sky-500',
+      headerBannerCls: 'bg-sky-500/10 border-sky-500/40 text-sky-950 dark:text-sky-100',
+      titleCls: 'text-sky-950 dark:text-sky-100',
+    };
+  };
+
+  const applyRoutingModeFor = async (
+    srcRemote: RegisteredRemote | null | undefined,
+    mode: 'rf_relay' | 'virtual_only' | 'both',
+    targetIdOverride?: number
+  ) => {
+    if (!srcRemote || routingBusy) return;
     setRoutingBusy(true);
     try {
       const targetRem = targetIdOverride !== undefined
         ? remotes.find((r) => r.device_id === Number(targetIdOverride))
-        : getDefaultRelayTarget(currentRemote);
-      if ((mode === "rf_relay" || mode === "both") && (!targetRem || targetRem.device_id === currentRemote.device_id)) {
-        alert("Select another target remote (e.g. 0x125C) to relay RF packets to.");
+        : getDefaultRelayTarget(srcRemote);
+      if ((mode === 'rf_relay' || mode === 'both') && (!targetRem || targetRem.device_id === srcRemote.device_id)) {
         setRoutingBusy(false);
         return;
       }
-      if (targetRem) {
-        setRelayTargetMap((prev) => ({ ...prev, [currentRemote.device_id]: targetRem.device_id }));
-      }
-      const setRes = await fetch("/settings");
+      if (targetRem) setRelayTargetMap((prev) => ({ ...prev, [srcRemote.device_id]: targetRem.device_id }));
+      const setRes = await fetch('/settings');
       const settingsObj = await setRes.json();
       let nextBridges = (Array.isArray(settingsObj.zone_bridges) ? settingsObj.zone_bridges : []).filter(
-        (b: any) => Number(b.source_device_id) !== currentRemote.device_id
+        (b: any) => !(Number(b.source_device_id) === srcRemote.device_id && Number(b.target_device_id) !== srcRemote.device_id)
       );
-      if ((mode === "rf_relay" || mode === "both") && targetRem) {
-        const maxZ = Number(currentRemote.num_zones) || 8;
+      if ((mode === 'rf_relay' || mode === 'both') && targetRem) {
+        const maxZ = Number(srcRemote.num_zones) || 8;
         const tgtMaxZ = Number(targetRem.num_zones) || 8;
         for (let z = 0; z <= maxZ; z++) {
           nextBridges.push({
-            source_device_id: currentRemote.device_id,
-            source_type: currentRemote.remote_type,
+            source_device_id: srcRemote.device_id,
+            source_type: srcRemote.remote_type,
             source_group: z,
             target_device_id: targetRem.device_id,
             target_type: targetRem.remote_type,
             target_group: z === 0 ? 0 : Math.min(z, tgtMaxZ),
-            white_mode: "pure_white_v2",
+            white_mode: 'pure_white_v2',
           });
         }
       }
       settingsObj.zone_bridges = nextBridges;
-      if (mode === "rf_relay" && Array.isArray(settingsObj.device_ids)) {
-        settingsObj.device_ids = settingsObj.device_ids.filter((id: any) => Number(id) !== currentRemote.device_id);
+      if (mode === 'rf_relay' && Array.isArray(settingsObj.device_ids)) {
+        settingsObj.device_ids = settingsObj.device_ids.filter((id: any) => Number(id) !== srcRemote.device_id);
       }
-      await fetch("/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settingsObj),
-      });
-      const nextActive = mode !== "rf_relay";
-      const nextRemotes = remotes.map((r) =>
-        r.device_id === currentRemote.device_id ? { ...r, active: nextActive } : r
-      );
-      await fetch("/api/remotes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...currentRemote, active: nextActive }),
-      });
+      await fetch('/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settingsObj) });
+      const nextActive = mode !== 'rf_relay';
+      const nextRemotes = remotes.map((r) => (r.device_id === srcRemote.device_id ? { ...r, active: nextActive } : r));
+      await fetch('/api/remotes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...srcRemote, active: nextActive }) });
       setZoneBridges(nextBridges);
       setRemotes(nextRemotes);
-      setLogs((prev) => ["[" + new Date().toLocaleTimeString() + "] Output mode -> " + mode + (targetRem ? " (" + targetRem.hex_id + ")" : ""), ...prev.slice(0, 49)]);
     } catch (err) {
-      console.error("Failed to switch output mode", err);
+      console.error('Failed to switch output mode', err);
     } finally {
       setRoutingBusy(false);
     }
   };
 
+  const applyRoutingMode = (mode: 'rf_relay' | 'virtual_only' | 'both', targetIdOverride?: number) =>
+    applyRoutingModeFor(currentRemote, mode, targetIdOverride);
+
+  const sortedDashboardRemotes = [...remotes]
+    .filter((r) => showWipRemotes || isDeployedRemote(r))
+    .sort((a, b) => {
+      const ra = classifyRemoteRole(a).sortRank;
+      const rb = classifyRemoteRole(b).sortRank;
+      if (ra !== rb) return ra - rb;
+      return a.device_id - b.device_id;
+    });
+
+  const houseOrg: HouseOrgConfig = (() => {
+    const raw = (studioMetaMap as any)?._house_org;
+    const defaultAreas: HouseAreaDef[] = [
+      { id: "indoor", name: isZh ? "\u5ba4\u5185\u7a7a\u95f4" : "Indoor", icon: "home", accent: "sky" },
+      { id: "outdoor", name: isZh ? "\u6237\u5916\u4e0e\u56f4\u680f" : "Outdoor & Fence", icon: "fence", accent: "emerald" },
+    ];
+    const rawAreas: HouseAreaDef[] = Array.isArray(raw?.areas) && raw.areas.length > 0 ? raw.areas : defaultAreas;
+    const areas: HouseAreaDef[] = rawAreas.map((ar) => {
+      const inferred = inferAreaStyleFromName(ar.name, ar.id);
+      const validIcon = ar.icon && AREA_ICON_CATALOG[ar.icon] ? ar.icon : inferred.icon;
+      const validAccent: AreaAccentKey = (ar.accent && AREA_ACCENT_THEMES[ar.accent as AreaAccentKey]) ? (ar.accent as AreaAccentKey) : inferred.accent;
+      return { ...ar, icon: validIcon, accent: validAccent };
+    });
+    const remote_areas: Record<string, string> = (raw?.remote_areas && typeof raw.remote_areas === "object") ? { ...raw.remote_areas } : {};
+    const zone_profiles: Record<string, ZoneReceiverProfile> = (raw?.zone_profiles && typeof raw.zone_profiles === "object") ? { ...raw.zone_profiles } : {};
+
+    for (const item of allAliasEntries) {
+      const zk = `${item.device_id}:${item.zone}`;
+      const existing = zone_profiles[zk] || {};
+      const lower = item.alias.toLowerCase();
+      const isOutdoorHint = /fence|garden|outdoor|patio|yard|deck|garage|balcony|gate|pool/.test(lower);
+      const isFenceRgbwHint = /fence/.test(lower) || item.device_type === "rgbw";
+      const inferredArea = existing.area_id !== undefined
+        ? existing.area_id
+        : (isOutdoorHint && areas.some((a) => a.id === "outdoor") ? "outdoor" : (areas.some((a) => a.id === "indoor") ? "indoor" : ""));
+      const inferredMode: ReceiverLedMode = existing.mode || (
+        isFenceRgbwHint ? "rgbw" :
+        item.device_type === "cct" || item.device_type === "fut091" ? "cct" :
+        item.device_type === "rgb" ? "rgb" :
+        item.device_type === "fut020" ? "dimmer" : "rgb_cct"
+      );
+      zone_profiles[zk] = { mode: inferredMode, area_id: inferredArea };
+    }
+    return { areas, remote_areas, zone_profiles, zone_stacks: { ...((raw?.zone_stacks && typeof raw.zone_stacks === 'object') ? raw.zone_stacks : {}), ...sharedStacksMap } };
+  })();
+  houseOrgRef.current = houseOrg;
+
+  const persistHouseOrg = async (nextOrg: HouseOrgConfig) => {
+    setStudioMetaMap((prev: any) => ({ ...(prev || {}), _house_org: nextOrg }));
+    try {
+      await fetch("/api/remotes/studio_meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ _house_org: nextOrg }),
+      });
+    } catch {}
+  };
+
+  const setZoneProfileField = (devId: number, zone: number, patch: Partial<ZoneReceiverProfile>) => {
+    const zk = `${devId}:${zone}`;
+    const cur = houseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+    persistHouseOrg({
+      areas: houseOrg.areas,
+      remote_areas: { ...houseOrg.remote_areas },
+      zone_profiles: { ...houseOrg.zone_profiles, [zk]: { ...cur, ...patch } },
+    });
+  };
+
+  const setRemoteAreaField = (devId: number, areaId: string) => {
+    const nextRemAreas = { ...houseOrg.remote_areas };
+    if (!areaId) delete nextRemAreas[String(devId)];
+    else nextRemAreas[String(devId)] = areaId;
+    persistHouseOrg({
+      areas: houseOrg.areas,
+      remote_areas: nextRemAreas,
+      zone_profiles: { ...houseOrg.zone_profiles },
+    });
+  };
+
+  const updateZoneFixtureStack = (devId: number, zone: number, rType: string, nextItems: SharedFixtureStackItem[]) => {
+    const resolved = resolveStackForZone(sharedStacksMap, devId, zone, rType);
+    const targetKey = resolved.key || `${rType || "fut089"}:${devId}:${zone}`;
+    const nextMap = { ...sharedStacksMap };
+    if (nextItems.length === 0) delete nextMap[targetKey];
+    else nextMap[targetKey] = nextItems;
+    setSharedStacksMap(nextMap);
+    writeLocalZoneStacks(nextMap);
+    persistHouseOrg({
+      ...houseOrg,
+      zone_stacks: nextMap,
+    });
+  };
+
+  const getLiveZoneGatewayItem = (devId: number, zone: number) => {
+    return (lightStates?.lights || []).find(
+      (g: any) => Number(g?.device?.device_id) === Number(devId) && Number(g?.device?.group_id) === Number(zone)
+    ) || null;
+  };
+
+  const getZoneLedMeta = (mode: ReceiverLedMode | undefined) => {
+    switch (mode) {
+      case "rgbw":
+        return { dot: "\uD83D\uDFE2", badgeCls: "bg-emerald-50 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200", label: dtx("ledModeRgbw"), hint: dtx("ledHintRgbw") };
+      case "cct":
+        return { dot: "\uD83D\uDFE1", badgeCls: "bg-amber-50 dark:bg-amber-950/70 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200", label: dtx("ledModeCct"), hint: dtx("ledHintCct") };
+      case "rgb":
+        return { dot: "\uD83D\uDD34", badgeCls: "bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200", label: dtx("ledModeRgb"), hint: dtx("ledHintRgb") };
+      case "dimmer":
+        return { dot: "\u26AA", badgeCls: "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100", label: dtx("ledModeDimmer"), hint: dtx("ledHintDimmer") };
+      default:
+        return { dot: "\uD83D\uDD35", badgeCls: "bg-sky-50 dark:bg-sky-950/70 border-sky-300 dark:border-sky-700 text-sky-900 dark:text-sky-200", label: dtx("ledModeRgbCct"), hint: dtx("ledHintRgbCct") };
+    }
+  };
+
+  const remoteMatchesArea = (r: RegisteredRemote, areaId: string): boolean => {
+    if (areaId === "all") return true;
+    const directArea = houseOrg.remote_areas[String(r.device_id)];
+    if (directArea) return directArea === areaId;
+    const partnerId = r.linked_device_id || remotes.find((x) => x.linked_device_id === r.device_id)?.device_id;
+    if (partnerId && houseOrg.remote_areas[String(partnerId)]) {
+      return houseOrg.remote_areas[String(partnerId)] === areaId;
+    }
+    const rbList = getRemoteBridges(r.device_id);
+    const masterId = controlsRealHouseLights(r) ? r.device_id : (rbList.length > 0 ? Number(rbList[0].target_device_id) : 0);
+    if (masterId > 0) {
+      const zMatches = allAliasEntries.some((al) => al.device_id === masterId && houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id === areaId);
+      if (zMatches) return true;
+    }
+    return false;
+  };
+
+  const areaFilteredRemotes = sortedDashboardRemotes.filter((r) => remoteMatchesArea(r, selectedAreaId));
+  const areaFilteredZones = allAliasEntries.filter((al) => {
+    if (selectedAreaId === "all") return true;
+    return houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id === selectedAreaId;
+  });
+  const activeAreaObj = selectedAreaId !== "all" ? houseOrg.areas.find((a) => a.id === selectedAreaId) || null : null;
+  const activeAreaTheme = activeAreaObj ? AREA_ACCENT_THEMES[(activeAreaObj.accent as AreaAccentKey) || "sky"] : null;
+  const ActiveAreaWatermarkIcon = activeAreaObj?.icon ? (AREA_ICON_CATALOG[activeAreaObj.icon] || AreaIconHome) : null;
+  const hiddenWipCount = remotes.filter((r) => !isDeployedRemote(r)).length;
+  const inspectedRemote = inspectedId !== null ? remotes.find((r) => r.device_id === inspectedId) || null : null;
+
   const curBridges = currentRemote ? getRemoteBridges(currentRemote.device_id) : [];
   const curHasRelay = curBridges.length > 0;
   const curMqttActive = currentRemote ? currentRemote.active !== false : true;
-  const curRoutingMode: "rf_relay" | "virtual_only" | "both" =
-    curHasRelay && !curMqttActive ? "rf_relay" : curHasRelay && curMqttActive ? "both" : "virtual_only";
+  const curRoutingMode: 'rf_relay' | 'virtual_only' | 'both' =
+    curHasRelay && !curMqttActive ? 'rf_relay' : curHasRelay && curMqttActive ? 'both' : 'virtual_only';
+  const compatTargets = getCompatibleRelayTargets(currentRemote);
   const curRelayTarget = getDefaultRelayTarget(currentRemote);
+  const curIncomingRelays = currentRemote ? getIncomingRelaySources(currentRemote.device_id) : [];
+  const curRole = currentRemote ? classifyRemoteRole(currentRemote) : null;
 
   tourActionsRef.current = { sendVirtualTx, openConfigurator, openMacroStudio };
 
   return (
-    <div data-hub-cockpit="1" data-active-rtab={rightTab} className="rounded-2xl border bg-card/60 px-4 py-3 shadow-sm flex flex-col gap-2.5 lg:h-[calc(100vh-62px)] lg:min-h-[630px] lg:overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+    <div data-hub-cockpit="1" data-active-rtab={rightTab} className={`relative overflow-hidden rounded-2xl border bg-card/60 px-4 py-3 shadow-sm flex flex-col gap-3 transition-colors duration-300 ${remoteViewMode === "dashboard" && activeAreaTheme ? activeAreaTheme.panelTintCls : ""} ${remoteViewMode === "studio" ? "lg:h-[calc(100vh-62px)] lg:min-h-[630px] lg:overflow-hidden" : ""}`}>
+      {remoteViewMode === "dashboard" && ActiveAreaWatermarkIcon && activeAreaTheme && (
+        <div className={`pointer-events-none select-none absolute -bottom-5 -right-5 z-0 transition-all duration-300 ${activeAreaTheme.watermarkCls}`}>
+          <ActiveAreaWatermarkIcon className="w-40 h-40 stroke-[1.25]" />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-bold tracking-tight">Remotes Studio</h1>
+          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">MIBOXER</span><h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">{remoteViewMode === "dashboard" ? dtx("viewDashboard") : dtx("viewStudio")}</h1>
           <Badge variant="secondary">Dual-Radio 2.4GHz + Multi-Tap + Touch-Zone Macro Pads</Badge>
           <span className="flex items-center gap-3 text-xs text-muted-foreground ml-2">
             <span className="inline-flex items-center gap-1.5">
@@ -1244,11 +3138,1658 @@ export default function RemotesPage() {
             </span>
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => loadRemotes()}>Sync Remotes</Button><Button onClick={() => openConfigurator("add")}>+ Detect / Add Remote</Button></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-lg border bg-muted/60 p-0.5">
+            <button
+              type="button"
+              onClick={() => setRemoteViewMode("dashboard")}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${remoteViewMode === "dashboard" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+            >{dtx('viewDashboard')}</button>
+            <button
+              type="button"
+              onClick={() => setRemoteViewMode("studio")}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${remoteViewMode === "studio" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+            >{dtx('viewStudio')}</button>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => loadRemotes()}>{dtx("syncBtn")}</Button>
+          <Button size="sm" onClick={() => openConfigurator("add")}>{dtx("addRemoteBtn")}</Button>
+        </div>
       </div>
 
-      <div ref={hubTourRef} />
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 lg:overflow-hidden">
+      {/* STANDALONE FULLSCREEN PHONE / TABLET WEB REMOTE KIOSK (?web_remote=0xHEX&surface=stencil|raw) */}
+      {kioskParams && (() => {
+        const q = kioskParams.hexOrId.toUpperCase();
+        const kRem = remotes.find((r) => r.hex_id.toUpperCase() === q || String(r.device_id) === q);
+        const isRaw = kioskParams.surface === "raw";
+        const kMod = catalogModels.find((m) => m.id === kRem?.visual_model);
+        const kShell = String((kMod as any)?.baseModel || kRem?.visual_model || "").replace(/^CUST_/, "").split("_")[0] || "MiLight";
+        const titleStr = kRem ? (isRaw ? dtx("underVirtTitle", { shell: kShell }) : kRem.name) : kioskParams.hexOrId;
+        return (
+          <div
+            style={{ touchAction: "none", overscrollBehavior: "none", WebkitTapHighlightColor: "transparent" }}
+            className={`fixed inset-0 z-[120] flex flex-col items-center justify-between p-4 select-none ${kioskGlow && !isRaw ? "bg-slate-950 text-emerald-100" : "bg-slate-900 text-slate-50"}`}
+          >
+            {kioskClosed ? (
+              <div className="m-auto max-w-xs rounded-2xl border border-slate-800 bg-slate-950/90 p-6 text-center space-y-3 shadow-2xl">
+                <div className="text-base font-extrabold text-slate-100">{dtx("kioskClosedTitle")}</div>
+                <div className="text-xs text-slate-400 leading-relaxed">{dtx("kioskClosedSub")}</div>
+                <button
+                  type="button"
+                  onClick={() => setKioskClosed(false)}
+                  className="mt-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold cursor-pointer"
+                >
+                  {dtx("kioskReopenBtn")}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="w-full max-w-md flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-extrabold truncate">{titleStr}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${isRaw ? "bg-violet-500/30 text-violet-200" : "bg-fuchsia-500/30 text-fuchsia-200"}`}>
+                        {isRaw ? dtx("kioskStandardBadge") : dtx("kioskStencilBadge")}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
+                      <span>{kRem?.hex_id} {"\u00B7"} {kShell}</span>
+                      {kRem && (isRaw || !String(kRem.visual_model || "").startsWith("CUST_")) && hasSharedCctSatSlider(kRem, kShell) && (() => {
+                        const wm = remoteWorkModeMap[kRem.device_id] || "white";
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => syncRemoteWorkingMode(kRem.device_id, wm === "white" ? "color" : "white")}
+                            className={`font-sans text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
+                              wm === "color" ? "bg-fuchsia-500/30 border-fuchsia-400/50 text-fuchsia-100" : "bg-amber-500/30 border-amber-400/50 text-amber-100"
+                            }`}
+                          >
+                            {wm === "color" ? dtx("wmColorBadge") : dtx("wmWhiteBadge")}
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isRaw && (
+                      <button type="button" onClick={() => setKioskGlow((v) => !v)} className="px-2.5 py-1 rounded border border-slate-700 bg-slate-800 text-xs font-bold cursor-pointer">
+                        {kioskGlow ? dtx("kioskGlowOn") : dtx("kioskGlowOff")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try { window.close(); } catch (_) {}
+                        setKioskClosed(true);
+                      }}
+                      className="px-2.5 py-1 rounded border border-slate-700 bg-slate-800 text-xs font-bold cursor-pointer"
+                    >
+                      {dtx("closeBtn")} {"\u2715"}
+                    </button>
+                  </div>
+                </div>
+                <div ref={kioskStageRef} style={{ touchAction: "none" }} className="flex-1 w-full flex items-center justify-center min-h-0 py-2" />
+                <div ref={kioskReadoutElRef} className={`w-full max-w-md rounded-xl border px-3 py-2 text-center text-xs font-mono ${(kRem && remoteWorkModeMap[kRem.device_id] === "color" && hasSharedCctSatSlider(kRem)) ? "border-fuchsia-500/60 bg-fuchsia-950/70 text-fuchsia-100" : "border-slate-800 bg-slate-950/85 text-slate-200"}`}>
+                  {dtx("kioskReady")}
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
+      {remoteViewMode === "dashboard" && (
+        <div className={`relative z-10 rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSelectedAreaId("all")}
+              className={`px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${selectedAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS}`}
+            >
+              {dtx("areaAllTab")} ({sortedDashboardRemotes.length})
+            </button>
+            {houseOrg.areas.map((ar) => {
+              const zCnt = allAliasEntries.filter((al) => houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id === ar.id).length;
+              const active = selectedAreaId === ar.id;
+              const IconComp = AREA_ICON_CATALOG[ar.icon || "home"] || AreaIconHome;
+              const theme = SHARED_CRYSTAL_THEMES[(ar.accent as AreaAccentKey) || "sky"];
+              return (
+                <button
+                  key={ar.id}
+                  type="button"
+                  onClick={() => setSelectedAreaId(ar.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
+                    active ? theme.tabActiveCls : theme.tabIdleCls
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{ar.name}</span>
+                  {zCnt > 0 && <span className="opacity-85 font-mono text-[10px]">({zCnt}Z)</span>}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setAreaModalOpen(true)}
+              className="backdrop-blur-md px-2.5 py-1 rounded-xl text-[11px] font-bold border border-dashed border-slate-400/50 dark:border-white/20 bg-white/30 dark:bg-white/[0.03] hover:bg-white/65 dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            >
+              {dtx("areaManageBtn")}
+            </button>
+          </div>
+
+          <div className={`inline-flex rounded-xl p-1 gap-1 ${CRYSTAL_SUBTRAY_CLS}`}>
+            <button
+              type="button"
+              onClick={() => setDashSubTab("remotes")}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${
+                dashSubTab === "remotes" ? "backdrop-blur-md bg-white/85 dark:bg-white/[0.14] text-slate-900 dark:text-white border border-white/70 dark:border-white/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.8),0_2px_8px_rgba(15,23,42,0.12)]" : "border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {"\uD83C\uDF9B\uFE0F"} {dtx("subTabRemotes")} ({areaFilteredRemotes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDashSubTab("zones")}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${
+                dashSubTab === "zones" ? "backdrop-blur-md bg-white/85 dark:bg-white/[0.14] text-slate-900 dark:text-white border border-white/70 dark:border-white/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.8),0_2px_8px_rgba(15,23,42,0.12)]" : "border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {"\uD83D\uDCA1"} {dtx("subTabZones")} ({areaFilteredZones.length})
+            </button>
+          </div>
+        </div>
+      )}
+
+
+      <div className="rounded-lg border bg-muted/35 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold uppercase tracking-wider text-[10px] text-muted-foreground mr-0.5">{dtx("keymapLabel")}</span>
+          {showKeymap && (
+            <>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 border border-cyan-500/45"><span className="h-2 w-2 rounded-full bg-cyan-500" />{dtx("kmZoneMaster")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 border border-emerald-500/45"><span className="h-2 w-2 rounded-full bg-emerald-500" />{dtx("kmPhysRelay")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-indigo-500/20 text-indigo-950 dark:text-indigo-100 border border-indigo-500/45"><span className="h-2 w-2 rounded-full bg-indigo-500" />{dtx("kmStencilPhys")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-sky-500/20 text-sky-950 dark:text-sky-100 border border-sky-500/45"><span className="h-2 w-2 rounded-full bg-sky-500" />{dtx("kmPhysMqtt")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45"><span className="h-2 w-2 rounded-full bg-fuchsia-500" />{dtx("kmStencilVirt")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-violet-500/20 text-violet-950 dark:text-violet-100 border border-violet-500/45"><span className="h-2 w-2 rounded-full bg-violet-500" />{dtx("kmPureVirt")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-amber-500/20 text-amber-950 dark:text-amber-100 border border-amber-500/45"><span className="h-2 w-2 rounded-full bg-amber-500" />{dtx("kmHybrid")}</span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {remoteViewMode === "dashboard" && hiddenWipCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowWipRemotes((v) => !v)}
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded border cursor-pointer ${showWipRemotes ? "bg-amber-500/20 border-amber-500/50 text-foreground" : "bg-background/80 text-muted-foreground hover:text-foreground"}`}
+            >
+              {showWipRemotes ? dtx("wipHide", { n: hiddenWipCount }) : dtx("wipHidden", { n: hiddenWipCount })}
+            </button>
+          )}
+          <button type="button" onClick={() => setShowKeymap((v) => !v)} className="text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer px-2 py-0.5 rounded border bg-background/80">
+            {showKeymap ? dtx("hideKey") : dtx("showKey")}
+          </button>
+        </div>
+      </div>
+
+      <div ref={hubTourRef} className={remoteViewMode === "dashboard" ? "hidden" : ""} />
+
+      {remoteViewMode === "dashboard" && (!catalogReady || !dashHydrated) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div key={n} className="h-[246px] rounded-xl border bg-muted/25 animate-pulse p-3" />
+          ))}
+        </div>
+      )}
+
+      {remoteViewMode === "dashboard" && catalogReady && dashHydrated && dashSubTab === "zones" && (
+        <div className="relative z-10 space-y-2.5">
+          {areaFilteredZones.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 p-6 text-center text-xs text-muted-foreground">
+              {dtx("zonesEmptyArea")}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+              {areaFilteredZones.map((item) => {
+                const zk = `${item.device_id}:${item.zone}`;
+                const prof = houseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+                const ledMeta = getZoneLedMeta(prof.mode);
+                const masterRem = remotes.find((x) => x.device_id === item.device_id);
+                const hexStr = masterRem?.hex_id || ("0x" + item.device_id.toString(16).toUpperCase().padStart(4, "0"));
+                const rType = masterRem?.remote_type || item.device_type || "fut089";
+
+                const gwItem = getLiveZoneGatewayItem(item.device_id, item.zone);
+                const aura = computeZoneLivingAura(gwItem?.state, isZh);
+                const stackRes = resolveStackForZone(sharedStacksMap, item.device_id, item.zone, item.device_type || rType);
+                const primaryHw = stackRes.entries[0]?.hw;
+                const totalQty = stackRes.entries.reduce((s, x) => s + x.entry.qty, 0);
+                const totalWatts = stackRes.entries.reduce((s, x) => s + parseWattsSpec(x.hw.keySpecs?.power) * x.entry.qty, 0);
+                const hwSummary = stackRes.entries.length > 0
+                  ? stackRes.entries.map((x) => `${x.entry.qty > 1 ? `${x.entry.qty}×` : ""}${x.hw.sku}`).join("+") + (totalWatts > 0 ? ` · ${Math.round(totalWatts * 10) / 10}W` : "")
+                  : (isZh ? "+ 绑定灯具图形" : "+ Assign Light");
+
+                const cardStyle: React.CSSProperties = aura.isOn
+                  ? {
+                      backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.03) 68%, transparent 100%)`,
+                      borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)`,
+                      boxShadow: `0 4px 16px -5px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.glowAlpha})`,
+                    }
+                  : {};
+
+                const fireZoneCmd = async (act: string, val = 0, optimisticPatch?: Record<string, any>) => {
+                  let finalAct = act;
+                  let finalVal = val;
+                  if (prof.mode === "cct" && act === "set_white") {
+                    finalAct = "color_temp";
+                    finalVal = 50;
+                  }
+                  if (gwItem?.device && optimisticPatch) {
+                    try {
+                      dispatchLightState({ type: "UPDATE_LIGHT_STATE", device: gwItem.device, state: optimisticPatch });
+                    } catch {}
+                  }
+                  try {
+                    await fetch("/api/remotes/virtual_send", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        device_id: item.device_id,
+                        remote_type: rType,
+                        group_id: item.zone,
+                        action: finalAct,
+                        value: finalVal,
+                      }),
+                    });
+                  } catch {}
+                };
+
+                return (
+                  <article
+                    key={zk}
+                    style={cardStyle}
+                    className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2.5 transition-all duration-150 ${
+                      aura.isOn
+                        ? "bg-white dark:bg-slate-900"
+                        : "bg-slate-50/90 dark:bg-slate-900/70 border-slate-200/85 dark:border-slate-800"
+                    }`}
+                  >
+                    {/* Top Row: Halo Fixture Thumbnail + Zone Info + W / Link / Switch */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setFixturePickerTarget({ devId: item.device_id, zone: item.zone, rType: item.device_type || rType, title: `Z${item.zone} · ${item.alias}` })}
+                          title={isZh ? "点击浏览并绑定此分区的灯具图形" : "Click to choose or stack light fixture graphics"}
+                          style={
+                            aura.isOn
+                              ? {
+                                  backgroundColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.22)`,
+                                  borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.6)`,
+                                  boxShadow: `0 0 10px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.28)`,
+                                }
+                              : undefined
+                          }
+                          className="relative w-11 h-11 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 shrink-0 cursor-pointer hover:border-rose-400 transition"
+                        >
+                          {primaryHw ? (
+                            <img
+                              src={primaryHw.thumb || primaryHw.imageUrl}
+                              alt={primaryHw.sku}
+                              className="w-full h-full object-contain rounded bg-white/95"
+                            />
+                          ) : (
+                            <LampCeiling className="w-5 h-5" style={{ color: aura.isOn ? aura.solidCss : "#94a3b8" }} />
+                          )}
+                          {totalQty > 1 && (
+                            <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 text-white text-[9px] font-extrabold leading-tight">
+                              {totalQty}×
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-800 dark:text-slate-200 shrink-0">
+                              Z{item.zone}
+                            </span>
+                            <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-slate-50 truncate" title={item.alias}>
+                              {item.alias}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex items-center gap-1">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0 border border-black/15"
+                              style={{ backgroundColor: aura.isOn ? aura.solidCss : "#94a3b8" }}
+                            />
+                            <span className="truncate">{aura.statusSummary}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setFixturePickerTarget({ devId: item.device_id, zone: item.zone, rType: item.device_type || rType, title: `Z${item.zone} · ${item.alias}` })}
+                            className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 truncate block max-w-full cursor-pointer"
+                          >
+                            {hwSummary} · {hexStr}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {prof.mode !== "rgb" && prof.mode !== "dimmer" && (
+                          <button
+                            type="button"
+                            onClick={() => fireZoneCmd("set_white", 0, { state: "ON", color_mode: "white" })}
+                            className="h-6 px-1.5 rounded-md text-[10px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-amber-400 cursor-pointer"
+                            title="Pure White (W)"
+                          >
+                            W
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPairAliasDraft(item.alias);
+                            openPairModalFor(item.device_id, item.zone);
+                          }}
+                          className="h-6 px-2 rounded-md text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                        >
+                          {dtx("linkShortBtn")}
+                        </button>
+                        <Switch
+                          checked={aura.isOn}
+                          onCheckedChange={(checked) =>
+                            fireZoneCmd(checked ? "on" : "off", 0, { state: checked ? "ON" : "OFF" })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 2: Dashboard-Matched Live Color Brightness Bar */}
+                    <div
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pct = Math.max(1, Math.min(100, Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * 100)));
+                        fireZoneCmd("brightness", pct, { state: "ON", level: pct });
+                      }}
+                      title={isZh ? "点击调节分区亮度" : "Click anywhere along bar to set brightness"}
+                      className="relative h-6 w-full rounded-lg overflow-hidden cursor-pointer select-none border border-slate-200/80 dark:border-slate-700/80 bg-slate-200/65 dark:bg-slate-800/90"
+                    >
+                      <div
+                        className="h-full transition-all duration-150"
+                        style={{
+                          width: `${aura.isOn ? aura.level : 0}%`,
+                          background: aura.isOn
+                            ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.45), rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.95))`
+                            : "transparent",
+                        }}
+                      />
+                      <div className="absolute inset-0 px-2.5 flex items-center justify-between text-[10px] font-extrabold text-slate-800 dark:text-slate-100">
+                        <span>{isZh ? "亮度" : "Bri"}</span>
+                        <span>{aura.isOn ? aura.level : 0}%</span>
+                      </div>
+                    </div>
+
+                    {/* Row 3: High-Contrast 5-in-1 Receiver LED & Area Selectors */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{dtx("ledModeLabel")}</div>
+                        <select
+                          value={prof.mode || "rgb_cct"}
+                          onChange={(e) => setZoneProfileField(item.device_id, item.zone, { mode: e.target.value as ReceiverLedMode })}
+                          className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
+                        >
+                          <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbCct")}</option>
+                          <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbw")}</option>
+                          <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeCct")}</option>
+                          <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgb")}</option>
+                          <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeDimmer")}</option>
+                        </select>
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{dtx("areaAssignLabel")}</div>
+                        <select
+                          value={prof.area_id || ""}
+                          onChange={(e) => setZoneProfileField(item.device_id, item.zone, { area_id: e.target.value })}
+                          className="w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("areaUnassigned")}</option>
+                          {houseOrg.areas.map((ar) => (
+                            <option key={ar.id} value={ar.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{ar.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {remoteViewMode === "dashboard" && catalogReady && dashHydrated && dashSubTab === "remotes" && areaFilteredRemotes.length === 0 && (
+        <div className="rounded-xl border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+          {dtx("remotesEmptyArea")}
+        </div>
+      )}
+
+      {remoteViewMode === "dashboard" && catalogReady && dashHydrated && dashSubTab === "remotes" && areaFilteredRemotes.length > 0 && (
+        <div
+          data-remote-dashboard-grid="1"
+          className={`grid gap-2.5 items-stretch ${
+            areaFilteredRemotes.length <= 4
+              ? "grid-cols-1 md:grid-cols-2"
+              : areaFilteredRemotes.length <= 6
+              ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+              : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+          }`}
+        >
+          {areaFilteredRemotes.map((r) => {
+            const role = classifyRemoteRole(r);
+            const rb = getRemoteBridges(r.device_id);
+            const hasRelay = rb.length > 0;
+            const mqttOn = r.active !== false;
+            const rMode: "rf_relay" | "virtual_only" | "both" = hasRelay && !mqttOn ? "rf_relay" : hasRelay && mqttOn ? "both" : "virtual_only";
+            const rCompat = getCompatibleRelayTargets(r);
+            const rTarget = getDefaultRelayTarget(r);
+            const incoming = getIncomingRelaySources(r.device_id);
+            const isMaster = controlsRealHouseLights(r);
+            const isStencilTile = hasCustomStencil(r) || String(r.visual_model || "").startsWith("CUST_");
+            const zNames = aliasNamesByDev[r.device_id] || [];
+            const act = tileActivity[r.device_id];
+            const isFresh = Boolean(act && Date.now() - act.ts < 3500);
+            const surfLog = tileSurfaceLog[r.device_id] || {};
+            const stencilMsg = surfLog.stencil ? (isZh ? surfLog.stencil.zh : surfLog.stencil.en) : "";
+            const rawMsg = surfLog.raw ? (isZh ? surfLog.raw.zh : surfLog.raw.en) : "";
+            const linkedPartnerTile = r.linked_device_id ? remotes.find((x) => x.device_id === r.linked_device_id) : remotes.find((x) => x.linked_device_id === r.device_id && areRemotesCompat(x, r));
+            const modInfo = catalogModels.find((m) => m.id === r.visual_model);
+            const baseShellName = String((modInfo as any)?.baseModel || (modInfo as any)?.base || r.visual_model || "").replace(/^CUST_/, "").split("_")[0] || "B8";
+            const peelPct = tilePeelMap[r.device_id] ?? 0;
+            const underPhysRole = linkedPartnerTile ? classifyRemoteRole(linkedPartnerTile) : null;
+            const activeSurfaceForQr: "stencil" | "raw" = isStencilTile && peelPct < 55 ? "stencil" : "raw";
+
+            if (isStencilTile) {
+              const underSolidCls = linkedPartnerTile
+                ? (underPhysRole?.cardSolidBg || "bg-sky-50 dark:bg-sky-950 border-sky-500/55")
+                : "bg-violet-50 dark:bg-violet-950 border-violet-500/55";
+              const underPillCls = linkedPartnerTile
+                ? (underPhysRole?.pillCls || "bg-sky-500/20 text-sky-950 dark:text-sky-100 border border-sky-500/45")
+                : "bg-violet-500/20 text-violet-950 dark:text-violet-100 border border-violet-500/45";
+              const underDotCls = linkedPartnerTile ? (underPhysRole?.dotCls || "bg-sky-500") : "bg-violet-500";
+              const underBadgeText = linkedPartnerTile
+                ? dtx("underPhysBadge", { shell: linkedPartnerTile.visual_model, hex: linkedPartnerTile.hex_id })
+                : dtx("underVirtBadge", { shell: baseShellName });
+
+              return (
+                <div
+                  key={r.device_id}
+                  className={`relative h-[246px] rounded-xl overflow-hidden shadow-xs transition-shadow ${
+                    isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
+                  }`}
+                >
+                  {/* Pinned Top-Right Controls: Peel + Surface-Aware QR + Plain-English View */}
+                  <div className="absolute top-2 right-2 z-30 flex items-center gap-1 rounded-lg border bg-background/95 px-1.5 py-0.5 shadow-xs backdrop-blur-xs">
+                    <button
+                      type="button"
+                      onClick={() => setTilePeelMap((p) => ({ ...p, [r.device_id]: peelPct >= 55 ? 0 : 75 }))}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-950 dark:text-fuchsia-100 cursor-pointer"
+                    >
+                      {peelPct >= 55 ? dtx("peelResetBtn") : dtx("peelBtn")}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={peelPct}
+                      onChange={(e) => setTilePeelMap((p) => ({ ...p, [r.device_id]: Number(e.target.value) }))}
+                      className="w-11 h-1.5 accent-fuchsia-600 cursor-pointer"
+                     name="mlh_rem_field_1" aria-label="Remote control input"/>
+                    <button
+                      type="button"
+                      onClick={() => setQrPopover({ devId: r.device_id, surface: activeSurfaceForQr })}
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
+                        activeSurfaceForQr === "stencil"
+                          ? "bg-fuchsia-500/15 border-fuchsia-500/40 text-fuchsia-950 dark:text-fuchsia-100"
+                          : "bg-violet-500/20 border-violet-500/45 text-violet-950 dark:text-violet-100"
+                      }`}
+                      title={activeSurfaceForQr === "stencil" ? dtx("spotQrStencilTitle") : dtx("spotQrRawTitle", { shell: baseShellName })}
+                    >
+                      {dtx("qrShortBtn")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedId(r.device_id)}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background hover:bg-accent cursor-pointer"
+                    >
+                      {dtx("inspectBtn")}
+                    </button>
+                  </div>
+
+                  {/* LAYER 1 (UNDERNEATH): Underlying Standard Mi-Light Remote Tile */}
+                  <div className={`absolute inset-0 rounded-xl border-2 p-2.5 flex flex-col justify-between ${underSolidCls}`}>
+                    <div className="flex items-center gap-1.5 pr-[196px]">
+                      <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold truncate ${underPillCls}`}>
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${underDotCls}`} />
+                        <span className="truncate">{underBadgeText}</span>
+                      </span>
+                      {hasSharedCctSatSlider(r, baseShellName) && (() => {
+                        const wm = remoteWorkModeMap[r.device_id] || "white";
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => syncRemoteWorkingMode(r.device_id, wm === "white" ? "color" : "white")}
+                            title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
+                            className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
+                              wm === "color"
+                                ? "bg-fuchsia-500/20 border-fuchsia-500/50 text-fuchsia-950 dark:text-fuchsia-100"
+                                : "bg-amber-500/20 border-amber-500/50 text-amber-950 dark:text-amber-100"
+                            }`}
+                          >
+                            {wm === "color" ? dtx("wmColorBadge") : dtx("wmWhiteBadge")}
+                          </button>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 h-[134px]">
+                      <div className="w-[108px] h-[132px] shrink-0 rounded-lg border bg-background/95 relative overflow-hidden">
+                        <div
+                          data-dash-mini-stage="1"
+                          ref={(el) => { dashBareElsRef.current[r.device_id] = el; }}
+                          className="absolute inset-1 flex items-center justify-center overflow-hidden"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0 h-[132px] flex flex-col justify-between">
+                        <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
+                          <div className="text-sm font-bold leading-snug truncate text-violet-950 dark:text-violet-100 group-hover:underline">
+                            {linkedPartnerTile ? linkedPartnerTile.name : dtx("underVirtTitle", { shell: baseShellName })}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-mono truncate">
+                            {baseShellName} {"\u00B7"} {r.remote_type} {"\u00B7"} {r.num_zones}Z {"\u00B7"} {linkedPartnerTile ? linkedPartnerTile.hex_id : r.hex_id}
+                          </div>
+                        </div>
+                        <div className="rounded-lg border bg-background/90 p-2 text-[11px] text-muted-foreground leading-snug">
+                          {linkedPartnerTile
+                            ? dtx("underPhysDesc", { shell: baseShellName, hex: linkedPartnerTile.hex_id })
+                            : dtx("underVirtDesc", { shell: baseShellName })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
+                      <div className={`flex-1 min-w-0 rounded px-2 py-1 text-[10px] font-mono font-semibold truncate border ${
+                        rawMsg ? "bg-violet-500/20 text-violet-950 dark:text-violet-100 border-violet-500/45" : "bg-background/80 text-muted-foreground border-border/60"
+                      }`} title={rawMsg || dtx("rawSurfaceIdle", { shell: baseShellName })}>
+                        {rawMsg || dtx("rawSurfaceIdle", { shell: baseShellName })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setQrPopover({ devId: r.device_id, surface: "raw" })}
+                        className="shrink-0 rounded border border-violet-500/45 bg-violet-500/15 hover:bg-violet-500/25 px-2 py-1 text-[10px] font-bold cursor-pointer"
+                      >
+                        {dtx("qrShortBtn")} ({baseShellName})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* LAYER 2 (TOP): Pink / Indigo Stencil Tile */}
+                  <div
+                    style={{ clipPath: computeTilePeelClip(peelPct) }}
+                    className={`absolute inset-0 z-10 rounded-xl border-2 p-2.5 flex flex-col justify-between transition-[clip-path] duration-100 ${role.cardSolidBg}`}
+                  >
+                    <div className="flex items-center justify-between gap-1 pr-[196px]">
+                      <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold truncate ${role.pillCls}`}>
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${role.dotCls}`} />
+                        <span className="truncate">{role.shortLabel}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 h-[134px]">
+                      <div className="w-[108px] h-[132px] shrink-0 rounded-lg border bg-background/95 relative overflow-hidden">
+                        <div
+                          data-dash-mini-stage="1"
+                          ref={(el) => { dashStageElsRef.current[r.device_id] = el; }}
+                          className="absolute inset-1 flex items-center justify-center overflow-hidden"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0 h-[132px] flex flex-col justify-between">
+                        <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
+                          <div className={`text-sm font-bold leading-snug truncate group-hover:underline ${role.titleCls}`} title={r.name}>{r.name}</div>
+                          <div className="text-[11px] text-muted-foreground font-mono truncate">
+                            Stencil ({baseShellName}) {"\u00B7"} {r.remote_type} {"\u00B7"} {r.num_zones}Z {"\u00B7"} {r.hex_id}
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border bg-background/90 p-2 space-y-1 text-[11px]">
+                          <div className="text-[10px] font-semibold text-muted-foreground truncate">
+                            {dtx("mountStencilLabel", { shell: baseShellName })}
+                          </div>
+                          <select
+                            value={linkedPartnerTile ? String(linkedPartnerTile.device_id) : "VIRTUAL"}
+                            onChange={async (e) => {
+                              const val = e.target.value;
+                              const linkId = val === "VIRTUAL" ? 0 : Number(val);
+                              await fetch("/api/remotes/studio_meta", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ device_id: r.device_id, linked_device_id: linkId }),
+                              });
+                              loadRemotes();
+                            }}
+                            className="w-full h-8 min-h-[32px] py-0.5 px-2 leading-normal rounded border bg-background text-[11px] font-mono font-semibold"
+                           name="mlh_rem_field_2" aria-label="Remote option selector">
+                            <option value="VIRTUAL">{dtx("optVirtualShell", { shell: baseShellName })}</option>
+                            {remotes.filter((p) => p.device_id !== r.device_id && areRemotesCompat(r, p)).map((p) => (
+                              <option key={p.device_id} value={p.device_id}>
+                                {dtx("optRealPhys", { name: p.name, hex: p.hex_id })}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
+                      <div className={`flex-1 min-w-0 rounded px-2 py-1 text-[10px] font-mono font-semibold truncate border ${
+                        stencilMsg ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/45" : "bg-background/85 text-muted-foreground border-border/60"
+                      }`} title={stencilMsg || dtx("stencilSurfaceIdle")}>
+                        {stencilMsg || dtx("stencilSurfaceIdle")}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
+                        className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
+                      >
+                        {dtx("studioBtn")}
+                      </button>
+                    </div>
+                  </div>
+
+                  {peelPct > 3 && peelPct < 97 && (
+                    <div
+                      style={{
+                        background: "linear-gradient(225deg, transparent 48%, rgba(15,23,42,0.16) 50%, rgba(255,255,255,0.55) 51.5%, transparent 54%)",
+                        backgroundPosition: `${100 - peelPct}% ${peelPct}%`,
+                      }}
+                      className="pointer-events-none absolute inset-0 z-20 opacity-60"
+                    />
+                  )}
+                </div>
+              );
+            }
+
+            // STANDARD REAL / MASTER / VIRTUAL TILE
+            return (
+              <div
+                key={r.device_id}
+                className={`h-[246px] rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between shadow-xs overflow-hidden ${role.cardBg} ${
+                  isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold truncate ${role.pillCls}`}>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${role.dotCls}`} />
+                    <span className="truncate">{role.shortLabel}</span>
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {hasSharedCctSatSlider(r) && (() => {
+                      const wm = remoteWorkModeMap[r.device_id] || "white";
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = wm === "white" ? "color" : "white";
+                            syncRemoteWorkingMode(r.device_id, next);
+                            if (next === "white") sendVirtualTx("set_white", 0, undefined, r); else sendVirtualTx("hue", lastHueByDevRef.current[r.device_id] ?? 330, undefined, r);
+                          }}
+                          title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer transition ${
+                            wm === "color"
+                              ? "bg-gradient-to-r from-rose-500/20 via-fuchsia-500/20 to-indigo-500/20 border-fuchsia-500/50 text-fuchsia-950 dark:text-fuchsia-100"
+                              : "bg-amber-500/20 border-amber-500/50 text-amber-950 dark:text-amber-100"
+                          }`}
+                        >
+                          {wm === "color" ? dtx("wmColorBadge") : dtx("wmWhiteBadge")}
+                        </button>
+                      );
+                    })()}
+                    <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded border bg-background/75">
+                      {r.hex_id}
+                    </span>
+                    {!isVirtualShowcaseRemote(r) && (
+                      <button
+                        type="button"
+                        onClick={() => openPairModalFor(r.device_id, 1)}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 cursor-pointer"
+                      >
+                        {dtx("linkShortBtn")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setQrPopover({ devId: r.device_id, surface: "raw" })}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background/90 hover:bg-accent cursor-pointer"
+                    >
+                      {dtx("qrShortBtn")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedId(r.device_id)}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background/90 hover:bg-accent cursor-pointer"
+                    >
+                      {dtx("inspectBtn")}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 h-[134px]">
+                  <div className="w-[108px] h-[132px] shrink-0 rounded-lg border bg-background/95 relative overflow-hidden">
+                    <div
+                      data-dash-mini-stage="1"
+                      ref={(el) => { dashStageElsRef.current[r.device_id] = el; }}
+                      className="absolute inset-1 flex items-center justify-center overflow-hidden"
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0 h-[132px] flex flex-col justify-between">
+                    <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
+                      <div className={`text-sm font-bold leading-snug truncate group-hover:underline ${role.titleCls}`} title={r.name}>{r.name}</div>
+                      <div className="text-[11px] text-muted-foreground font-mono truncate">
+                        {r.visual_model} {"\u00B7"} {r.remote_type} {"\u00B7"} {r.num_zones}Z
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border bg-background/85 p-2 space-y-1.5 text-[11px]">
+                      {isMaster ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-bold text-[11px] truncate">{dtx("compactZonesPill", { n: zNames.length })}</span>
+                              <span className="text-[10px] tracking-tight shrink-0" title={zNames.join(", ")}>
+                                {(() => {
+                                  const devZones = allAliasEntries.filter((al) => al.device_id === r.device_id);
+                                  const counts: Record<string, number> = {};
+                                  for (const dz of devZones) {
+                                    const m = houseOrg.zone_profiles[`${dz.device_id}:${dz.zone}`]?.mode || "rgb_cct";
+                                    const dot = getZoneLedMeta(m).dot;
+                                    counts[dot] = (counts[dot] || 0) + 1;
+                                  }
+                                  return Object.entries(counts).map(([d, c]) => `${c}\u00D7${d}`).join(" ");
+                                })()}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setDashSubTab("zones")}
+                              className="shrink-0 rounded border border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
+                            >
+                              {dtx("viewZonesBtn")}
+                            </button>
+                          </div>
+                          {incoming.length > 0 && (
+                            <div className="rounded bg-emerald-500/15 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-semibold text-emerald-950 dark:text-emerald-200 truncate">
+                              {dtx("relayFromLabel")} <b>{incoming.map((s) => `${s.name} (${s.hex_id})`).join(", ")}</b>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-semibold text-muted-foreground">{dtx("modeLabel")}</span>
+                            <div className="inline-flex rounded border bg-muted/40 p-0.5 gap-0.5">
+                              <button
+                                type="button"
+                                disabled={routingBusy || rCompat.length === 0}
+                                onClick={() => applyRoutingModeFor(r, "rf_relay", rTarget?.device_id)}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "rf_relay" ? "bg-emerald-600 text-white" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
+                              >
+                                {dtx("modeLiveRf")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={routingBusy}
+                                onClick={() => applyRoutingModeFor(r, "virtual_only")}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "virtual_only" ? "bg-sky-600 text-white" : "hover:bg-accent text-foreground"}`}
+                              >
+                                {dtx("modeVirtual")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={routingBusy || rCompat.length === 0}
+                                onClick={() => applyRoutingModeFor(r, "both", rTarget?.device_id)}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "both" ? "bg-amber-600 text-white" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
+                              >
+                                {dtx("modeBoth")}
+                              </button>
+                            </div>
+                          </div>
+                          {rCompat.length > 0 && (
+                            <select
+                              disabled={routingBusy}
+                              value={rMode === "virtual_only" ? "NONE" : String(rTarget?.device_id ?? "")}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "NONE") {
+                                  applyRoutingModeFor(r, "virtual_only");
+                                } else {
+                                  const nextTgt = Number(val);
+                                  setRelayTargetMap((prev) => ({ ...prev, [r.device_id]: nextTgt }));
+                                  applyRoutingModeFor(r, rMode === "both" ? "both" : "rf_relay", nextTgt);
+                                }
+                              }}
+                              className="w-full h-8 min-h-[32px] py-0.5 px-2 leading-normal rounded border bg-background text-[11px] font-mono font-semibold"
+                             name="mlh_rem_field_3" aria-label="Remote option selector">
+                              <option value="NONE">{dtx("optVirtOnly")}</option>
+                              {rCompat.map((cand) => (
+                                <option key={cand.device_id} value={cand.device_id}>
+                                  {controlsRealHouseLights(cand) ? dtx("optMasterPrefix") : dtx("optRfPrefix")}{cand.name} ({cand.hex_id})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
+                  <div className={`flex-1 min-w-0 rounded px-2 py-1 text-[10px] font-mono font-semibold truncate border ${
+                    rawMsg ? (act?.isRf ? "bg-green-500/20 text-green-950 dark:text-green-100 border-green-500/45" : ((remoteWorkModeMap[r.device_id] === "color" && hasSharedCctSatSlider(r)) ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/50" : "bg-amber-500/20 text-amber-950 dark:text-amber-100 border-amber-500/45")) : "bg-background/80 text-muted-foreground border-border/60"
+                  }`} title={rawMsg || role.relationNote}>
+                    {rawMsg || role.relationNote}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
+                    className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
+                  >
+                    {dtx("studioBtn")}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* QUICK SURFACE-AWARE PHONE QR POPOVER MODAL (Stencil QR vs Underlying Standard Mi-Light QR) */}
+      {areaModalOpen && (
+        <div onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3">
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border-2 bg-card p-4 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-extrabold">{dtx("areaModalTitle")}</div>
+                <div className="text-[11px] text-muted-foreground">{dtx("areaModalSub")}</div>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }}>{dtx("closeBtn")} {"\u2715"}</Button>
+            </div>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {houseOrg.areas.map((ar) => {
+                const IconComp = AREA_ICON_CATALOG[ar.icon || "home"] || AreaIconHome;
+                const theme = SHARED_CRYSTAL_THEMES[(ar.accent as AreaAccentKey) || "sky"];
+                const isPicking = editingAreaStyleId === ar.id;
+                return (
+                  <div key={ar.id} className="rounded-xl border bg-muted/25 p-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingAreaStyleId(isPicking ? null : ar.id)}
+                        title={isZh ? "\u70b9\u51fb\u66f4\u6362\u56fe\u6807\u4e0e\u4e3b\u9898\u8272" : "Click to customize room icon & theme color"}
+                        className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition ${theme.tabActiveCls}`}
+                      >
+                        <IconComp className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="text"
+                        value={ar.name}
+                        onChange={(e) => {
+                          const nextAreas = houseOrg.areas.map((x) => (x.id === ar.id ? { ...x, name: e.target.value } : x));
+                          persistHouseOrg({ ...houseOrg, areas: nextAreas });
+                        }}
+                        className="flex-1 bg-transparent font-bold text-xs outline-hidden border-b border-transparent focus:border-primary px-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingAreaStyleId(isPicking ? null : ar.id)}
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-background hover:bg-accent cursor-pointer text-muted-foreground hover:text-foreground"
+                      >
+                        {isZh ? "\u56fe\u6807" : "Icon"}
+                      </button>
+                      {houseOrg.areas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextAreas = houseOrg.areas.filter((x) => x.id !== ar.id);
+                            if (selectedAreaId === ar.id) setSelectedAreaId("all");
+                            persistHouseOrg({ ...houseOrg, areas: nextAreas });
+                          }}
+                          className="text-[11px] text-rose-600 hover:underline font-bold cursor-pointer px-1"
+                        >
+                          {"\u2715"}
+                        </button>
+                      )}
+                    </div>
+
+                    {isPicking && (
+                      <div className="rounded-lg border bg-background p-2 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold text-muted-foreground">{isZh ? "\u4e3b\u9898\u914d\u8272" : "Space Accent"}</span>
+                          <div className="flex items-center gap-1.5">
+                            {(Object.keys(AREA_ACCENT_THEMES) as AreaAccentKey[]).map((accKey) => (
+                              <button
+                                key={accKey}
+                                type="button"
+                                onClick={() => {
+                                  const nextAreas = houseOrg.areas.map((x) => (x.id === ar.id ? { ...x, accent: accKey } : x));
+                                  persistHouseOrg({ ...houseOrg, areas: nextAreas });
+                                }}
+                                className={`h-4 w-4 rounded-full cursor-pointer transition ${AREA_ACCENT_THEMES[accKey].swatchCls} ${ar.accent === accKey ? "ring-2 ring-offset-2 ring-primary scale-110" : "opacity-70 hover:opacity-100"}`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-9 gap-1">
+                          {Object.entries(AREA_ICON_CATALOG).map(([iconKey, CandidateIcon]) => {
+                            const sel = (ar.icon || "home") === iconKey;
+                            return (
+                              <button
+                                key={iconKey}
+                                type="button"
+                                title={iconKey}
+                                onClick={() => {
+                                  const nextAreas = houseOrg.areas.map((x) => (x.id === ar.id ? { ...x, icon: iconKey } : x));
+                                  persistHouseOrg({ ...houseOrg, areas: nextAreas });
+                                }}
+                                className={`h-7 rounded-md border flex items-center justify-center cursor-pointer transition ${sel ? theme.tabActiveCls : "bg-muted/30 hover:bg-accent text-foreground"}`}
+                              >
+                                <CandidateIcon className="w-3.5 h-3.5" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 pt-1">
+              <input
+                type="text"
+                value={newAreaDraft}
+                onChange={(e) => setNewAreaDraft(e.target.value)}
+                placeholder={dtx("areaInputPlaceholder")}
+                className="flex-1 h-8 rounded-lg border bg-background px-2.5 text-xs"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newAreaDraft.trim()) {
+                    const trimmed = newAreaDraft.trim();
+                    const slug = "area_" + Date.now().toString(36);
+                    const style = inferAreaStyleFromName(trimmed, slug);
+                    persistHouseOrg({ ...houseOrg, areas: [...houseOrg.areas, { id: slug, name: trimmed, icon: style.icon, accent: style.accent }] });
+                    setNewAreaDraft("");
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!newAreaDraft.trim()) return;
+                  const trimmed = newAreaDraft.trim();
+                  const slug = "area_" + Date.now().toString(36);
+                  const style = inferAreaStyleFromName(trimmed, slug);
+                  persistHouseOrg({ ...houseOrg, areas: [...houseOrg.areas, { id: slug, name: trimmed, icon: style.icon, accent: style.accent }] });
+                  setNewAreaDraft("");
+                }}
+              >
+                {dtx("areaAddBtn")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fixturePickerTarget && (
+        <ZoneFixtureBrowserModal
+          open={Boolean(fixturePickerTarget)}
+          onClose={() => setFixturePickerTarget(null)}
+          zoneTitle={fixturePickerTarget.title}
+          isZh={isZh}
+          currentEntries={resolveStackForZone(sharedStacksMap, fixturePickerTarget.devId, fixturePickerTarget.zone, fixturePickerTarget.rType).entries}
+          onUpdateEntries={(nextItems) =>
+            updateZoneFixtureStack(fixturePickerTarget.devId, fixturePickerTarget.zone, fixturePickerTarget.rType, nextItems)
+          }
+        />
+      )}
+
+      {pairModal && (() => {
+        const srcRem = remotes.find((x) => x.device_id === pairModal.sourceDevId);
+        if (!srcRem) return null;
+        const linkedPhys = srcRem.linked_device_id ? remotes.find((x) => x.device_id === srcRem.linked_device_id) : undefined;
+        const baseRem = linkedPhys || srcRem;
+        const bridges = getRemoteBridges(baseRem.device_id);
+        const relayMaster = bridges.length > 0 ? remotes.find((x) => x.device_id === Number(bridges[0].target_device_id)) : undefined;
+        const effRem = (!pairModal.useOwnId && relayMaster) ? relayMaster : baseRem;
+
+        const isSingleChan = effRem.remote_type === "rgb" || effRem.remote_type === "fut020" || (effRem.num_zones || 0) === 0;
+        const maxZ = isSingleChan ? 0 : Math.max(1, effRem.num_zones || 4);
+        const selZone = isSingleChan ? 0 : Math.min(Math.max(1, pairModal.zone), maxZ);
+        const isBroadcasting = pairBroadcastEndMs > pairNowMs && pairBroadcastEndMs > 0;
+        const remMs = isBroadcasting ? Math.max(0, pairBroadcastEndMs - pairNowMs) : 0;
+        const pctLeft = isBroadcasting ? Math.min(100, Math.max(4, Math.round(((pairBroadcastTotalMs - remMs) / pairBroadcastTotalMs) * 100))) : 0;
+
+        const firePairOrUnpair = async () => {
+          const isUnp = pairModal.mode === "unpair";
+          const totalMs = isUnp ? 3200 : 3500;
+          const bursts = isUnp ? 15 : 16;
+          setPairDoneMode(null);
+          setPairBroadcastTotalMs(totalMs);
+          const now = Date.now();
+          setPairNowMs(now);
+          setPairBroadcastEndMs(now + totalMs);
+          try {
+            await fetch("/api/remotes/virtual_send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                device_id: effRem.device_id,
+                remote_type: effRem.remote_type,
+                group_id: selZone,
+                action: isUnp ? "unpair_burst" : "pair_burst",
+                value: bursts,
+              }),
+            });
+          } catch {}
+        };
+
+        const fireQuickTest = async (act: "on" | "off") => {
+          try {
+            await fetch("/api/remotes/virtual_send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                device_id: effRem.device_id,
+                remote_type: effRem.remote_type,
+                group_id: isSingleChan ? 0 : selZone,
+                action: act,
+                value: 0,
+              }),
+            });
+          } catch {}
+        };
+
+        const closeWizard = () => {
+          if (isBroadcasting) stopPairBroadcast(effRem.device_id, effRem.remote_type);
+          setPairDoneMode(null);
+          setPairModal(null);
+        };
+
+        return (
+          <div onClick={closeWizard} className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl border-2 bg-card shadow-2xl overflow-hidden flex flex-col">
+              <div className={`px-4 py-3 border-b flex items-start justify-between gap-2 ${pairModal.mode === "unpair" ? "bg-rose-500/12 border-rose-500/40" : "bg-emerald-500/12 border-emerald-500/40"}`}>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold">{dtx("linkModalTitle")}</div>
+                  <div className="text-[11px] text-muted-foreground">{dtx("linkModalSub")}</div>
+                </div>
+                <Button variant="outline" size="sm" onClick={closeWizard}>{dtx("closeBtn")} {"\u2715"}</Button>
+              </div>
+
+              <div className="p-4 space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isBroadcasting}
+                    onClick={() => { setPairDoneMode(null); setPairModal((p) => p ? { ...p, mode: "pair" } : p); }}
+                    className={`rounded-xl border-2 p-2.5 text-left transition cursor-pointer ${pairModal.mode === "pair" ? "border-emerald-500 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100" : "border-border bg-muted/30 opacity-75 hover:opacity-100"}`}
+                  >
+                    <div className="font-extrabold text-xs">{dtx("linkModePair")}</div>
+                    <div className="text-[10px] opacity-80 mt-0.5">{dtx("linkModePairSub")}</div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBroadcasting}
+                    onClick={() => { setPairDoneMode(null); setPairModal((p) => p ? { ...p, mode: "unpair" } : p); }}
+                    className={`rounded-xl border-2 p-2.5 text-left transition cursor-pointer ${pairModal.mode === "unpair" ? "border-rose-500 bg-rose-500/15 text-rose-950 dark:text-rose-100" : "border-border bg-muted/30 opacity-75 hover:opacity-100"}`}
+                  >
+                    <div className="font-extrabold text-xs">{dtx("linkModeUnpair")}</div>
+                    <div className="text-[10px] opacity-80 mt-0.5">{dtx("linkModeUnpairSub")}</div>
+                  </button>
+                </div>
+
+                <div className="rounded-xl border bg-muted/30 p-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-muted-foreground">{dtx("linkTargetLabel")}</span>
+                      <span className="font-bold">{effRem.name}</span>
+                      <span className="rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-bold">{effRem.hex_id}</span>
+                      <span className="rounded border bg-violet-500/15 border-violet-500/40 px-1.5 py-0.5 font-mono text-[10px] font-bold">{effRem.remote_type}</span>
+                    </div>
+                    {relayMaster && (
+                      <div className="inline-flex rounded border bg-background p-0.5 gap-0.5">
+                        <button
+                          type="button"
+                          disabled={isBroadcasting}
+                          onClick={() => setPairModal((p) => p ? { ...p, useOwnId: false } : p)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${!pairModal.useOwnId ? "bg-emerald-600 text-white" : "text-muted-foreground"}`}
+                        >
+                          {dtx("linkUseRelayMaster", { hex: relayMaster.hex_id })}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBroadcasting}
+                          onClick={() => setPairModal((p) => p ? { ...p, useOwnId: true } : p)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${pairModal.useOwnId ? "bg-violet-600 text-white" : "text-muted-foreground"}`}
+                        >
+                          {dtx("linkUseOwnId", { hex: baseRem.hex_id })}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {relayMaster && !pairModal.useOwnId && (
+                    <div className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">
+                      {dtx("linkRelayNotice", { panel: baseRem.name, phex: baseRem.hex_id, master: relayMaster.name, mhex: relayMaster.hex_id })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold">{dtx("linkZoneSelectLabel")}</div>
+                  {isSingleChan ? (
+                    <div className="rounded-lg border bg-muted/25 px-3 py-2 text-[11px] text-muted-foreground font-mono">
+                      {dtx("linkSingleChanNote")}
+                    </div>
+                  ) : (
+                    <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {Array.from({ length: maxZ }, (_, idx) => idx + 1).map((z) => {
+                        const zAlias = pairZoneLabels[`${effRem.device_id}:${z}`] || allAliasEntries.find((a) => a.device_id === effRem.device_id && a.zone === z)?.alias;
+                        const active = selZone === z;
+                        const zStack = resolveStackForZone(sharedStacksMap, effRem.device_id, z, effRem.remote_type);
+                        const zHw = zStack.entries[0]?.hw;
+                        const zQty = zStack.entries.reduce((s, x) => s + x.entry.qty, 0);
+                        const zGw = getLiveZoneGatewayItem(effRem.device_id, z);
+                        const zAura = computeZoneLivingAura(zGw?.state, isZh);
+                        return (
+                          <button
+                            key={z}
+                            type="button"
+                            disabled={isBroadcasting}
+                            onClick={() => {
+                              setPairDoneMode(null);
+                              setPairAliasDraft(zAlias || "");
+                              setPairModal((p) => (p ? { ...p, zone: z } : p));
+                            }}
+                            className={`rounded-xl border p-1.5 text-left transition cursor-pointer flex items-center gap-2 ${
+                              active
+                                ? pairModal.mode === "unpair"
+                                  ? "border-rose-500 bg-rose-500/15 text-rose-950 dark:text-rose-100 ring-1 ring-rose-500/40"
+                                  : "border-emerald-500 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100 ring-1 ring-emerald-500/40"
+                                : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:bg-accent"
+                            }`}
+                          >
+                            <div className="relative w-7 h-7 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-0.5 flex items-center justify-center shrink-0">
+                              {zHw ? (
+                                <img src={zHw.thumb || zHw.imageUrl} alt={zHw.sku} className="w-full h-full object-contain rounded" />
+                              ) : (
+                                <LampCeiling className="w-3.5 h-3.5" style={{ color: zAura.isOn ? zAura.solidCss : "#94a3b8" }} />
+                              )}
+                              {zQty > 1 && (
+                                <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 text-white text-[8px] font-extrabold leading-tight">
+                                  {zQty}×
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1">
+                                <span className="font-mono font-extrabold text-[11px]">Z{z}</span>
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: zAura.isOn ? zAura.solidCss : "#64748b" }} />
+                              </div>
+                              <div className="text-[10px] truncate opacity-85">{zAlias || (isZh ? `${z} 区` : `Zone ${z}`)}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Optional Zone Light Graphic, Name & Role Selector right inside Link Wizard */}
+                    {selZone >= 1 && (() => {
+                      const curZk = `${effRem.device_id}:${selZone}`;
+                      const curProf = houseOrg.zone_profiles[curZk] || { mode: "rgb_cct", area_id: "" };
+                      const curLedMeta = getZoneLedMeta(curProf.mode);
+                      const curAlias = pairZoneLabels[curZk] || allAliasEntries.find((a) => a.device_id === effRem.device_id && a.zone === selZone)?.alias || "";
+                      const curStack = resolveStackForZone(sharedStacksMap, effRem.device_id, selZone, effRem.remote_type);
+                      const primaryHw = curStack.entries[0]?.hw;
+                      const totalQty = curStack.entries.reduce((s, x) => s + x.entry.qty, 0);
+
+                      const saveZoneAliasInline = async (rawName: string) => {
+                        const trimmed = rawName.trim();
+                        if (!trimmed) return;
+                        setPairZoneLabels((prev) => ({ ...prev, [curZk]: trimmed }));
+                        const existingGw = getLiveZoneGatewayItem(effRem.device_id, selZone);
+                        try {
+                          if (existingGw?.device?.id) {
+                            await fetch(`/aliases/${existingGw.device.id}`, {
+                              method: "PUT",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ alias: trimmed }),
+                            });
+                            dispatchLightState({ type: "UPDATE_LIGHT_NAME", device: existingGw.device, name: trimmed });
+                          } else {
+                            const pRes = await fetch("/aliases", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                alias: trimmed,
+                                device_id: effRem.device_id,
+                                device_type: effRem.remote_type === "rgb_cct" && selZone > 4 ? "fut089" : effRem.remote_type,
+                                group_id: selZone,
+                              }),
+                            });
+                            const created = pRes.ok ? await pRes.json() : null;
+                            if (created?.id) {
+                              dispatchLightState({
+                                type: "ADD_LIGHT",
+                                device: { id: created.id, alias: trimmed, device_id: effRem.device_id, device_type: effRem.remote_type, group_id: selZone },
+                              });
+                            }
+                          }
+                          setAllAliasEntries((prev) => {
+                            const next = prev.filter((x) => !(x.device_id === effRem.device_id && x.zone === selZone));
+                            next.push({ alias: trimmed, device_id: effRem.device_id, zone: selZone, device_type: effRem.remote_type });
+                            next.sort((a, b) => a.device_id - b.device_id || a.zone - b.zone);
+                            return next;
+                          });
+                        } catch {}
+                      };
+
+                      return (
+                        <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              {isZh ? `Z${selZone} 灯具图形与角色配置（可选）` : `Z${selZone} Light Graphic & Role (Optional)`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFixturePickerTarget({
+                                  devId: effRem.device_id,
+                                  zone: selZone,
+                                  rType: effRem.remote_type,
+                                  title: `Z${selZone} · ${curAlias || `Zone ${selZone}`}`,
+                                })
+                              }
+                              className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                            >
+                              {primaryHw
+                                ? (isZh ? "更换/叠加灯具 (130)" : "Change / Stack Light (130)")
+                                : (isZh ? "+ 浏览并选择灯具图形 (130)" : "+ Browse 130 Light Graphics")}
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFixturePickerTarget({
+                                  devId: effRem.device_id,
+                                  zone: selZone,
+                                  rType: effRem.remote_type,
+                                  title: `Z${selZone} · ${curAlias || `Zone ${selZone}`}`,
+                                })
+                              }
+                              className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-left cursor-pointer hover:border-rose-400"
+                            >
+                              <div className="w-8 h-8 rounded bg-white border border-slate-100 p-0.5 flex items-center justify-center shrink-0">
+                                {primaryHw ? (
+                                  <img src={primaryHw.thumb || primaryHw.imageUrl} alt={primaryHw.sku} className="w-full h-full object-contain" />
+                                ) : (
+                                  <LampCeiling className="w-4 h-4 text-slate-400" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                                  {primaryHw ? `${totalQty > 1 ? `${totalQty}× ` : ""}${primaryHw.sku} ${primaryHw.keySpecs?.power || ""}` : (isZh ? "未选灯具图标" : "No fixture graphic")}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate max-w-[155px]">
+                                  {primaryHw ? (isZh ? primaryHw.cleanNameZh || primaryHw.cleanName : primaryHw.cleanName) : (isZh ? "点击选择球泡/筒灯/灯带" : "Click to pick bulb/downlight/strip")}
+                                </div>
+                              </div>
+                            </button>
+
+                            <div className="flex-1 min-w-[150px] flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={pairAliasDraft || curAlias}
+                                onChange={(e) => setPairAliasDraft(e.target.value)}
+                                onBlur={(e) => {
+                                  if (e.target.value.trim() && e.target.value.trim() !== curAlias) {
+                                    saveZoneAliasInline(e.target.value);
+                                  }
+                                }}
+                                placeholder={isZh ? `Z${selZone} 分区名称（如：投光灯）` : `Z${selZone} Zone Name (e.g. Spot Light)`}
+                                className="flex-1 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <select
+                              value={curProf.mode || "rgb_cct"}
+                              onChange={(e) => setZoneProfileField(effRem.device_id, selZone, { mode: e.target.value as ReceiverLedMode })}
+                              className={`h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${curLedMeta.badgeCls}`}
+                            >
+                              <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbCct")}</option>
+                              <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbw")}</option>
+                              <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeCct")}</option>
+                              <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgb")}</option>
+                              <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeDimmer")}</option>
+                            </select>
+                            <select
+                              value={curProf.area_id || ""}
+                              onChange={(e) => setZoneProfileField(effRem.device_id, selZone, { area_id: e.target.value })}
+                              className="h-7 py-0 pl-2 pr-6 leading-tight rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[11px] font-semibold cursor-pointer"
+                            >
+                              <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("areaUnassigned")}</option>
+                              {houseOrg.areas.map((ar) => (
+                                <option key={ar.id} value={ar.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{ar.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    </>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="rounded-xl border bg-muted/25 p-2.5 space-y-1">
+                    <div className="font-bold text-[11px]">{dtx("linkStep1Title")}</div>
+                    <div className="text-[11px] text-muted-foreground leading-snug">{dtx("linkStep1Body")}</div>
+                  </div>
+                  <div className="rounded-xl border bg-muted/25 p-2.5 space-y-1">
+                    <div className="font-bold text-[11px]">{dtx("linkStep2Title")}</div>
+                    <div className="text-[11px] text-muted-foreground leading-snug">
+                      {pairModal.mode === "unpair" ? dtx("linkStep2BodyUnpair") : dtx("linkStep2BodyPair")}
+                    </div>
+                  </div>
+                </div>
+
+                {isBroadcasting ? (
+                  <div className={`rounded-xl border-2 p-3 space-y-2 ${pairModal.mode === "unpair" ? "border-rose-500/60 bg-rose-500/10" : "border-emerald-500/60 bg-emerald-500/10"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-xs animate-pulse">
+                        {pairModal.mode === "unpair"
+                          ? dtx("linkBroadcastingUnpair", { hex: effRem.hex_id, z: selZone })
+                          : dtx("linkBroadcastingPair", { hex: effRem.hex_id, z: selZone })}
+                      </span>
+                      <span className="font-mono font-extrabold text-xs">{(remMs / 1000).toFixed(1)}s</span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-background/80 overflow-hidden border">
+                      <div
+                        className={`h-full transition-all duration-75 ${pairModal.mode === "unpair" ? "bg-rose-500" : "bg-emerald-500"}`}
+                        style={{ width: `${pctLeft}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button size="sm" variant="destructive" onClick={() => stopPairBroadcast(effRem.device_id, effRem.remote_type)}>
+                        {dtx("linkStopBtn")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Button
+                      className={`w-full font-extrabold text-white cursor-pointer ${pairModal.mode === "unpair" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`}
+                      onClick={firePairOrUnpair}
+                    >
+                      {pairModal.mode === "unpair" ? dtx("linkStartUnpairBtn") : dtx("linkStartPairBtn")}
+                    </Button>
+                    {pairDoneMode && (
+                      <div className="rounded-xl border bg-muted/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold">
+                          {pairDoneMode === "unpair" ? dtx("linkDoneUnpair") : dtx("linkDonePair")}
+                        </span>
+                        {pairDoneMode === "pair" && (
+                          <div className="flex items-center gap-1.5">
+                            <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => fireQuickTest("on")}>
+                              {dtx("linkTestOnBtn")}
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => fireQuickTest("off")}>
+                              {dtx("linkTestOffBtn")}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {qrPopover && (() => {
+        const qRem = remotes.find((r) => r.device_id === qrPopover.devId);
+        if (!qRem) return null;
+        const qSpec = resolveStencilSpec(qRem, window.MiBoxerCatalog, studioMetaMap);
+        const qShell = String(qSpec.baseMod?.id || "B8");
+        const qIsSt = Boolean(qSpec.effFacia || String(qRem.visual_model || "").startsWith("CUST_"));
+        const qSurf = qIsSt ? qrPopover.surface : "raw";
+        const qUrl = buildWebRemoteUrl(qRem, qSurf);
+        const qrSvg = buildScannableQrSvg(qUrl, 168);
+        return (
+          <div onClick={() => setQrPopover(null)} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border-2 bg-card p-4 shadow-2xl space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-sm font-extrabold">{qSurf === "stencil" ? qRem.name : dtx("underVirtTitle", { shell: qShell })}</div>
+                  <div className="text-[11px] text-muted-foreground">{qSurf === "stencil" ? dtx("spotQrStencilTitle") : dtx("spotQrRawTitle", { shell: qShell })}</div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setQrPopover(null)}>{dtx("closeBtn")} {"\u2715"}</Button>
+              </div>
+              {qIsSt && (
+                <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setQrPopover({ devId: qRem.device_id, surface: "stencil" })}
+                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "stencil" ? "bg-fuchsia-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {dtx("kioskStencilBadge")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrPopover({ devId: qRem.device_id, surface: "raw" })}
+                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "raw" ? "bg-violet-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {dtx("kioskStandardBadge")} ({qShell})
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-col items-center justify-center rounded-xl border bg-white p-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              <div className="text-[11px] text-muted-foreground text-center leading-snug">{dtx("spotQrHint")}</div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Input readOnly value={qUrl} className="h-8 text-[11px] font-mono" onClick={(e) => (e.target as HTMLInputElement).select()}  name="mlh_rem_field_4" aria-label="Remote control input"/>
+                <Button size="sm" onClick={() => window.open(qUrl, "_blank")}>{dtx("spotOpenWebBtn")}</Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* COMPACT, ZERO-SCROLL, READ-ONLY REMOTE VIEW MODAL (Single Blue Peel Bar + Live QR + Dual Readout) */}
+      {inspectedRemote && (() => {
+        const spRole = classifyRemoteRole(inspectedRemote);
+        const spLog = tileSurfaceLog[inspectedRemote.device_id] || {};
+        const spStencilMsg = spLog.stencil ? (isZh ? spLog.stencil.zh : spLog.stencil.en) : "";
+        const spRawMsg = spLog.raw ? (isZh ? spLog.raw.zh : spLog.raw.en) : "";
+        const spSpec = resolveStencilSpec(inspectedRemote, window.MiBoxerCatalog, studioMetaMap);
+        const spShell = String(spSpec.baseMod?.id || "B8");
+        const spIsStencil = Boolean(spSpec.effFacia || String(inspectedRemote.visual_model || "").startsWith("CUST_"));
+        const spPeel = tilePeelMap[inspectedRemote.device_id] ?? 0;
+        const spQrSurface: "stencil" | "raw" = spIsStencil && spPeel < 55 ? "stencil" : "raw";
+        const spQrUrl = buildWebRemoteUrl(inspectedRemote, spQrSurface);
+        const spQrSvg = buildScannableQrSvg(spQrUrl, 96);
+        const spTz = normalizeTouchZones(spSpec.effTz);
+        const segParts: string[] = [];
+        if (spTz.hue_ring?.enabled) segParts.push(`Ring (${spTz.hue_ring.segments})`);
+        if (spTz.cct_bar?.enabled) segParts.push(`CCT (${spTz.cct_bar.segments})`);
+        if (spTz.bri_bar?.enabled) segParts.push(`Bri (${spTz.bri_bar.segments})`);
+        if (spTz.sat_bar?.enabled) segParts.push(`Sat (${spTz.sat_bar.segments})`);
+        const g = inspectedRemote.gestures;
+        const gParts = [isZh ? "\u5355\u51fb" : "1x", g?.double ? (isZh ? "\u53cc\u51fb" : "2x") : "", g?.triple ? (isZh ? "\u4e09\u51fb" : "3x") : "", g?.long !== false ? (isZh ? "\u957f\u6309" : "Hold") : ""].filter(Boolean).join(" \u00B7 ");
+
+        return (
+          <div
+            onClick={() => setInspectedId(null)}
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl rounded-2xl border-2 bg-card shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${spRole.headerBannerCls}`}>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-full ${spRole.dotCls}`} />
+                    <h2 className="text-sm sm:text-base font-extrabold truncate">{inspectedRemote.name}</h2>
+                    <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${spRole.pillCls}`}>{spRole.shortLabel}</span>
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded border bg-background/70">{inspectedRemote.hex_id}</span>
+                    {hasSharedCctSatSlider(inspectedRemote, spShell) && (() => {
+                      const wm = remoteWorkModeMap[inspectedRemote.device_id] || "white";
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = wm === "white" ? "color" : "white";
+                            syncRemoteWorkingMode(inspectedRemote.device_id, next);
+                            if (next === "white") sendVirtualTx("set_white", 0, undefined, inspectedRemote); else sendVirtualTx("hue", lastHueByDevRef.current[inspectedRemote.device_id] ?? 330, undefined, inspectedRemote);
+                          }}
+                          title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded border cursor-pointer ${
+                            wm === "color"
+                              ? "bg-fuchsia-500/25 border-fuchsia-500/55 text-fuchsia-950 dark:text-fuchsia-100"
+                              : "bg-amber-500/25 border-amber-500/55 text-amber-950 dark:text-amber-100"
+                          }`}
+                        >
+                          {wm === "color" ? dtx("wmColorBadge") : dtx("wmWhiteBadge")}
+                        </button>
+                      );
+                    })()}
+                  </div>
+                  <p className="text-[11px] opacity-80">{dtx("spotSubtitle")}</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setInspectedId(null)}>
+                  {dtx("closeBtn")} {"\u2715"}
+                </Button>
+              </div>
+
+              <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                {/* Left Stage: ONLY the native blue Peel Bar from mountPeelableStage (no duplicate top peel pill!) */}
+                <div className="md:col-span-5 rounded-xl border bg-muted/20 p-3 flex flex-col items-center justify-center">
+                  <div ref={spotlightStageRef} className="w-full flex items-center justify-center" />
+                </div>
+
+                {/* Right Read-Only Summary + Scannable Phone QR + Studio Launcher (Zero Edit Popups here!) */}
+                <div className="md:col-span-7 flex flex-col gap-3">
+                  <div className="rounded-xl border bg-background p-3 space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{dtx("spotDualInterp")}</div>
+                    {spIsStencil && (
+                      <div className="rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 px-2.5 py-1.5">
+                        <div className="text-[10px] font-bold text-fuchsia-950 dark:text-fuchsia-200">{dtx("spotStencilBox")}</div>
+                        <div className="text-xs font-mono font-semibold truncate">{spStencilMsg || dtx("spotNoPressYet")}</div>
+                      </div>
+                    )}
+                    <div className={`rounded-lg border px-2.5 py-1.5 ${(remoteWorkModeMap[inspectedRemote.device_id] === "color" && hasSharedCctSatSlider(inspectedRemote)) ? "border-fuchsia-500/50 bg-fuchsia-500/15" : hasSharedCctSatSlider(inspectedRemote) ? "border-amber-500/45 bg-amber-500/12" : "border-violet-500/40 bg-violet-500/10"}`}>
+                      <div className={`text-[10px] font-bold ${(remoteWorkModeMap[inspectedRemote.device_id] === "color" && hasSharedCctSatSlider(inspectedRemote)) ? "text-fuchsia-950 dark:text-fuchsia-200" : hasSharedCctSatSlider(inspectedRemote) ? "text-amber-950 dark:text-amber-200" : "text-violet-950 dark:text-violet-200"}`}>{dtx("spotRawBox")}</div>
+                      <div className="text-xs font-mono font-semibold truncate">{spRawMsg || dtx("spotNoPressYet")}</div>
+                    </div>
+                  </div>
+
+                  {/* Scannable Phone/Tablet Web Remote QR Card (switches automatically between Stencil QR & Standard QR!) */}
+                  <div className="rounded-xl border bg-background p-3 flex items-center gap-3">
+                    <div className="shrink-0 rounded-lg border bg-white p-1.5" dangerouslySetInnerHTML={{ __html: spQrSvg }} />
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="text-xs font-bold">{spQrSurface === "stencil" ? dtx("spotQrStencilTitle") : dtx("spotQrRawTitle", { shell: spShell })}</span>
+                        {spIsStencil && (
+                          <div className="inline-flex rounded border bg-muted/40 p-0.5 gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => { setTilePeelMap((p) => ({ ...p, [inspectedRemote.device_id]: 0 })); spotlightCtrlRef.current?.setPeel?.(0); }}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${spQrSurface === "stencil" ? "bg-fuchsia-600 text-white" : "text-muted-foreground"}`}
+                            >
+                              {dtx("kioskStencilBadge")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setTilePeelMap((p) => ({ ...p, [inspectedRemote.device_id]: 100 })); spotlightCtrlRef.current?.setPeel?.(100); }}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${spQrSurface === "raw" ? "bg-violet-600 text-white" : "text-muted-foreground"}`}
+                            >
+                              {dtx("kioskStandardBadge")}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground leading-snug">{dtx("spotQrHint")}</div>
+                      <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => window.open(spQrUrl, "_blank")}>
+                          {dtx("spotOpenWebBtn")}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Read-Only Setup Summary + Single Edit-in-Studio Action */}
+                  <div className="rounded-xl border bg-muted/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="space-y-0.5 min-w-0">
+                      <div><b>{dtx("spotSegments")}</b> <span className="font-mono">{segParts.length > 0 ? segParts.join(" \u00B7 ") : dtx("spotSegmentsNone")}</span></div>
+                      <div><b>{dtx("spotGestures")}</b> <span className="font-mono">{gParts}</span> {"\u00B7"} <span className="text-muted-foreground">{spRole.detailLabel}</span></div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={houseOrg.remote_areas[String(inspectedRemote.device_id)] || ""}
+                        onChange={(e) => setRemoteAreaField(inspectedRemote.device_id, e.target.value)}
+                        className="h-8 py-0 pl-2.5 pr-7 leading-tight rounded-md border bg-background text-xs font-semibold cursor-pointer"
+                        title={dtx("areaAssignLabel")}
+                      >
+                        <option value="">{dtx("areaAssignLabel")} {dtx("areaUnassigned")}</option>
+                        {houseOrg.areas.map((ar) => (
+                          <option key={ar.id} value={ar.id}>{dtx("areaAssignLabel")} {ar.name}</option>
+                        ))}
+                      </select>
+                      {!isVirtualShowcaseRemote(inspectedRemote) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-950 dark:text-emerald-100"
+                          onClick={() => openPairModalFor(inspectedRemote.device_id, 1)}
+                        >
+                          {dtx("linkModalBtn")}
+                        </Button>
+                      )}
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setSelectedId(inspectedRemote.device_id);
+                        setActiveZone(1);
+                        setInspectedId(null);
+                        setRemoteViewMode("studio");
+                      }}
+                    >
+                      {dtx("spotFullStudioBtn")}
+                    </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 lg:overflow-hidden ${remoteViewMode === "dashboard" ? "hidden" : ""}`}>
         {/* LEFT COLUMN */}
         <div className="lg:col-span-3 flex flex-col gap-3 min-h-0 lg:overflow-y-auto pr-0.5">
           <Card>
@@ -1260,6 +4801,7 @@ export default function RemotesPage() {
                 const isSel = r.device_id === selectedId;
                 const g = r.gestures;
                 const hasMulti = Boolean(g?.double || g?.triple);
+                const role = classifyRemoteRole(r);
                 return (
                   <div
                     key={r.device_id}
@@ -1267,26 +4809,28 @@ export default function RemotesPage() {
                       setSelectedId(r.device_id);
                       setActiveZone(1);
                     }}
-                    className={`p-3 rounded-lg border cursor-pointer transition-colors flex items-center justify-between ${
-                      isSel ? "border-primary bg-accent/60" : "hover:bg-accent/30"
-                    }`}
+                    className={`p-2.5 rounded-lg border cursor-pointer transition-all flex flex-col gap-1.5 ${isSel ? role.cardSelBg : role.cardBg}`}
                   >
-                    <div>
-                      <div className="font-semibold text-sm">{r.name}</div>
-                      <div className="text-xs text-muted-foreground font-mono">
-                        {r.visual_model} • {r.hex_id} • {r.num_zones}Z {hasMulti ? "• 2x/3x" : ""}{(() => { const rb = getRemoteBridges(r.device_id); const th = rb[0] ? ("0x" + Number(rb[0].target_device_id).toString(16).toUpperCase().padStart(4, "0")) : ""; if (rb.length > 0 && r.active === false) return <span className="ml-1.5 inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-sans font-bold text-emerald-700 dark:text-emerald-300">Live → {th}</span>; if (rb.length > 0 && r.active !== false) return <span className="ml-1.5 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-sans font-bold text-amber-700 dark:text-amber-300">Both → {th}</span>; if (r.active === false) return <span className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-sans font-semibold text-muted-foreground">Muted</span>; return null; })()}
-                        {(r.linked_device_id && remotes.some((p) => p.device_id === r.linked_device_id && areRemotesCompat(r, p))) ? (
-                          <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
-                            🔗 {r.linked_hex_id}
-                          </span>
-                        ) : remotes.some((c) => c.linked_device_id === r.device_id && areRemotesCompat(c, r)) ? (
-                          <span className="ml-1.5 text-sky-600 dark:text-sky-400 font-sans font-semibold">
-                            🔗 Overlay {remotes.find((c) => c.linked_device_id === r.device_id && areRemotesCompat(c, r))?.hex_id || 'Linked'}
-                          </span>
-                        ) : null}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className={`font-semibold text-sm flex items-center gap-1.5 ${role.titleCls}`}>
+                          <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${role.dotCls}`} />
+                          <span className="truncate">{r.name}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground font-mono mt-0.5">
+                          {r.visual_model} {SYM_DOT} {r.hex_id} &bull; {r.num_zones}Z {hasMulti ? '• 2x/3x' : ''}
+                        </div>
                       </div>
+                      <Badge variant={isSel ? 'default' : 'outline'} className="shrink-0 text-[10px]">{r.visual_model}</Badge>
                     </div>
-                    <Badge variant={isSel ? "default" : "outline"}>{r.visual_model}</Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-sans font-bold ${role.pillCls}`}>
+                        {role.shortLabel}
+                      </span>
+                      {(r.linked_device_id && remotes.some((p) => p.device_id === r.linked_device_id && areRemotesCompat(r, p))) ? (
+                        <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-sans font-semibold">🔗 {r.linked_hex_id}</span>
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -1334,16 +4878,56 @@ export default function RemotesPage() {
           {currentRemote && remotes.length > 1 && (
             <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1">Output Mode:</span>
-                <button type="button" disabled={routingBusy} onClick={() => applyRoutingMode("rf_relay")} className={"px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer " + (curRoutingMode === "rf_relay" ? "bg-emerald-600 text-white border-emerald-600 shadow-xs" : "bg-background hover:bg-accent text-foreground border-border")}>🏠 Live Lights Only</button>
-                <button type="button" disabled={routingBusy} onClick={() => applyRoutingMode("virtual_only")} className={"px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer " + (curRoutingMode === "virtual_only" ? "bg-sky-600 text-white border-sky-600 shadow-xs" : "bg-background hover:bg-accent text-foreground border-border")}>🌐 Virtual / Demo Only</button>
-                <button type="button" disabled={routingBusy} onClick={() => applyRoutingMode("both")} className={"px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer " + (curRoutingMode === "both" ? "bg-amber-600 text-white border-amber-600 shadow-xs" : "bg-background hover:bg-accent text-foreground border-border")}>⚡ Both (Live + Virtual)</button>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1">{dtx('outputModeBar')}</span>
+                <button
+                  type="button"
+                  disabled={routingBusy || compatTargets.length === 0}
+                  onClick={() => applyRoutingMode("rf_relay")}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "rf_relay" ? "bg-emerald-600 text-white shadow-xs" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
+                >
+                  {dtx("liveLightsOnly")}
+                </button>
+                <button
+                  type="button"
+                  disabled={routingBusy}
+                  onClick={() => applyRoutingMode("virtual_only")}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "virtual_only" ? "bg-sky-600 text-white shadow-xs" : "hover:bg-accent text-foreground"}`}
+                >
+                  {dtx("virtualDemoOnly")}
+                </button>
+                <button
+                  type="button"
+                  disabled={routingBusy || compatTargets.length === 0}
+                  onClick={() => applyRoutingMode("both")}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "both" ? "bg-amber-600 text-white shadow-xs" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
+                >
+                  {dtx("bothLiveVirtual")}
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-muted-foreground font-medium">RF Target:</span>
-                <select disabled={routingBusy} value={curRelayTarget?.device_id ?? ""} onChange={(e) => { const nextTgt = Number(e.target.value); setRelayTargetMap((prev) => ({ ...prev, [currentRemote.device_id]: nextTgt })); if (curRoutingMode === "rf_relay" || curRoutingMode === "both") applyRoutingMode(curRoutingMode, nextTgt); }} className="h-7 rounded-md border bg-background px-2 text-xs font-mono font-semibold">
-                  {remotes.filter((r) => r.device_id !== currentRemote.device_id).map((r) => (<option key={r.device_id} value={r.device_id}>{r.name} ({r.hex_id} • {r.remote_type})</option>))}
-                </select>
+                <span className="text-muted-foreground font-semibold">{dtx('compatRfTarget', { n: compatTargets.length })}</span>
+                {compatTargets.length > 0 ? (
+                  <select
+                    disabled={routingBusy}
+                    value={curRelayTarget?.device_id ?? ""}
+                    onChange={(e) => {
+                      const nextTgt = Number(e.target.value);
+                      setRelayTargetMap((prev) => ({ ...prev, [currentRemote.device_id]: nextTgt }));
+                      if (curRoutingMode === "rf_relay" || curRoutingMode === "both") applyRoutingMode(curRoutingMode, nextTgt);
+                    }}
+                    className="h-9 min-h-[36px] py-1 px-2.5 leading-normal rounded-md border bg-background text-xs font-mono font-semibold"
+                   name="mlh_rem_field_5" aria-label="Remote option selector">
+                    {compatTargets.map((r) => (
+                      <option key={r.device_id} value={r.device_id}>
+                        {controlsRealHouseLights(r) ? dtx("optMasterPrefix") : dtx("optRfPrefix")}{r.name} ({r.hex_id} • {r.remote_type} {r.num_zones}Z)
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="px-2 py-1 rounded border bg-muted text-muted-foreground font-mono text-[11px]">
+                    {controlsRealHouseLights(currentRemote) ? ("&#9733; PRIMARY ZONE MASTER (" + (aliasCountByDev[currentRemote.device_id] || 0) + " House Zones)" + (curIncomingRelays.length ? " {SYM_L} Relayed from " + curIncomingRelays.map((s) => s.hex_id).join(", ") : "")) : "No compatible physical target"}
+                  </span>
+                )}
               </div>
               <div className="w-full text-[11px] text-muted-foreground flex items-center justify-between border-t pt-1.5 mt-0.5">
                 <span>{curRoutingMode === "rf_relay" && curRelayTarget ? "Relaying " + currentRemote.hex_id + " Zones 0–" + currentRemote.num_zones + " → " + curRelayTarget.name + " (" + curRelayTarget.hex_id + "). 3D Virtual House / MQTT is muted." : curRoutingMode === "both" && curRelayTarget ? "Relaying " + currentRemote.hex_id + " → " + curRelayTarget.name + " (" + curRelayTarget.hex_id + ") AND publishing MQTT to " + currentRemote.topic_prefix + "." : "Publishing " + currentRemote.hex_id + " presses to " + currentRemote.topic_prefix + " (3D Virtual House / HA). Hardware RF relay is off."}</span>
@@ -1352,9 +4936,18 @@ export default function RemotesPage() {
             </div>
           )}
           <Card>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b pb-4">
+            <CardHeader className={`flex flex-row flex-wrap items-center justify-between gap-3 border-b pb-3 rounded-t-xl transition-colors ${curRole ? curRole.headerBannerCls : ""}`}>
               <div>
-                <CardTitle className="text-lg">{currentRemote ? currentRemote.name : "Select a Remote"}</CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  {curRole && <span className={`h-3 w-3 rounded-full ${curRole.dotCls}`} />}
+                  <CardTitle className={`text-lg ${curRole ? curRole.titleCls : ""}`}>{currentRemote ? currentRemote.name : "Select a Remote"}</CardTitle>
+                  {curRole && (
+                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${curRole.pillCls}`}>
+                      {curRole.shortLabel}
+                    </span>
+                  )}
+                </div>
+                {curRole && <div className="text-[11px] font-medium opacity-85 mt-0.5">{curRole.detailLabel}</div>}
                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
                   <span className="text-xs text-muted-foreground font-mono">
                     {currentRemote
@@ -1499,7 +5092,7 @@ export default function RemotesPage() {
                             }
                           }}
                           className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
-                        >
+                         name="mlh_rem_field_6" aria-label="Remote option selector">
                           <option value="">{sortedPhys.length > 0 ? `Unlinked (Virtual ${currentRemote.hex_id} — Select ${baseId} Panel)` : `No ${baseId} Hardware Registered (Virtual ${currentRemote.hex_id} Only)`}</option>
                           {sortedPhys.map((p) => {
                             const compat = p.visual_model === baseId || (p.visual_model || "").startsWith(baseId);
@@ -1588,7 +5181,7 @@ export default function RemotesPage() {
                           value={String(defaultTarget.device_id)}
                           onChange={(e) => setSelectedCompanionId(e.target.value)}
                           className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
-                        >
+                         name="mlh_rem_field_7" aria-label="Remote option selector">
                           {sortedCompatibleCustom.map((c) => {
                             const cm = catalogModels.find((m) => m.id === c.visual_model);
                             const match = cm?.baseModel === currentRemote.visual_model || cm?.base === currentRemote.visual_model;
@@ -1634,7 +5227,7 @@ export default function RemotesPage() {
                       <Button size="sm" variant={rightTab === "log" ? "default" : "ghost"} className="flex-1 h-8 text-xs font-semibold" onClick={() => setRightTab("log")}>📡 3. RF &amp; MQTT Log ({logs.length})</Button>
                     </div>
                     <div>
-                      <Label className="text-xs uppercase tracking-wider text-muted-foreground">Active Zone</Label>
+                      <div className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Active Zone</div>
                       <div className="flex flex-wrap gap-1.5 mt-1.5">
                         {[0, ...Array.from({ length: Math.min(currentRemote.num_zones, 8) }, (_, i) => i + 1)].map((z) => (
                           <Button
@@ -1658,7 +5251,7 @@ export default function RemotesPage() {
                         </div>
                         {(["hue_ring", "cct_bar", "sat_bar", "bri_bar"] as const).map((sk) => {
                           const sc = curTz[sk];
-                          if (!sc.enabled || !(sc.zoneMask & activeZoneBit)) return null;
+                          if (!sc.enabled || !(sc.zone_mask & activeZoneBit)) return null;
                           const pref = sk === "hue_ring" ? "hue_seg_" : sk === "cct_bar" ? "cct_seg_" : sk === "sat_bar" ? "sat_seg_" : "bri_seg_";
                           return (
                             <div key={sk} className="flex flex-wrap gap-1.5">
@@ -1707,7 +5300,43 @@ export default function RemotesPage() {
                       <Button size="sm" variant="outline" onClick={() => sendVirtualTx("next_mode", 0)}>
                         Next M
                       </Button>
+                      {currentRemote && !isVirtualShowcaseRemote(currentRemote) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-bold"
+                          onClick={() => openPairModalFor(currentRemote.device_id, activeZone >= 1 ? activeZone : 1)}
+                        >
+                          {dtx("linkModalBtn")}
+                        </Button>
+                      )}
                     </div>
+                    {currentRemote && !isVirtualShowcaseRemote(currentRemote) && activeZone >= 1 && (() => {
+                      const stBridges = getRemoteBridges(currentRemote.device_id);
+                      const stEffId = stBridges.length > 0 ? Number(stBridges[0].target_device_id) : currentRemote.device_id;
+                      const stProf = houseOrg.zone_profiles[`${stEffId}:${activeZone}`] || { mode: "rgb_cct", area_id: "" };
+                      const stMeta = getZoneLedMeta(stProf.mode);
+                      const zTitle = allAliasEntries.find((a) => a.device_id === stEffId && a.zone === activeZone)?.alias || `Zone ${activeZone}`;
+                      return (
+                        <div className={`mt-2 rounded-lg border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] ${stMeta.badgeCls}`}>
+                          <div className="min-w-0">
+                            <span className="font-extrabold">Z{activeZone} ({zTitle})</span>{" \u00B7 "}
+                            <span className="opacity-90">{stMeta.hint}</span>
+                          </div>
+                          <select
+                            value={stProf.mode || "rgb_cct"}
+                            onChange={(e) => setZoneProfileField(stEffId, activeZone, { mode: e.target.value as ReceiverLedMode })}
+                            className="h-7 py-0 pl-2 pr-6 leading-tight rounded border bg-background text-foreground text-[11px] font-bold cursor-pointer shrink-0"
+                          >
+                            <option value="rgb_cct">{dtx("ledModeRgbCct")}</option>
+                            <option value="rgbw">{dtx("ledModeRgbw")}</option>
+                            <option value="cct">{dtx("ledModeCct")}</option>
+                            <option value="rgb">{dtx("ledModeRgb")}</option>
+                            <option value="dimmer">{dtx("ledModeDimmer")}</option>
+                          </select>
+                        </div>
+                      );
+                    })()}
 
                     <div className="space-y-2.5 pt-1">
                       <div>
@@ -1723,7 +5352,7 @@ export default function RemotesPage() {
                           onChange={(e) => setHueVal(Number(e.target.value))}
                           onMouseUp={() => sendVirtualTx("hue", hueVal)}
                           className="w-full accent-primary cursor-pointer"
-                        />
+                         name="mlh_rem_field_8" aria-label="Remote control input"/>
                       </div>
                       <div>
                         <div className="flex justify-between text-xs mb-1">
@@ -1738,7 +5367,7 @@ export default function RemotesPage() {
                           onChange={(e) => setBriVal(Number(e.target.value))}
                           onMouseUp={() => sendVirtualTx("brightness", briVal)}
                           className="w-full accent-primary cursor-pointer"
-                        />
+                         name="mlh_rem_field_9" aria-label="Remote control input"/>
                       </div>
                       <div>
                         <div className="flex justify-between text-xs mb-1">
@@ -1753,7 +5382,7 @@ export default function RemotesPage() {
                           onChange={(e) => setCctVal(Number(e.target.value))}
                           onMouseUp={() => sendVirtualTx("kelvin", cctVal)}
                           className="w-full accent-primary cursor-pointer"
-                        />
+                         name="mlh_rem_field_10" aria-label="Remote control input"/>
                       </div>
                     </div>
 
@@ -1817,7 +5446,7 @@ export default function RemotesPage() {
                     value={editGestures.window_ms}
                     onChange={(e) => setEditGestures((g) => ({ ...g, window_ms: Number(e.target.value) || 360 }))}
                     className="w-20 h-8 text-xs font-mono"
-                  />
+                   name="mlh_rem_field_11" aria-label="Remote control input"/>
                   <span>ms</span>
                 </div>
               </div>
@@ -1962,10 +5591,10 @@ export default function RemotesPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <Label className="text-xs">
+                      <div className="text-xs font-medium">
                         Number of Divisions ({activeSurfaceTab === "hue_ring" ? "2–12 Slices" : "2–6 Slots"}):{" "}
                         <b>{curSurf.segments}</b>
-                      </Label>
+                      </div>
                       <input
                         type="range"
                         min={2}
@@ -1973,12 +5602,12 @@ export default function RemotesPage() {
                         value={curSurf.segments}
                         onChange={(e) => updateSurfaceField(activeSurfaceTab, { segments: Number(e.target.value) })}
                         className="w-full accent-primary mt-1.5"
-                      />
+                       name="mlh_rem_field_12" aria-label="Remote control input"/>
                     </div>
 
                     {activeSurfaceTab === "hue_ring" && (
                       <div>
-                        <Label className="text-xs">Wheel Rotation Offset ({curSurf.offset_deg || 0}°)</Label>
+                        <div className="text-xs font-medium">Wheel Rotation Offset ({curSurf.offset_deg || 0}°)</div>
                         <div className="flex gap-1.5 mt-1">
                           <Button
                             size="sm"
@@ -2006,7 +5635,7 @@ export default function RemotesPage() {
                   {/* Per-Zone Scope Selector */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <Label className="text-xs">Active on Zones (Keep lighting zones continuous while turning AC/Shade zones into Macro Pads!)</Label>
+                      <div className="text-xs font-medium">Active on Zones (Keep lighting zones continuous while turning AC/Shade zones into Macro Pads!)</div>
                       <button
                         type="button"
                         className="text-xs text-primary hover:underline"
@@ -2040,7 +5669,7 @@ export default function RemotesPage() {
 
                   {/* Per-Segment Action Button Labels */}
                   <div>
-                    <Label className="text-xs">Custom Button Labels (Published in MQTT &amp; Homebridge Mapper)</Label>
+                    <div className="text-xs font-medium">Custom Button Labels (Published in MQTT &amp; Homebridge Mapper)</div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1.5 max-h-36 overflow-y-auto pr-1">
                       {Array.from({ length: curSurf.segments }, (_, i) => (
                         <div key={i} className="flex items-center gap-1.5">
@@ -2054,7 +5683,7 @@ export default function RemotesPage() {
                               updateSurfaceField(activeSurfaceTab, { labels: nextLabels });
                             }}
                             className="h-8 text-xs"
-                          />
+                           name="mlh_rem_field_13" aria-label="Remote control input"/>
                         </div>
                       ))}
                     </div>
@@ -2073,25 +5702,25 @@ export default function RemotesPage() {
                     Automatically locks smart-home actions (garage doors, gates, blinds, AC, MQTT/HomeKit triggers) when this remote hasn&apos;t been used for a while, requiring a 3-tap unlock sequence.
                   </p>
                 </div>
-                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
+                <div className="flex items-center gap-2 text-xs font-bold cursor-pointer select-none font-medium">
                   <input
                     type="checkbox"
                     checked={editChildLock.enabled}
                     onChange={(e) => setEditChildLock({ ...editChildLock, enabled: e.target.checked })}
                     className="h-4 w-4"
-                  />
+                   name="mlh_rem_field_14" aria-label="Remote control input"/>
                   Enable Child Lock
-                </label>
+                </div>
               </div>
               {editChildLock.enabled && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
                   <div className="space-y-1">
-                    <Label className="text-xs">Auto-Lock After Inactivity</Label>
+                    <div className="text-xs font-medium">Auto-Lock After Inactivity</div>
                     <select
                       value={editChildLock.timeout_sec}
                       onChange={(e) => setEditChildLock({ ...editChildLock, timeout_sec: Number(e.target.value) })}
                       className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs"
-                    >
+                     name="mlh_rem_field_15" aria-label="Remote option selector">
                       <option value={60}>After 1 minute idle (Testing / High Security)</option>
                       <option value={120}>After 2 minutes idle</option>
                       <option value={300}>After 5 minutes idle (Recommended)</option>
@@ -2101,12 +5730,12 @@ export default function RemotesPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">3-Tap Unlock Key Sequence (within 6s)</Label>
+                    <div className="text-xs font-medium">3-Tap Unlock Key Sequence (within 6s)</div>
                     <select
                       value={editChildLock.sequence}
                       onChange={(e) => setEditChildLock({ ...editChildLock, sequence: e.target.value })}
                       className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs"
-                    >
+                     name="mlh_rem_field_16" aria-label="Remote option selector">
                       <option value="on_off_on">Tap: ON → OFF → ON (Works on all 1Z / 4Z / 8Z remotes)</option>
                       <option value="z1_z2_z3">Tap: Zone 1 ON → Zone 2 ON → Zone 3 ON (1 – 2 – 3)</option>
                       <option value="off_off_on">Tap: OFF → OFF → ON</option>
@@ -2259,7 +5888,7 @@ export default function RemotesPage() {
                         value={wizSearch}
                         onChange={(e) => setWizSearch(e.target.value)}
                         className="h-8 text-xs pr-7"
-                      />
+                       name="mlh_rem_field_17" aria-label="Remote control input"/>
                       {wizSearch && (
                         <button
                           type="button"
@@ -2388,23 +6017,23 @@ export default function RemotesPage() {
                   <div className="rounded-xl border bg-background p-3.5 space-y-3 shrink-0">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
-                        <Label className="text-xs">Friendly Name (Room / Person)</Label>
-                        <Input className="h-9 text-sm" value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Bedroom 8-Zone Remote" />
+                        <div className="text-xs font-medium">Friendly Name (Room / Person)</div>
+                        <Input className="h-9 text-sm" value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Bedroom 8-Zone Remote"  name="mlh_rem_field_18" aria-label="Remote control input"/>
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">Remote Hex ID (Auto-filled on button press)</Label>
-                        <Input className="h-9 text-sm font-mono" value={wHex} onChange={(e) => setWHex(e.target.value)} />
+                        <div className="text-xs font-medium">Remote Hex ID (Auto-filled on button press)</div>
+                        <Input className="h-9 text-sm font-mono" value={wHex} onChange={(e) => setWHex(e.target.value)}  name="mlh_rem_field_19" aria-label="Remote control input"/>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div className="sm:col-span-2 space-y-1">
-                        <Label className="text-xs">RF Protocol</Label>
+                        <div className="text-xs font-medium">RF Protocol</div>
                         <select
                           value={wProto}
                           onChange={(e) => setWProto(e.target.value)}
                           className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs"
-                        >
+                         name="mlh_rem_field_20" aria-label="Remote option selector">
                           <option value="fut089">fut089 (8-Zone RGB+CCT / B8 / FUT089)</option>
                           <option value="rgb_cct">rgb_cct (4-Zone RGB+CCT / FUT092 / B4)</option>
                           <option value="rgbw">rgbw (4-Zone RGBW / FUT096 / B3)</option>
@@ -2415,15 +6044,15 @@ export default function RemotesPage() {
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">Zones</Label>
-                        <Input className="h-9 text-sm" type="number" min={1} max={100} value={wZones} onChange={(e) => setWZones(Number(e.target.value))} />
+                        <div className="text-xs font-medium">Zones</div>
+                        <Input className="h-9 text-sm" type="number" min={1} max={100} value={wZones} onChange={(e) => setWZones(Number(e.target.value))}  name="mlh_rem_field_21" aria-label="Remote control input"/>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-end justify-between gap-2 pt-1 border-t">
                       <div className="space-y-1 flex-1 min-w-[180px]">
-                        <Label className="text-[11px] text-muted-foreground">MQTT Topic Prefix</Label>
-                        <Input className="h-8 text-xs font-mono" value={wPrefix} onChange={(e) => setWPrefix(e.target.value)} />
+                        <div className="text-[11px] text-muted-foreground font-medium">MQTT Topic Prefix</div>
+                        <Input className="h-8 text-xs font-mono" value={wPrefix} onChange={(e) => setWPrefix(e.target.value)}  name="mlh_rem_field_22" aria-label="Remote control input"/>
                       </div>
                       <div className="flex gap-2 shrink-0">
                         <Button variant="outline" onClick={() => setModalOpen(false)}>

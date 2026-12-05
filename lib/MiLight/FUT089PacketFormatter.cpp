@@ -70,7 +70,9 @@ void FUT089PacketFormatter::updateSaturation(uint8_t value) {
   }
 
   // are we already in color?  If not, we need to flip modes
-  if (ourState != NULL && (settings->enableAutomaticModeSwitching) && (originalBulbMode != BulbMode::BULB_MODE_COLOR)) {
+  // BUGFIX: Match updateTemperature() — shared opcode 0x07 REQUIRES the bulb to be in Color mode
+  // before sending saturation, otherwise the physical bulb treats 0x07 as a CCT change!
+  if (ourState != NULL && (originalBulbMode != BulbMode::BULB_MODE_COLOR)) {
     updateHue(ourState->getHue());
   }
 
@@ -102,7 +104,7 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
   memcpy(packetCopy, packet, V2_PACKET_LEN);
   V2RFEncoding::decodeV2Packet(packetCopy);
 
-  struct DevZoneTrack { uint16_t devId; uint8_t group; uint8_t lastOnArg; uint32_t lastOnMs; uint32_t lastOffMs; };
+  struct DevZoneTrack { uint16_t devId; uint8_t group; uint8_t lastOnArg; uint32_t lastOnMs; uint32_t lastOffMs; uint16_t colorModeMask; uint16_t explicitWhiteMask; };
   static DevZoneTrack s_zones[8] = {};
 
   uint16_t parsedDevId = ((uint16_t)packetCopy[2] << 8) | packetCopy[3];
@@ -121,7 +123,7 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
   }
   if (slot < 0) {
     slot = (emptySlot >= 0) ? emptySlot : 0;
-    s_zones[slot] = { parsedDevId, 1, 0xFF, 0, 0 };
+    s_zones[slot] = { parsedDevId, 1, 0xFF, 0, 0, 0, 0 };
   }
 
   // CRITICAL: Physical B8/FUT089 remotes put rolling data in packetCopy[7] (rawKey != 0x00).
@@ -138,6 +140,12 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     } else if (arg == FUT089_MODE_SPEED_UP) {
       result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::MODE_SPEED_UP;
     } else if (arg == FUT089_WHITE_MODE) {
+      if (bulbId.groupId == 0) { s_zones[slot].colorModeMask = 0; s_zones[slot].explicitWhiteMask = 0xFFFF; }
+      else {
+        uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+        s_zones[slot].colorModeMask &= ~zBit;
+        s_zones[slot].explicitWhiteMask |= zBit;
+      }
       result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::SET_WHITE;
     } else if (arg <= 8) {
     bulbId.groupId = arg;
@@ -172,24 +180,50 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
       result["argument"] = arg;
     }
   } else if (command == FUT089_COLOR) {
+    if (bulbId.groupId == 0) { s_zones[slot].colorModeMask = 0xFFFF; s_zones[slot].explicitWhiteMask = 0; }
+    else {
+      uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+      s_zones[slot].colorModeMask |= zBit;
+      s_zones[slot].explicitWhiteMask &= ~zBit;
+    }
     uint8_t rescaledColor = (arg - FUT089_COLOR_OFFSET) % 0x100;
     uint16_t hue = Units::rescale<uint16_t, uint16_t>(rescaledColor, 360, 255.0);
     result[GroupStateFieldNames::HUE] = hue;
   } else if (command == 0x03) {
+    // Dedicated CCT opcode (B8 wall panel & Mi-Light 3.0 App in White Mode)
+    uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+    if (bulbId.groupId == 0) { s_zones[slot].colorModeMask = 0; s_zones[slot].explicitWhiteMask = 0xFFFF; }
+    else { s_zones[slot].colorModeMask &= ~zBit; s_zones[slot].explicitWhiteMask |= zBit; }
     uint8_t coolPct = constrain(arg, 0, 100);
     result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(100 - coolPct, 100);
   } else if (command == FUT089_BRIGHTNESS) {
     uint8_t level = constrain(arg, 0, 100);
     result[GroupStateFieldNames::BRIGHTNESS] = Units::rescale<uint8_t, uint8_t>(level, 255, 100);
   } else if (command == 0x04) {
-    // Dedicated saturation slider frame emitted by iOS / V6 bridges (arg 0..100 inverted)
-    result[GroupStateFieldNames::SATURATION] = 100 - constrain(arg, 0, 100);
-  } else if (command == FUT089_SATURATION) {
-    const GroupState* state = stateStore->get(bulbId);
-    if (state != NULL && state->getBulbMode() == BULB_MODE_COLOR) {
-      result[GroupStateFieldNames::SATURATION] = 100 - constrain(arg, 0, 100);
+    // B8 & 3.0 App send 0x04 in Color Mode, whereas handheld FUT089 sends 0x04 in BOTH modes!
+    // If W (set_white) was explicitly pressed on this zone without a subsequent Color Ring touch, decode as CCT!
+    uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+    bool forcedWhite = ((s_zones[slot].explicitWhiteMask & zBit) != 0) && ((s_zones[slot].colorModeMask & zBit) == 0);
+    uint8_t pct = 100 - constrain(arg, 0, 100);
+    if (forcedWhite) {
+      result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(pct, 100);
     } else {
-      result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(100 - arg, 100);
+      s_zones[slot].colorModeMask |= zBit;
+      result[GroupStateFieldNames::SATURATION] = pct;
+    }
+  } else if (command == FUT089_SATURATION) {
+    // Opcode 0x07: resolved by W vs Color Ring tracker (+ GroupState fallback)
+    uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+    bool inColor = ((s_zones[slot].colorModeMask & zBit) != 0);
+    if (!inColor && ((s_zones[slot].explicitWhiteMask & zBit) == 0)) {
+      const GroupState* state = stateStore->get(bulbId);
+      if (state != NULL && state->getBulbMode() == BULB_MODE_COLOR) inColor = true;
+    }
+    uint8_t pct = 100 - constrain(arg, 0, 100);
+    if (inColor) {
+      result[GroupStateFieldNames::SATURATION] = pct;
+    } else {
+      result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(pct, 100);
     }
   } else if (command == FUT089_MODE) {
     result[GroupStateFieldNames::MODE] = arg + 1;

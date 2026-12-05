@@ -535,7 +535,7 @@ void core0RadioTask(void* param) {
         milightClient->update(relayObj);
         milightClient->setInternalOrigin(false);
 
-        if (slot.fromMasterGroup0 && stateStore != nullptr) {
+        if (stateStore != nullptr) { // BUGFIX: Always sync target zone GroupState (White vs Color mode) on every ZoneBridge relay!
           BulbId srcZoneBulb(slot.sourceDeviceId, slot.targetSourceGroup, slot.sourceType);
           GroupState* zState = stateStore->get(srcZoneBulb);
           const GroupState zPatch(zState, relayObj);
