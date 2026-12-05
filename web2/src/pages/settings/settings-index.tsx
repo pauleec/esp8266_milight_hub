@@ -15,6 +15,11 @@ import { MQTTSettings } from "./section-mqtt";
 import { HardwareSettings } from "./section-hardware";
 import { NetworkSettings } from "./section-network";
 import { SystemSettings } from "./section-system";
+import { PacketMessageDisplay } from "../sniffer";
+
+function RfDiagnosticsSection(_props: { navId: string }) {
+  return <PacketMessageDisplay />;
+}
 import { RadioSettings } from "./section-radio";
 import { StateSettings } from "./section-state";
 import { UDPSettings } from "./section-udp";
@@ -28,6 +33,7 @@ const settingsNavItems: NavItem[] = [
   { title: "Hardware", id: "hardware" },
   { title: "MQTT", id: "mqtt" },
   { title: "Radio", id: "radio" },
+  { title: "RF Diagnostics", id: "rf" },
   { title: "State", id: "state" },
   { title: "UDP", id: "udp" },
   { title: "System", id: "system" },
@@ -96,11 +102,12 @@ export default function SettingsPage() {
           form.handleSubmit(debouncedOnSubmit)();
         }}
       >
-        <SidebarPillNav items={settingsNavItems}>
+        <SidebarPillNav items={settingsNavItems} defaultActiveId={typeof window !== "undefined" && window.location.hash.includes("tab=rf") ? "rf" : undefined}>
           <NetworkSettings navId="network" />
           <HardwareSettings navId="hardware" />
           <MQTTSettings navId="mqtt" />
           <RadioSettings navId="radio" />
+          <RfDiagnosticsSection navId="rf" />
           <StateSettings navId="state" />
           <UDPSettings navId="udp" />
           <SystemSettings navId="system" />

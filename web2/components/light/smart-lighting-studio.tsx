@@ -17,6 +17,7 @@ import {
   Unlink2,
   LampCeiling,
   Sliders,
+  Settings2,
   Check,
   X,
 } from "lucide-react";
@@ -53,6 +54,12 @@ import {
   HouseOrgConfig,
   inferAreaStyleFromName,
   normalizeHouseOrg,
+  formatZoneCountLabel,
+  stackHasMultiModeController,
+  getReceiverLedMeta,
+  ReceiverLedMode,
+  ZoneFixtureBrowserModal,
+  DashboardLinkWizardModal,
 } from "@/lib/house-org-sync";
 
 type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
@@ -379,6 +386,9 @@ export function SmartLightingStudio() {
   const [dashAreaModalOpen, setDashAreaModalOpen] = useState<boolean>(false);
   const [dashEditingAreaId, setDashEditingAreaId] = useState<string | null>(null);
   const [dashNewAreaDraft, setDashNewAreaDraft] = useState<string>("");
+  const [dashSetupMode, setDashSetupMode] = useState<boolean>(false);
+  const [dashLinkTarget, setDashLinkTarget] = useState<GatewayItem | null>(null);
+  const [dashFixtureTarget, setDashFixtureTarget] = useState<GatewayItem | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -556,6 +566,11 @@ export function SmartLightingStudio() {
     }
 
     const outgoing = { ...patch };
+    const zProfMode = rawHouseOrg?.zone_profiles?.[`${light.device.device_id}:${light.device.group_id}`]?.mode;
+    if (zProfMode === "rgbw" && outgoing.kelvin !== undefined) {
+      delete outgoing.kelvin;
+      outgoing.command = "set_white";
+    }
     if (typeof outgoing.level === "number" && outgoing.level > 0 && outgoing.level < 100) {
       outgoing.level = applyVelocityLead(zKey, "level", outgoing.level, 1, 100, Boolean(outgoing.__final));
     }
@@ -1016,6 +1031,14 @@ export function SmartLightingStudio() {
       });
     } catch {}
   };
+  const setDashZoneProfile = (devId: number, groupId: number, patch: { mode?: ReceiverLedMode; area_id?: string }) => {
+    const zk = `${devId}:${groupId}`;
+    const cur = dashHouseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+    persistDashHouseOrg({
+      ...dashHouseOrg,
+      zone_profiles: { ...dashHouseOrg.zone_profiles, [zk]: { ...cur, ...patch } },
+    });
+  };
   const areaFilteredLights = studioAreaId === "all"
     ? lights
     : lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === studioAreaId);
@@ -1094,6 +1117,18 @@ export function SmartLightingStudio() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDashSetupMode((v) => !v)}
+              className={`h-7 px-2.5 rounded-lg text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition ${
+                dashSetupMode
+                  ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400"
+              }`}
+            >
+              <Settings2 size={13} />
+              {isZh ? (dashSetupMode ? "完成配置" : "分区配置 / 对码") : (dashSetupMode ? "Done Setup" : "Setup & Link")}
+            </button>
             <Button
               variant="outline"
               size="sm"
@@ -1146,7 +1181,7 @@ export function SmartLightingStudio() {
                 studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
               }`}
             >
-              {isZh ? "全部区域" : "All Areas"} ({lights.length})
+              {isZh ? "全部区域" : "All Areas"} · {formatZoneCountLabel(lights.length, isZh)}
             </button>
             {dashHouseOrg.areas.map((ar) => {
               const zCnt = lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id).length;
@@ -1164,7 +1199,7 @@ export function SmartLightingStudio() {
                 >
                   <IconComp className="w-3.5 h-3.5 shrink-0" />
                   <span>{ar.name}</span>
-                  {zCnt > 0 && <span className="opacity-85 font-mono text-[10px]">({zCnt}Z)</span>}
+                  {zCnt > 0 && <span className="opacity-90 text-[10.5px] font-semibold">· {formatZoneCountLabel(zCnt, isZh)}</span>}
                 </button>
               );
             })}
@@ -1219,7 +1254,16 @@ export function SmartLightingStudio() {
                 0
               );
 
-              const caps = getEffectiveCaps(light, resolvedStack.map((x) => x.hw));
+              const rawCaps = getEffectiveCaps(light, resolvedStack.map((x) => x.hw));
+              const zProf = dashHouseOrg.zone_profiles[`${light.device.device_id}:${light.device.group_id}`] || { mode: "rgb_cct", area_id: "" };
+              const hasMultiCtrl = stackHasMultiModeController(resolvedStack);
+              const caps = hasMultiCtrl
+                ? {
+                    brightness: true,
+                    color: zProf.mode !== "cct" && zProf.mode !== "dimmer",
+                    colorTemp: zProf.mode === "rgb_cct" || zProf.mode === "cct",
+                  }
+                : rawCaps;
               const rawTrackMode = trackModeByZone[zKey] || "bri";
               const trackMode: TrackMode =
                 rawTrackMode === "cct" && !caps.colorTemp
@@ -1537,9 +1581,66 @@ export function SmartLightingStudio() {
                       title={isZh ? "保存当前灯光状态为快捷预设" : "Save current state as preset"}
                       className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-400 cursor-pointer leading-tight"
                     >
-                      +{isZh ? "预设" : ""}
+                      +{isZh ? "预设" : "Preset"}
                     </button>
                   </div>
+
+                  {dashSetupMode && (() => {
+                    const ledMeta = getReceiverLedMeta(zProf.mode, isZh);
+                    return (
+                      <div className="pt-2 mt-0.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5 text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDashLinkTarget(light)}
+                            title={isZh ? "2.4GHz 灯具对码与清码向导" : "2.4GHz RF Link / Unlink Assistant"}
+                            className="h-7 px-2 rounded-md text-[10.5px] leading-none font-extrabold whitespace-nowrap shrink-0 border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 cursor-pointer inline-flex items-center justify-center gap-1"
+                          >
+                            <Link2 size={11} className="shrink-0" />
+                            <span>{isZh ? "对码/清码" : "Link"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDashFixtureTarget(light)}
+                            title={isZh ? "浏览或叠加分区灯具硬件图形" : "Choose or stack zone light graphics"}
+                            className="h-7 px-2 rounded-md text-[10.5px] leading-none font-extrabold whitespace-nowrap shrink-0 border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-800 dark:text-rose-200 cursor-pointer inline-flex items-center justify-center gap-1"
+                          >
+                            <LampCeiling size={11} className="shrink-0" />
+                            <span>{resolvedStack.length > 0 ? (isZh ? "灯具" : "Lights") : (isZh ? "+ 灯具" : "+ Light")}</span>
+                          </button>
+                          <select
+                            value={zProf.area_id || ""}
+                            onChange={(e) => setDashZoneProfile(light.device.device_id, light.device.group_id, { area_id: e.target.value })}
+                            className="h-7 flex-1 min-w-0 py-0 pl-2 pr-6 leading-tight rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[10.5px] font-bold cursor-pointer truncate"
+                          >
+                            <option value="">{isZh ? "未分配区域" : "Unassigned"}</option>
+                            {dashHouseOrg.areas.map((ar) => (
+                              <option key={ar.id} value={ar.id}>{ar.name}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {hasMultiCtrl && (
+                          <div className="space-y-0.5">
+                            <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                              {isZh ? "多合一灯带控制器输出模式：" : "Multi-Mode Strip Controller:"}
+                            </div>
+                            <select
+                              value={zProf.mode || "rgb_cct"}
+                              onChange={(e) => setDashZoneProfile(light.device.device_id, light.device.group_id, { mode: e.target.value as ReceiverLedMode })}
+                              className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
+                            >
+                              <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · RGB+CCT (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
+                              <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · RGBW (4路)" : "🟢 Green · RGBW (4ch)"}</option>
+                              <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · CCT 双色温 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
+                              <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · RGB 彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
+                              <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "⚪ 白灯 · 单色调光 (1路)" : "⚪ White · Dimmer (1ch)"}</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </article>
               );
             })}
@@ -1718,7 +1819,54 @@ export function SmartLightingStudio() {
         </div>
       )}
 
-            {/* Add Zone Modal */}
+            {dashFixtureTarget && (() => {
+        const fzKey = makeZoneKey(dashFixtureTarget.device);
+        const curStack = (stacksByZone[fzKey] || [])
+          .map((entry) => ({ entry, hw: catalogBySku.get(entry.sku.toUpperCase()) }))
+          .filter((x) => Boolean(x.hw)) as Array<{ entry: ZoneFixtureEntry; hw: EnrichedCatalogFixture }>;
+        return (
+          <ZoneFixtureBrowserModal
+            open={Boolean(dashFixtureTarget)}
+            onClose={() => setDashFixtureTarget(null)}
+            zoneTitle={`${dashFixtureTarget.device.alias} (Ch${dashFixtureTarget.device.group_id})`}
+            isZh={isZh}
+            currentEntries={curStack}
+            onUpdateEntries={(nextItems) => {
+              setStacksByZone((prev) => {
+                const next = { ...prev };
+                if (nextItems.length === 0) delete next[fzKey];
+                else next[fzKey] = nextItems;
+                saveZoneStacks(next);
+                return next;
+              });
+            }}
+          />
+        );
+      })()}
+
+      {dashLinkTarget && (() => {
+        const lzKey = makeZoneKey(dashLinkTarget.device);
+        const curStack = (stacksByZone[lzKey] || [])
+          .map((entry) => ({ entry, hw: catalogBySku.get(entry.sku.toUpperCase()) }))
+          .filter((x) => Boolean(x.hw)) as Array<{ entry: ZoneFixtureEntry; hw: EnrichedCatalogFixture }>;
+        return (
+          <DashboardLinkWizardModal
+            open={Boolean(dashLinkTarget)}
+            onClose={() => setDashLinkTarget(null)}
+            deviceId={dashLinkTarget.device.device_id}
+            remoteType={dashLinkTarget.device.device_type}
+            zone={dashLinkTarget.device.group_id}
+            zoneTitle={dashLinkTarget.device.alias || `Zone ${dashLinkTarget.device.group_id}`}
+            isZh={isZh}
+            currentEntries={curStack}
+            onOpenFixturePicker={() => setDashFixtureTarget(dashLinkTarget)}
+            houseOrg={dashHouseOrg}
+            onUpdateProfile={(patch) => setDashZoneProfile(dashLinkTarget.device.device_id, dashLinkTarget.device.group_id, patch)}
+          />
+        );
+      })()}
+
+      {/* Add Zone Modal */}
       <Dialog open={addZoneOpen} onOpenChange={setAddZoneOpen}>
         <DialogContent className="w-[94vw] max-w-xl">
           <DialogHeader>

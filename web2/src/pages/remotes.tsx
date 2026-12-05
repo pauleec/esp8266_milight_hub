@@ -23,6 +23,8 @@ import {
   CRYSTAL_ALL_ACTIVE_CLS,
   CRYSTAL_ALL_IDLE_CLS,
   AREA_ACCENT_THEMES as SHARED_CRYSTAL_THEMES,
+  formatZoneCountLabel,
+  stackHasMultiModeController,
 } from "@/lib/house-org-sync";
 import {
   Home as AreaIconHome,
@@ -924,7 +926,7 @@ export default function RemotesPage() {
   const [activeZone, setActiveZone] = useState<number>(1);
   const [zoneBridges, setZoneBridges] = useState<any[]>([]);
   const [pairedAliasDevIds, setPairedAliasDevIds] = useState<number[]>([]);
-  const [showKeymap, setShowKeymap] = useState<boolean>(true);
+  const [showKeymap, setShowKeymap] = useState<boolean>(false);
   const [remoteViewMode, setRemoteViewMode] = useState<"dashboard" | "studio">("dashboard");
   const [showWipRemotes, setShowWipRemotes] = useState<boolean>(false);
   const [dashHydrated, setDashHydrated] = useState<boolean>(false);
@@ -1060,6 +1062,7 @@ export default function RemotesPage() {
   interface HouseOrgConfig {
     areas: HouseAreaDef[];
     remote_areas: Record<string, string>;
+    remote_area_list?: Record<string, string[]>;
     zone_profiles: Record<string, ZoneReceiverProfile>;
     zone_stacks?: Record<string, SharedFixtureStackItem[]>;
   }
@@ -3007,7 +3010,7 @@ export default function RemotesPage() {
       );
       zone_profiles[zk] = { mode: inferredMode, area_id: inferredArea };
     }
-    return { areas, remote_areas, zone_profiles, zone_stacks: { ...((raw?.zone_stacks && typeof raw.zone_stacks === 'object') ? raw.zone_stacks : {}), ...sharedStacksMap } };
+    return { areas, remote_areas, zone_profiles, remote_area_list: (raw?.remote_area_list && typeof raw.remote_area_list === 'object') ? { ...raw.remote_area_list } : {}, zone_stacks: { ...((raw?.zone_stacks && typeof raw.zone_stacks === 'object') ? raw.zone_stacks : {}), ...sharedStacksMap } };
   })();
   houseOrgRef.current = houseOrg;
 
@@ -3078,21 +3081,66 @@ export default function RemotesPage() {
     }
   };
 
-  const remoteMatchesArea = (r: RegisteredRemote, areaId: string): boolean => {
-    if (areaId === "all") return true;
-    const directArea = houseOrg.remote_areas[String(r.device_id)];
-    if (directArea) return directArea === areaId;
-    const partnerId = r.linked_device_id || remotes.find((x) => x.linked_device_id === r.device_id)?.device_id;
-    if (partnerId && houseOrg.remote_areas[String(partnerId)]) {
-      return houseOrg.remote_areas[String(partnerId)] === areaId;
+  const getRemoteCoveredAreas = (r: RegisteredRemote): string[] => {
+    const devKey = String(r.device_id);
+    const explicitList = houseOrg.remote_area_list?.[devKey];
+    if (Array.isArray(explicitList) && explicitList.length > 0) {
+      return explicitList.filter((id) => houseOrg.areas.some((a) => a.id === id));
     }
+    const single = houseOrg.remote_areas[devKey];
+    if (single && houseOrg.areas.some((a) => a.id === single)) return [single];
+
+    const partner = r.linked_device_id
+      ? remotes.find((x) => x.device_id === r.linked_device_id)
+      : remotes.find((x) => x.linked_device_id === r.device_id);
+    if (partner) {
+      const pList = houseOrg.remote_area_list?.[String(partner.device_id)];
+      if (Array.isArray(pList) && pList.length > 0) return pList.filter((id) => houseOrg.areas.some((a) => a.id === id));
+      const pSingle = houseOrg.remote_areas[String(partner.device_id)];
+      if (pSingle && houseOrg.areas.some((a) => a.id === pSingle)) return [pSingle];
+    }
+
+    const covered = new Set<string>();
     const rbList = getRemoteBridges(r.device_id);
     const masterId = controlsRealHouseLights(r) ? r.device_id : (rbList.length > 0 ? Number(rbList[0].target_device_id) : 0);
     if (masterId > 0) {
-      const zMatches = allAliasEntries.some((al) => al.device_id === masterId && houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id === areaId);
-      if (zMatches) return true;
+      for (const al of allAliasEntries) {
+        if (al.device_id === masterId) {
+          const aid = houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id;
+          if (aid) covered.add(aid);
+        }
+      }
     }
-    return false;
+    // Physical 8-zone fut089 remotes/wall panels (e.g. B8 Wall Panel + FUT089) cover all active fut089 house areas unless restricted
+    if (covered.size === 0 && !isVirtualShowcaseRemote(r) && r.remote_type === "fut089" && (r.num_zones || 0) >= 8) {
+      for (const al of allAliasEntries) {
+        if (al.device_type === "fut089") {
+          const aid = houseOrg.zone_profiles[`${al.device_id}:${al.zone}`]?.area_id;
+          if (aid) covered.add(aid);
+        }
+      }
+    }
+    return Array.from(covered);
+  };
+
+  const toggleRemoteAreaCoverage = (r: RegisteredRemote, areaId: string) => {
+    const current = getRemoteCoveredAreas(r);
+    const exists = current.includes(areaId);
+    const next = exists ? current.filter((x) => x !== areaId) : [...current, areaId];
+    const nextMulti = { ...(houseOrg.remote_area_list || {}), [String(r.device_id)]: next };
+    const nextSingle = { ...houseOrg.remote_areas };
+    if (next.length === 1) nextSingle[String(r.device_id)] = next[0];
+    else delete nextSingle[String(r.device_id)];
+    persistHouseOrg({
+      ...houseOrg,
+      remote_areas: nextSingle,
+      remote_area_list: nextMulti,
+    });
+  };
+
+  const remoteMatchesArea = (r: RegisteredRemote, areaId: string): boolean => {
+    if (areaId === "all") return true;
+    return getRemoteCoveredAreas(r).includes(areaId);
   };
 
   const areaFilteredRemotes = sortedDashboardRemotes.filter((r) => remoteMatchesArea(r, selectedAreaId));
@@ -3275,26 +3323,12 @@ export default function RemotesPage() {
             </button>
           </div>
 
-          <div className={`inline-flex rounded-xl p-1 gap-1 ${CRYSTAL_SUBTRAY_CLS}`}>
-            <button
-              type="button"
-              onClick={() => setDashSubTab("remotes")}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${
-                dashSubTab === "remotes" ? "backdrop-blur-md bg-white/85 dark:bg-white/[0.14] text-slate-900 dark:text-white border border-white/70 dark:border-white/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.8),0_2px_8px_rgba(15,23,42,0.12)]" : "border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {"\uD83C\uDF9B\uFE0F"} {dtx("subTabRemotes")} ({areaFilteredRemotes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDashSubTab("zones")}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${
-                dashSubTab === "zones" ? "backdrop-blur-md bg-white/85 dark:bg-white/[0.14] text-slate-900 dark:text-white border border-white/70 dark:border-white/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.8),0_2px_8px_rgba(15,23,42,0.12)]" : "border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {"\uD83D\uDCA1"} {dtx("subTabZones")} ({areaFilteredZones.length})
-            </button>
-          </div>
+          <a
+            href="#/dashboard"
+            className="px-2.5 py-1 rounded-xl text-[11px] font-bold border border-slate-200/80 dark:border-white/15 bg-white/60 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 transition"
+          >
+            {isZh ? "💡 灯光分区总览 →" : "💡 Zone Controls & Setup →"}
+          </a>
         </div>
       )}
 
@@ -3340,229 +3374,7 @@ export default function RemotesPage() {
         </div>
       )}
 
-      {remoteViewMode === "dashboard" && catalogReady && dashHydrated && dashSubTab === "zones" && (
-        <div className="relative z-10 space-y-2.5">
-          {areaFilteredZones.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 p-6 text-center text-xs text-muted-foreground">
-              {dtx("zonesEmptyArea")}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-              {areaFilteredZones.map((item) => {
-                const zk = `${item.device_id}:${item.zone}`;
-                const prof = houseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
-                const ledMeta = getZoneLedMeta(prof.mode);
-                const masterRem = remotes.find((x) => x.device_id === item.device_id);
-                const hexStr = masterRem?.hex_id || ("0x" + item.device_id.toString(16).toUpperCase().padStart(4, "0"));
-                const rType = masterRem?.remote_type || item.device_type || "fut089";
-
-                const gwItem = getLiveZoneGatewayItem(item.device_id, item.zone);
-                const aura = computeZoneLivingAura(gwItem?.state, isZh);
-                const stackRes = resolveStackForZone(sharedStacksMap, item.device_id, item.zone, item.device_type || rType);
-                const primaryHw = stackRes.entries[0]?.hw;
-                const totalQty = stackRes.entries.reduce((s, x) => s + x.entry.qty, 0);
-                const totalWatts = stackRes.entries.reduce((s, x) => s + parseWattsSpec(x.hw.keySpecs?.power) * x.entry.qty, 0);
-                const hwSummary = stackRes.entries.length > 0
-                  ? stackRes.entries.map((x) => `${x.entry.qty > 1 ? `${x.entry.qty}×` : ""}${x.hw.sku}`).join("+") + (totalWatts > 0 ? ` · ${Math.round(totalWatts * 10) / 10}W` : "")
-                  : (isZh ? "+ 绑定灯具图形" : "+ Assign Light");
-
-                const cardStyle: React.CSSProperties = aura.isOn
-                  ? {
-                      backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.03) 68%, transparent 100%)`,
-                      borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)`,
-                      boxShadow: `0 4px 16px -5px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.glowAlpha})`,
-                    }
-                  : {};
-
-                const fireZoneCmd = async (act: string, val = 0, optimisticPatch?: Record<string, any>) => {
-                  let finalAct = act;
-                  let finalVal = val;
-                  if (prof.mode === "cct" && act === "set_white") {
-                    finalAct = "color_temp";
-                    finalVal = 50;
-                  }
-                  if (gwItem?.device && optimisticPatch) {
-                    try {
-                      dispatchLightState({ type: "UPDATE_LIGHT_STATE", device: gwItem.device, state: optimisticPatch });
-                    } catch {}
-                  }
-                  try {
-                    await fetch("/api/remotes/virtual_send", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        device_id: item.device_id,
-                        remote_type: rType,
-                        group_id: item.zone,
-                        action: finalAct,
-                        value: finalVal,
-                      }),
-                    });
-                  } catch {}
-                };
-
-                return (
-                  <article
-                    key={zk}
-                    style={cardStyle}
-                    className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2.5 transition-all duration-150 ${
-                      aura.isOn
-                        ? "bg-white dark:bg-slate-900"
-                        : "bg-slate-50/90 dark:bg-slate-900/70 border-slate-200/85 dark:border-slate-800"
-                    }`}
-                  >
-                    {/* Top Row: Halo Fixture Thumbnail + Zone Info + W / Link / Switch */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => setFixturePickerTarget({ devId: item.device_id, zone: item.zone, rType: item.device_type || rType, title: `Z${item.zone} · ${item.alias}` })}
-                          title={isZh ? "点击浏览并绑定此分区的灯具图形" : "Click to choose or stack light fixture graphics"}
-                          style={
-                            aura.isOn
-                              ? {
-                                  backgroundColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.22)`,
-                                  borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.6)`,
-                                  boxShadow: `0 0 10px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.28)`,
-                                }
-                              : undefined
-                          }
-                          className="relative w-11 h-11 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 shrink-0 cursor-pointer hover:border-rose-400 transition"
-                        >
-                          {primaryHw ? (
-                            <img
-                              src={primaryHw.thumb || primaryHw.imageUrl}
-                              alt={primaryHw.sku}
-                              className="w-full h-full object-contain rounded bg-white/95"
-                            />
-                          ) : (
-                            <LampCeiling className="w-5 h-5" style={{ color: aura.isOn ? aura.solidCss : "#94a3b8" }} />
-                          )}
-                          {totalQty > 1 && (
-                            <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 text-white text-[9px] font-extrabold leading-tight">
-                              {totalQty}×
-                            </span>
-                          )}
-                        </button>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-800 dark:text-slate-200 shrink-0">
-                              Z{item.zone}
-                            </span>
-                            <span className="text-[13.5px] font-extrabold text-slate-900 dark:text-slate-50 truncate" title={item.alias}>
-                              {item.alias}
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex items-center gap-1">
-                            <span
-                              className="w-2 h-2 rounded-full shrink-0 border border-black/15"
-                              style={{ backgroundColor: aura.isOn ? aura.solidCss : "#94a3b8" }}
-                            />
-                            <span className="truncate">{aura.statusSummary}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setFixturePickerTarget({ devId: item.device_id, zone: item.zone, rType: item.device_type || rType, title: `Z${item.zone} · ${item.alias}` })}
-                            className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 truncate block max-w-full cursor-pointer"
-                          >
-                            {hwSummary} · {hexStr}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {prof.mode !== "rgb" && prof.mode !== "dimmer" && (
-                          <button
-                            type="button"
-                            onClick={() => fireZoneCmd("set_white", 0, { state: "ON", color_mode: "white" })}
-                            className="h-6 px-1.5 rounded-md text-[10px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-amber-400 cursor-pointer"
-                            title="Pure White (W)"
-                          >
-                            W
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPairAliasDraft(item.alias);
-                            openPairModalFor(item.device_id, item.zone);
-                          }}
-                          className="h-6 px-2 rounded-md text-[10px] font-extrabold border border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
-                        >
-                          {dtx("linkShortBtn")}
-                        </button>
-                        <Switch
-                          checked={aura.isOn}
-                          onCheckedChange={(checked) =>
-                            fireZoneCmd(checked ? "on" : "off", 0, { state: checked ? "ON" : "OFF" })
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    {/* Row 2: Dashboard-Matched Live Color Brightness Bar */}
-                    <div
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const pct = Math.max(1, Math.min(100, Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * 100)));
-                        fireZoneCmd("brightness", pct, { state: "ON", level: pct });
-                      }}
-                      title={isZh ? "点击调节分区亮度" : "Click anywhere along bar to set brightness"}
-                      className="relative h-6 w-full rounded-lg overflow-hidden cursor-pointer select-none border border-slate-200/80 dark:border-slate-700/80 bg-slate-200/65 dark:bg-slate-800/90"
-                    >
-                      <div
-                        className="h-full transition-all duration-150"
-                        style={{
-                          width: `${aura.isOn ? aura.level : 0}%`,
-                          background: aura.isOn
-                            ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.45), rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.95))`
-                            : "transparent",
-                        }}
-                      />
-                      <div className="absolute inset-0 px-2.5 flex items-center justify-between text-[10px] font-extrabold text-slate-800 dark:text-slate-100">
-                        <span>{isZh ? "亮度" : "Bri"}</span>
-                        <span>{aura.isOn ? aura.level : 0}%</span>
-                      </div>
-                    </div>
-
-                    {/* Row 3: High-Contrast 5-in-1 Receiver LED & Area Selectors */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                      <div className="space-y-0.5">
-                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{dtx("ledModeLabel")}</div>
-                        <select
-                          value={prof.mode || "rgb_cct"}
-                          onChange={(e) => setZoneProfileField(item.device_id, item.zone, { mode: e.target.value as ReceiverLedMode })}
-                          className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
-                        >
-                          <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbCct")}</option>
-                          <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbw")}</option>
-                          <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeCct")}</option>
-                          <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgb")}</option>
-                          <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeDimmer")}</option>
-                        </select>
-                      </div>
-                      <div className="space-y-0.5">
-                        <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{dtx("areaAssignLabel")}</div>
-                        <select
-                          value={prof.area_id || ""}
-                          onChange={(e) => setZoneProfileField(item.device_id, item.zone, { area_id: e.target.value })}
-                          className="w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[11px] font-semibold cursor-pointer"
-                        >
-                          <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("areaUnassigned")}</option>
-                          {houseOrg.areas.map((ar) => (
-                            <option key={ar.id} value={ar.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{ar.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      
 
       {remoteViewMode === "dashboard" && catalogReady && dashHydrated && dashSubTab === "remotes" && areaFilteredRemotes.length === 0 && (
         <div className="rounded-xl border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
@@ -3891,8 +3703,30 @@ export default function RemotesPage() {
                   <div className="flex-1 min-w-0 h-[132px] flex flex-col justify-between">
                     <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
                       <div className={`text-sm font-bold leading-snug truncate group-hover:underline ${role.titleCls}`} title={r.name}>{r.name}</div>
-                      <div className="text-[11px] text-muted-foreground font-mono truncate">
-                        {r.visual_model} {"\u00B7"} {r.remote_type} {"\u00B7"} {r.num_zones}Z
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                        <span className="text-[10.5px] text-muted-foreground font-mono mr-1">
+                          {r.visual_model} · {r.remote_type} · {r.num_zones}Z
+                        </span>
+                        {houseOrg.areas.map((ar) => {
+                          const covered = getRemoteCoveredAreas(r).includes(ar.id);
+                          const IconComp = AREA_ICON_CATALOG[ar.icon || "home"] || AreaIconHome;
+                          return (
+                            <button
+                              key={ar.id}
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); toggleRemoteAreaCoverage(r, ar.id); }}
+                              title={isZh ? `点击切换此遥控器是否覆盖「${ar.name}」` : `Toggle coverage for ${ar.name}`}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border cursor-pointer transition ${
+                                covered
+                                  ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-900 dark:text-emerald-200"
+                                  : "bg-background/60 border-dashed border-border/70 text-muted-foreground opacity-55 hover:opacity-100"
+                              }`}
+                            >
+                              <IconComp className="w-2.5 h-2.5" />
+                              <span>{ar.name}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -3917,7 +3751,7 @@ export default function RemotesPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => setDashSubTab("zones")}
+                              onClick={() => { window.location.hash = "#/dashboard"; }}
                               className="shrink-0 rounded border border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 px-1.5 py-0.5 text-[10px] font-bold cursor-pointer"
                             >
                               {dtx("viewZonesBtn")}
@@ -4472,18 +4306,20 @@ export default function RemotesPage() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <select
-                              value={curProf.mode || "rgb_cct"}
-                              onChange={(e) => setZoneProfileField(effRem.device_id, selZone, { mode: e.target.value as ReceiverLedMode })}
-                              className={`h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${curLedMeta.badgeCls}`}
-                            >
-                              <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbCct")}</option>
-                              <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbw")}</option>
-                              <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeCct")}</option>
-                              <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgb")}</option>
-                              <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeDimmer")}</option>
-                            </select>
+                          <div className={`grid gap-1.5 ${stackHasMultiModeController(curStack.entries) ? "grid-cols-2" : "grid-cols-1"}`}>
+                            {stackHasMultiModeController(curStack.entries) && (
+                              <select
+                                value={curProf.mode || "rgb_cct"}
+                                onChange={(e) => setZoneProfileField(effRem.device_id, selZone, { mode: e.target.value as ReceiverLedMode })}
+                                className={`h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${curLedMeta.badgeCls}`}
+                              >
+                                <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbCct")}</option>
+                                <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgbw")}</option>
+                                <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeCct")}</option>
+                                <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeRgb")}</option>
+                                <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{dtx("ledModeDimmer")}</option>
+                              </select>
+                            )}
                             <select
                               value={curProf.area_id || ""}
                               onChange={(e) => setZoneProfileField(effRem.device_id, selZone, { area_id: e.target.value })}

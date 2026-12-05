@@ -28,7 +28,12 @@ export default function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.slice(1);
+      const rawHash = window.location.hash.slice(1);
+      if (rawHash === "/sniffer") {
+        window.location.hash = "#/settings?tab=rf";
+        return;
+      }
+      const hash = rawHash.split("?")[0];
       setCurrentPage(hash as keyof typeof PAGES);
     };
 
@@ -52,7 +57,7 @@ export default function App() {
           <div className="bg-background text-foreground flex flex-col items-center justify-start">
             <div className="container mx-auto px-4">
               <MainNav />
-              <main className="flex flex-col pt-10">
+              <main className="flex flex-col pt-3">
                 {PageComponent && <PageComponent />}
               </main>
               <Toaster />

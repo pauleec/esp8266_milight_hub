@@ -13,6 +13,7 @@ export interface NavItem {
 
 interface SidebarPillNavProps extends React.HTMLAttributes<HTMLElement> {
   items: NavItem[];
+  defaultActiveId?: NavId;
 }
 
 // New type definition
@@ -25,10 +26,14 @@ export type NavChildProps<T extends NavId> =
 export function SidebarPillNav<T extends NavId>({
   className,
   items,
+  defaultActiveId,
   children,
   ...props
 }: React.PropsWithChildren<SidebarPillNavProps>) {
-  const [activeId, setActiveId] = React.useState<NavId>(items[0]?.id || "");
+  const [activeId, setActiveId] = React.useState<NavId>(defaultActiveId || items[0]?.id || "");
+  React.useEffect(() => {
+    if (defaultActiveId) setActiveId(defaultActiveId);
+  }, [defaultActiveId]);
 
   const childrenArray = React.Children.toArray(children);
   const navIds = childrenArray

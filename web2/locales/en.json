@@ -362,7 +362,8 @@
     "(1Z)": "(1Z)",
     "(4Z)": "(4Z)",
     "(8Z)": "(8Z)",
-    "2x/3x": "2x/3x"
+    "2x/3x": "2x/3x",
+    "RF Diagnostics": "RF Diagnostics"
   },
   "patterns": []
 }

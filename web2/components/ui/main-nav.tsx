@@ -42,7 +42,6 @@ export function MainNav({
             {...props}
           >
             <NavLink href="#/dashboard">Dashboard</NavLink>
-            <NavLink href="#/sniffer">Sniffer</NavLink>
             <NavLink href="#/remotes">Remotes</NavLink>
           </nav>
         </div>

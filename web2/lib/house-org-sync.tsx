@@ -51,6 +51,7 @@ export interface SharedFixtureStackItem {
 export interface HouseOrgConfig {
   areas: HouseAreaDef[];
   remote_areas: Record<string, string>;
+  remote_area_list?: Record<string, string[]>;
   zone_profiles: Record<string, ZoneReceiverProfile>;
   zone_stacks?: Record<string, SharedFixtureStackItem[]>;
 }
@@ -278,7 +279,8 @@ export function normalizeHouseOrg(
     zone_profiles[zk] = { mode: inferredMode, area_id: inferredArea };
   }
 
-  return { areas, remote_areas, zone_profiles, zone_stacks };
+  const remote_area_list: Record<string, string[]> = rawOrg?.remote_area_list && typeof rawOrg.remote_area_list === 'object' ? { ...rawOrg.remote_area_list } : {};
+  return { areas, remote_areas, remote_area_list, zone_profiles, zone_stacks };
 }
 
 export function computeZoneLivingAura(rawState: any, isZh: boolean) {
@@ -553,6 +555,318 @@ export const ZoneFixtureBrowserModal: React.FC<{
               </div>
             );
           })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
+export function formatZoneCountLabel(count: number, isZh: boolean): string {
+  if (isZh) return `${count} 分区`;
+  return `${count} ${count === 1 ? "Zone" : "Zones"}`;
+}
+
+// True ONLY when a physical multi-mode strip controller (5-in-1 / 3-in-1 / 2-in-1 / SPI) is installed in the zone
+export function isMultiModeControllerFixture(hw?: EnrichedCatalogFixture | null): boolean {
+  if (!hw) return false;
+  const sku = (hw.sku || "").toUpperCase();
+  const text = `${hw.category || ""} ${hw.subCategory || ""} ${hw.cleanName || ""} ${hw.title || ""}`.toLowerCase();
+  if (/5\s*in\s*1|5-in-1|3\s*in\s*1|3-in-1|2\s*in\s*1|2-in-1|spi/.test(text)) return true;
+  if (/^(PR5|PW5|PZ5|HR5|HW5|HZ5|SR5|SR5-P|SW5|SZ5|ER5|ML5|MLZ5|SM5|SMZ5|TR5|TW5|TZ5|LS2|WL5|WP5|E2-|E3-|FUT037|FUT038|FUT039|FUT035|FUT036)/.test(sku)) {
+    return true;
+  }
+  if (/controller/.test(text) && (hw.capabilities?.length || 0) >= 2) return true;
+  return false;
+}
+
+export function stackHasMultiModeController(entries: Array<{ entry: SharedFixtureStackItem; hw: EnrichedCatalogFixture }>): boolean {
+  return entries.some((x) => isMultiModeControllerFixture(x.hw));
+}
+
+export function getReceiverLedMeta(mode: ReceiverLedMode | undefined, isZh: boolean) {
+  switch (mode) {
+    case "rgbw":
+      return {
+        dot: "🟢",
+        badgeCls: "bg-emerald-50 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200",
+        label: isZh ? "🟢 绿灯 · RGBW 四路灯带" : "🟢 Green · RGBW (4ch)",
+      };
+    case "cct":
+      return {
+        dot: "🟡",
+        badgeCls: "bg-amber-50 dark:bg-amber-950/70 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200",
+        label: isZh ? "🟡 黄灯 · CCT 双色温" : "🟡 Yellow · CCT (2ch)",
+      };
+    case "rgb":
+      return {
+        dot: "🔴",
+        badgeCls: "bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200",
+        label: isZh ? "🔴 红灯 · RGB 三路彩光" : "🔴 Red · RGB (3ch)",
+      };
+    case "dimmer":
+      return {
+        dot: "⚪",
+        badgeCls: "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100",
+        label: isZh ? "⚪ 白灯 · 单色调光" : "⚪ White · Dimmer (1ch)",
+      };
+    default:
+      return {
+        dot: "🔵",
+        badgeCls: "bg-sky-50 dark:bg-sky-950/70 border-sky-300 dark:border-sky-700 text-sky-900 dark:text-sky-200",
+        label: isZh ? "🔵 蓝灯 · RGB+CCT 五合一" : "🔵 Blue · RGB+CCT (5ch)",
+      };
+  }
+}
+
+export const DashboardLinkWizardModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  deviceId: number;
+  remoteType: string;
+  zone: number;
+  zoneTitle: string;
+  isZh: boolean;
+  currentEntries: Array<{ entry: SharedFixtureStackItem; hw: EnrichedCatalogFixture }>;
+  onOpenFixturePicker: () => void;
+  houseOrg: HouseOrgConfig;
+  onUpdateProfile: (patch: Partial<ZoneReceiverProfile>) => void;
+}> = ({
+  open,
+  onClose,
+  deviceId,
+  remoteType,
+  zone,
+  zoneTitle,
+  isZh,
+  currentEntries,
+  onOpenFixturePicker,
+  houseOrg,
+  onUpdateProfile,
+}) => {
+  const [mode, setMode] = useState<"pair" | "unpair">("pair");
+  const [endMs, setEndMs] = useState<number>(0);
+  const [nowMs, setNowMs] = useState<number>(0);
+  const [doneMode, setDoneMode] = useState<"pair" | "unpair" | null>(null);
+
+  React.useEffect(() => {
+    if (endMs <= 0) return;
+    const iv = window.setInterval(() => {
+      const n = Date.now();
+      setNowMs(n);
+      if (n >= endMs) {
+        setEndMs(0);
+        setDoneMode(mode);
+        window.clearInterval(iv);
+      }
+    }, 80);
+    return () => window.clearInterval(iv);
+  }, [endMs, mode]);
+
+  if (!open) return null;
+
+  const totalMs = mode === "unpair" ? 3200 : 3500;
+  const isBroadcasting = endMs > nowMs && endMs > 0;
+  const remMs = isBroadcasting ? Math.max(0, endMs - nowMs) : 0;
+  const pct = isBroadcasting ? Math.min(100, Math.max(5, Math.round(((totalMs - remMs) / totalMs) * 100))) : 0;
+  const hexId = "0x" + Number(deviceId || 0).toString(16).toUpperCase().padStart(4, "0");
+
+  const zk = `${deviceId}:${zone}`;
+  const prof = houseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+  const hasMultiCtrl = stackHasMultiModeController(currentEntries);
+  const ledMeta = getReceiverLedMeta(prof.mode, isZh);
+  const primaryHw = currentEntries[0]?.hw;
+  const totalQty = currentEntries.reduce((s, x) => s + x.entry.qty, 0);
+
+  const fireBroadcast = async () => {
+    const isUnp = mode === "unpair";
+    setDoneMode(null);
+    const n = Date.now();
+    setNowMs(n);
+    setEndMs(n + totalMs);
+    try {
+      await fetch("/api/remotes/virtual_send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: deviceId,
+          remote_type: remoteType || "fut089",
+          group_id: zone,
+          action: isUnp ? "unpair_burst" : "pair_burst",
+          value: isUnp ? 15 : 16,
+        }),
+      });
+    } catch {}
+  };
+
+  const fireTest = async (act: "on" | "off") => {
+    try {
+      await fetch("/api/remotes/virtual_send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: deviceId,
+          remote_type: remoteType || "fut089",
+          group_id: zone,
+          action: act,
+          value: 0,
+        }),
+      });
+    } catch {}
+  };
+
+  return (
+    <div onClick={onClose} className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden text-xs">
+        <div className={`px-4 py-3 border-b flex items-start justify-between gap-2 ${mode === "unpair" ? "bg-rose-500/12 border-rose-500/40" : "bg-emerald-500/12 border-emerald-500/40"}`}>
+          <div>
+            <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {isZh ? "2.4 GHz 灯具对码 / 清码向导" : "2.4 GHz Light Link / Unlink Assistant"}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {zoneTitle} · {hexId} · {(remoteType || "fut089").toUpperCase()} {isZh ? `第 ${zone} 区` : `Zone ${zone}`}
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={onClose} className="h-7 px-2.5 text-xs">
+            {isZh ? "关闭" : "Close"} ✕
+          </Button>
+        </div>
+
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={isBroadcasting}
+              onClick={() => { setDoneMode(null); setMode("pair"); }}
+              className={`rounded-xl border-2 p-2.5 text-left cursor-pointer transition ${mode === "pair" ? "border-emerald-500 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100" : "border-slate-200 dark:border-slate-800 opacity-75"}`}
+            >
+              <div className="font-extrabold text-xs">🔗 {isZh ? "对码绑定 (Link)" : "Link Light (Pair)"}</div>
+              <div className="text-[10px] opacity-80 mt-0.5">{isZh ? "成功后慢闪 3 次" : "Blinks 3× slowly when linked"}</div>
+            </button>
+            <button
+              type="button"
+              disabled={isBroadcasting}
+              onClick={() => { setDoneMode(null); setMode("unpair"); }}
+              className={`rounded-xl border-2 p-2.5 text-left cursor-pointer transition ${mode === "unpair" ? "border-rose-500 bg-rose-500/15 text-rose-950 dark:text-rose-100" : "border-slate-200 dark:border-slate-800 opacity-75"}`}
+            >
+              <div className="font-extrabold text-xs">🔓 {isZh ? "清除绑定 (Unlink)" : "Unlink Light (Clear)"}</div>
+              <div className="text-[10px] opacity-80 mt-0.5">{isZh ? "成功后快闪 10 次" : "Blinks 10× rapidly when cleared"}</div>
+            </button>
+          </div>
+
+          {/* Optional Fixture Graphic & Area / Multi-Mode Strip Role */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {isZh ? "灯具图形与空间归属" : "Light Fixture Graphic & Space"}
+              </span>
+              <button
+                type="button"
+                onClick={onOpenFixturePicker}
+                className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+              >
+                {primaryHw ? (isZh ? "更换/叠加灯具 (130)" : "Change / Stack Light (130)") : (isZh ? "+ 浏览 130 款灯具" : "+ Browse 130 Lights")}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onOpenFixturePicker}
+                className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-left cursor-pointer hover:border-rose-400"
+              >
+                <div className="w-8 h-8 rounded bg-white border border-slate-100 p-0.5 flex items-center justify-center shrink-0">
+                  {primaryHw ? (
+                    <img src={primaryHw.thumb || primaryHw.imageUrl} alt={primaryHw.sku} className="w-full h-full object-contain" />
+                  ) : (
+                    <LampCeiling className="w-4 h-4 text-slate-400" />
+                  )}
+                </div>
+                <div>
+                  <div className="text-[11px] font-extrabold text-slate-900 dark:text-white">
+                    {primaryHw ? `${totalQty > 1 ? `${totalQty}× ` : ""}${primaryHw.sku} ${primaryHw.keySpecs?.power || ""}` : (isZh ? "未选灯具图标" : "Select Light Graphic")}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate max-w-[180px]">
+                    {primaryHw ? (isZh ? primaryHw.cleanNameZh || primaryHw.cleanName : primaryHw.cleanName) : (isZh ? "支持球泡、筒灯、5合1控制器等" : "Bulbs, downlights, 5-in-1 strips...")}
+                  </div>
+                </div>
+              </button>
+
+              <select
+                value={prof.area_id || ""}
+                onChange={(e) => onUpdateProfile({ area_id: e.target.value })}
+                className="h-8 py-0 pl-2.5 pr-7 leading-tight rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+              >
+                <option value="">{isZh ? "-- 未分配区域 --" : "-- Unassigned Area --"}</option>
+                {houseOrg.areas.map((ar) => (
+                  <option key={ar.id} value={ar.id}>{ar.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {hasMultiCtrl && (
+              <div className="pt-1 border-t border-slate-200/70 dark:border-slate-700/60 space-y-1">
+                <div className="text-[10px] font-semibold text-slate-500">
+                  {isZh ? "多合一灯带控制器输出模式：" : "Multi-Mode Controller Output (Pilot LED):"}
+                </div>
+                <select
+                  value={prof.mode || "rgb_cct"}
+                  onChange={(e) => onUpdateProfile({ mode: e.target.value as ReceiverLedMode })}
+                  className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
+                >
+                  <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · RGB+CCT (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
+                  <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · RGBW (4路)" : "🟢 Green · RGBW (4ch)"}</option>
+                  <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · CCT 双色温 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
+                  <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · RGB 彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
+                  <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "⚪ 白灯 · 单色调光 (1路)" : "⚪ White · Dimmer (1ch)"}</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+              <div className="font-bold text-[11px]">1. {isZh ? "先断电 5 秒以上" : "Power Light OFF (5+ sec)"}</div>
+              <div className="text-[11px] text-slate-500">{isZh ? "将灯具或控制器的物理电源彻底关闭至少 5 秒。" : "Switch the bulb or strip controller mains power OFF for at least 5 seconds."}</div>
+            </div>
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+              <div className="font-bold text-[11px]">2. {isZh ? "点击发射并在 3 秒内通电" : "Start Broadcast & Flip Power ON"}</div>
+              <div className="text-[11px] text-slate-500">{isZh ? "点击下方按钮后立即在 3 秒内打开电源开关。" : "Click Start below, then immediately flip power ON within 3 seconds."}</div>
+            </div>
+          </div>
+
+          {isBroadcasting ? (
+            <div className={`rounded-xl border-2 p-3 space-y-2 ${mode === "unpair" ? "border-rose-500/60 bg-rose-500/10" : "border-emerald-500/60 bg-emerald-500/10"}`}>
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold animate-pulse">
+                  {mode === "unpair" ? (isZh ? "正在高频发射清码信号..." : "Broadcasting Unlink Burst...") : (isZh ? "正在高频发射对码信号..." : "Broadcasting 2.4GHz Link Burst...")}
+                </span>
+                <span className="font-mono font-extrabold">{(remMs / 1000).toFixed(1)}s</span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className={`h-full transition-all duration-75 ${mode === "unpair" ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={fireBroadcast}
+              className={`w-full py-2.5 rounded-xl font-extrabold text-xs text-white shadow-sm cursor-pointer transition ${
+                mode === "unpair" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"
+              }`}
+            >
+              📡 {mode === "unpair" ? (isZh ? "开始 3.2 秒清码广播" : "Start 3.2s Unlink Broadcast") : (isZh ? "开始 3.5 秒对码广播" : "Start 3.5s Link Broadcast")}
+            </button>
+          )}
+
+          {doneMode && !isBroadcasting && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-2.5 flex items-center justify-between gap-2">
+              <span className="font-bold text-[11px]">{isZh ? "广播已完成 — 测试该分区响应：" : "Broadcast finished — test zone response:"}</span>
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => fireTest("on")} className="h-7 px-2.5 text-xs font-bold">Test ON</Button>
+                <Button size="sm" variant="outline" onClick={() => fireTest("off")} className="h-7 px-2.5 text-xs font-bold">Test OFF</Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
