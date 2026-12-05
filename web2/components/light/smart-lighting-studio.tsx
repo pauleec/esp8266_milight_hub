@@ -277,7 +277,7 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
       }}
       style={{ background: trackBackground, touchAction: "none" }}
       className={`relative ${
-        compact ? "h-7" : "h-8"
+        compact ? "h-9 sm:h-7" : "h-10 sm:h-8"
       } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner`}
     >
       {thumbMode === "fill" ? (
@@ -387,6 +387,7 @@ export function SmartLightingStudio() {
   const [dashEditingAreaId, setDashEditingAreaId] = useState<string | null>(null);
   const [dashNewAreaDraft, setDashNewAreaDraft] = useState<string>("");
   const [dashSetupMode, setDashSetupMode] = useState<boolean>(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
   const [dashLinkTarget, setDashLinkTarget] = useState<GatewayItem | null>(null);
   const [dashFixtureTarget, setDashFixtureTarget] = useState<GatewayItem | null>(null);
 
@@ -1047,7 +1048,7 @@ export function SmartLightingStudio() {
   const ActiveDashWatermark = activeDashArea?.icon ? (AREA_ICON_CATALOG[activeDashArea.icon] || AREA_ICON_CATALOG.home) : null;
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl transition-colors duration-300 w-full px-2.5 sm:px-4 lg:px-6 2xl:px-8 py-3 space-y-3 ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
+    <div className={`relative overflow-hidden rounded-2xl transition-colors duration-300 w-full px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3 ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
       {ActiveDashWatermark && activeDashTheme && (
         <div className={`pointer-events-none select-none fixed bottom-2 right-4 z-0 ${activeDashTheme.watermarkCls}`}>
           <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
@@ -1094,7 +1095,7 @@ export function SmartLightingStudio() {
                       { state: "ON", level: 70, kelvin: 95, color_mode: "color_temp" as any }
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 cursor-pointer hover:opacity-90"
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 cursor-pointer hover:opacity-90"
                 >
                   <Sun size={10} />
                   {isZh ? "全屋暖光" : "2700K"}
@@ -1107,7 +1108,7 @@ export function SmartLightingStudio() {
                       { state: "ON", level: 100, kelvin: 5, color_mode: "color_temp" as any }
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70 cursor-pointer hover:opacity-90"
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70 cursor-pointer hover:opacity-90"
                 >
                   <Sparkles size={10} />
                   {isZh ? "全屋日光" : "Daylight"}
@@ -1116,7 +1117,34 @@ export function SmartLightingStudio() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex sm:hidden items-center gap-1 ml-auto">
+            <button
+              type="button"
+              onClick={() => setDashSetupMode((v) => !v)}
+              className={`h-7 px-2 rounded-lg text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer transition ${
+                dashSetupMode
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              <Settings2 size={12} />
+              <span>{isZh ? (dashSetupMode ? "完成" : "配置") : (dashSetupMode ? "Done" : "Setup")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileToolsOpen((v) => !v)}
+              className={`h-7 px-2 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer transition ${
+                mobileToolsOpen
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white"
+                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              <Sliders size={12} />
+              <span>{isZh ? "更多" : "More"}</span>
+            </button>
+          </div>
+
+          <div className={`${mobileToolsOpen ? "flex w-full pt-1.5 border-t border-slate-200/60 dark:border-slate-800" : "hidden"} sm:flex sm:w-auto sm:pt-0 sm:border-0 flex-wrap items-center gap-1.5`}>
             <button
               type="button"
               onClick={() => setDashSetupMode((v) => !v)}
@@ -1172,12 +1200,12 @@ export function SmartLightingStudio() {
             </div>
           </div>
         </div>
-        <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full py-0.5">
             <button
               type="button"
               onClick={() => setStudioAreaId("all")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
               }`}
             >
@@ -1193,7 +1221,7 @@ export function SmartLightingStudio() {
                   key={ar.id}
                   type="button"
                   onClick={() => setStudioAreaId(ar.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
                     active ? theme.tabActiveCls : theme.tabIdleCls
                   }`}
                 >

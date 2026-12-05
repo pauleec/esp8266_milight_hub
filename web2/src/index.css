@@ -2,3 +2,22 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* Mobile & Tablet Native-App Polish */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.pb-safe-dock {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+.mb-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (pointer: coarse) {
+  button, select, a, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

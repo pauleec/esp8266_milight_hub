@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { CRYSTAL_DOCK_BAR_CLS } from "@/lib/house-org-sync";
 
 type NavId = string;
 
@@ -16,61 +16,57 @@ interface SidebarPillNavProps extends React.HTMLAttributes<HTMLElement> {
   defaultActiveId?: NavId;
 }
 
-// New type definition
 export type NavChildProps<T extends NavId> =
   React.HTMLAttributes<HTMLElement> & {
     navId: T;
   };
 
-// Update the SidebarPillNav component to use the new type
 export function SidebarPillNav<T extends NavId>({
   className,
   items,
   defaultActiveId,
   children,
-  ...props
 }: React.PropsWithChildren<SidebarPillNavProps>) {
-  const [activeId, setActiveId] = React.useState<NavId>(defaultActiveId || items[0]?.id || "");
+  const [activeId, setActiveId] = React.useState<NavId>(
+    defaultActiveId || items[0]?.id || ""
+  );
+
   React.useEffect(() => {
     if (defaultActiveId) setActiveId(defaultActiveId);
-  }, [defaultActiveId]);
+    else if (items[0]?.id && !defaultActiveId) setActiveId((prev) => prev || items[0].id);
+  }, [defaultActiveId, items]);
 
   const childrenArray = React.Children.toArray(children);
-  const navIds = childrenArray
-    .filter(React.isValidElement)
-    .map(
-      (child) => (child as React.ReactElement<NavChildProps<T>>).props.navId
-    );
-
-  // Validate that all item ids are present in children's navIds
-  React.useEffect(() => {
-    items.forEach((item) => {
-      if (!navIds.includes(item.id as T)) {
-        console.warn(`Item id "${item.id}" does not match any child's navId`);
-      }
-    });
-  }, [items, navIds]);
 
   return (
-    <div className="container flex flex-col space-y-8 lg:flex-row lg:space-x-12 lg:space-y-0">
-      <nav className="flex space-x-2 lg:flex-col lg:space-x-0 lg:space-y-1 mb-4 -mx-4 xl:w-1/5">
-        {items.map((item) => (
-          <Button
-            key={item.id}
-            variant="ghost"
-            className={cn(
-              activeId === item.id
-                ? "bg-muted hover:bg-muted"
-                : "hover:bg-transparent hover:underline",
-              "justify-start"
-            )}
-            onClick={() => setActiveId(item.id)}
-          >
-            {item.title}
-          </Button>
-        ))}
+    <div className="w-full flex flex-col gap-3 lg:flex-row lg:space-x-8 lg:gap-0">
+      <nav
+        className={cn(
+          "flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5 px-2 rounded-2xl lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none lg:flex-col lg:items-stretch lg:overflow-visible lg:p-0 lg:w-52 shrink-0",
+          CRYSTAL_DOCK_BAR_CLS,
+          className
+        )}
+      >
+        {items.map((item) => {
+          const active = activeId === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveId(item.id)}
+              className={cn(
+                "px-3 py-1.5 lg:py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap text-left transition cursor-pointer shrink-0",
+                active
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs lg:bg-muted lg:text-foreground lg:dark:bg-muted lg:dark:text-foreground"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/60"
+              )}
+            >
+              {item.title}
+            </button>
+          );
+        })}
       </nav>
-      <div className="mt-4 w-full">
+      <div className="flex-1 min-w-0">
         {childrenArray.find(
           (child) =>
             React.isValidElement(child) &&

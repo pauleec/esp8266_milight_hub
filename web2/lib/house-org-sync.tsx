@@ -716,8 +716,8 @@ export const DashboardLinkWizardModal: React.FC<{
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden text-xs">
+    <div onClick={onClose} className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border-t-2 sm:border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl text-xs mb-safe-bottom">
         <div className={`px-4 py-3 border-b flex items-start justify-between gap-2 ${mode === "unpair" ? "bg-rose-500/12 border-rose-500/40" : "bg-emerald-500/12 border-emerald-500/40"}`}>
           <div>
             <div className="text-sm font-extrabold text-slate-900 dark:text-white">

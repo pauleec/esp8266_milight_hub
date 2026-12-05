@@ -55,9 +55,9 @@ export default function App() {
       <SettingsProvider>
         <WebSocketProvider>
           <div className="bg-background text-foreground flex flex-col items-center justify-start">
-            <div className="container mx-auto px-4">
+            <div className="w-full max-w-[1680px] mx-auto px-2 sm:px-4 pb-safe-dock md:pb-6">
               <MainNav />
-              <main className="flex flex-col pt-3">
+              <main className="flex flex-col pt-1 sm:pt-2.5">
                 {PageComponent && <PageComponent />}
               </main>
               <Toaster />

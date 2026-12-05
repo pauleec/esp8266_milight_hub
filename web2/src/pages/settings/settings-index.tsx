@@ -41,6 +41,16 @@ const settingsNavItems: NavItem[] = [
 
 export default function SettingsPage() {
   const { settings, isLoading } = useSettings();
+  const [activeTabFromHash, setActiveTabFromHash] = useState<string | undefined>(() =>
+    typeof window !== "undefined" && window.location.hash.includes("tab=rf") ? "rf" : "network"
+  );
+  useEffect(() => {
+    const onHash = () => {
+      setActiveTabFromHash(window.location.hash.includes("tab=rf") ? "rf" : "network");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const form = useForm<Settings>({
     resolver: zodResolver(schemas.Settings),
@@ -102,7 +112,7 @@ export default function SettingsPage() {
           form.handleSubmit(debouncedOnSubmit)();
         }}
       >
-        <SidebarPillNav items={settingsNavItems} defaultActiveId={typeof window !== "undefined" && window.location.hash.includes("tab=rf") ? "rf" : undefined}>
+        <SidebarPillNav items={settingsNavItems} defaultActiveId={activeTabFromHash}>
           <NetworkSettings navId="network" />
           <HardwareSettings navId="hardware" />
           <MQTTSettings navId="mqtt" />

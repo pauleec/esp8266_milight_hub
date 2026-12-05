@@ -3266,8 +3266,13 @@ export default function RemotesPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        try { window.close(); } catch (_) {}
-                        setKioskClosed(true);
+                        if (window.location.search.includes("web_remote=") || window.location.hash.includes("web_remote=")) {
+                          try { window.close(); } catch (_) {}
+                          setKioskClosed(true);
+                        } else {
+                          setKioskParams(null);
+                          setKioskClosed(false);
+                        }
                       }}
                       className="px-2.5 py-1 rounded border border-slate-700 bg-slate-800 text-xs font-bold cursor-pointer"
                     >
@@ -3285,12 +3290,12 @@ export default function RemotesPage() {
         );
       })()}
       {remoteViewMode === "dashboard" && (
-        <div className={`relative z-10 rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
-          <div className="flex flex-wrap items-center gap-1">
+        <div className={`relative z-10 rounded-2xl px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto py-0.5">
             <button
               type="button"
               onClick={() => setSelectedAreaId("all")}
-              className={`px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${selectedAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS}`}
+              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${selectedAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS}`}
             >
               {dtx("areaAllTab")} ({sortedDashboardRemotes.length})
             </button>
@@ -3304,7 +3309,7 @@ export default function RemotesPage() {
                   key={ar.id}
                   type="button"
                   onClick={() => setSelectedAreaId(ar.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
                     active ? theme.tabActiveCls : theme.tabIdleCls
                   }`}
                 >
@@ -3325,7 +3330,7 @@ export default function RemotesPage() {
 
           <a
             href="#/dashboard"
-            className="px-2.5 py-1 rounded-xl text-[11px] font-bold border border-slate-200/80 dark:border-white/15 bg-white/60 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 transition"
+            className="hidden md:inline-flex shrink-0 whitespace-nowrap px-2.5 py-1 rounded-xl text-[11px] font-bold border border-slate-200/80 dark:border-white/15 bg-white/60 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 transition"
           >
             {isZh ? "💡 灯光分区总览 →" : "💡 Zone Controls & Setup →"}
           </a>
@@ -3467,6 +3472,14 @@ export default function RemotesPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => { setKioskClosed(false); setKioskParams({ hexOrId: r.hex_id, surface: activeSurfaceForQr }); }}
+                      title={isZh ? "全屏触控贴膜面板" : "Open Full-Screen Stencil Pad"}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 cursor-pointer"
+                    >
+                      {isZh ? "触控" : "Pad"}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setInspectedId(r.device_id)}
                       className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background hover:bg-accent cursor-pointer"
                     >
@@ -3500,7 +3513,7 @@ export default function RemotesPage() {
                       })()}
                     </div>
 
-                    <div className="flex items-center gap-2.5 h-[134px]">
+                    <div className="flex items-center gap-2.5 min-h-[134px] sm:h-[134px]">
                       <div className="w-[108px] h-[132px] shrink-0 rounded-lg border bg-background/95 relative overflow-hidden">
                         <div
                           data-dash-mini-stage="1"
@@ -3508,7 +3521,7 @@ export default function RemotesPage() {
                           className="absolute inset-1 flex items-center justify-center overflow-hidden"
                         />
                       </div>
-                      <div className="flex-1 min-w-0 h-[132px] flex flex-col justify-between">
+                      <div className="flex-1 min-w-0 min-h-[132px] sm:h-[132px] flex flex-col justify-between gap-1.5 sm:gap-0">
                         <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
                           <div className="text-sm font-bold leading-snug truncate text-violet-950 dark:text-violet-100 group-hover:underline">
                             {linkedPartnerTile ? linkedPartnerTile.name : dtx("underVirtTitle", { shell: baseShellName })}
@@ -3631,7 +3644,7 @@ export default function RemotesPage() {
             return (
               <div
                 key={r.device_id}
-                className={`h-[246px] rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between shadow-xs overflow-hidden ${role.cardBg} ${
+                className={`min-h-[246px] h-auto sm:h-[246px] rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between gap-2 sm:gap-0 shadow-xs overflow-hidden ${role.cardBg} ${
                   isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
                 }`}
               >
@@ -3676,8 +3689,16 @@ export default function RemotesPage() {
                     )}
                     <button
                       type="button"
+                      onClick={() => { setKioskClosed(false); setKioskParams({ hexOrId: r.hex_id, surface: "raw" }); }}
+                      title={isZh ? "全屏触控遥控面板" : "Open Full-Screen Touch Remote"}
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 cursor-pointer"
+                    >
+                      {isZh ? "触控" : "Pad"}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setQrPopover({ devId: r.device_id, surface: "raw" })}
-                      className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background/90 hover:bg-accent cursor-pointer"
+                      className="hidden sm:inline-flex text-[10px] font-bold px-1.5 py-0.5 rounded border bg-background/90 hover:bg-accent cursor-pointer"
                     >
                       {dtx("qrShortBtn")}
                     </button>
@@ -3846,7 +3867,7 @@ export default function RemotesPage() {
 
       {/* QUICK SURFACE-AWARE PHONE QR POPOVER MODAL (Stencil QR vs Underlying Standard Mi-Light QR) */}
       {areaModalOpen && (
-        <div onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3">
+        <div onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border-2 bg-card p-4 shadow-2xl space-y-3 text-xs">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -4483,7 +4504,7 @@ export default function RemotesPage() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl rounded-2xl border-2 bg-card shadow-2xl flex flex-col overflow-hidden"
+              className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border-t-2 sm:border-2 bg-card shadow-2xl flex flex-col mb-safe-bottom"
             >
               <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${spRole.headerBannerCls}`}>
                 <div className="min-w-0">

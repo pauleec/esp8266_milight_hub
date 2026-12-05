@@ -72,6 +72,7 @@ export function PacketMessageDisplay() {
   const [collapseBursts, setCollapseBursts] = useState(true);
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [compareSeq, setCompareSeq] = useState<number | null>(null);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState<boolean>(false);
   const [remotesMap, setRemotesMap] = useState<Record<number, string>>({});
   const [radioDiag, setRadioDiag] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -421,8 +422,66 @@ export function PacketMessageDisplay() {
       {/* Multi-Frame Table + Deep Byte Inspector Split */}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-3 items-start">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-          <div className="max-h-[540px] overflow-y-auto">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="max-h-[62dvh] md:max-h-[540px] overflow-y-auto">
+            {/* Mobile Compact Packet Card Stream (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs text-slate-500">
+                  {isZh
+                    ? "等待 2.4GHz 射频数据包… 按下遥控器或调光即可实时捕获。"
+                    : "Waiting for 2.4 GHz RF packets… Press any remote button or toggle a zone."}
+                </div>
+              ) : (
+                rows.map(({ frame, repeatCount, hexBytes, cmdSummary }) => {
+                  const d = frame.msg.d;
+                  const hexId = formatHex4(d.di);
+                  const remLabel = remotesMap[d.di];
+                  const zLabel = aliasLookup[`${d.di}:${d.gi}`];
+                  const isSel = selectedFrame?.seq === frame.seq;
+                  return (
+                    <div
+                      key={frame.seq}
+                      onClick={() => {
+                        setSelectedSeq(frame.seq);
+                        setMobileInspectorOpen(true);
+                      }}
+                      className={`p-2.5 space-y-1 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer ${
+                        isSel ? "bg-rose-500/10 dark:bg-rose-500/15" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono font-extrabold text-slate-900 dark:text-white">{hexId}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-800 dark:text-violet-200 font-mono text-[10px] font-bold">
+                            {d.rt}·Z{d.gi}
+                          </span>
+                          {repeatCount > 1 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-800 dark:text-sky-200 font-mono text-[10px] font-extrabold">
+                              ×{repeatCount}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                          {formatTimeMs(frame.ts)} (+{frame.deltaMs}ms)
+                        </span>
+                      </div>
+                      {(remLabel || zLabel) && (
+                        <div className="text-[11px] truncate">
+                          {remLabel && <b className="text-sky-700 dark:text-sky-300">{remLabel}</b>}
+                          {zLabel && <span className="text-slate-500"> → {zLabel}</span>}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300 truncate">{cmdSummary}</span>
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">{hexBytes}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <table className="hidden md:table w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="py-2 px-2.5">{isZh ? "# / 捕获时间" : "# / Time"}</th>
@@ -507,7 +566,21 @@ export function PacketMessageDisplay() {
         </div>
 
         {/* Right Column: Selected Frame Details + Shift-Click Frame Byte Diff */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3 text-xs sticky top-3">
+        <div
+          className={`${
+            mobileInspectorOpen
+              ? "fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto rounded-t-3xl border-t-2 shadow-2xl p-4 mb-safe-bottom xl:static xl:max-h-none xl:rounded-2xl xl:border xl:shadow-none xl:p-3.5"
+              : "hidden xl:block rounded-2xl border p-3.5 sticky top-3"
+          } border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3 text-xs`}
+        >
+          {mobileInspectorOpen && (
+            <div className="xl:hidden flex items-center justify-between pb-1 border-b border-slate-200 dark:border-slate-800">
+              <span className="text-[11px] font-extrabold text-slate-500">{isZh ? "数据包字节详情" : "Packet Frame Inspector"}</span>
+              <button type="button" onClick={() => setMobileInspectorOpen(false)} className="px-2 py-0.5 rounded border text-xs font-bold">
+                {isZh ? "关闭 ✕" : "Close ✕"}
+              </button>
+            </div>
+          )}
           {!selectedFrame ? (
             <div className="text-slate-500 py-8 text-center">
               {isZh ? "点击左侧任意一帧查看字节级解析（按住 Shift 点击另一帧可进行字节对比）" : "Select any frame on the left to inspect bytes (Shift+Click a second row to diff two frames)."}
