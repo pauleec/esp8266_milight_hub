@@ -144,6 +144,7 @@ protected:
   bool internalOriginFlag;
   bool bypassBridgeFlag;
   bool inMasterFanoutFlag;
+  bool inMultiBridgeFanoutFlag;
   const MiLightRemoteConfig* requestedRemote;
   uint16_t requestedDeviceId;
   uint8_t requestedGroupId;

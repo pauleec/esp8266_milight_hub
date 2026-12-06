@@ -52,7 +52,9 @@ export function MainNav({
               className="hover:text-slate-900 dark:hover:text-slate-100 text-slate-900 dark:text-slate-100 text-sm sm:text-lg font-extrabold truncate"
               href="#/dashboard"
             >
-              {!isLoading && settings?.hostname ? `MiLight Hub: ${settings.hostname}` : "MiLight Hub"}
+              {!isLoading && settings?.hostname && settings.hostname.trim().toLowerCase() !== "milight-hub"
+                ? `MiLight Hub · ${settings.hostname.trim()}`
+                : "MiLight Hub"}
             </Link>
             <nav
               className={cn(

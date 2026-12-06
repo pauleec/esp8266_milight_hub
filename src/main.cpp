@@ -91,7 +91,8 @@ struct PendingBridgeRelay {
   bool fromMasterGroup0 = false;
   char jsonPayload[192] = {0};
 };
-static PendingBridgeRelay g_pendingBridgeQueue[8];
+static constexpr uint8_t BRIDGE_QUEUE_CAP = 32;
+static PendingBridgeRelay g_pendingBridgeQueue[BRIDGE_QUEUE_CAP];
 static uint8_t g_pendingBridgeHead = 0;
 static uint8_t g_pendingBridgeTail = 0;
 
@@ -229,28 +230,41 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
     result["state"] = "ON";
   }
 
-  // Map virtual ZoneBridge target packets back to their source zone for GroupStateStore & MQTT!
+  // Always persist state on the actual transmitted bulbId (atomic fixture) AND mirror onto any bridged source zones!
   BulbId effectiveStateBulbId = bulbId;
+  {
+    GroupState* atomicState = stateStore->get(bulbId);
+    const GroupState atomicUpdates(atomicState, result);
+    if (atomicState != NULL) {
+      atomicState->patch(atomicUpdates);
+      stateStore->set(bulbId, *atomicState);
+    } else {
+      stateStore->set(bulbId, atomicUpdates);
+    }
+  }
+
+  bool mirroredFirstSource = false;
   for (size_t zbIdx = 0; zbIdx < settings.zoneBridges.size(); zbIdx++) {
     const ZoneBridgeConfig& zb = settings.zoneBridges[zbIdx];
     if (zb.targetDeviceId == bulbId.deviceId &&
         zb.targetType == bulbId.deviceType &&
         zb.targetGroup == bulbId.groupId) {
-      effectiveStateBulbId = BulbId(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType);
-      break;
+      BulbId srcBulb(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType);
+      if (!mirroredFirstSource) {
+        effectiveStateBulbId = srcBulb;
+        mirroredFirstSource = true;
+      }
+      GroupState* sState = stateStore->get(srcBulb);
+      const GroupState sUpdates(sState, result);
+      if (sState != NULL) {
+        sState->patch(sUpdates);
+        stateStore->set(srcBulb, *sState);
+      } else {
+        stateStore->set(srcBulb, sUpdates);
+      }
     }
   }
-
-  // Always create/persist stateStore entry even on first touch of a zone!
   GroupState* groupState = stateStore->get(effectiveStateBulbId);
-  const GroupState stateUpdates(groupState, result);
-  if (groupState != NULL) {
-    groupState->patch(stateUpdates);
-    stateStore->set(effectiveStateBulbId, *groupState);
-  } else {
-    stateStore->set(effectiveStateBulbId, stateUpdates);
-    groupState = stateStore->get(effectiveStateBulbId);
-  }
 
   if (mqttClient) {
     char output[256];
@@ -549,7 +563,7 @@ void core0RadioTask(void* param) {
       }
       slot.pending = false;
     }
-    g_pendingBridgeTail = (g_pendingBridgeTail + 1) % 8;
+    g_pendingBridgeTail = (g_pendingBridgeTail + 1) % BRIDGE_QUEUE_CAP;
   }
 
   packetSender->loop();

@@ -3279,6 +3279,162 @@ export default function RemotesPage() {
     };
   };
 
+  const [vzgEditZone, setVzgEditZone] = useState<number>(1);
+  const [atomicNewName, setAtomicNewName] = useState<string>("");
+  const [atomicNewProto, setAtomicNewProto] = useState<"fut100" | "fut089" | "rgb_cct">("fut089");
+  const [vzgSaving, setVzgSaving] = useState<boolean>(false);
+
+  const toggleVirtualZoneTarget = async (
+    srcRemote: RegisteredRemote,
+    srcZone: number,
+    targetDevId: number,
+    targetType: string,
+    targetZone: number
+  ) => {
+    if (vzgSaving) return;
+    setVzgSaving(true);
+    try {
+      const setRes = await fetch("/settings", { cache: "no-store" });
+      const settingsObj = await setRes.json();
+      const curList: any[] = Array.isArray(settingsObj.zone_bridges) ? settingsObj.zone_bridges : [];
+
+      const matchPred = (b: any) =>
+        Number(b.source_device_id) === srcRemote.device_id &&
+        String(b.source_type || srcRemote.remote_type) === srcRemote.remote_type &&
+        Number(b.source_group) === srcZone &&
+        Number(b.target_device_id) === targetDevId &&
+        String(b.target_type) === targetType &&
+        Number(b.target_group) === targetZone;
+
+      const exists = curList.some(matchPred);
+      const nextBridges = exists
+        ? curList.filter((b) => !matchPred(b))
+        : [
+            ...curList,
+            {
+              source_device_id: srcRemote.device_id,
+              source_type: srcRemote.remote_type,
+              source_group: srcZone,
+              target_device_id: targetDevId,
+              target_type: targetType,
+              target_group: targetZone,
+              white_mode: "pure_white_v2",
+            },
+          ];
+
+      settingsObj.zone_bridges = nextBridges;
+      await fetch("/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsObj),
+      });
+      setZoneBridges(nextBridges);
+    } catch (err) {
+      console.error("Failed updating virtual zone group target", err);
+    } finally {
+      setVzgSaving(false);
+    }
+  };
+
+  const allocateAtomicFixture = async (
+    labelRaw: string,
+    proto: "fut100" | "fut089" | "rgb_cct",
+    autoBindRemote?: RegisteredRemote | null,
+    autoBindZone?: number
+  ) => {
+    const cleanLabel = labelRaw.trim();
+    if (!cleanLabel || vzgSaving) return;
+    setVzgSaving(true);
+    try {
+      const setRes = await fetch("/settings", { cache: "no-store" });
+      const settingsObj = await setRes.json();
+      const aliasesObj: Record<string, any> =
+        settingsObj.group_id_aliases && typeof settingsObj.group_id_aliases === "object"
+          ? { ...settingsObj.group_id_aliases }
+          : {};
+
+      const maxPerBank = proto === "fut100" ? 99 : proto === "fut089" ? 8 : 4;
+      const baseBankId = proto === "fut100" ? 0x9101 : proto === "fut089" ? 0x9201 : 0x9301;
+
+      const usedKeys = new Set<string>();
+      for (const [, spec] of Object.entries(aliasesObj)) {
+        if (Array.isArray(spec) && spec.length >= 3) {
+          usedKeys.add(`${String(spec[0])}:${Number(spec[1])}:${Number(spec[2])}`);
+        }
+      }
+      allAliasEntries.forEach((a) => usedKeys.add(`${a.device_type}:${a.device_id}:${a.zone}`));
+
+      let allocDevId = baseBankId;
+      let allocZone = 1;
+      let found = false;
+      for (let bankOffset = 0; bankOffset < 32 && !found; bankOffset++) {
+        const candidateDev = baseBankId + bankOffset;
+        for (let z = 1; z <= maxPerBank; z++) {
+          if (!usedKeys.has(`${proto}:${candidateDev}:${z}`)) {
+            allocDevId = candidateDev;
+            allocZone = z;
+            found = true;
+            break;
+          }
+        }
+      }
+
+      aliasesObj[cleanLabel] = [proto, allocDevId, allocZone];
+      settingsObj.group_id_aliases = aliasesObj;
+
+      const devIds: number[] = Array.isArray(settingsObj.device_ids) ? [...settingsObj.device_ids.map(Number)] : [];
+      if (!devIds.includes(allocDevId)) devIds.push(allocDevId);
+      settingsObj.device_ids = devIds;
+
+      let nextBridges: any[] = Array.isArray(settingsObj.zone_bridges) ? [...settingsObj.zone_bridges] : [];
+      if (autoBindRemote && autoBindZone && autoBindZone >= 1) {
+        nextBridges.push({
+          source_device_id: autoBindRemote.device_id,
+          source_type: autoBindRemote.remote_type,
+          source_group: autoBindZone,
+          target_device_id: allocDevId,
+          target_type: proto,
+          target_group: allocZone,
+          white_mode: "pure_white_v2",
+        });
+        settingsObj.zone_bridges = nextBridges;
+      }
+
+      await fetch("/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsObj),
+      });
+
+      setZoneBridges(nextBridges);
+      setAllAliasEntries((prev) => [
+        ...prev.filter((x) => !(x.device_id === allocDevId && x.zone === allocZone && x.device_type === proto)),
+        { alias: cleanLabel, device_id: allocDevId, zone: allocZone, device_type: proto },
+      ]);
+      setAtomicNewName("");
+      toast({
+        title: isZh ? `已分配独立灯具槽位「${cleanLabel}」` : `Allocated Atomic Light "${cleanLabel}"`,
+        description: `0x${allocDevId.toString(16).toUpperCase().padStart(4, "0")} · ${proto.toUpperCase()} Slot ${allocZone} — Power-cycle bulb & click Pair once!`,
+      });
+    } catch (err) {
+      console.error("Failed allocating atomic fixture", err);
+    } finally {
+      setVzgSaving(false);
+    }
+  };
+
+  const sendDirectFixtureCmd = async (devId: number, proto: string, zone: number, body: Record<string, any>) => {
+    try {
+      await fetch(`/gateways/${devId}/${proto}/${zone}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, bypass_bridge: true }),
+      });
+    } catch (e) {
+      console.error("Direct fixture command failed", e);
+    }
+  };
+
   const applyRoutingModeFor = async (
     srcRemote: RegisteredRemote | null | undefined,
     mode: 'rf_relay' | 'virtual_only' | 'both',
@@ -3287,32 +3443,43 @@ export default function RemotesPage() {
     if (!srcRemote || routingBusy) return;
     setRoutingBusy(true);
     try {
+      const setRes = await fetch('/settings', { cache: 'no-store' });
+      const settingsObj = await setRes.json();
+      const existingCustomForSrc = (Array.isArray(settingsObj.zone_bridges) ? settingsObj.zone_bridges : []).filter(
+        (b: any) => Number(b.source_device_id) === srcRemote.device_id && Number(b.target_device_id) !== srcRemote.device_id
+      );
+
       const targetRem = targetIdOverride !== undefined
         ? remotes.find((r) => r.device_id === Number(targetIdOverride))
         : getDefaultRelayTarget(srcRemote);
-      if ((mode === 'rf_relay' || mode === 'both') && (!targetRem || targetRem.device_id === srcRemote.device_id)) {
+
+      if ((mode === 'rf_relay' || mode === 'both') && existingCustomForSrc.length === 0 && (!targetRem || targetRem.device_id === srcRemote.device_id)) {
         setRoutingBusy(false);
         return;
       }
       if (targetRem) setRelayTargetMap((prev) => ({ ...prev, [srcRemote.device_id]: targetRem.device_id }));
-      const setRes = await fetch('/settings');
-      const settingsObj = await setRes.json();
+
       let nextBridges = (Array.isArray(settingsObj.zone_bridges) ? settingsObj.zone_bridges : []).filter(
         (b: any) => !(Number(b.source_device_id) === srcRemote.device_id && Number(b.target_device_id) !== srcRemote.device_id)
       );
-      if ((mode === 'rf_relay' || mode === 'both') && targetRem) {
-        const maxZ = Number(srcRemote.num_zones) || 8;
-        const tgtMaxZ = Number(targetRem.num_zones) || 8;
-        for (let z = 0; z <= maxZ; z++) {
-          nextBridges.push({
-            source_device_id: srcRemote.device_id,
-            source_type: srcRemote.remote_type,
-            source_group: z,
-            target_device_id: targetRem.device_id,
-            target_type: targetRem.remote_type,
-            target_group: z === 0 ? 0 : Math.min(z, tgtMaxZ),
-            white_mode: 'pure_white_v2',
-          });
+
+      if (mode === 'rf_relay' || mode === 'both') {
+        if (targetIdOverride === undefined && existingCustomForSrc.length > 0) {
+          nextBridges = [...nextBridges, ...existingCustomForSrc];
+        } else if (targetRem) {
+          const maxZ = Number(srcRemote.num_zones) || 8;
+          const tgtMaxZ = Number(targetRem.num_zones) || 8;
+          for (let z = 0; z <= maxZ; z++) {
+            nextBridges.push({
+              source_device_id: srcRemote.device_id,
+              source_type: srcRemote.remote_type,
+              source_group: z,
+              target_device_id: targetRem.device_id,
+              target_type: targetRem.remote_type,
+              target_group: z === 0 ? 0 : Math.min(z, tgtMaxZ),
+              white_mode: 'pure_white_v2',
+            });
+          }
         }
       }
       settingsObj.zone_bridges = nextBridges;
@@ -5980,7 +6147,7 @@ export default function RemotesPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <button
                           type="button"
-                          disabled={routingBusy || compatTargets.length === 0}
+                          disabled={routingBusy || (compatTargets.length === 0 && !zoneBridges.some((b: any) => Number(b.source_device_id) === currentRemote.device_id && Number(b.target_device_id) !== currentRemote.device_id))}
                           onClick={() => applyRoutingMode("rf_relay")}
                           className={`rounded-xl border p-2.5 text-left cursor-pointer transition ${
                             curRoutingMode === "rf_relay"
@@ -6006,7 +6173,7 @@ export default function RemotesPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={routingBusy || compatTargets.length === 0}
+                          disabled={routingBusy || (compatTargets.length === 0 && !zoneBridges.some((b: any) => Number(b.source_device_id) === currentRemote.device_id && Number(b.target_device_id) !== currentRemote.device_id))}
                           onClick={() => applyRoutingMode("both")}
                           className={`rounded-xl border p-2.5 text-left cursor-pointer transition ${
                             curRoutingMode === "both"
@@ -6048,6 +6215,221 @@ export default function RemotesPage() {
                           </span>
                         )}
                       </div>
+                      {/* 1-to-Many Virtual Zone Group & Atomic Fixture Builder */}
+                      {(() => {
+                        const remMaxZones = Math.max(1, Number(currentRemote.num_zones) || 1);
+                        const effSelZone = Math.min(Math.max(1, vzgEditZone), remMaxZones);
+                        const curSrcBridges = zoneBridges.filter(
+                          (b: any) =>
+                            Number(b.source_device_id) === currentRemote.device_id &&
+                            Number(b.target_device_id) !== currentRemote.device_id &&
+                            Number(b.source_group) > 0
+                        );
+                        const activeZoneTargets = curSrcBridges.filter((b: any) => Number(b.source_group) === effSelZone);
+
+                        const candidateMap = new Map<string, { alias: string; device_id: number; zone: number; device_type: string; isAtomic: boolean }>();
+                        allAliasEntries.forEach((al) => {
+                          if (al.device_id === currentRemote.device_id && al.device_type === currentRemote.remote_type) return;
+                          const k = `${al.device_type}:${al.device_id}:${al.zone}`;
+                          const isAt = al.device_id >= 0x9100 && al.device_id <= 0x93FF;
+                          candidateMap.set(k, { ...al, isAtomic: isAt });
+                        });
+                        curSrcBridges.forEach((b: any) => {
+                          const dt = String(b.target_type || "fut089");
+                          const di = Number(b.target_device_id);
+                          const gz = Number(b.target_group);
+                          const k = `${dt}:${di}:${gz}`;
+                          if (!candidateMap.has(k)) {
+                            const hx = "0x" + di.toString(16).toUpperCase().padStart(4, "0");
+                            candidateMap.set(k, {
+                              alias: `${hx} · ${dt.toUpperCase()} Z${gz}`,
+                              device_id: di,
+                              zone: gz,
+                              device_type: dt,
+                              isAtomic: di >= 0x9100 && di <= 0x93FF,
+                            });
+                          }
+                        });
+                        const allCandidates = Array.from(candidateMap.values()).sort((a, b) => {
+                          if (a.isAtomic !== b.isAtomic) return a.isAtomic ? -1 : 1;
+                          return a.alias.localeCompare(b.alias);
+                        });
+
+                        return (
+                          <div className="mt-3 pt-3 border-t border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                                  <span>🔀 {isZh ? "虚拟多灯编组 (1 对多扇出)" : "1-to-Many Virtual Zone Groups"}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 text-[10px] font-mono font-bold">
+                                    {curSrcBridges.length} {isZh ? "条映射" : "active links"}
+                                  </span>
+                                </div>
+                                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {isZh
+                                    ? "将任意数目的独立灯具自由勾选绑定到当前遥控的各个分区（支持跨协议及重叠场景编组，滑动调光自动合并防抖）。"
+                                    : "Assign any combination of individual lights to each button/zone on this remote — mix protocols & share lights across overlapping scenes."}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5">
+                              {Array.from({ length: remMaxZones }, (_, idx) => idx + 1).map((z) => {
+                                const zCount = curSrcBridges.filter((b: any) => Number(b.source_group) === z).length;
+                                const isSel = z === effSelZone;
+                                return (
+                                  <button
+                                    key={z}
+                                    type="button"
+                                    onClick={() => {
+                                      setVzgEditZone(z);
+                                      setActiveZone(z);
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer transition flex items-center gap-1.5 ${
+                                      isSel
+                                        ? "border-fuchsia-600 bg-fuchsia-600 text-white shadow-xs"
+                                        : zCount > 0
+                                        ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100"
+                                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-fuchsia-400"
+                                    }`}
+                                  >
+                                    <span>{remMaxZones === 1 ? (isZh ? "主控键区" : "Main Pad (Z1)") : `Z${z}`}</span>
+                                    {zCount > 0 && (
+                                      <span className={`px-1 rounded text-[9.5px] font-mono ${isSel ? "bg-white/25 text-white" : "bg-emerald-600 text-white"}`}>
+                                        {zCount}💡
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-2.5 space-y-2">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-slate-700 dark:text-slate-200">
+                                  {isZh
+                                    ? `勾选按下「分区 ${effSelZone}」时同步响应的灯具 (${activeZoneTargets.length} 已选)：`
+                                    : `Lights triggered together by Zone ${effSelZone} (${activeZoneTargets.length} selected):`}
+                                </span>
+                                {activeZoneTargets.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => sendVirtualTx("on", 1, effSelZone, currentRemote)}
+                                    className="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 font-bold text-[10px] cursor-pointer"
+                                  >
+                                    ⚡ {isZh ? `测试 Z${effSelZone} 全开` : `Test Z${effSelZone} Group ON`}
+                                  </button>
+                                )}
+                              </div>
+
+                              {allCandidates.length === 0 ? (
+                                <div className="text-[11px] text-slate-500 py-2 text-center">
+                                  {isZh ? "暂无已命名灯具，请在下方添加一个独立灯具槽位。" : "No individual fixtures registered yet — allocate your first atomic light below."}
+                                </div>
+                              ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1">
+                                  {allCandidates.map((cand) => {
+                                    const checked = activeZoneTargets.some(
+                                      (b: any) =>
+                                        Number(b.target_device_id) === cand.device_id &&
+                                        String(b.target_type) === cand.device_type &&
+                                        Number(b.target_group) === cand.zone
+                                    );
+                                    const hexStr = "0x" + cand.device_id.toString(16).toUpperCase().padStart(4, "0");
+                                    return (
+                                      <div
+                                        key={`${cand.device_type}:${cand.device_id}:${cand.zone}`}
+                                        className={`flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 transition ${
+                                          checked
+                                            ? "border-emerald-500 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100"
+                                            : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50"
+                                        }`}
+                                      >
+                                        <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                                          <input
+                                            type="checkbox"
+                                            disabled={vzgSaving}
+                                            checked={checked}
+                                            onChange={() =>
+                                              toggleVirtualZoneTarget(
+                                                currentRemote,
+                                                effSelZone,
+                                                cand.device_id,
+                                                cand.device_type,
+                                                cand.zone
+                                              )
+                                            }
+                                            className="rounded accent-emerald-600 cursor-pointer"
+                                          />
+                                          <div className="min-w-0 truncate">
+                                            <div className="font-bold text-[11px] truncate">
+                                              {cand.isAtomic ? "🔹 " : ""}{cand.alias}
+                                            </div>
+                                            <div className="font-mono text-[9.5px] text-slate-500 truncate">
+                                              {hexStr} · {cand.device_type} · Z{cand.zone}
+                                            </div>
+                                          </div>
+                                        </label>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          <button
+                                            type="button"
+                                            title={isZh ? "测试开启此单灯" : "Test ON this individual light"}
+                                            onClick={() => sendDirectFixtureCmd(cand.device_id, cand.device_type, cand.zone, { status: "ON" })}
+                                            className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-amber-500/20 text-[9.5px] font-mono font-bold cursor-pointer"
+                                          >
+                                            ON
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title={isZh ? "灯具重新上电 3 秒内点击对码绑定此独立槽位" : "Power-cycle bulb and click within 3s to pair to this dedicated slot"}
+                                            onClick={() => {
+                                              sendDirectFixtureCmd(cand.device_id, cand.device_type, cand.zone, { command: "pair" });
+                                              toast({
+                                                title: `Pairing ${cand.alias}`,
+                                                description: `Sent PAIR burst on ${hexStr} (${cand.device_type} Z${cand.zone}).`,
+                                              });
+                                            }}
+                                            className="px-1.5 py-0.5 rounded border border-fuchsia-500/40 bg-fuchsia-500/10 hover:bg-fuchsia-500/25 text-fuchsia-800 dark:text-fuchsia-200 text-[9.5px] font-extrabold cursor-pointer"
+                                          >
+                                            Pair
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={atomicNewName}
+                                  onChange={(e) => setAtomicNewName(e.target.value)}
+                                  placeholder={isZh ? "新独立灯具名称 (如：岛台左筒灯)" : "New atomic light name (e.g. Kitchen Island Left)"}
+                                  className="flex-1 min-w-[170px] h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                />
+                                <select
+                                  value={atomicNewProto}
+                                  onChange={(e) => setAtomicNewProto(e.target.value as any)}
+                                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10.5px] font-mono font-semibold"
+                                >
+                                  <option value="fut089">FUT089 Pool (8Z RGB+CCT)</option>
+                                  <option value="fut100">FUT100 Pool (1–99Z Pro)</option>
+                                  <option value="rgb_cct">RGB+CCT Pool (4Z Std)</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={vzgSaving || !atomicNewName.trim()}
+                                  onClick={() => allocateAtomicFixture(atomicNewName, atomicNewProto, currentRemote, effSelZone)}
+                                  className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11px] font-extrabold cursor-pointer transition"
+                                >
+                                  + {isZh ? `添加并绑至 Z${effSelZone}` : `Add Atomic Light → Z${effSelZone}`}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Physical <-> Stencil Companion Binding */}
