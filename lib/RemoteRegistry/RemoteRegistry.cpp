@@ -968,50 +968,64 @@ bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName
     MiLightRemoteType rType = MiLightRemoteTypeHelpers::remoteTypeFromString(remoteTypeName);
     mc->prepare(rType, deviceId, groupId);
 
+    StaticJsonDocument<192> cmdDoc;
+    JsonObject cmdObj = cmdDoc.to<JsonObject>();
+    bool useUpdateDispatch = true;
+
     if (action == "on" || action == "zone_on") {
-      mc->updateStatus(MiLightStatus::ON);
+      cmdObj["status"] = "ON";
       fakeObj["state"] = "ON";
     } else if (action == "off" || action == "zone_off") {
-      mc->updateStatus(MiLightStatus::OFF);
+      cmdObj["status"] = "OFF";
       fakeObj["state"] = "OFF";
     } else if (action == "set_white" || action == "white") {
-      mc->updateColorWhite();
+      cmdObj["command"] = "set_white";
       fakeObj["command"] = "set_white";
     } else if (action == "pair") {
+      useUpdateDispatch = false;
       mc->pair();
       fakeObj["command"] = "pair";
     } else if (action == "unpair") {
+      useUpdateDispatch = false;
       mc->unpair();
       fakeObj["command"] = "unpair";
     } else if (action == "night_mode" || action == "night") {
-      mc->enableNightMode();
+      cmdObj["command"] = "night_mode";
       fakeObj["command"] = "night_mode";
     } else if (action == "brightness") {
       uint8_t pct = (uint8_t)constrain(value, 0, 100);
-      if (pct > 0) mc->updateBrightness(pct);
+      if (pct > 0) cmdObj["level"] = pct;
+      else useUpdateDispatch = false;
       fakeObj["brightness"] = pct;
     } else if (action == "hue") {
       uint16_t h = (uint16_t)((value % 360 + 360) % 360);
-      mc->updateHue(h);
+      cmdObj["hue"] = h;
       fakeObj["hue"] = h;
     } else if (action == "kelvin" || action == "color_temp") {
       uint8_t k = (uint8_t)constrain(value, 0, 100);
-      mc->updateTemperature(100 - k); // PacketFormatter: 100 = Warmest (370 mireds), 0 = Coolest (153 mireds)
-      fakeObj["color_temp"] = (uint16_t)roundf(370.0f - (k / 100.0f) * (370.0f - 153.0f));
+      uint16_t mireds = (uint16_t)roundf(370.0f - (k / 100.0f) * (370.0f - 153.0f));
+      cmdObj["color_temp"] = mireds;
+      fakeObj["color_temp"] = mireds;
     } else if (action == "saturation") {
       uint8_t s = (uint8_t)constrain(value, 0, 100);
-      mc->updateSaturation(s);
+      cmdObj["saturation"] = s;
       fakeObj["saturation"] = s;
     } else if (action == "mode") {
       uint8_t m = (uint8_t)constrain(value, 0, 8);
-      mc->updateMode(m);
+      cmdObj["mode"] = m;
       fakeObj["mode"] = m;
     } else if (action == "mode_speed_up") {
-      mc->modeSpeedUp();
+      cmdObj["command"] = "mode_speed_up";
       fakeObj["command"] = "mode_speed_up";
     } else if (action == "mode_speed_down") {
-      mc->modeSpeedDown();
+      cmdObj["command"] = "mode_speed_down";
       fakeObj["command"] = "mode_speed_down";
+    } else {
+      useUpdateDispatch = false;
+    }
+
+    if (useUpdateDispatch) {
+      mc->update(cmdObj);
     }
     mc->setInternalOrigin(false);
   } else {
