@@ -1,4 +1,5 @@
 import { useI18n } from "@/lib/i18n";
+import { useSettings } from "@/lib/settings";
 import { useWebSocketContext } from "@/lib/websocket";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import {
   CRYSTAL_ALL_ACTIVE_CLS,
   CRYSTAL_ALL_IDLE_CLS,
   AREA_ACCENT_THEMES as SHARED_CRYSTAL_THEMES,
+  ENRICHED_24GHZ_CATALOG,
   formatZoneCountLabel,
   stackHasMultiModeController,
 } from "@/lib/house-org-sync";
@@ -927,7 +929,7 @@ export default function RemotesPage() {
   const [zoneBridges, setZoneBridges] = useState<any[]>([]);
   const [pairedAliasDevIds, setPairedAliasDevIds] = useState<number[]>([]);
   const [showKeymap, setShowKeymap] = useState<boolean>(false);
-  const [remoteViewMode, setRemoteViewMode] = useState<"dashboard" | "studio">("dashboard");
+  const [remoteViewMode, setRemoteViewMode] = useState<"dashboard" | "stencils" | "studio">("dashboard");
   const [showWipRemotes, setShowWipRemotes] = useState<boolean>(false);
   const [dashHydrated, setDashHydrated] = useState<boolean>(false);
   const _dashI18nCtx: any = useI18n();
@@ -1235,6 +1237,46 @@ export default function RemotesPage() {
   const hubTourRef = useRef<HTMLDivElement | null>(null);
   const tourActionsRef = useRef<any>({});
   const [rightTab, setRightTab] = useState<'controls' | 'link' | 'log'>('controls');
+  const { settings: hubSettings } = useSettings();
+  const mqttConfigured = Boolean(hubSettings?.mqtt_server && String(hubSettings.mqtt_server).trim().length > 0);
+  const [smartBridgeOverride, setSmartBridgeOverride] = useState<"auto" | "lighting" | "smarthome">(() => {
+    try { return (localStorage.getItem("mlrs_hub_scope_mode") as any) || "auto"; } catch { return "auto"; }
+  });
+  const isSmartHomeMode = smartBridgeOverride === "smarthome" ? true : smartBridgeOverride === "lighting" ? false : mqttConfigured;
+  const [hbHaGuideOpen, setHbHaGuideOpen] = useState<boolean>(false);
+  const [showSampleShelf, setShowSampleShelf] = useState<boolean>(false);
+
+  // Unified Device-Group & Parent->Child Stencil Selector states
+  const [wizScope, setWizScope] = useState<"lighting" | "smarthome">("lighting");
+  const [wizGroupFilter, setWizGroupFilter] = useState<"all" | 1 | 2 | 3 | 4 | 8>("all");
+  const [wizFormFilter, setWizFormFilter] = useState<"all" | "panel" | "handheld">("all");
+  const [wizStencilFilter, setWizStencilFilter] = useState<"all" | "lighting" | "smarthome" | "custom">("all");
+  const [stencilTabFilter, setStencilTabFilter] = useState<"wip" | "active" | "all">("wip");
+  const [studioReadOnlyUnlock, setStudioReadOnlyUnlock] = useState<boolean>(false);
+  const [externalShStudioUrl, setExternalShStudioUrl] = useState<string>(() => {
+    try { return localStorage.getItem("mlrs_external_sh_studio_url") || ""; } catch { return ""; }
+  });
+  const [recAreaId, setRecAreaId] = useState<string>("indoor");
+  const [selectedChildStencil, setSelectedChildStencil] = useState<{
+    id: string;
+    label: string;
+    desc: string;
+    category: "lighting" | "smarthome" | "custom";
+    facia: any;
+    touch_zones: any;
+  } | null>(null);
+
+  const [studioStep, setStudioStep] = useState<1 | 2 | 3 | 4>(1);
+  const [studioPeelPct, setStudioPeelPct] = useState<number>(0);
+  const [podFinish, setPodFinish] = useState<"removable_matte" | "permanent_matte" | "lexan_poly">("permanent_matte");
+  const [podGlow, setPodGlow] = useState<boolean>(true);
+  const [podTactile, setPodTactile] = useState<boolean>(true);
+  const [podQty, setPodQty] = useState<number>(1);
+  const [podExtraRemoteQty, setPodExtraRemoteQty] = useState<number>(0);
+  const [podLightCart, setPodLightCart] = useState<Record<string, number>>({});
+  const [podCheckoutUrl, setPodCheckoutUrl] = useState<string>(() => {
+    try { return localStorage.getItem("mlrs_pod_checkout_url") || ""; } catch { return ""; }
+  });
   const stageCtrlRef = useRef<any>(null);
   const remotesRef = useRef<RegisteredRemote[]>([]);
   const [pairingCustomId, setPairingCustomId] = useState<number | null>(null);
@@ -1315,21 +1357,60 @@ export default function RemotesPage() {
 
   const loadRemotes = useCallback(async () => {
     try {
-      const res = await fetch("/api/remotes");
+      const [res, metaRes] = await Promise.all([
+        fetch("/api/remotes", { cache: "no-store" }),
+        fetch("/api/remotes/studio_meta", { cache: "no-store" }).catch(() => null),
+      ]);
       const data: RegisteredRemote[] = await res.json();
+      let metaObj: Record<string, any> = {};
+      if (metaRes && metaRes.ok) {
+        try {
+          const parsedMeta = await metaRes.json();
+          if (parsedMeta && typeof parsedMeta === "object") {
+            metaObj = parsedMeta;
+            setStudioMetaMap(parsedMeta);
+          }
+        } catch {}
+      }
+
       if (Array.isArray(data)) {
+        const wCat = (window as any).MiBoxerCatalog;
+        const catList: any[] = wCat?.MODELS || [];
         const safeData = data
           .filter((r) => r && typeof r.device_id === "number")
           .map((r) => {
-            const hexFallback = "0x" + Number(r.device_id || 0).toString(16).toUpperCase().padStart(4, "0");
+            const hexKey = "0x" + Number(r.device_id || 0).toString(16).toUpperCase().padStart(4, "0");
+            const finalHex = (r.hex_id || hexKey).toUpperCase().replace(/^0X/, "0x");
+            const metaEntry =
+              metaObj[finalHex] ||
+              metaObj[finalHex.toUpperCase()] ||
+              metaObj[String(r.device_id)] ||
+              null;
+            const catMatch = catList.find((m) => m.id === r.visual_model && m.isCustom);
+            const hydratedFacia =
+              (r as any).facia ||
+              metaEntry?.facia ||
+              catMatch?.facia ||
+              undefined;
+            const hydratedCal =
+              r.calibration ||
+              metaEntry?.calibration ||
+              undefined;
+            const hydratedLink =
+              r.linked_device_id ||
+              (typeof metaEntry?.linked_device_id === "number" ? metaEntry.linked_device_id : undefined);
+
             return {
               ...r,
-              hex_id: r.hex_id || hexFallback,
+              hex_id: finalHex,
               remote_type: r.remote_type || "fut089",
               visual_model: r.visual_model || "FUT089",
-              name: r.name || `Remote ${r.hex_id || hexFallback}`,
+              name: r.name || `Remote ${finalHex}`,
               topic_prefix: r.topic_prefix || `milight/actions/rem_${Number(r.device_id || 0).toString(16).toLowerCase().padStart(4, "0")}`,
               num_zones: typeof r.num_zones === "number" ? r.num_zones : 8,
+              ...(hydratedFacia ? { facia: hydratedFacia } : {}),
+              ...(hydratedCal ? { calibration: hydratedCal } : {}),
+              ...(hydratedLink !== undefined ? { linked_device_id: hydratedLink } : {}),
             };
           });
         setRemotes(safeData);
@@ -1357,13 +1438,13 @@ export default function RemotesPage() {
       // Step 1: Load catalog & studio JS sequentially (prevents saturating ESP32 lwIP socket backlog!)
       if (!window.MiBoxerCatalog) {
         for (let attempt = 0; attempt < 3 && !window.MiBoxerCatalog; attempt++) {
-          await loadScript("/miboxer_catalog.js?v=v32");
+          await loadScript("/miboxer_catalog.js?v=v57");
           if (!window.MiBoxerCatalog) await new Promise((r) => setTimeout(r, 180));
         }
       }
       if (!(window as any).MiLightRemoteStudio) {
         for (let attempt = 0; attempt < 3 && !(window as any).MiLightRemoteStudio; attempt++) {
-          await loadScript("/remote-studio.js?v=v32");
+          await loadScript("/remote-studio.js?v=v57");
           if (!(window as any).MiLightRemoteStudio) await new Promise((r) => setTimeout(r, 180));
         }
       }
@@ -1383,7 +1464,7 @@ export default function RemotesPage() {
     const exact = catalogModels.find((m) => m.id === currentRemote?.visual_model);
     if (exact) return exact;
     if (currentRemote && (currentRemote.visual_model?.startsWith("CUST_") || (currentRemote as any).facia)) {
-      const bId = (currentRemote as any).base_model || "B8";
+      const bId = (currentRemote as any).base_model || (!currentRemote.visual_model?.startsWith("CUST_") ? currentRemote.visual_model : "B8");
       const baseM = catalogModels.find((m) => m.id === bId) || catalogModels.find((m) => m.proto === currentRemote.remote_type) || catalogModels[0];
       if (baseM) {
         return { ...baseM, id: currentRemote.visual_model, baseModel: baseM.id, name: currentRemote.name, isCustom: true, facia: (currentRemote as any).facia, touchZones: currentRemote.touch_zones };
@@ -2424,8 +2505,97 @@ export default function RemotesPage() {
   };
   saveRemoteLinkRef.current = saveRemoteLink;
 
+  const applyParentStencilPreset = async (baseShellId: string, presetIdx: number, friendlyTitle: string, targetRemote?: RegisteredRemote | null) => {
+    const Cat = (window as any).MiBoxerCatalog;
+    const presets = Cat?.getSamplePresetsForModel?.(baseShellId) || [];
+    const pr = presets[presetIdx] || presets[0];
+    if (!pr) {
+      toast({ title: isZh ? "未找到预设模板" : "Preset Not Found", description: baseShellId });
+      return;
+    }
+    const fCopy = JSON.parse(JSON.stringify(pr.facia || {}));
+    if (fCopy.bgImage && fCopy.bgImage.presetId && Cat?.buildDynamicFaciaArtwork) {
+      fCopy.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(baseShellId, pr.touch_zones, fCopy.bgImage.presetId);
+    }
+    const tzCopy = JSON.parse(JSON.stringify(pr.touch_zones || {}));
+
+    const physMatch =
+      targetRemote ||
+      remotes.find((r) => !isVirtualShowcaseRemote(r) && String(r.visual_model || "").toUpperCase() === baseShellId.toUpperCase());
+
+    if (physMatch) {
+      await fetch("/api/remotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...physMatch,
+          facia: fCopy,
+          touch_zones: tzCopy,
+        }),
+      });
+      await loadRemotes();
+      setSelectedId(physMatch.device_id);
+      setRemoteViewMode("studio");
+      setStudioStep(3);
+      toast({
+        title: isZh ? `已将「${friendlyTitle}」贴合至 ${physMatch.name}` : `Mounted "${friendlyTitle}" onto ${physMatch.name}`,
+        description: `${physMatch.hex_id} (${baseShellId}) updated with 1:1 stencil & touch zones.`,
+      });
+      return;
+    }
+
+    const existingVirt = remotes.find((r) => isVirtualShowcaseRemote(r) && getShellFamily(r).toUpperCase() === baseShellId.toUpperCase());
+    if (existingVirt) {
+      await fetch("/api/remotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...existingVirt,
+          name: friendlyTitle,
+          facia: fCopy,
+          touch_zones: tzCopy,
+        }),
+      });
+      await loadRemotes();
+      setSelectedId(existingVirt.device_id);
+      setRemoteViewMode("studio");
+      setStudioStep(3);
+      return;
+    }
+
+    const baseMod = catalogModels.find((m) => m.id === baseShellId) || { proto: baseShellId === "B8" ? "fut089" : "rgb_cct", zones: baseShellId === "B8" ? 8 : baseShellId === "K6" || baseShellId === "B0" ? 1 : 4 };
+    const hexNum = baseShellId === "K6" ? 0x8A12 : 0x3DB9;
+    await fetch("/api/remotes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: hexNum,
+        hex_id: "0x" + Number(hexNum).toString(16).toUpperCase(),
+        remote_type: baseMod.proto || "rgb_cct",
+        visual_model: baseShellId,
+        name: `[Template] ${friendlyTitle}`,
+        topic_prefix: `milight/actions/showcase_${baseShellId.toLowerCase()}`,
+        num_zones: baseMod.zones || 1,
+        active: true,
+        facia: fCopy,
+        touch_zones: tzCopy,
+      }),
+    });
+    await loadRemotes();
+    setSelectedId(hexNum);
+    setRemoteViewMode("studio");
+    setStudioStep(3);
+  };
+
   const openConfigurator = (mode: "add" | "edit", adoptEv?: RemoteEventItem | null) => {
     setModalMode(mode);
+    setSelectedChildStencil(null);
+    setWizSearch("");
+    setWizHoverId(null);
+    setWizScope(isSmartHomeMode ? "smarthome" : "lighting");
+    setWizGroupFilter("all");
+    setWizFormFilter("all");
+
     if (mode === "edit" && currentRemote) {
       setWHex(currentRemote.hex_id);
       setWProto(currentRemote.remote_type);
@@ -2433,25 +2603,36 @@ export default function RemotesPage() {
       setWName(currentRemote.name);
       setWPrefix(currentRemote.topic_prefix);
       setWZones(currentRemote.num_zones);
+      setPairStep(3);
+      setPairBypassed(true);
       setModalSniffBanner(`Editing ${currentRemote.name} (${currentRemote.hex_id})`);
     } else if (adoptEv && adoptEv.device_id) {
       setWHex(adoptEv.hex_id);
       setWProto(adoptEv.remote_type);
       const cleanHex = adoptEv.hex_id.replace(/^0x/i, "").toLowerCase();
       setWPrefix(`milight/actions/rem_${cleanHex}`);
-      const matchingMod = catalogModels.find((m) => m.proto === adoptEv.remote_type) || catalogModels[0];
-      setWModel(matchingMod?.id || "FUT089");
-      setWZones(matchingMod?.zones || 8);
+      const matchingMod = catalogModels.find((m) => !m.isCustom && m.proto === adoptEv.remote_type) || catalogModels[0];
+      setWModel(matchingMod?.id || "B4");
+      setWZones(matchingMod?.zones || 4);
       setWName(`${matchingMod?.id || "Remote"} (${adoptEv.hex_id})`);
-      setModalSniffBanner(`🟢 Adopted ${adoptEv.hex_id} from Radio #2 Sniffer!`);
+      setPairStep(3);
+      setPairBypassed(true);
+      setModalSniffBanner(`Detected ${adoptEv.hex_id} from Radio #2!`);
     } else {
-      setWHex("0x8A10");
-      setWProto("fut089");
-      setWModel("FUT089");
-      setWName("New MiBoxer Remote");
-      setWPrefix("milight/actions/rem_8a10");
-      setWZones(8);
-      setModalSniffBanner("Listening on 2.4GHz... Press ANY button on your physical remote!");
+      const usedIds = new Set(remotes.map((r) => Number(r.device_id)));
+      let cand = 0x9410;
+      while (usedIds.has(cand)) cand += 1;
+      const freshHex = "0x" + cand.toString(16).toUpperCase();
+      setWHex(freshHex);
+      setWProto("rgb_cct");
+      setWModel("B4");
+      setWName("B4 Wall Switch");
+      setWPrefix(`milight/actions/rem_${cand.toString(16).toLowerCase()}`);
+      setWZones(4);
+      setPairStep(0);
+      setPairCandidateId(0);
+      setPairBypassed(true);
+      setModalSniffBanner("Press any button on your physical remote to auto-fill its Hex ID, or use this virtual ID.");
     }
     setModalOpen(true);
   };
@@ -2493,37 +2674,142 @@ export default function RemotesPage() {
     });
   };
 
-  const saveRemoteConfig = async () => {
+  const saveRemoteConfig = async (
+    openBuilderAfter?: boolean | React.MouseEvent,
+    overrideStencil?: { id: string; label: string; desc: string; category: 'lighting' | 'smarthome' | 'custom'; facia: any; touch_zones: any } | null,
+    lifecycleTarget?: 'wip' | 'active'
+  ) => {
+    const launchStencilBuilder = openBuilderAfter === true;
+    const stToUse = overrideStencil !== undefined ? overrideStencil : selectedChildStencil;
     const parsedId = parseInt(wHex.trim().replace(/^0x/i, ""), 16);
     if (!parsedId || Number.isNaN(parsedId)) {
-      toast({ title: "Invalid Hex ID", description: "Enter a valid 16-bit hex ID such as 0x125C" });
+      toast({ title: "Invalid Hex ID", description: "Enter a valid 16-bit hex ID such as 0x9410" });
       return;
     }
+
+    if (wizScope === "smarthome" && !isSmartHomeMode) {
+      setSmartBridgeOverride("smarthome");
+      try { localStorage.setItem("mlrs_hub_scope_mode", "smarthome"); } catch {}
+    }
+
+    const clonedFacia = stToUse?.facia ? JSON.parse(JSON.stringify(stToUse.facia)) : undefined;
+    const clonedTz    = stToUse?.touch_zones ? JSON.parse(JSON.stringify(stToUse.touch_zones)) : undefined;
+
+    const existingRem = remotes.find((r) => r.device_id === parsedId);
+    const payload: any = {
+      ...(existingRem || {}),
+      device_id: parsedId,
+      hex_id: "0x" + parsedId.toString(16).toUpperCase().padStart(4, "0"),
+      remote_type: wProto,
+      visual_model: wModel,
+      name: wName.trim() || (stToUse ? `${wModel} · ${stToUse.label}` : `${wModel} (0x${parsedId.toString(16).toUpperCase()})`),
+      topic_prefix: wPrefix.trim() || `milight/actions/rem_${parsedId.toString(16).toLowerCase()}`,
+      num_zones: wZones,
+      active: wizScope === "smarthome" ? true : (existingRem?.active ?? false),
+    };
+
+    if (clonedFacia) {
+      const custId = `CUST_${wModel.replace(/[^A-Za-z0-9]/g, "")}_${parsedId.toString(16).toUpperCase()}`;
+      const custModPayload = {
+        id: custId,
+        name: payload.name,
+        base_model: wModel,
+        stencil_mode: "full_panel",
+        facia: clonedFacia,
+        touch_zones: clonedTz || payload.touch_zones,
+      };
+      payload.visual_model = custId;
+      payload.facia = clonedFacia;
+      if (clonedTz) payload.touch_zones = clonedTz;
+      await fetch("/api/remotes/custom_models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(custModPayload),
+      }).catch(() => {});
+      (window as any).MiBoxerCatalog?.upsertCustomModel?.(custModPayload);
+      await fetch("/api/remotes/studio_meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: parsedId,
+          hex_id: payload.hex_id,
+          facia: clonedFacia,
+        }),
+      }).catch(() => {});
+      setCatalogTick((t) => t + 1);
+    }
+
     await fetch("/api/remotes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        device_id: parsedId,
-        remote_type: wProto,
-        visual_model: wModel,
-        name: wName.trim() || `${wModel} (${wHex})`,
-        topic_prefix: wPrefix.trim() || `milight/actions/rem_${parsedId.toString(16).toLowerCase()}`,
-        num_zones: Number(wZones) || 8,
-        active: true,
-        ...(catalogModels.find((cm) => cm.id === wModel)?.isCustom
-          ? {
-              touch_zones: catalogModels.find((cm) => cm.id === wModel)?.touchZones,
-              facia: catalogModels.find((cm) => cm.id === wModel)?.facia,
-            }
-          : {}),
-      }),
+      body: JSON.stringify(payload),
     });
+
+    const effLife = lifecycleTarget || (launchStencilBuilder ? 'wip' : 'active');
+    const nextLifeMap = { ...((studioMetaMap as any)?._stencil_lifecycle || {}), [String(parsedId)]: effLife };
+    setStudioMetaMap((prev: any) => ({ ...(prev || {}), _stencil_lifecycle: nextLifeMap }));
+    try {
+      await fetch("/api/remotes/studio_meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ _stencil_lifecycle: nextLifeMap }),
+      });
+    } catch {}
+
+    if (modalMode === "add" && recAreaId) {
+      const nextSingle = { ...houseOrg.remote_areas, [String(parsedId)]: recAreaId };
+      const nextMulti = { ...(houseOrg.remote_area_list || {}), [String(parsedId)]: [recAreaId] };
+      persistHouseOrg({ ...houseOrg, remote_areas: nextSingle, remote_area_list: nextMulti });
+    }
+
     setModalOpen(false);
     await loadRemotes();
     setSelectedId(parsedId);
-    toast({ title: "Remote Saved", description: `${wName} published to MQTT discovery registry.` });
-  };
 
+    if (launchStencilBuilder) {
+      setStudioReadOnlyUnlock(true);
+      setRemoteViewMode("studio");
+      setStudioStep(3);
+      const baseModObj = catalogModels.find((m) => m.id === wModel && !m.isCustom) || catalogModels.find((m) => m.id === wModel);
+      setTimeout(() => {
+        (window as any).MiLightRemoteStudio?.openFaciaDesigner?.({
+          model: baseModObj,
+          hexId: payload.hex_id,
+          remoteName: payload.name,
+          facia: clonedFacia || existingRem?.facia,
+          touchZones: clonedTz || existingRem?.touch_zones,
+          calibration: existingRem?.calibration,
+          onTestAction: (act: string, val: number, z: number) => sendVirtualTx(act, val, z, payload as any),
+          onSaveCustomModel: async ({ customModel, bindNow, calibration, touchZones, facia }: any) => {
+            setCatalogTick((t) => t + 1);
+            if (bindNow) {
+              await fetch("/api/remotes", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...payload,
+                  visual_model: customModel.id,
+                  touch_zones: touchZones || payload.touch_zones,
+                  facia,
+                  calibration,
+                }),
+              });
+            }
+            await loadRemotes();
+          },
+        });
+      }, 120);
+      return;
+    }
+
+    setStudioReadOnlyUnlock(false);
+    toast({
+      title: stToUse
+        ? (isZh ? `已启用 ${payload.name} (只读保护)` : `Activated ${payload.name} (Read-Only)`)
+        : (isZh ? `已添加 ${payload.name}` : `Added ${payload.name}`),
+      description: `${payload.visual_model} · ${payload.hex_id}`,
+    });
+  };
   const deleteSelectedRemote = async () => {
     if (!currentRemote) return;
     if (!window.confirm(`Delete ${currentRemote.name} (${currentRemote.hex_id})?`)) return;
@@ -2674,13 +2960,93 @@ export default function RemotesPage() {
     return pairedAliasDevIds.includes(Number(r.device_id));
   };
 
+  // Detect if a stencil facia / touch_zones contains ANY non-Mi-Light Smart Home device or binding
+  const isNonMiLightStencilData = (facia: any, _tz?: any): boolean => {
+    if (!facia || typeof facia !== "object") return false;
+    if (facia.managed_by && /^(smarthome|ha|home_assistant|homebridge|hb)$/i.test(String(facia.managed_by))) return true;
+    if (facia.has_non_milight || facia.has_non_milight_bindings) return true;
+    if (Array.isArray(facia.suggested_bindings) && facia.suggested_bindings.length > 0) {
+      const hasExt = facia.suggested_bindings.some((b: any) => b && (b.entity_id || b.hb_aid || (b.twin_domain && b.twin_domain !== "milight")));
+      if (hasExt) return true;
+    }
+    const NON_LIGHT_ICONS = new Set([
+      "fan", "blinds", "curtains", "shade", "roller", "ac", "snowflake", "climate", "thermometer",
+      "heater", "radiator", "speaker", "sonos", "music", "tv", "garage", "garage_door", "gate",
+      "lock", "shield", "shield_home", "sprinkler", "water", "lawn", "pool", "kettle", "coffee", "vacuum"
+    ]);
+    const NON_LIGHT_WORDS = /\b(fan|blind|curtain|shutter|sheer|blockout|ac|aircon|climate|temp|heater|radiator|sonos|speaker|vol|tv|garage|gate|lock|lockdown|sprinkler|lawn|pool|kettle)\b/i;
+    const pads = facia.pads && typeof facia.pads === "object" ? Object.values(facia.pads) : [];
+    for (const rawPad of pads) {
+      const p: any = rawPad;
+      if (!p || p.style === "blank") continue;
+      if (p.entity_id || p.ha_entity || p.hb_accessory || (p.domain && p.domain !== "milight")) return true;
+      if (p.multifunc && p.multifunc.enabled) return true;
+      if (p.sliderGraphic && p.sliderGraphic !== "brightness" && p.sliderGraphic !== "cct") return true;
+      if (p.icon && NON_LIGHT_ICONS.has(String(p.icon).toLowerCase())) return true;
+      if (p.iconEnd && NON_LIGHT_ICONS.has(String(p.iconEnd).toLowerCase())) return true;
+      if (NON_LIGHT_WORDS.test(`${p.label || ""} ${p.sublabel || ""}`)) return true;
+    }
+    return false;
+  };
+
+  // True when a remote OR its stencil involves Smart Home (HA/HB) routing or non-Mi-Light devices -> Read-Only on Hub!
+  const isSmartHomeManagedRemote = (r: RegisteredRemote | null | undefined): boolean => {
+    if (!r) return false;
+    if (isVirtualShowcaseRemote(r)) return true;
+    const rFacia = (r as any).facia || (studioMetaMap as any)?.[String(r.device_id)]?.facia;
+    if (isNonMiLightStencilData(rFacia, r.touch_zones)) return true;
+    const hasZones = controlsRealHouseLights(r);
+    const hasRelay = getRemoteBridges(r.device_id).length > 0;
+    const mqttOn = r.active !== false;
+    if (!hasZones && mqttOn && !hasRelay) return true;
+    if (!hasZones && mqttOn && hasRelay) return true;
+    return false;
+  };
+
+  const getResolvedSmartHomeStudioUrl = (rem?: RegisteredRemote | null, parentShell?: string): string => {
+    const saved =
+      externalShStudioUrl.trim() ||
+      String((studioMetaMap as any)?._external_sh_studio_url || "").trim();
+    const mqttHostRaw = String(hubSettings?.mqtt_server || "").trim();
+    const mqttHost = mqttHostRaw ? mqttHostRaw.split(":")[0] : "";
+    const base = saved || (mqttHost ? `http://${mqttHost}:8123/milight-studio` : "");
+    if (!base) return "";
+    try {
+      const u = new URL(base);
+      if (rem?.hex_id) u.searchParams.set("remote", rem.hex_id);
+      if (parentShell || rem?.visual_model) u.searchParams.set("model", String(parentShell || rem?.visual_model));
+      u.searchParams.set("hub", window.location.origin);
+      return u.toString();
+    } catch {
+      return base;
+    }
+  };
+
+  const openExternalSmartHomeStudio = (rem?: RegisteredRemote | null, parentShell?: string) => {
+    const targetUrl = getResolvedSmartHomeStudioUrl(rem, parentShell);
+    if (!targetUrl) {
+      setHbHaGuideOpen(true);
+      toast({
+        title: isZh ? "请先绑定 HA / Homebridge 工坊地址" : "Connect HA / Homebridge Stencil Studio",
+        description: isZh
+          ? "含非 Mi-Light 设备的智能家居贴膜须在 HA 或 Homebridge 端编辑。"
+          : "Set your Home Assistant or Homebridge Stencil Studio URL below to jump straight there.",
+      });
+      return;
+    }
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
+  };
+
   const isDeployedRemote = (r: RegisteredRemote): boolean => {
     if (controlsRealHouseLights(r)) return true;
     if (getRemoteBridges(r.device_id).length > 0) return true;
     if (getIncomingRelaySources(r.device_id).length > 0) return true;
     if (r.linked_device_id && r.linked_device_id > 0) return true;
     if (remotes.some((c) => c.linked_device_id === r.device_id)) return true;
-    if (hasCustomStencil(r) || isVirtualShowcaseRemote(r)) return true;
+    if (isVirtualShowcaseRemote(r)) {
+      return Boolean(r.linked_device_id && r.linked_device_id > 0);
+    }
+    if (hasCustomStencil(r)) return true;
     if (r.gestures?.double || r.gestures?.triple || r.child_lock?.enabled) return true;
     const tp = String(r.topic_prefix || '').trim();
     const nm = String(r.name || '').trim();
@@ -2696,6 +3062,7 @@ export default function RemotesPage() {
     if (candRelaysIntoSrc) return false;
     const existingTgt = getRemoteBridges(srcRem.device_id)[0]?.target_device_id;
     if (isVirtualShowcaseRemote(cand) && Number(existingTgt) !== cand.device_id) return false;
+    if (!controlsRealHouseLights(cand) && Number(existingTgt) !== cand.device_id) return false;
     const sType = String(srcRem.remote_type || '').toLowerCase();
     const tType = String(cand.remote_type || '').toLowerCase();
     const rgbCctFamily = ['fut089', 'rgb_cct', 'fut092', 'b8', 'b4', 'b0'];
@@ -2969,7 +3336,7 @@ export default function RemotesPage() {
     applyRoutingModeFor(currentRemote, mode, targetIdOverride);
 
   const sortedDashboardRemotes = [...remotes]
-    .filter((r) => showWipRemotes || isDeployedRemote(r))
+    .filter((r) => !isVirtualShowcaseRemote(r) ? (showWipRemotes || isDeployedRemote(r)) : Boolean(r.linked_device_id && r.linked_device_id > 0))
     .sort((a, b) => {
       const ra = classifyRemoteRole(a).sortRank;
       const rb = classifyRemoteRole(b).sortRank;
@@ -3167,15 +3534,25 @@ export default function RemotesPage() {
   tourActionsRef.current = { sendVirtualTx, openConfigurator, openMacroStudio };
 
   return (
-    <div data-hub-cockpit="1" data-active-rtab={rightTab} className={`relative overflow-hidden rounded-2xl border bg-card/60 px-4 py-3 shadow-sm flex flex-col gap-3 transition-colors duration-300 ${remoteViewMode === "dashboard" && activeAreaTheme ? activeAreaTheme.panelTintCls : ""} ${remoteViewMode === "studio" ? "lg:h-[calc(100vh-62px)] lg:min-h-[630px] lg:overflow-hidden" : ""}`}>
+    <div data-hub-cockpit="1" data-active-rtab={rightTab} className={`relative overflow-hidden rounded-2xl border bg-card/60 px-4 py-3 shadow-sm flex flex-col gap-3 transition-colors duration-300 ${remoteViewMode === "dashboard" && activeAreaTheme ? activeAreaTheme.panelTintCls : ""} `}>
       {remoteViewMode === "dashboard" && ActiveAreaWatermarkIcon && activeAreaTheme && (
         <div className={`pointer-events-none select-none absolute -bottom-5 -right-5 z-0 transition-all duration-300 ${activeAreaTheme.watermarkCls}`}>
           <ActiveAreaWatermarkIcon className="w-40 h-40 stroke-[1.25]" />
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">MIBOXER</span><h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">{remoteViewMode === "dashboard" ? dtx("viewDashboard") : dtx("viewStudio")}</h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {remoteViewMode === "studio" && (
+            <button
+              type="button"
+              onClick={() => setRemoteViewMode("dashboard")}
+              className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer transition"
+            >
+              {isZh ? "← 返回遥控总览" : "← Remotes"}
+            </button>
+          )}
+          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">MIBOXER</span>
+          <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">{remoteViewMode === "dashboard" ? (isZh ? "在用遥控总览 (只读运行)" : "Active Remotes (Read-Only)") : remoteViewMode === "stencils" ? (isZh ? "定制贴膜中心 (WIP 草稿与在用)" : "Custom Stencils (WIP & Active)") : (isZh ? "定制遥控与贴膜工坊" : "Remote & Stencil Studio")}</h1>
           <Badge variant="secondary">Dual-Radio 2.4GHz + Multi-Tap + Touch-Zone Macro Pads</Badge>
           <span className="flex items-center gap-3 text-xs text-muted-foreground ml-2">
             <span className="inline-flex items-center gap-1.5">
@@ -3187,17 +3564,68 @@ export default function RemotesPage() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border bg-muted/60 p-0.5">
+          <div className="inline-flex rounded-lg border bg-muted/50 p-0.5 gap-0.5">
             <button
               type="button"
               onClick={() => setRemoteViewMode("dashboard")}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${remoteViewMode === "dashboard" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
-            >{dtx('viewDashboard')}</button>
+              className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition cursor-pointer ${remoteViewMode === "dashboard" ? "bg-emerald-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+              title={isZh ? "在用遥控只读总览" : "Active Remotes (Read-Only)"}
+            >
+              🔒 {isZh ? "在用遥控" : "Active Remotes"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRemoteViewMode("stencils")}
+              className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition cursor-pointer ${remoteViewMode === "stencils" ? "bg-fuchsia-600 text-white shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+              title={isZh ? "管理 WIP 草稿与在用贴膜" : "Manage WIP & Active Custom Stencils"}
+            >
+              🎨 {isZh ? "贴膜库 (WIP/在用)" : "Custom Stencils"}
+            </button>
             <button
               type="button"
               onClick={() => setRemoteViewMode("studio")}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${remoteViewMode === "studio" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
-            >{dtx('viewStudio')}</button>
+              className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition cursor-pointer ${remoteViewMode === "studio" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+              title={isZh ? "Mi-Light 纯灯光贴膜工坊与实体打印下单" : "Mi-Light Lighting Stencil Studio & Print Ordering"}
+            >
+              💡 {isZh ? "灯光贴膜工坊" : "Lighting Studio"}
+            </button>
+          </div>
+          <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-muted/40 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setSmartBridgeOverride("lighting");
+                try { localStorage.setItem("mlrs_hub_scope_mode", "lighting"); } catch {}
+              }}
+              className={`px-2 py-1 rounded-md font-bold cursor-pointer transition ${
+                !isSmartHomeMode ? "bg-emerald-600 text-white shadow-2xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+              title={isZh ? "纯 Mi-Light 2.4GHz 灯光控制模式（隐藏智能家居映射项）" : "Standalone Mi-Light 2.4GHz Lighting Mode"}
+            >
+              💡 {isZh ? "纯灯光" : "Lights Only"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSmartBridgeOverride("smarthome");
+                try { localStorage.setItem("mlrs_hub_scope_mode", "smarthome"); } catch {}
+                if (!mqttConfigured) setHbHaGuideOpen(true);
+              }}
+              className={`px-2 py-1 rounded-md font-bold cursor-pointer transition ${
+                isSmartHomeMode ? "bg-sky-600 text-white shadow-2xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+              title={isZh ? "联动 Homebridge 或 Home Assistant 控制风扇、窗帘与场景" : "Control Homebridge / Home Assistant fans, blinds & scenes"}
+            >
+              🏠 {isZh ? "HB / HA 联动" : "Smart Home"} {mqttConfigured ? "🟢" : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHbHaGuideOpen(true)}
+              className="px-1.5 py-1 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+              title={isZh ? "如何配置 Homebridge / Home Assistant 插件" : "Setup Homebridge & Home Assistant Plugins"}
+            >
+              ?
+            </button>
           </div>
           <Button variant="outline" size="sm" onClick={() => loadRemotes()}>{dtx("syncBtn")}</Button>
           <Button size="sm" onClick={() => openConfigurator("add")}>{dtx("addRemoteBtn")}</Button>
@@ -3338,6 +3766,8 @@ export default function RemotesPage() {
       )}
 
 
+      {remoteViewMode === "dashboard" && (
+      <>
       <div className="rounded-lg border bg-muted/35 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-bold uppercase tracking-wider text-[10px] text-muted-foreground mr-0.5">{dtx("keymapLabel")}</span>
@@ -3371,6 +3801,8 @@ export default function RemotesPage() {
 
       <div ref={hubTourRef} className={remoteViewMode === "dashboard" ? "hidden" : ""} />
 
+      </>
+      )}
       {remoteViewMode === "dashboard" && (!catalogReady || !dashHydrated) && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -3599,7 +4031,7 @@ export default function RemotesPage() {
                               loadRemotes();
                             }}
                             className="w-full h-8 min-h-[32px] py-0.5 px-2 leading-normal rounded border bg-background text-[11px] font-mono font-semibold"
-                           name="mlh_rem_field_2" aria-label="Remote option selector">
+                           disabled={true} title="Read-Only on Active Remotes view" name="mlh_rem_field_2" aria-label="Remote option selector">
                             <option value="VIRTUAL">{dtx("optVirtualShell", { shell: baseShellName })}</option>
                             {remotes.filter((p) => p.device_id !== r.device_id && areRemotesCompat(r, p)).map((p) => (
                               <option key={p.device_id} value={p.device_id}>
@@ -3617,13 +4049,24 @@ export default function RemotesPage() {
                       }`} title={stencilMsg || dtx("stencilSurfaceIdle")}>
                         {stencilMsg || dtx("stencilSurfaceIdle")}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
-                        className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
-                      >
-                        {dtx("studioBtn")}
-                      </button>
+                      {isSmartHomeManagedRemote(r) ? (
+                        <button
+                          type="button"
+                          onClick={() => openExternalSmartHomeStudio(r, baseShellName)}
+                          className="shrink-0 rounded border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 px-2 py-1 text-[10px] font-extrabold cursor-pointer"
+                          title={isZh ? "此贴膜包含智能家居设备，请前往 HA / Homebridge 贴膜工坊编辑" : "Smart Home stencil (read-only on Hub) — click to edit in HA / Homebridge Stencil Studio"}
+                        >
+                          ↗ {isZh ? "HA/HB 工坊编辑" : "HA / HB Studio"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
+                          className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
+                        >
+                          💡 {isZh ? "灯光工坊 →" : "Lighting Studio →"}
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -3678,7 +4121,7 @@ export default function RemotesPage() {
                     <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded border bg-background/75">
                       {r.hex_id}
                     </span>
-                    {!isVirtualShowcaseRemote(r) && (
+                    {false && !isVirtualShowcaseRemote(r) && (
                       <button
                         type="button"
                         onClick={() => openPairModalFor(r.device_id, 1)}
@@ -3735,7 +4178,7 @@ export default function RemotesPage() {
                             <button
                               key={ar.id}
                               type="button"
-                              onClick={(e) => { e.stopPropagation(); toggleRemoteAreaCoverage(r, ar.id); }}
+                              onClick={(e) => { e.stopPropagation(); }}
                               title={isZh ? `点击切换此遥控器是否覆盖「${ar.name}」` : `Toggle coverage for ${ar.name}`}
                               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border cursor-pointer transition ${
                                 covered
@@ -3786,59 +4229,31 @@ export default function RemotesPage() {
                         </div>
                       ) : (
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-semibold text-muted-foreground">{dtx("modeLabel")}</span>
-                            <div className="inline-flex rounded border bg-muted/40 p-0.5 gap-0.5">
-                              <button
-                                type="button"
-                                disabled={routingBusy || rCompat.length === 0}
-                                onClick={() => applyRoutingModeFor(r, "rf_relay", rTarget?.device_id)}
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "rf_relay" ? "bg-emerald-600 text-white" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
-                              >
-                                {dtx("modeLiveRf")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={routingBusy}
-                                onClick={() => applyRoutingModeFor(r, "virtual_only")}
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "virtual_only" ? "bg-sky-600 text-white" : "hover:bg-accent text-foreground"}`}
-                              >
-                                {dtx("modeVirtual")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={routingBusy || rCompat.length === 0}
-                                onClick={() => applyRoutingModeFor(r, "both", rTarget?.device_id)}
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition ${rMode === "both" ? "bg-amber-600 text-white" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
-                              >
-                                {dtx("modeBoth")}
-                              </button>
-                            </div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9.5px] font-extrabold text-emerald-900 dark:text-emerald-200">
+                              🔒 {isZh ? "在用只读" : "Read-Only"}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                              rMode === "rf_relay"
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-900 dark:text-emerald-200"
+                                : rMode === "both"
+                                ? "bg-amber-500/15 border-amber-500/40 text-amber-900 dark:text-amber-200"
+                                : "bg-sky-500/15 border-sky-500/40 text-sky-900 dark:text-sky-200"
+                            }`}>
+                              {rMode === "rf_relay"
+                                ? `💡 ${dtx("modeLiveRf")}`
+                                : rMode === "both"
+                                ? `🟠 ${dtx("modeBoth")} (HA/HB)`
+                                : `🏠 ${dtx("modeVirtual")} (HA/HB)`}
+                            </span>
                           </div>
-                          {rCompat.length > 0 && (
-                            <select
-                              disabled={routingBusy}
-                              value={rMode === "virtual_only" ? "NONE" : String(rTarget?.device_id ?? "")}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === "NONE") {
-                                  applyRoutingModeFor(r, "virtual_only");
-                                } else {
-                                  const nextTgt = Number(val);
-                                  setRelayTargetMap((prev) => ({ ...prev, [r.device_id]: nextTgt }));
-                                  applyRoutingModeFor(r, rMode === "both" ? "both" : "rf_relay", nextTgt);
-                                }
-                              }}
-                              className="w-full h-8 min-h-[32px] py-0.5 px-2 leading-normal rounded border bg-background text-[11px] font-mono font-semibold"
-                             name="mlh_rem_field_3" aria-label="Remote option selector">
-                              <option value="NONE">{dtx("optVirtOnly")}</option>
-                              {rCompat.map((cand) => (
-                                <option key={cand.device_id} value={cand.device_id}>
-                                  {controlsRealHouseLights(cand) ? dtx("optMasterPrefix") : dtx("optRfPrefix")}{cand.name} ({cand.hex_id})
-                                </option>
-                              ))}
-                            </select>
-                          )}
+                          <div className="rounded border bg-muted/35 px-2 py-1 text-[10.5px] font-mono font-semibold truncate text-foreground/85">
+                            {rMode === "virtual_only"
+                              ? (isZh ? "智能家居控制器 (由 HA / Homebridge 管理)" : "Smart Home Controller (Managed in HA / HB)")
+                              : rTarget
+                              ? `★ ${rTarget.name} (${rTarget.hex_id})`
+                              : dtx("optVirtOnly")}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -3851,13 +4266,34 @@ export default function RemotesPage() {
                   }`} title={rawMsg || role.relationNote}>
                     {rawMsg || role.relationNote}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
-                    className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
-                  >
-                    {dtx("studioBtn")}
-                  </button>
+                  {isSmartHomeManagedRemote(r) ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); setStudioStep(4); }}
+                        className="rounded border bg-background hover:bg-accent px-1.5 py-1 text-[10px] font-bold cursor-pointer"
+                        title={isZh ? "查看或订购实体打印贴膜" : "Inspect or Order Printed Stencil"}
+                      >
+                        🛒 {isZh ? "打印" : "Print"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openExternalSmartHomeStudio(r)}
+                        className="rounded border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 px-2 py-1 text-[10px] font-extrabold cursor-pointer"
+                        title={isZh ? "前往 HA / Homebridge 智能家居贴膜工坊定制" : "Edit in Home Assistant / Homebridge Smart Home Stencil Studio"}
+                      >
+                        ↗ {isZh ? "HA/HB 工坊" : "HA / HB Studio"}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedId(r.device_id); setActiveZone(1); setRemoteViewMode("studio"); }}
+                      className="shrink-0 rounded border bg-background hover:bg-accent px-2 py-1 text-[10px] font-bold cursor-pointer"
+                    >
+                      💡 {isZh ? "灯光工坊 →" : "Lighting Studio →"}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -4646,624 +5082,1470 @@ export default function RemotesPage() {
         );
       })()}
 
-      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 lg:overflow-hidden ${remoteViewMode === "dashboard" ? "hidden" : ""}`}>
-        {/* LEFT COLUMN */}
-        <div className="lg:col-span-3 flex flex-col gap-3 min-h-0 lg:overflow-y-auto pr-0.5">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Configured Remotes &amp; Wall Panels ({remotes.length})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {remotes.map((r) => {
-                const isSel = r.device_id === selectedId;
-                const g = r.gestures;
-                const hasMulti = Boolean(g?.double || g?.triple);
-                const role = classifyRemoteRole(r);
+            {/* =================================================================== */}
+      {/* DEDICATED CUSTOM STENCILS WORKSPACE (WIP Drafts vs Active Read-Only)*/}
+      {/* =================================================================== */}
+      {remoteViewMode === "stencils" && (() => {
+        const Cat = (window as any).MiBoxerCatalog;
+        const lifecycleMap: Record<string, "wip" | "active"> = (studioMetaMap as any)?._stencil_lifecycle || {};
+
+        const setRemoteLifecycle = async (rem: RegisteredRemote, nextState: "wip" | "active") => {
+          const nextLifecycle = { ...lifecycleMap, [String(rem.device_id)]: nextState };
+          const nextMeta = { ...(studioMetaMap as any), _stencil_lifecycle: nextLifecycle };
+          setStudioMetaMap(nextMeta);
+          try {
+            await fetch("/api/remotes/studio_meta", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ _stencil_lifecycle: nextLifecycle }),
+            });
+          } catch {}
+          toast({
+            title: nextState === "active"
+              ? (isZh ? `「${rem.name}」已设为在用 (只读保护)` : `"${rem.name}" Promoted to Active (Read-Only)`)
+              : (isZh ? `「${rem.name}」已转为 WIP 草稿，可自由编辑` : `"${rem.name}" Moved to WIP Drafts for Editing`),
+          });
+        };
+
+        const stencilRemotes = remotes.filter((r) => hasCustomStencil(r) || isVirtualShowcaseRemote(r));
+        const categorized = stencilRemotes.map((r) => {
+          const explicit = lifecycleMap[String(r.device_id)];
+          const life: "wip" | "active" = explicit ? explicit : (isVirtualShowcaseRemote(r) && !r.linked_device_id ? "wip" : "active");
+          return { rem: r, life };
+        });
+
+        const visibleCards = categorized.filter((item) => {
+          if (stencilTabFilter === "all") return true;
+          return item.life === stencilTabFilter;
+        });
+
+        const wipCount = categorized.filter((x) => x.life === "wip").length;
+        const actCount = categorized.filter((x) => x.life === "active").length;
+
+        const quickCreateForUsage = (shellId: string, usageTitle: string, scopeMode: "lighting" | "smarthome") => {
+          setWizScope(scopeMode);
+          setWizStencilFilter(scopeMode === "lighting" ? "lighting" : "smarthome");
+          openConfigurator("add");
+          setTimeout(() => {
+            const mod = catalogModels.find((m: any) => m.id === shellId && !m.isCustom);
+            if (mod) {
+              setWModel(mod.id);
+              setWProto(mod.proto);
+              setWZones(mod.zones || 4);
+              setWName(usageTitle);
+            }
+          }, 30);
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className={`rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStencilTabFilter("wip")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition border ${
+                    stencilTabFilter === "wip"
+                      ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                      : "bg-white/75 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  🚧 {isZh ? `WIP 设计草稿 (${wipCount})` : `WIP Stencil Drafts (${wipCount})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStencilTabFilter("active")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition border ${
+                    stencilTabFilter === "active"
+                      ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                      : "bg-white/75 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  🔒 {isZh ? `在用贴膜 · 只读 (${actCount})` : `Active Stencils · Read-Only (${actCount})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStencilTabFilter("all")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition border ${
+                    stencilTabFilter === "all"
+                      ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950"
+                      : "bg-white/60 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-muted-foreground"
+                  }`}
+                >
+                  {isZh ? `全部 (${categorized.length})` : `All (${categorized.length})`}
+                </button>
+              </div>
+
+              <Button size="sm" onClick={() => openConfigurator("add")} className="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-extrabold text-xs">
+                + {isZh ? "从母版滚轮新建贴膜" : "New Stencil from Parent Carousel"}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {[
+                { shell: "B4", scope: "lighting" as const, icon: "💡", title: isZh ? "多路房间纯灯光贴膜" : "Multi-Group Room Lighting", sub: isZh ? "1 / 2 / 3 / 4 路清晰灯组图标 (B0·B4)" : "Clean 1, 2, 3 or 4 light group switches" },
+                { shell: "K6", scope: "smarthome" as const, icon: "🌀", title: isZh ? "吊扇 1–6 档 + 主灯旋钮" : "1–6 Speed Fan + Light Dial", sub: isZh ? "K6 向日葵花瓣多档循环与调光" : "K6 rotary dial + stepped fan & scene petals" },
+                { shell: "B4", scope: "smarthome" as const, icon: "🪟", title: isZh ? "双滑条电动窗帘 + 场景" : "Dual Blind Sliders + Lights", sub: isZh ? "顶部纱帘/遮光帘 0–100% 滑条 (B3·B4)" : "0–100% sheer/blockout sliders + 4 rockers" },
+                { shell: "B8", scope: "smarthome" as const, icon: "🏠", title: isZh ? "全屋 8 区旗舰总控贴膜" : "8-Room Whole-Home Master", sub: isZh ? "B8 大屏混合滑条、空调、音响与灯光" : "B8 flagship wall console + POD print ready" },
+              ].map((u, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => quickCreateForUsage(u.shell, u.title, u.scope)}
+                  className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/65 hover:border-fuchsia-500 p-3 text-left cursor-pointer transition flex items-start gap-2.5"
+                >
+                  <span className="text-xl shrink-0">{u.icon}</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">+ {u.title}</div>
+                    <div className="text-[10.5px] text-muted-foreground mt-0.5 leading-snug">{u.sub}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+              {visibleCards.map(({ rem, life }) => {
+                const parentShell = getShellFamily(rem) || rem.visual_model;
+                const mod = catalogModels.find((m: any) => m.id === rem.visual_model) || catalogModels.find((m: any) => m.id === parentShell) || catalogModels[0];
+                const rFacia = (rem as any).facia || (studioMetaMap as any)?.[String(rem.device_id)]?.facia;
+                const cardSvg =
+                  mod && Cat
+                    ? Cat.renderModelSvg(
+                        { ...mod, isCustom: true, facia: rFacia, touch_zones: rem.touch_zones, touchZones: rem.touch_zones },
+                        { size: "large", uid: `st_tab_${rem.device_id}`, facia: rFacia, touchZones: rem.touch_zones }
+                      )
+                        .replace(/\swidth="[^"]*"/, "")
+                        .replace(/\sheight="[^"]*"/, "")
+                    : "";
+
+                const isShManaged = isSmartHomeManagedRemote(rem);
+                const isReadOnlyActive = isShManaged || life === "active";
+
                 return (
                   <div
-                    key={r.device_id}
-                    onClick={() => {
-                      setSelectedId(r.device_id);
-                      setActiveZone(1);
-                    }}
-                    className={`p-2.5 rounded-lg border cursor-pointer transition-all flex flex-col gap-1.5 ${isSel ? role.cardSelBg : role.cardBg}`}
+                    key={rem.device_id}
+                    className={`rounded-2xl border-2 p-3.5 flex flex-col justify-between gap-2.5 bg-white dark:bg-slate-900 shadow-xs ${
+                      isReadOnlyActive ? "border-emerald-500/50" : "border-amber-500/55"
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className={`font-semibold text-sm flex items-center gap-1.5 ${role.titleCls}`}>
-                          <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${role.dotCls}`} />
-                          <span className="truncate">{r.name}</span>
-                        </div>
-                        <div className="text-xs text-muted-foreground font-mono mt-0.5">
-                          {r.visual_model} {SYM_DOT} {r.hex_id} &bull; {r.num_zones}Z {hasMulti ? '• 2x/3x' : ''}
-                        </div>
-                      </div>
-                      <Badge variant={isSel ? 'default' : 'outline'} className="shrink-0 text-[10px]">{r.visual_model}</Badge>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-sans font-bold ${role.pillCls}`}>
-                        {role.shortLabel}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-mono text-[10px] font-extrabold">
+                        Parent: {parentShell}
                       </span>
-                      {(r.linked_device_id && remotes.some((p) => p.device_id === r.linked_device_id && areRemotesCompat(r, p))) ? (
-                        <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-sans font-semibold">🔗 {r.linked_hex_id}</span>
-                      ) : null}
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        isReadOnlyActive
+                          ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-emerald-500/40"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/40"
+                      }`}>
+                        {isReadOnlyActive
+                          ? (isZh ? "🔒 在用 · 只读" : "🔒 Active · Read-Only")
+                          : (isZh ? "🚧 WIP 草稿" : "🚧 WIP Draft")}
+                      </span>
+                    </div>
+
+                    <div
+                      className="h-44 w-full flex items-center justify-center overflow-hidden my-1 [&>svg]:max-h-40 [&>svg]:w-auto"
+                      dangerouslySetInnerHTML={{ __html: cardSvg }}
+                    />
+
+                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div>
+                        <div className="text-xs font-extrabold truncate">{rem.name.replace(/^\[(Showcase|Template)\]\s*/i, "")}</div>
+                        <div className="text-[10.5px] font-mono text-muted-foreground">{rem.hex_id} · {rem.num_zones}Z</div>
+                      </div>
+
+                      {isReadOnlyActive ? (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] font-bold"
+                            onClick={() => {
+                              setKioskClosed(false);
+                              setKioskParams({ hexOrId: rem.hex_id, surface: "stencil" });
+                            }}
+                          >
+                            📱 {isZh ? "使用面板" : "Use Pad"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] font-bold border-amber-500/50 text-amber-800 dark:text-amber-200"
+                            onClick={() => isShManaged ? openExternalSmartHomeStudio(rem, parentShell) : setRemoteLifecycle(rem, "wip")}
+                            title={isShManaged ? (isZh ? "包含非 Mi-Light 智能设备，须在 HA/HB 工坊编辑" : "Contains Smart Home devices — edit in HA/HB Stencil Studio") : (isZh ? "转为 WIP 草稿以解除只读锁定并修改贴膜" : "Move to WIP Drafts to unlock editing")}
+                          >
+                            {isShManaged ? (isZh ? "↗ HA/HB 编辑" : "↗ Edit in HA/HB") : (isZh ? "🔓 转为草稿编辑" : "🔓 Unlock to WIP")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="col-span-2 h-7 text-[11px] font-extrabold bg-rose-600 hover:bg-rose-700 text-white"
+                            onClick={() => {
+                              setSelectedId(rem.device_id);
+                              setStudioReadOnlyUnlock(false);
+                              setRemoteViewMode("studio");
+                              setStudioStep(4);
+                            }}
+                          >
+                            🛒 {isZh ? "订购实体打印贴膜 →" : "Order Printed Stencil →"}
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Button
+                            size="sm"
+                            className="h-7 text-[11px] font-extrabold bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                            onClick={() => {
+                              setSelectedId(rem.device_id);
+                              setStudioReadOnlyUnlock(true);
+                              setRemoteViewMode("studio");
+                              setStudioStep(3);
+                            }}
+                          >
+                            🎨 {isZh ? "编辑贴膜" : "Edit Stencil"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="h-7 text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            onClick={() => setRemoteLifecycle(rem, "active")}
+                          >
+                            ✓ {isZh ? "设为在用" : "Set Active"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
+        );
+      })()}
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Live Radio #2 RF Sniffer</CardTitle>
-            </CardHeader>
-            <CardContent>
+      <div className={`space-y-3.5 ${remoteViewMode !== "studio" ? "hidden" : ""}`}>
+        {/* TOP RIBBON: Swipeable Crystal Glass Remote Selector + Live RF Pill */}
+        <div className={`rounded-2xl p-2.5 space-y-2 ${CRYSTAL_DOCK_BAR_CLS}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {isZh
+                  ? `在用遥控与面板 (${remotes.filter((x) => !isVirtualShowcaseRemote(x) || (x.linked_device_id && x.linked_device_id > 0)).length})`
+                  : `In-Use Remotes & Panels (${remotes.filter((x) => !isVirtualShowcaseRemote(x) || (x.linked_device_id && x.linked_device_id > 0)).length})`}
+              </span>
+              {isSmartHomeMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowSampleShelf((v) => !v)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border cursor-pointer transition ${
+                    showSampleShelf
+                      ? "bg-fuchsia-600 text-white border-fuchsia-600"
+                      : "bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-800 dark:text-fuchsia-200 hover:bg-fuchsia-500/20"
+                  }`}
+                >
+                  ✦ {isZh ? "官方贴膜模板库 (K6 · B8 · B4 · B0)" : "Sample Stencils by Shell (K6 · B8 · B4 · B0)"}
+                </button>
+              )}
               {lastRf && lastRf.device_id ? (
-                <div
+                <button
+                  type="button"
                   onClick={() => {
                     const existing = remotes.find((r) => r.device_id === lastRf.device_id);
                     if (existing) setSelectedId(existing.device_id);
                     else openConfigurator("add", lastRf);
                   }}
-                  className="p-3 rounded-lg border bg-muted/40 hover:border-primary cursor-pointer space-y-1 font-mono text-xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-900 dark:text-emerald-200 cursor-pointer hover:bg-emerald-500/25 transition"
+                  title={isZh ? "点击切换到刚才按下的遥控器（或新建登记）" : "Click to select or register this sniffed remote"}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-green-600 dark:text-green-400">
-                      {lastRf.source === "virtual" ? "🟠 VIRTUAL TX" : "🟢 2.4GHz RF CAPTURE"}
-                    </span>
-                    <span>seq #{lastRf.seq}</span>
-                  </div>
-                  <div>
-                    ID: <b>{lastRf.hex_id}</b> • Zone: <b>{lastRf.group_id}</b> • Gesture: <b>{lastRf.gesture || "single"}</b>
-                  </div>
-                  <div>
-                    Action: <b>{lastRf.action}</b> {lastRf.label ? `("${lastRf.label}")` : lastRf.value !== -1 ? `(${lastRf.value})` : ""}
-                  </div>
-                </div>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>{lastRf.hex_id} · Z{lastRf.group_id} · {lastRf.action}</span>
+                </button>
               ) : (
-                <div className="p-3 rounded-lg border bg-muted/30 text-xs text-muted-foreground font-mono">
-                  Waiting for 2.4GHz remote press...
-                </div>
+                <a
+                  href="#/settings?tab=rf"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:underline"
+                >
+                  📡 {isZh ? "射频抓包分析仪 →" : "RF Packet Analyzer →"}
+                </a>
               )}
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openConfigurator("add")}
+              className="h-7 px-2.5 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white dark:bg-white dark:text-slate-950 cursor-pointer hover:opacity-90 transition"
+            >
+              + {isZh ? "登记新遥控 / 虚拟贴膜" : "New Remote / Virtual Stencil"}
+            </button>
+          </div>
 
-        {/* RIGHT COLUMN */}
-        <div className="lg:col-span-8 flex flex-col gap-2.5 min-h-0 lg:overflow-y-auto">
-          {currentRemote && remotes.length > 1 && (
-            <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1">{dtx('outputModeBar')}</span>
-                <button
-                  type="button"
-                  disabled={routingBusy || compatTargets.length === 0}
-                  onClick={() => applyRoutingMode("rf_relay")}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "rf_relay" ? "bg-emerald-600 text-white shadow-xs" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
-                >
-                  {dtx("liveLightsOnly")}
-                </button>
-                <button
-                  type="button"
-                  disabled={routingBusy}
-                  onClick={() => applyRoutingMode("virtual_only")}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "virtual_only" ? "bg-sky-600 text-white shadow-xs" : "hover:bg-accent text-foreground"}`}
-                >
-                  {dtx("virtualDemoOnly")}
-                </button>
-                <button
-                  type="button"
-                  disabled={routingBusy || compatTargets.length === 0}
-                  onClick={() => applyRoutingMode("both")}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition ${curRoutingMode === "both" ? "bg-amber-600 text-white shadow-xs" : "hover:bg-accent text-foreground disabled:opacity-40"}`}
-                >
-                  {dtx("bothLiveVirtual")}
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-muted-foreground font-semibold">{dtx('compatRfTarget', { n: compatTargets.length })}</span>
-                {compatTargets.length > 0 ? (
-                  <select
-                    disabled={routingBusy}
-                    value={curRelayTarget?.device_id ?? ""}
-                    onChange={(e) => {
-                      const nextTgt = Number(e.target.value);
-                      setRelayTargetMap((prev) => ({ ...prev, [currentRemote.device_id]: nextTgt }));
-                      if (curRoutingMode === "rf_relay" || curRoutingMode === "both") applyRoutingMode(curRoutingMode, nextTgt);
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-0.5">
+            {remotes
+              .filter((r) => !isVirtualShowcaseRemote(r) || (r.linked_device_id && r.linked_device_id > 0) || r.device_id === selectedId)
+              .map((r) => {
+                const isSel = r.device_id === selectedId;
+                const role = classifyRemoteRole(r);
+                const childSt = remotes.find((c) => c.linked_device_id === r.device_id);
+                const hasSt = Boolean((r as any).facia || childSt || String(r.visual_model || "").startsWith("CUST_"));
+                const parentShell = getShellFamily(r) || r.visual_model;
+                return (
+                  <button
+                    key={r.device_id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(r.device_id);
+                      setActiveZone(1);
+                      setStudioPeelPct(0);
+                      if (stageCtrlRef.current?.setPeel) stageCtrlRef.current.setPeel(0);
                     }}
-                    className="h-9 min-h-[36px] py-1 px-2.5 leading-normal rounded-md border bg-background text-xs font-mono font-semibold"
-                   name="mlh_rem_field_5" aria-label="Remote option selector">
-                    {compatTargets.map((r) => (
-                      <option key={r.device_id} value={r.device_id}>
-                        {controlsRealHouseLights(r) ? dtx("optMasterPrefix") : dtx("optRfPrefix")}{r.name} ({r.hex_id} • {r.remote_type} {r.num_zones}Z)
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="px-2 py-1 rounded border bg-muted text-muted-foreground font-mono text-[11px]">
-                    {controlsRealHouseLights(currentRemote) ? ("&#9733; PRIMARY ZONE MASTER (" + (aliasCountByDev[currentRemote.device_id] || 0) + " House Zones)" + (curIncomingRelays.length ? " {SYM_L} Relayed from " + curIncomingRelays.map((s) => s.hex_id).join(", ") : "")) : "No compatible physical target"}
-                  </span>
-                )}
+                    className={`shrink-0 text-left rounded-xl border px-3 py-2 transition-all cursor-pointer min-w-[190px] max-w-[245px] ${
+                      isSel
+                        ? "backdrop-blur-xl bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white shadow-md scale-[1.01]"
+                        : "bg-white/75 dark:bg-slate-900/70 border-slate-200/90 dark:border-slate-800 hover:bg-white dark:hover:bg-slate-800/90"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-xs truncate">
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${role.dotCls}`} />
+                        <span className="truncate">{r.name.replace("[Showcase] ", "")}</span>
+                      </span>
+                      <span className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                        isSel ? "bg-white/20 dark:bg-slate-900/15" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      }`}>
+                        {parentShell}{hasSt ? " ✦" : ""}
+                      </span>
+                    </div>
+                    <div className={`text-[10.5px] font-mono mt-0.5 truncate ${isSel ? "opacity-80" : "text-slate-500"}`}>
+                      {r.hex_id} · {r.remote_type} · {r.num_zones}Z {hasSt ? (isZh ? "· 已贴膜" : "· Stencil") : ""}
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Parent-Mapped Reference Stencil Shelf (K6 Sunflower 6-Petal, B8 Petal Estate, B4 Hybrid, B0 Suite) */}
+          {showSampleShelf && (
+            <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+              <div className="text-[10.5px] font-bold text-fuchsia-700 dark:text-fuchsia-300 px-1">
+                {isZh
+                  ? "按原厂母版机型归类的智能家居贴膜模板（点击可直接贴合到你的同型号遥控器或预览）："
+                  : "Reference Stencil Templates Mapped to Parent Mi-Light Hardware (Click to mount onto your matching remote or preview):"}
               </div>
-              <div className="w-full text-[11px] text-muted-foreground flex items-center justify-between border-t pt-1.5 mt-0.5">
-                <span>{curRoutingMode === "rf_relay" && curRelayTarget ? "Relaying " + currentRemote.hex_id + " Zones 0–" + currentRemote.num_zones + " → " + curRelayTarget.name + " (" + curRelayTarget.hex_id + "). 3D Virtual House / MQTT is muted." : curRoutingMode === "both" && curRelayTarget ? "Relaying " + currentRemote.hex_id + " → " + curRelayTarget.name + " (" + curRelayTarget.hex_id + ") AND publishing MQTT to " + currentRemote.topic_prefix + "." : "Publishing " + currentRemote.hex_id + " presses to " + currentRemote.topic_prefix + " (3D Virtual House / HA). Hardware RF relay is off."}</span>
-                {routingBusy && <span className="font-semibold text-primary">Saving...</span>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {[
+                  {
+                    shell: "K6",
+                    presetIdx: 2,
+                    title: isZh ? "K6 向日葵 6 花瓣全屋旋钮" : "K6 Sunflower 6-Petal Puck",
+                    desc: isZh ? "6 外花瓣 (调光/6档风扇/窗帘/空调/音响/喷淋) + 6 内键" : "6 outer petals (Slide Bri, 1–6 Fan, Blinds, AC, Sonos, Lawn)",
+                  },
+                  {
+                    shell: "B8",
+                    presetIdx: 0,
+                    title: isZh ? "B8 全屋 8 区滑条+多档总控" : "B8 Petal & Hybrid Sliders",
+                    desc: isZh ? "双滑条 + 多档风扇/百叶窗 + 8 房间独立开关" : "Dual linear sliders + multi-speed fan + 8 room rockers",
+                  },
+                  {
+                    shell: "B4",
+                    presetIdx: 1,
+                    title: isZh ? "B4 四区公寓混合场景面板" : "B4 4-Zone Hybrid Suite",
+                    desc: isZh ? "顶部双滑条窗帘控制 + 4 路灯光/场景开关" : "Dual top curtain/dimmer bars + 4 smart room rockers",
+                  },
+                  {
+                    shell: "B0",
+                    presetIdx: 0,
+                    title: isZh ? "B0 主卧单区套房总控" : "B0 Master Suite 1-Zone",
+                    desc: isZh ? "床头一键睡眠、阅读、风扇档位与调光" : "Bedside sleep, reading, fan speed step & dimmer",
+                  },
+                ].map((tpl) => {
+                  const ownedParent = remotes.find(
+                    (r) => !isVirtualShowcaseRemote(r) && String(r.visual_model || "").toUpperCase().startsWith(tpl.shell)
+                  );
+                  return (
+                    <div
+                      key={tpl.shell}
+                      className="rounded-xl border border-fuchsia-500/35 bg-fuchsia-500/5 p-2.5 flex flex-col justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-mono text-[10px] font-extrabold">
+                            Parent: {tpl.shell}
+                          </span>
+                          {ownedParent && (
+                            <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                              ✓ {ownedParent.hex_id}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-extrabold text-xs mt-1">{tpl.title}</div>
+                        <div className="text-[10.5px] text-slate-500 mt-0.5 leading-snug">{tpl.desc}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => applyParentStencilPreset(tpl.shell, tpl.presetIdx, tpl.title, ownedParent || null)}
+                        className="w-full h-7 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-[11px] font-extrabold cursor-pointer transition"
+                      >
+                        {ownedParent
+                          ? (isZh ? `✦ 贴合到 ${ownedParent.name}` : `✦ Mount on ${ownedParent.name}`)
+                          : (isZh ? `预览 ${tpl.shell} 模板` : `Preview ${tpl.shell} Template`)}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
-          <Card>
-            <CardHeader className={`flex flex-row flex-wrap items-center justify-between gap-3 border-b pb-3 rounded-t-xl transition-colors ${curRole ? curRole.headerBannerCls : ""}`}>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {curRole && <span className={`h-3 w-3 rounded-full ${curRole.dotCls}`} />}
-                  <CardTitle className={`text-lg ${curRole ? curRole.titleCls : ""}`}>{currentRemote ? currentRemote.name : "Select a Remote"}</CardTitle>
-                  {curRole && (
-                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${curRole.pillCls}`}>
-                      {curRole.shortLabel}
-                    </span>
-                  )}
+        </div>
+
+        {/* MAIN WORKBENCH: Sticky Interactive Stage (Left) + 4-Step Guided Flow (Right) */}
+        {currentRemote && (() => {
+          const isCapPanel = Boolean(window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel));
+          const isCustomEntry = Boolean(
+            currentCatalogModel?.isCustom ||
+              Boolean((currentRemote as any).facia) ||
+              Boolean((studioMetaMap as any)?.[currentRemote.hex_id]?.facia) ||
+              (currentRemote.visual_model || "").startsWith("CUST_") ||
+              (currentRemote.name || "").includes("[Showcase]")
+          );
+          const shellCode = getShellFamily(currentCatalogModel || currentRemote) || currentRemote.visual_model || "B8";
+          const isLargePanel = /^B8/i.test(shellCode);
+          const physDimsMm = isLargePanel ? "106 × 146 mm" : /^(B0|B1|B2|B3|B4|T1|T2|T3|T4)/i.test(shellCode) ? "86 × 86 mm" : "Handheld / Custom";
+
+          // Pricing & Bundle Math for Step 4
+          const finishPrices = { removable_matte: 19, permanent_matte: 24, lexan_poly: 34 };
+          const baseUnitUsd = finishPrices[podFinish];
+          const addonUnitUsd = (podGlow ? 6 : 0) + (podTactile ? 8 : 0);
+          const rawStencilSub = (baseUnitUsd + addonUnitUsd) * podQty;
+          const multiDiscount = podQty >= 2 ? Math.round(rawStencilSub * 0.15 * 100) / 100 : 0;
+          const stencilTotalUsd = rawStencilSub - multiDiscount;
+          const hwUnitUsd = isLargePanel ? 36 : /^FUT089/i.test(shellCode) ? 24 : 29;
+          const extraRemoteUsd = podExtraRemoteQty * hwUnitUsd;
+
+          // Curated compatible 2.4GHz lights & controllers from 130-item catalog
+          const recommendedFixtures = ENRICHED_24GHZ_CATALOG.filter((f) =>
+            ["PR5", "WL5", "FUT068", "FUT066", "FUT014", "FUT104", "FUTC07", "FUT037S+"].includes(f.sku.toUpperCase())
+          ).slice(0, 6);
+          const fallbackFixtures = recommendedFixtures.length >= 4 ? recommendedFixtures : ENRICHED_24GHZ_CATALOG.slice(0, 6);
+
+          const lightsBundleItems = Object.entries(podLightCart)
+            .filter(([, q]) => q > 0)
+            .map(([sku, qty]) => {
+              const hw = ENRICHED_24GHZ_CATALOG.find((x) => x.sku === sku);
+              const estPrice = /PR5|WL5|FUT03/i.test(sku) ? 22 : /FUTC/i.test(sku) ? 45 : 18;
+              return { sku, qty, name: hw?.cleanName || sku, unitUsd: estPrice, lineUsd: qty * estPrice };
+            });
+          const lightsTotalUsd = lightsBundleItems.reduce((s, x) => s + x.lineUsd, 0);
+          const grandTotalUsd = (stencilTotalUsd + extraRemoteUsd + lightsTotalUsd).toFixed(2);
+
+          const openStencilDesignerModal = async () => {
+            if (!isCapPanel) {
+              toast({
+                title: isZh ? "该遥控为实体按键手持款" : "Physical Button Handheld Remote",
+                description: isZh
+                  ? `${shellCode} 使用独立硅胶按键，不支持平面电容贴膜。请选择 B0–B8、T1–T4 或 K6 面板进行贴膜设计。`
+                  : `${shellCode} uses physical push-buttons rather than a flat glass touch surface. Select a B0–B8, T1–T4 or K6 touch panel to design a custom stencil.`,
+              });
+              return;
+            }
+
+            if (isSmartHomeManagedRemote(currentRemote)) {
+              toast({
+                title: isZh ? "智能家居专属贴膜 (本网关只读)" : "Smart Home Stencil (Read-Only on Hub)",
+                description: isZh
+                  ? "此遥控器已关联非 Mi-Light 智能家居设备，正在为您打开 HA / Homebridge 贴膜工坊…"
+                  : "This remote routes to Smart Home / non-Mi-Light devices. Opening HA / Homebridge Stencil Studio…",
+              });
+              openExternalSmartHomeStudio(currentRemote, shellCode);
+              return;
+            }
+
+            // Ensure `/miboxer_catalog.js` and `/remote-studio.js` are loaded in browser memory (auto-retry with cache-buster if needed!)
+            const ensureScript = (url: string) =>
+              new Promise<boolean>((resolve) => {
+                const s = document.createElement("script");
+                s.src = url;
+                s.async = false;
+                s.onload = () => resolve(true);
+                s.onerror = () => { s.remove(); resolve(false); };
+                document.head.appendChild(s);
+              });
+
+            if (!window.MiBoxerCatalog) {
+              await ensureScript(`/miboxer_catalog.js?v=${Date.now()}`);
+            }
+            if (!(window as any).MiLightRemoteStudio?.openFaciaDesigner) {
+              await ensureScript(`/remote-studio.js?v=${Date.now()}`);
+            }
+
+            const studioApi = (window as any).MiLightRemoteStudio;
+            if (!studioApi || typeof studioApi.openFaciaDesigner !== "function") {
+              toast({
+                title: isZh ? "贴膜编辑器脚本未能加载" : "Stencil Editor Script Failed to Load",
+                description: isZh
+                  ? "浏览器未能从网关加载 /remote-studio.js，请按 Ctrl+Shift+R 强制刷新页面后重试。"
+                  : "Could not load /remote-studio.js from the Hub. Press Ctrl+Shift+R to hard-refresh and try again.",
+              });
+              return;
+            }
+
+            const effFacia =
+              (currentRemote as any).facia ||
+              (studioMetaMap as any)?.[currentRemote.hex_id]?.facia ||
+              (studioMetaMap as any)?.[String(currentRemote.device_id)]?.facia ||
+              (currentCatalogModel as any)?.facia;
+
+            try {
+              studioApi.openFaciaDesigner({
+                model: currentCatalogModel,
+                hexId: currentRemote.hex_id,
+                remoteName: currentRemote.name,
+                facia: effFacia,
+                touchZones: currentRemote.touch_zones,
+                calibration: currentRemote.calibration,
+                bindRemoteByDefault: true,
+                onTestAction: (act: string, val: number, z: number) => sendVirtualTx(act, val, z, currentRemote),
+                onSaveCustomModel: async ({ customModel, bindNow, calibration, touchZones, facia }: any) => {
+                  if (customModel) {
+                    await fetch("/api/remotes/custom_models", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(customModel),
+                    }).catch(() => {});
+                  }
+                  if (bindNow) {
+                    await fetch("/api/remotes", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        ...currentRemote,
+                        visual_model: customModel?.id || currentRemote.visual_model,
+                        touch_zones: touchZones || currentRemote.touch_zones,
+                        facia: facia,
+                        calibration: calibration,
+                      }),
+                    });
+                    await fetch("/api/remotes/studio_meta", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        device_id: currentRemote.device_id,
+                        hex_id: currentRemote.hex_id,
+                        facia: facia,
+                        calibration: calibration,
+                      }),
+                    }).catch(() => {});
+                  }
+                  await window.MiBoxerCatalog?.syncCustomModelsFromHub?.("");
+                  setCatalogTick((t) => t + 1);
+                  await loadRemotes();
+                  toast({
+                    title: isZh ? `已保存定制贴膜「${customModel?.name || currentRemote.name}」` : `Saved Custom Stencil "${customModel?.name || currentRemote.name}"`,
+                    description: bindNow
+                      ? `Applied to ${currentRemote.hex_id} — use the Peel X-Ray slider on the left stage to inspect!`
+                      : `Saved ${customModel?.id} to Stencil Catalog.`,
+                  });
+                },
+                onDeleteCustomModel: async (_delId: string, baseId: string) => {
+                  await fetch("/api/remotes/studio_meta", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      device_id: currentRemote.device_id,
+                      hex_id: currentRemote.hex_id,
+                      facia: null,
+                    }),
+                  }).catch(() => {});
+                  setCatalogTick((t) => t + 1);
+                  await loadRemotes();
+                  toast({
+                    title: isZh ? "已移除定制贴膜" : "Removed Custom Stencil",
+                    description: `Reverted safely to factory ${baseId}.`,
+                  });
+                },
+              });
+            } catch (err: any) {
+              console.error("openFaciaDesigner error:", err);
+              toast({
+                title: isZh ? "打开贴膜画布出错" : "Stencil Designer Error",
+                description: String(err?.message || err || "Unknown error launching openFaciaDesigner"),
+              });
+            }
+          };
+
+          const downloadStageSvg = () => {
+            const svgEl = svgStageRef.current?.querySelector("svg");
+            if (!svgEl) {
+              toast({ title: isZh ? "未找到矢量图形" : "SVG Stage Not Ready" });
+              return;
+            }
+            const xml = new XMLSerializer().serializeToString(svgEl);
+            const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `miboxer-stencil-${shellCode.toLowerCase()}-${currentRemote.hex_id}.svg`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast({
+              title: isZh ? "已下载 1:1 家庭测试打印 SVG" : "1:1 Test-Print SVG Downloaded",
+              description: `${shellCode} (${physDimsMm}) vector template saved.`,
+            });
+          };
+
+          const handlePodOrderExportOrCheckout = async () => {
+            const orderPayload = {
+              schema: "milight_remote_studio.pod_order.v1",
+              created_at: new Date().toISOString(),
+              fulfillment_brand: "You-Automate Custom Smart Surfaces",
+              hub_hostname: window.location.hostname,
+              remote: {
+                device_id: currentRemote.device_id,
+                hex_id: currentRemote.hex_id,
+                name: currentRemote.name,
+                visual_model: currentRemote.visual_model,
+                base_shell: shellCode,
+                dimensions_mm: physDimsMm,
+                remote_type: currentRemote.remote_type,
+                num_zones: currentRemote.num_zones,
+                facia: currentRemote.facia || null,
+                touch_zones: currentRemote.touch_zones || null,
+              },
+              stencil_spec: {
+                quantity: podQty,
+                material_tier: podFinish,
+                thickness_mm: podFinish === "lexan_poly" ? 0.18 : 0.12,
+                capacitive_safe_dielectric: true,
+                glow_strontium_aluminate: podGlow,
+                tactile_uv_rdg_gloss: podTactile,
+                laser_led_pinholes: true,
+                subtotal_usd: stencilTotalUsd,
+              },
+              hardware_bundle: {
+                matching_physical_panel: podExtraRemoteQty > 0 ? { model: shellCode, qty: podExtraRemoteQty, line_usd: extraRemoteUsd } : null,
+                extra_24ghz_fixtures: lightsBundleItems,
+              },
+              pricing_estimate_usd: {
+                stencil_usd: stencilTotalUsd,
+                discount_usd: multiDiscount,
+                remotes_usd: extraRemoteUsd,
+                fixtures_usd: lightsTotalUsd,
+                estimated_total_usd: Number(grandTotalUsd),
+              },
+            };
+
+            try {
+              await navigator.clipboard.writeText(JSON.stringify(orderPayload, null, 2));
+            } catch {}
+
+            if (podCheckoutUrl.trim() && /^https?:\/\//i.test(podCheckoutUrl.trim())) {
+              try {
+                localStorage.setItem("mlrs_pod_checkout_url", podCheckoutUrl.trim());
+              } catch {}
+              const targetUrl = new URL(podCheckoutUrl.trim());
+              targetUrl.searchParams.set("shell", shellCode);
+              targetUrl.searchParams.set("finish", podFinish);
+              targetUrl.searchParams.set("qty", String(podQty));
+              targetUrl.searchParams.set("glow", podGlow ? "1" : "0");
+              targetUrl.searchParams.set("tactile", podTactile ? "1" : "0");
+              targetUrl.searchParams.set("hw_qty", String(podExtraRemoteQty));
+              window.open(targetUrl.toString(), "_blank", "noopener,noreferrer");
+              toast({
+                title: isZh ? "正在前往结账页面（订单规格已复制）" : "Opening Checkout (Spec Copied)",
+                description: `${shellCode} ×${podQty} ($${grandTotalUsd} est.)`,
+              });
+              return;
+            }
+
+            const blob = new Blob([JSON.stringify(orderPayload, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `you-automate-order-${shellCode.toLowerCase()}-${currentRemote.hex_id}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast({
+              title: isZh ? "定制订单包已生成并下载！" : "Custom Order Spec Saved & Copied!",
+              description: isZh
+                ? "包含 1:1 贴膜工艺参数、夜光/盲点层与选配灯具清单。"
+                : `milight_remote_studio.pod_order.v1 ($${grandTotalUsd} est.) ready for fulfillment.`,
+            });
+          };
+
+          const physicalRemotes = remotes.filter(
+            (r) => !(r.visual_model || "").startsWith("CUST_") && !(r.name || "").includes("[Showcase]") && r.device_id !== currentRemote.device_id
+          );
+          const customEntries = remotes.filter(
+            (r) => ((r.visual_model || "").startsWith("CUST_") || (r.name || "").includes("[Showcase]")) && r.device_id !== currentRemote.device_id
+          );
+          const sortedPhys = physicalRemotes.filter((p) => areRemotesCompat(currentRemote, p));
+          const linkedPhys = sortedPhys.find((r) => r.device_id === currentRemote.linked_device_id) || null;
+          const isListening = pairingCustomId === currentRemote.device_id;
+
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* LEFT: Sticky 1:1 Interactive Faceplate & Peel Stage */}
+              <div className="lg:col-span-5 lg:sticky lg:top-3 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-gradient-to-b from-white/95 to-slate-50/90 dark:from-slate-900/95 dark:to-slate-950/90 p-4 shadow-sm flex flex-col items-center justify-between min-h-[450px]">
+                <div className="w-full flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      {curRole && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${curRole.dotCls}`} />}
+                      <span className="font-extrabold text-sm truncate">{currentRemote.name}</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                      {shellCode} ({physDimsMm}) · {currentRemote.hex_id} · {currentRemote.num_zones}Z
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKioskClosed(false);
+                        setKioskParams({ hexOrId: currentRemote.hex_id, surface: isCustomEntry ? "stencil" : "raw" });
+                      }}
+                      className="h-7 px-2.5 rounded-lg text-[11px] font-extrabold border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 cursor-pointer"
+                    >
+                      📱 {isZh ? "全屏触控" : "Full Pad"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrPopover({ devId: currentRemote.device_id, surface: isCustomEntry ? "stencil" : "raw" })}
+                      className="h-7 px-2 rounded-lg text-[11px] font-bold border bg-background hover:bg-accent cursor-pointer"
+                    >
+                      QR
+                    </button>
+                  </div>
                 </div>
-                {curRole && <div className="text-[11px] font-medium opacity-85 mt-0.5">{curRole.detailLabel}</div>}
-                <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                  <span className="text-xs text-muted-foreground font-mono">
-                    {currentRemote
-                      ? `${currentRemote.visual_model} • ${currentRemote.hex_id} • ${currentRemote.remote_type} (${currentRemote.num_zones}Z)`
-                      : "Choose a remote"}
-                  </span>
-                  {currentRemote?.gestures?.double && <Badge variant="secondary">2× Double Tap</Badge>}
-                  {currentRemote?.gestures?.triple && <Badge variant="secondary">3× Triple Tap</Badge>}
-                  {currentRemote?.gestures?.long !== false && <Badge variant="outline">Hold OFF</Badge>}
-                  {activeSegmentedBadges.map((b, idx) => (
-                    <Badge key={idx} className="bg-sky-600 text-white">
-                      {b}
-                    </Badge>
-                  ))}
+
+                {/* Live Interactive SVG Stage (Never unmounted across steps!) */}
+                <div ref={svgStageRef} className="flex-1 min-h-[340px] py-3 flex items-center justify-center w-full" />
+
+                <div className="w-full pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
+                  {(isCustomEntry || linkedPartner) && (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-fuchsia-700 dark:text-fuchsia-300">
+                        {isZh ? "贴膜掀开透视 (X-Ray Peel)" : "Stencil Peel X-Ray"}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0}
+                          max={85}
+                          value={studioPeelPct}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setStudioPeelPct(v);
+                            if (stageCtrlRef.current?.setPeel) stageCtrlRef.current.setPeel(v);
+                          }}
+                          className="w-28 accent-fuchsia-600 cursor-pointer"
+                        />
+                        <span className="font-mono text-[10.5px] w-8 text-right">{studioPeelPct}%</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="text-center text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    {svgCaption || (isZh ? "直接点击左侧遥控按键或色环测试交互" : "Click any button, slider or ring on the remote above to test live")}
+                  </div>
                 </div>
               </div>
-              {currentRemote && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        window.MiLightRemoteStudio?.openFaciaDesigner({
-                          model: currentCatalogModel,
-                          hexId: currentRemote.hex_id,
-                          remoteName: currentRemote.name,
-                          facia: currentRemote.facia,
-                          touchZones: currentRemote.touch_zones,
-                          calibration: currentRemote.calibration,
-                          onTestAction: (act: string, val: number, z: number) => sendVirtualTx(act, val, z, currentRemote),
-                          onSaveCustomModel: async ({ customModel, bindNow, calibration, touchZones, facia }: any) => {
-                            setCatalogTick((t) => t + 1);
-                            if (bindNow) {
-                              await fetch("/api/remotes", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  ...currentRemote,
-                                  visual_model: customModel.id,
-                                  touch_zones: touchZones || currentRemote.touch_zones,
-                                  facia: facia,
-                                  calibration: calibration,
-                                }),
-                              });
-                            }
-                            await loadRemotes();
-                            toast({
-                              title: `Saved Custom Remote "${customModel.name}"`,
-                              description: bindNow
-                                ? `Bound ${currentRemote.hex_id} to ${customModel.id} & synced across Hub, Homebridge & HA.`
-                                : `Added ${customModel.id} to Custom Remote catalog.`,
-                            });
-                          },
-                          onDeleteCustomModel: async (_delId: string, baseId: string) => {
-                            setCatalogTick((t) => t + 1);
-                            await loadRemotes();
-                            toast({
-                              title: "Deleted Custom Remote",
-                              description: `Reverted bound remotes safely to factory ${baseId}.`,
-                            });
-                          },
-                        });
-                      }}
-                    >
-                      🎨 {currentCatalogModel?.isCustom ? "Edit Custom Stencil" : "Stencil Studio"}
-                    </Button>
-                  )}
-                  <Button size="sm" onClick={openMacroStudio}>
-                    Gestures &amp; Touch Zones
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => openConfigurator("edit")}>
-                    Edit Faceplate
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={deleteSelectedRemote}>
-                    Delete
-                  </Button>
+
+              {/* RIGHT: 4-Step Guided Customizer & Storefront Workbench */}
+              <div className="lg:col-span-7 space-y-3">
+                {/* Crystal Glass 4-Step Segmented Bar */}
+                <div className={`rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
+                  {(
+                    [
+                      [1, isZh ? "1. 硬件与路由" : "1. Shell & Routing", isZh ? "型号 · 转发目标" : "Model & RF Target"],
+                      [2, isZh ? "2. 按键与宏分区" : "2. Touch & Macros", isZh ? "多击 · 色环切片" : "Multi-Tap & Slices"],
+                      [3, isZh ? "3. 贴膜外观设计" : "3. Stencil Design", isZh ? "1:1 图标 · 夜光层" : "1:1 Icons & Glow"],
+                      [4, isZh ? "4. 定制下单与配灯" : "4. Order & Shop", isZh ? "贴膜 · 面板 · 灯具" : "Stencils & Hardware"],
+                    ] as const
+                  ).map(([num, title, sub]) => {
+                    const active = studioStep === num;
+                    return (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setStudioStep(num)}
+                        className={`rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border ${
+                          active
+                            ? num === 4
+                              ? "bg-rose-600 text-white border-rose-600 shadow-sm"
+                              : "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white shadow-sm"
+                            : "border-transparent hover:bg-white/70 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold leading-tight truncate">{title}</div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "opacity-85" : "text-slate-500"}`}>{sub}</div>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </CardHeader>
 
-            <CardContent className="pt-5 space-y-5">
-              {currentRemote && (() => {
-                const isCustomEntry = Boolean(
-                  currentCatalogModel?.isCustom ||
-                    (currentRemote.visual_model || "").startsWith("CUST_") ||
-                    (currentRemote.name || "").includes("[Showcase]")
-                );
-                const physicalRemotes = remotes.filter(
-                  (r) => !(r.visual_model || "").startsWith("CUST_") && !(r.name || "").includes("[Showcase]") && r.device_id !== currentRemote.device_id
-                );
-                const customEntries = remotes.filter(
-                  (r) => ((r.visual_model || "").startsWith("CUST_") || (r.name || "").includes("[Showcase]")) && r.device_id !== currentRemote.device_id
-                );
+                {/* Hidden tour compatibility hook so guided tours can always trigger Stencil Designer */}
+                {isCapPanel && studioStep !== 3 && (
+                  <button type="button" data-hub-stencil-btn="1" onClick={openStencilDesignerModal} className="hidden" aria-hidden="true" />
+                )}
 
-                if (isCustomEntry) {
-                  const baseId = getShellFamily(currentCatalogModel || currentRemote) || "B8";
-                  const sortedPhys = physicalRemotes.filter((p) => areRemotesCompat(currentRemote, p));
-                  const linkedPhys = sortedPhys.find((r) => r.device_id === currentRemote.linked_device_id) || null;
-                  const isListening = pairingCustomId === currentRemote.device_id;
-
+                {(() => {
+                  const lifeState = (studioMetaMap as any)?._stencil_lifecycle?.[String(currentRemote.device_id)];
+                  const isShLocked = isSmartHomeManagedRemote(currentRemote);
+                  const isRemoteActiveLocked = isShLocked || ((lifeState ? lifeState === "active" : isDeployedRemote(currentRemote)) && !studioReadOnlyUnlock);
+                  if (isShLocked) {
+                    return (
+                      <div className="rounded-xl border-2 border-sky-500/50 bg-sky-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="space-y-0.5">
+                          <div className="font-extrabold text-sky-950 dark:text-sky-100">
+                            🔒 {isZh ? "智能家居专属贴膜 · 本网关只读保护" : "Smart Home Remote / Stencil (Read-Only in Lighting Hub)"}
+                          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                            {isZh
+                              ? "此遥控器已接入智能家居或包含非 Mi-Light 设备。请前往 HA / Homebridge 贴膜工坊编辑（第 4 步打印下单仍可正常使用）。"
+                              : "Configured for Smart Home / non-Mi-Light devices. Edit its stencil in your HA or Homebridge Stencil Studio (Step 4 Print Ordering remains active here)."}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openExternalSmartHomeStudio(currentRemote, shellCode)}
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold cursor-pointer shrink-0 shadow-2xs"
+                        >
+                          ↗ {isZh ? "打开 HA / HB 贴膜工坊" : "Open HA / HB Stencil Studio"}
+                        </button>
+                      </div>
+                    );
+                  }
+                  if (!isRemoteActiveLocked) return null;
                   return (
-                    <div
-                      className={`rounded-lg border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${
-                        linkedPhys
-                          ? "border-emerald-500/40 bg-emerald-500/10"
-                          : "border-border bg-muted/40"
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-sm">
-                          {linkedPhys
-                            ? `🟢 Linked to Live ${baseId} Hardware: ${linkedPhys.name} (${linkedPhys.hex_id})`
-                            : "🔗 Link to Live / Detected Panel"}
+                    <div className="rounded-xl border-2 border-emerald-500/45 bg-emerald-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-extrabold text-emerald-950 dark:text-emerald-100">
+                          🔒 {isZh ? "当前为「在用只读模式」" : "Active Remote (Read-Only Protection)"}
+                        </span>
+                        <span className="text-[11px] text-slate-600 dark:text-slate-300 ml-2">
+                          {isZh ? "可测试按键或前往第 4 步下单打印；如需修改配置或贴膜请先解锁。" : "Test pads or order prints safely in Step 4. Unlock to edit configuration or stencil."}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStudioReadOnlyUnlock(true)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                      >
+                        �� {isZh ? "解锁编辑 (WIP)" : "Unlock to Edit"}
+                      </button>
+                    </div>
+                  );
+                })()}
+
+                {/* ========================================================= */}
+                {/* STEP 1: SHELL HARDWARE, OUTPUT ROUTING & PANEL PAIRING    */}
+                {/* ========================================================= */}
+                {studioStep === 1 && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
+                          {isZh ? "第 1 步 · 硬件身份与输出模式" : "Step 1 · Hardware Identity & Output Routing"}
                         </div>
-                        <div className="text-muted-foreground">
-                          {isListening
-                            ? "Listening on Radio #2... Press ANY button on your physical wall panel or remote now!"
-                            : linkedPhys
-                            ? `Physical 2.4GHz presses on ${linkedPhys.hex_id} animate this ${baseId} stencil & peel back to reveal ${linkedPhys.visual_model} underneath.`
-                            : `Currently acting as virtual ${currentRemote.hex_id}. Link to your physical ${baseId || "MiBoxer"} panel to see & send live button presses:`}
-                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {currentRemote.name} <span className="font-mono text-xs font-semibold text-slate-500">({currentRemote.hex_id})</span>
+                        </h3>
+                        {curRole && <p className="text-[11px] text-slate-500 mt-0.5">{curRole.detailLabel}</p>}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button variant="outline" size="sm" disabled={(((studioMetaMap as any)?._stencil_lifecycle?.[String(currentRemote.device_id)] ?? (isDeployedRemote(currentRemote) ? "active" : "wip")) === "active") && !studioReadOnlyUnlock} onClick={() => openConfigurator("edit")} className="h-8 text-xs font-bold">
+                          {isZh ? "更换外壳 / 改名" : "Edit Faceplate & ID"}
+                        </Button>
+                        <Button variant="destructive" size="sm" disabled={(((studioMetaMap as any)?._stencil_lifecycle?.[String(currentRemote.device_id)] ?? (isDeployedRemote(currentRemote) ? "active" : "wip")) === "active") && !studioReadOnlyUnlock} onClick={deleteSelectedRemote} className="h-8 text-xs font-bold">
+                          {isZh ? "删除" : "Delete"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Clean Output Routing Selector */}
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-extrabold text-xs text-slate-900 dark:text-white">
+                          {isZh ? "当按下此遥控器时，控制哪里？" : "When buttons are pressed on this remote, what should respond?"}
+                        </span>
+                        {!isSmartHomeMode && (
+                          <button
+                            type="button"
+                            onClick={() => setHbHaGuideOpen(true)}
+                            className="text-[11px] font-extrabold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                          >
+                            🔌 {isZh ? "想控制风扇/窗帘？连接 Homebridge 或 HA →" : "Want to control fans/blinds? Connect HB or HA →"}
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          disabled={routingBusy || compatTargets.length === 0}
+                          onClick={() => applyRoutingMode("rf_relay")}
+                          className={`rounded-xl border p-2.5 text-left cursor-pointer transition ${
+                            curRoutingMode === "rf_relay"
+                              ? "border-emerald-500 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100 font-bold"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-400 disabled:opacity-40"
+                          }`}
+                        >
+                          <div className="font-extrabold text-xs">🟢 {dtx("liveLightsOnly")}</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">{isZh ? "硬件直连转发 2.4GHz 灯具" : "Relay 2.4GHz directly to house bulbs"}</div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={routingBusy}
+                          onClick={() => applyRoutingMode("virtual_only")}
+                          className={`rounded-xl border p-2.5 text-left cursor-pointer transition ${
+                            curRoutingMode === "virtual_only"
+                              ? "border-sky-500 bg-sky-500/15 text-sky-950 dark:text-sky-100 font-bold"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-sky-400"
+                          }`}
+                        >
+                          <div className="font-extrabold text-xs">🔵 {dtx("virtualDemoOnly")}</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">{isZh ? "仅发送 MQTT 至 HomeKit / HA" : "Publish actions to Homebridge / HA"}</div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={routingBusy || compatTargets.length === 0}
+                          onClick={() => applyRoutingMode("both")}
+                          className={`rounded-xl border p-2.5 text-left cursor-pointer transition ${
+                            curRoutingMode === "both"
+                              ? "border-amber-500 bg-amber-500/15 text-amber-950 dark:text-amber-100 font-bold"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-amber-400 disabled:opacity-40"
+                          }`}
+                        >
+                          <div className="font-extrabold text-xs">🟠 {dtx("bothLiveVirtual")}</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">{isZh ? "同时调光并上报智能家居" : "Drive real lights + smart home MQTT"}</div>
+                        </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          value={linkedPhys ? String(linkedPhys.device_id) : ""}
-                          onChange={(e) => {
-                            const valId = Number(e.target.value);
-                            if (!valId) {
-                              saveRemoteLink(currentRemote, null);
-                              return;
-                            }
-                            const found = remotes.find((r) => r.device_id === valId);
-                            if (found) saveRemoteLink(currentRemote, found);
-                            else if (lastRf && lastRf.device_id === valId) {
-                              saveRemoteLink(currentRemote, {
-                                device_id: lastRf.device_id,
-                                hex_id: lastRf.hex_id,
-                                name: `Sniffed ${lastRf.hex_id}`,
-                              });
-                            }
-                          }}
-                          className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
-                         name="mlh_rem_field_6" aria-label="Remote option selector">
-                          <option value="">{sortedPhys.length > 0 ? `Unlinked (Virtual ${currentRemote.hex_id} — Select ${baseId} Panel)` : `No ${baseId} Hardware Registered (Virtual ${currentRemote.hex_id} Only)`}</option>
-                          {sortedPhys.map((p) => {
-                            const compat = p.visual_model === baseId || (p.visual_model || "").startsWith(baseId);
-                            return (
-                              <option key={p.device_id} value={p.device_id}>
-                                {compat ? "★ " : ""}{p.name} ({p.hex_id} • {p.visual_model})
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          {isZh ? "关联主控灯组目标：" : "Target House Light Master:"}
+                        </span>
+                        {compatTargets.length > 0 ? (
+                          <select
+                            disabled={routingBusy}
+                            value={curRelayTarget?.device_id ?? ""}
+                            onChange={(e) => {
+                              const nextTgt = Number(e.target.value);
+                              setRelayTargetMap((prev) => ({ ...prev, [currentRemote.device_id]: nextTgt }));
+                              if (curRoutingMode === "rf_relay" || curRoutingMode === "both") applyRoutingMode(curRoutingMode, nextTgt);
+                            }}
+                            className="h-8 py-0 pl-2.5 pr-7 leading-tight rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-semibold"
+                          >
+                            {compatTargets.map((r) => (
+                              <option key={r.device_id} value={r.device_id}>
+                                {controlsRealHouseLights(r) ? "★ " : ""}{r.name} ({r.hex_id} · {r.remote_type} {r.num_zones}Z)
                               </option>
-                            );
-                          })}
-                          {lastRf && lastRf.device_id && !remotes.some((r) => r.device_id === lastRf.device_id) && (
-                            <option value={lastRf.device_id}>
-                              🟢 Live Sniffed Panel ({lastRf.hex_id} • {lastRf.remote_type})
-                            </option>
-                          )}
-                        </select>
-
-                        <Button
-                          size="sm"
-                          variant={isListening ? "default" : "outline"}
-                          className="h-8 text-xs"
-                          onClick={() => setPairingCustomId(isListening ? null : currentRemote.device_id)}
-                        >
-                          {isListening ? "Cancel RF Listen" : "📡 Press Panel to Link"}
-                        </Button>
-
-                        {linkedPhys && (
-                          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setSelectedId(linkedPhys.device_id)}>
-                            View {linkedPhys.visual_model} ({linkedPhys.hex_id})
-                          </Button>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-950 dark:text-cyan-100 font-mono text-[11px] font-bold">
+                            {controlsRealHouseLights(currentRemote)
+                              ? `★ PRIMARY ZONE MASTER (${aliasCountByDev[currentRemote.device_id] || 0} House Zones)${curIncomingRelays.length ? ` ← Relayed from ${curIncomingRelays.map((s) => s.hex_id).join(", ")}` : ""}`
+                              : (isZh ? "无同协议主控目标" : "Standalone Virtual / MQTT Controller")}
+                          </span>
                         )}
                       </div>
                     </div>
-                  );
-                }
 
-                const compatibleCustomForThisPhys = customEntries.filter((c) => areRemotesCompat(c, currentRemote));
-                const linkedCompanions = compatibleCustomForThisPhys.filter((c) => c.linked_device_id === currentRemote.device_id);
-                const sortedCompatibleCustom = [...compatibleCustomForThisPhys].sort((a, b) => {
-                  const modA = catalogModels.find((m) => m.id === a.visual_model);
-                  const modB = catalogModels.find((m) => m.id === b.visual_model);
-                  const aOk = modA?.baseModel === currentRemote.visual_model || modA?.base === currentRemote.visual_model ? 0 : 1;
-                  const bOk = modB?.baseModel === currentRemote.visual_model || modB?.base === currentRemote.visual_model ? 0 : 1;
-                  return aOk - bOk;
-                });
-
-                if (linkedCompanions.length > 0) {
-                  return (
-                    <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-sm">
-                          🔗 Linked Custom Stencil: {linkedCompanions.map((c) => c.name).join(", ")}
+                    {/* Physical <-> Stencil Companion Binding */}
+                    {isCustomEntry ? (
+                      <div className={`rounded-xl border p-3.5 space-y-2 ${linkedPhys ? "border-emerald-500/45 bg-emerald-500/10" : "border-slate-200 dark:border-slate-800"}`}>
+                        <div className="font-extrabold text-xs">
+                          {linkedPhys
+                            ? `🟢 ${isZh ? "已贴合实体面板：" : "Mounted onto Physical Panel: "}${linkedPhys.name} (${linkedPhys.hex_id})`
+                            : `🔗 ${isZh ? `将此贴膜绑定到实体 ${shellCode} 面板` : `Mount this Stencil onto a Physical ${shellCode} Panel`}`}
                         </div>
-                        <div className="text-muted-foreground">
-                          Button presses on {currentRemote.hex_id} &amp; your linked custom panel stay synchronized in real time.
+                        <p className="text-[11px] text-slate-500">
+                          {isListening
+                            ? (isZh ? "正在监听 Radio #2… 请按下实体面板上的任意按键！" : "Listening on Radio #2… Press ANY button on your physical wall panel now!")
+                            : (isZh ? "绑定后，按下墙面实体面板即可实时驱动此定制贴膜的宏指令与透视动画。" : "Linking mirrors live 2.4 GHz presses from your physical wall switch onto this custom stencil.")}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={linkedPhys ? String(linkedPhys.device_id) : ""}
+                            onChange={(e) => {
+                              const valId = Number(e.target.value);
+                              if (!valId) { saveRemoteLink(currentRemote, null); return; }
+                              const found = remotes.find((r) => r.device_id === valId);
+                              if (found) saveRemoteLink(currentRemote, found);
+                            }}
+                            className="h-8 py-0 pl-2.5 pr-7 leading-tight rounded-lg border bg-background text-xs font-semibold"
+                          >
+                            <option value="">{isZh ? `仅作为虚拟面板 (${currentRemote.hex_id})` : `Virtual Only (${currentRemote.hex_id})`}</option>
+                            {sortedPhys.map((p) => (
+                              <option key={p.device_id} value={p.device_id}>{p.name} ({p.hex_id} · {p.visual_model})</option>
+                            ))}
+                          </select>
+                          <Button
+                            size="sm"
+                            variant={isListening ? "default" : "outline"}
+                            className="h-8 text-xs font-bold"
+                            onClick={() => setPairingCustomId(isListening ? null : currentRemote.device_id)}
+                          >
+                            {isListening ? (isZh ? "取消监听" : "Cancel Listen") : (isZh ? "📡 按面板自动绑定" : "📡 Press Panel to Link")}
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {linkedCompanions.map((comp) => (
-                          <Button key={comp.device_id} size="sm" className="h-8 text-xs" onClick={() => setSelectedId(comp.device_id)}>
-                            Open Custom View ({comp.name.replace("[Showcase] ", "")}) →
-                          </Button>
-                        ))}
-                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => saveRemoteLink(linkedCompanions[0], null)}>
-                          Unlink
+                    ) : customEntries.some((c) => areRemotesCompat(c, currentRemote)) ? (
+                      <div className="rounded-xl border border-fuchsia-500/35 bg-fuchsia-500/5 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-extrabold text-xs text-fuchsia-950 dark:text-fuchsia-200">
+                            ✦ {isZh ? `为这台 ${shellCode} 面板贴上定制功能膜` : `Pair a Custom Stencil Overlay to this ${shellCode}`}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {isZh ? "保留原厂面板备份，同时映射定制房间与场景图标。" : "Keep your factory panel intact while mapping custom room & scene legends."}
+                          </div>
+                        </div>
+                        <Button size="sm" onClick={() => setStudioStep(3)} className="h-8 text-xs font-bold bg-fuchsia-600 hover:bg-fuchsia-700 text-white">
+                          {isZh ? "前往贴膜设计 →" : "Design Stencil →"}
                         </Button>
                       </div>
-                    </div>
-                  );
-                }
+                    ) : null}
 
-                if (sortedCompatibleCustom.length > 0) {
-                  const defaultTarget =
-                    sortedCompatibleCustom.find((c) => String(c.device_id) === selectedCompanionId) || sortedCompatibleCustom[0];
-                  return (
-                    <div className="rounded-lg border bg-muted/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-sm">
-                          🔗 Link a Custom Remote Stencil to {currentRemote.name} ({currentRemote.hex_id})
+                    <div className="rounded-xl border border-sky-500/40 bg-sky-500/5 p-3 space-y-1.5">
+              <div className="font-extrabold text-xs text-sky-900 dark:text-sky-200">
+                ↗ {isZh ? "HA / Homebridge 智能家居贴膜工坊跳转地址" : "External Smart Home Stencil Studio URL (HA / Homebridge)"}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {isZh
+                  ? "纯 Mi-Light 灯光贴膜可在本网关双向编辑；一旦绑定非 Mi-Light 智能设备，本网关自动锁定为只读并通过此地址一键跳转编辑："
+                  : "Pure Mi-Light stencils stay editable on both sides. Once non-Mi-Light devices are added, the Hub locks the stencil Read-Only and links straight here:"}
+              </p>
+              <Input
+                id="mlrs_external_sh_studio_url_input"
+                value={externalShStudioUrl}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setExternalShStudioUrl(v);
+                  try { localStorage.setItem("mlrs_external_sh_studio_url", v.trim()); } catch {}
+                  fetch("/api/remotes/studio_meta", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ _external_sh_studio_url: v.trim() }),
+                  }).catch(() => {});
+                }}
+                placeholder={
+                  hubSettings?.mqtt_server
+                    ? `http://${String(hubSettings.mqtt_server).split(":")[0]}:8123/milight-studio`
+                    : "http://homeassistant.local:8123/milight-studio (or http://homebridge.local:8581)"
+                }
+                className="h-8 text-xs font-mono bg-background"
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <a href="#/dashboard" className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline">
+                        💡 {isZh ? "需要对码实体灯泡？前往控制台「配置/对码」→" : "Need to pair bulbs to zones? Use Dashboard Setup & Link →"}
+                      </a>
+                      <Button size="sm" onClick={() => setStudioStep(2)} className="h-8 px-4 text-xs font-extrabold">
+                        {isZh ? "下一步：按键与宏分区 →" : "Next: Touch & Macros →"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================= */}
+                {/* STEP 2: TOUCH ZONES, MULTI-TAP GESTURES & PAD TESTER      */}
+                {/* ========================================================= */}
+                {studioStep === 2 && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-600">
+                          {isZh ? "第 2 步 · 多击手势与色环/滑条宏切片" : "Step 2 · Multi-Tap Gestures & Segmented Touch Zones"}
                         </div>
-                        <div className="text-muted-foreground">
-                          Mirror live 2.4GHz presses from {currentRemote.hex_id} onto a Custom Panel without overwriting this factory {currentRemote.visual_model}:
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {isZh ? "将色环与滑条升级为独立场景宏按键" : "Turn Continuous Rings & Sliders into Discrete Macro Pads"}
+                        </h3>
+                      </div>
+                      {isSmartHomeManagedRemote(currentRemote) ? (
+                        <Button size="sm" onClick={() => openExternalSmartHomeStudio(currentRemote, shellCode)} className="h-8 px-3 text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white">
+                          ↗ {isZh ? "在 HA / HB 工坊配置宏分区" : "Edit Slices in HA / HB Studio"}
+                        </Button>
+                      ) : (
+                        <Button size="sm" onClick={openMacroStudio} className="h-8 px-3 text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white">
+                          🎛️ {isZh ? "配置灯光手势与切片" : "Configure Lighting Slices"}
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline">1× Tap</Badge>
+                      {currentRemote.gestures?.double && <Badge className="bg-sky-600 text-white">2× Double Tap</Badge>}
+                      {currentRemote.gestures?.triple && <Badge className="bg-indigo-600 text-white">3× Triple Tap</Badge>}
+                      {currentRemote.gestures?.long !== false && <Badge variant="secondary">Hold → Night / Scene</Badge>}
+                      {activeSegmentedBadges.length > 0 ? (
+                        activeSegmentedBadges.map((b, idx) => (
+                          <Badge key={idx} className="bg-emerald-600 text-white">{b}</Badge>
+                        ))
+                      ) : (
+                        <span className="text-[11px] text-slate-500">
+                          {isZh ? "当前为标准连续调光模式（点击右上角可将色环切分为 2–12 个独立按键）" : "Standard continuous ring/sliders active (click Configure above to slice into 2–12 macro buttons)."}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-extrabold text-[11px] uppercase tracking-wider text-slate-500">
+                          {isZh ? "测试目标通道 (Active Zone)" : "Active Test Zone"}
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {[0, ...Array.from({ length: Math.min(currentRemote.num_zones, 8) }, (_, i) => i + 1)].map((z) => (
+                            <button
+                              key={z}
+                              type="button"
+                              onClick={() => setActiveZone(z)}
+                              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                                activeZone === z
+                                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white"
+                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-accent"
+                              }`}
+                            >
+                              {z === 0 ? "All" : `Z${z}`}
+                            </button>
+                          ))}
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          value={String(defaultTarget.device_id)}
-                          onChange={(e) => setSelectedCompanionId(e.target.value)}
-                          className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
-                         name="mlh_rem_field_7" aria-label="Remote option selector">
-                          {sortedCompatibleCustom.map((c) => {
-                            const cm = catalogModels.find((m) => m.id === c.visual_model);
-                            const match = cm?.baseModel === currentRemote.visual_model || cm?.base === currentRemote.visual_model;
+
+                      {curTz && (curTz.hue_ring.enabled || curTz.cct_bar.enabled || curTz.sat_bar.enabled || curTz.bri_bar.enabled) && (
+                        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2.5 space-y-1.5">
+                          <div className="text-[11px] font-extrabold text-sky-800 dark:text-sky-200">
+                            {isZh ? `已激活切片宏按键 (Z${activeZone})` : `Active Segmented Macro Pads (Z${activeZone})`}
+                          </div>
+                          {(["hue_ring", "cct_bar", "sat_bar", "bri_bar"] as const).map((sk) => {
+                            const sc = curTz[sk];
+                            if (!sc.enabled || !(sc.zone_mask & activeZoneBit)) return null;
+                            const pref = sk === "hue_ring" ? "hue_seg_" : sk === "cct_bar" ? "cct_seg_" : sk === "sat_bar" ? "sat_seg_" : "bri_seg_";
                             return (
-                              <option key={c.device_id} value={c.device_id}>
-                                {match ? "★ " : ""}{c.name} ({c.visual_model})
-                              </option>
+                              <div key={sk} className="flex flex-wrap gap-1.5">
+                                {Array.from({ length: sc.segments }, (_, i) => {
+                                  const lbl = sc.labels[i] || `#${i + 1}`;
+                                  return (
+                                    <Button
+                                      key={i}
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 text-xs border-sky-500/50 bg-white dark:bg-slate-900"
+                                      onClick={() => sendVirtualTx(`${pref}${i + 1}`, i + 1, activeZone, currentRemote, lbl)}
+                                    >
+                                      #{i + 1}: {lbl}
+                                    </Button>
+                                  );
+                                })}
+                              </div>
                             );
                           })}
-                        </select>
-                        <Button
-                          size="sm"
-                          className="h-8 text-xs"
-                          onClick={() =>
-                            saveRemoteLink(
-                              defaultTarget,
-                              { device_id: currentRemote.device_id, hex_id: currentRemote.hex_id, name: currentRemote.name },
-                              defaultTarget.device_id
-                            )
-                          }
-                        >
-                          Link &amp; Open Custom View
-                        </Button>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-bold" onClick={() => sendVirtualTx("on", 0)}>I (ON)</Button>
+                        <Button size="sm" variant="destructive" className="h-8 font-bold" onClick={() => sendVirtualTx("off", 0)}>O (OFF)</Button>
+                        <Button size="sm" variant="outline" className="h-8 font-semibold" onClick={() => sendVirtualTx("set_white", 0)}>W (White)</Button>
+                        <Button size="sm" variant="outline" className="h-8 font-semibold" onClick={() => sendVirtualTx("night_mode", 0)}>Night</Button>
                       </div>
                     </div>
-                  );
-                }
-                return null;
-              })()}
-              {currentRemote && (
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-                  {/* 1:1 Vector Faceplate + Interactive Peel-Back Stencil Stage */}
-                  <div className="md:col-span-7 flex flex-col items-center justify-center rounded-xl border bg-muted/30 p-3 min-h-[430px]">
-                    <div ref={svgStageRef} className="flex-1 min-h-[360px] flex items-center justify-center w-full" />
-                    <div className="mt-3 text-center text-xs font-mono text-muted-foreground">{svgCaption}</div>
-                  </div>
 
-                  {/* Tabbed Right Inspector: Controls vs Live Log */}
-                  <div className="md:col-span-5 space-y-3 self-start" data-rtab={rightTab}>
-                    <div className="flex flex-wrap gap-1 p-1 rounded-lg border bg-muted/40">
-                      <Button size="sm" variant={rightTab === "controls" ? "default" : "ghost"} className="flex-1 h-8 text-xs font-semibold" onClick={() => setRightTab("controls")}>🎛️ 1. Zones &amp; Pads</Button>
-                      <Button size="sm" variant={rightTab === "link" ? "default" : "ghost"} className="flex-1 h-8 text-xs font-semibold" onClick={() => setRightTab("link")}>🔗 2. Hardware Link {linkedPartner ? "🟢" : ""}</Button>
-                      <Button size="sm" variant={rightTab === "log" ? "default" : "ghost"} className="flex-1 h-8 text-xs font-semibold" onClick={() => setRightTab("log")}>📡 3. RF &amp; MQTT Log ({logs.length})</Button>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <Button variant="outline" size="sm" onClick={() => setStudioStep(1)} className="h-8 text-xs font-bold">
+                        ← {isZh ? "上一步" : "Back"}
+                      </Button>
+                      <Button size="sm" onClick={() => setStudioStep(3)} className="h-8 px-4 text-xs font-extrabold">
+                        {isZh ? "下一步：贴膜外观设计 →" : "Next: Stencil Design →"}
+                      </Button>
                     </div>
-                    <div>
-                      <div className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Active Zone</div>
-                      <div className="flex flex-wrap gap-1.5 mt-1.5">
-                        {[0, ...Array.from({ length: Math.min(currentRemote.num_zones, 8) }, (_, i) => i + 1)].map((z) => (
+                  </div>
+                )}
+
+                {/* ========================================================= */}
+                {/* STEP 3: 1:1 MM CAPACITIVE STENCIL & FACEPLATE DESIGNER    */}
+                {/* ========================================================= */}
+                {studioStep === 3 && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-fuchsia-600">
+                          {isZh ? "第 3 步 · Mi-Light 1:1 灯光贴膜工坊" : "Step 3 · Mi-Light 1:1 Lighting Stencil Studio"}
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {isZh ? `定制 ${shellCode} 专属图标、房间文字与夜光盲点` : `Customize ${shellCode} Icons, Room Labels & Tactile Layers`}
+                        </h3>
+                      </div>
+                      {isCapPanel && (
+                        isSmartHomeManagedRemote(currentRemote) ? (
                           <Button
-                            key={z}
                             size="sm"
-                            variant={activeZone === z ? "default" : "outline"}
-                            className="h-8 px-3 text-xs"
-                            onClick={() => setActiveZone(z)}
+                            data-hub-stencil-btn="1"
+                            onClick={() => openExternalSmartHomeStudio(currentRemote, shellCode)}
+                            className="h-8 px-3.5 text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white"
                           >
-                            {z === 0 ? "All (Z0)" : `Z${z}`}
+                            ↗ {isZh ? "前往 HA / HB 智能贴膜工坊编辑" : "Edit in HA / HB Smart Stencil Studio"}
                           </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            data-hub-stencil-btn="1"
+                            onClick={openStencilDesignerModal}
+                            className="h-8 px-3.5 text-xs font-extrabold bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                          >
+                            💡 {currentCatalogModel?.isCustom ? (isZh ? "编辑纯灯光贴膜画布" : "Edit Lighting Stencil") : (isZh ? "打开 Mi-Light 灯光贴膜画布" : "Launch Lighting Stencil Studio")}
+                          </Button>
+                        )
+                      )}
+                    </div>
+
+                    {isCapPanel ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1">
+                          <div className="font-extrabold text-xs">📐 {physDimsMm} (1:1 mm)</div>
+                          <p className="text-[11px] text-slate-500">
+                            {isZh ? "0.12–0.18mm 超薄介电层，100% 保留原厂玻璃电容灵敏度与指示灯微孔。" : "0.12–0.18 mm dielectric thickness keeps 100% native glass touch sensitivity & laser LED pinholes."}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+                          <div className="font-extrabold text-xs text-emerald-900 dark:text-emerald-300">🌙 {isZh ? "铝酸锶长效夜光层" : "Strontium Aluminate Glow"}</div>
+                          <p className="text-[11px] text-slate-500">
+                            {isZh ? "夜间无需摸黑找开关，图标微光清晰可辨且不刺眼。" : "Precision icon knockouts softly illuminate room & scene symbols in dark hallways."}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3 space-y-1">
+                          <div className="font-extrabold text-xs text-violet-900 dark:text-violet-300">⠿ {isZh ? "UV 浮雕盲操触点" : "Raised UV Tactile Bumps"}</div>
+                          <p className="text-[11px] text-slate-500">
+                            {isZh ? "解决纯平玻璃面板容易误触的痛点，指尖一摸即准。" : "RDG_GLOSS micro-raised tactile locator rings let your fingers feel every zone pad without looking."}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2">
+                        <div className="font-extrabold text-xs text-amber-950 dark:text-amber-200">
+                          {isZh ? `当前选中为手持按键遥控器 (${shellCode})` : `${shellCode} is a Handheld Push-Button Remote`}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {isZh
+                            ? "平面电容贴膜专用于 B8 / B4 / B0 / T4 等钢化玻璃墙壁面板。你可以点击上方栏中的 B8 面板或新建虚拟 B8 面板来进入完整贴膜画布！"
+                            : "Full-surface capacitive overlays are designed for flat glass wall panels (B8, B4, B0, T1–T4). Click any B8 / B4 / B0 panel in the top ribbon—or create a Virtual B8 Panel—to launch the full 1:1 Stencil Canvas."}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/30">
+                      <div>
+                        <div className="font-extrabold text-xs">🖨️ {isZh ? "免费 1:1 家庭纸样测试打印 (SVG)" : "Free 1:1 Home Paper Test-Fit (SVG)"}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {isZh ? "下单前可先用普通打印机按 100% 比例打印核对尺寸与孔位。" : "Print at 100% scale on paper to test your room labels on the wall before ordering."}
+                        </div>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={downloadStageSvg} className="h-8 text-xs font-bold">
+                        ⬇ {isZh ? "下载 1:1 SVG 矢量图" : "Download 1:1 SVG"}
+                      </Button>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <Button variant="outline" size="sm" onClick={() => setStudioStep(2)} className="h-8 text-xs font-bold">
+                        ← {isZh ? "上一步" : "Back"}
+                      </Button>
+                      <Button size="sm" onClick={() => setStudioStep(4)} className="h-8 px-4 text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white">
+                        {isZh ? "下一步：定制贴膜与选购硬件 →" : "Next: Order Stencil & Hardware →"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================= */}
+                {/* STEP 4: STOREFRONT — CUSTOM STENCIL + REMOTES + LIGHTS    */}
+                {/* ========================================================= */}
+                {studioStep === 4 && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
+                          {isZh ? "第 4 步 · You-Automate 专属定制与硬件直发" : "Step 4 · Custom Print-on-Demand & Smart Hardware"}
+                        </div>
+                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {isZh ? "一键订购激光精裁贴膜、实体墙壁面板与配套灯具" : "Order Your Precision Stencil, Wall Panels & Extra 2.4 GHz Lights"}
+                        </h3>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-800 dark:text-emerald-200">
+                        🌍 {isZh ? "全球直发 (AU · UK · EU · US)" : "Ships Globally (AU · UK · EU · US)"}
+                      </span>
+                    </div>
+
+                    {/* 1. Custom Stencil Material & Tactile Options */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-xs">
+                          1. {isZh ? `${shellCode} 定制电容贴膜材质 (${physDimsMm})` : `${shellCode} Custom Capacitive Overlay (${physDimsMm})`}
+                        </span>
+                        {podQty >= 2 && (
+                          <span className="text-[10.5px] font-extrabold text-emerald-600 dark:text-emerald-400">
+                            ✦ {isZh ? "已享多件 85 折优惠 (-15%)" : "15% Multi-Switch Discount Applied!"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {(
+                          [
+                            ["removable_matte", isZh ? "可移无痕哑光膜" : "Removable Matte", "$19", isZh ? "租房友好 · 零残胶随时换" : "Peel & reposition cleanly"],
+                            ["permanent_matte", isZh ? "建筑级磨砂永固膜" : "Architectural Matte", "$24", isZh ? "抗指纹涂层 · 墙面丝滑触感" : "Anti-fingerprint satin finish"],
+                            ["lexan_poly", isZh ? "Lexan 聚碳酸酯硬膜" : "Pro Lexan Poly", "$34", isZh ? "0.18mm 工业级耐磨面板层" : "0.18mm rigid OEM fascia"],
+                          ] as const
+                        ).map(([k, name, price, desc]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setPodFinish(k)}
+                            className={`rounded-xl border-2 p-2.5 text-left cursor-pointer transition ${
+                              podFinish === k
+                                ? "border-rose-500 bg-rose-500/10 text-slate-900 dark:text-white"
+                                : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between font-extrabold text-xs">
+                              <span>{name}</span>
+                              <span className="text-rose-600 dark:text-rose-400">{price}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">{desc}</div>
+                          </button>
                         ))}
                       </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 cursor-pointer bg-slate-50/70 dark:bg-slate-800/50">
+                            <input type="checkbox" checked={podGlow} onChange={(e) => setPodGlow(e.target.checked)} className="rounded accent-emerald-600" />
+                            <span className="font-bold text-[11px]">🌙 {isZh ? "夜光图标层 (+$6)" : "Glow-in-the-Dark Legends (+$6)"}</span>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 cursor-pointer bg-slate-50/70 dark:bg-slate-800/50">
+                            <input type="checkbox" checked={podTactile} onChange={(e) => setPodTactile(e.target.checked)} className="rounded accent-violet-600" />
+                            <span className="font-bold text-[11px]">⠿ {isZh ? "UV 盲操凸点 (+$8)" : "Raised UV Tactile Bumps (+$8)"}</span>
+                          </label>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1">
+                          <span className="text-[11px] font-semibold text-slate-500">{isZh ? "贴膜数量：" : "Overlays:"}</span>
+                          <button type="button" onClick={() => setPodQty((q) => Math.max(1, q - 1))} className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 font-extrabold cursor-pointer">−</button>
+                          <span className="font-mono font-extrabold w-5 text-center">{podQty}</span>
+                          <button type="button" onClick={() => setPodQty((q) => q + 1)} className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 font-extrabold cursor-pointer">+</button>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Show clickable labeled Macro-Pad summary whenever active zone has segmented rings/bars! */}
-                    {curTz && (curTz.hue_ring.enabled || curTz.cct_bar.enabled || curTz.sat_bar.enabled || curTz.bri_bar.enabled) && (
-                      <div className="rounded-lg border border-sky-500/40 bg-sky-500/5 p-3 space-y-2">
-                        <div className="text-xs font-bold text-sky-600 dark:text-sky-400">
-                          Active Segmented Macro-Pad Buttons (Zone {activeZone})
+                    {/* 2. Add Matching Physical MiBoxer Wall Panel / Remote */}
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-extrabold text-xs">
+                          2. {isZh ? `增配原厂实体 ${shellCode} 2.4GHz 面板 / 遥控器` : `Need an Extra Physical ${shellCode} Panel / Remote?`}
                         </div>
-                        {(["hue_ring", "cct_bar", "sat_bar", "bri_bar"] as const).map((sk) => {
-                          const sc = curTz[sk];
-                          if (!sc.enabled || !(sc.zone_mask & activeZoneBit)) return null;
-                          const pref = sk === "hue_ring" ? "hue_seg_" : sk === "cct_bar" ? "cct_seg_" : sk === "sat_bar" ? "sat_seg_" : "bri_seg_";
+                        <div className="text-[11px] text-slate-500">
+                          {isZh
+                            ? `双控走廊、床头或新房间加装原装 MiBoxer ${shellCode}（已实测兼容双射频网关）· $${hwUnitUsd}/台`
+                            : `Add genuine MiBoxer ${shellCode} hardware for multi-way hallways or bedrooms ($${hwUnitUsd} ea).`}
+                        </div>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 rounded-lg border bg-white dark:bg-slate-900 px-2 py-1">
+                        <button type="button" onClick={() => setPodExtraRemoteQty((q) => Math.max(0, q - 1))} className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 font-extrabold cursor-pointer">−</button>
+                        <span className="font-mono font-extrabold w-5 text-center">{podExtraRemoteQty}</span>
+                        <button type="button" onClick={() => setPodExtraRemoteQty((q) => q + 1)} className="w-6 h-6 rounded bg-emerald-600 text-white font-extrabold cursor-pointer">+</button>
+                      </div>
+                    </div>
+
+                    {/* 3. Add Extra 2.4GHz Bulbs, Downlights & 5-in-1 Strip Controllers */}
+                    <div className="space-y-2">
+                      <div className="font-extrabold text-xs">
+                        3. {isZh ? "顺便增配同频 2.4GHz 灯具与 5合1 灯带控制器" : "Add Compatible 2.4 GHz Bulbs, Downlights & Strip Controllers"}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {fallbackFixtures.map((fx) => {
+                          const q = podLightCart[fx.sku] || 0;
+                          const unitEst = /PR5|WL5|FUT03/i.test(fx.sku) ? 22 : /FUTC/i.test(fx.sku) ? 45 : 18;
                           return (
-                            <div key={sk} className="flex flex-wrap gap-1.5">
-                              {Array.from({ length: sc.segments }, (_, i) => {
-                                const lbl = sc.labels[i] || `#${i + 1}`;
-                                return (
-                                  <Button
-                                    key={i}
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs border-sky-500/50"
-                                    onClick={() => sendVirtualTx(`${pref}${i + 1}`, i + 1, activeZone, currentRemote, lbl)}
+                            <div key={fx.sku} className="rounded-xl border border-slate-200 dark:border-slate-800 p-2 flex items-center justify-between gap-2 bg-white dark:bg-slate-950/40">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <img src={fx.thumb || fx.imageUrl} alt={fx.sku} className="w-8 h-8 rounded object-contain bg-white border p-0.5 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="font-extrabold text-[11px] truncate">{fx.sku} · ${unitEst}</div>
+                                  <div className="text-[10px] text-slate-500 truncate">{isZh ? fx.cleanNameZh || fx.cleanName : fx.cleanName}</div>
+                                </div>
+                              </div>
+                              <div className="inline-flex items-center gap-1 shrink-0">
+                                {q > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPodLightCart((p) => ({ ...p, [fx.sku]: Math.max(0, q - 1) }))}
+                                    className="w-6 h-6 rounded border text-xs font-extrabold cursor-pointer"
                                   >
-                                    #{i + 1}: {lbl}
-                                  </Button>
-                                );
-                              })}
+                                    −
+                                  </button>
+                                )}
+                                {q > 0 && <span className="font-mono font-extrabold text-xs w-4 text-center">{q}</span>}
+                                <button
+                                  type="button"
+                                  onClick={() => setPodLightCart((p) => ({ ...p, [fx.sku]: q + 1 }))}
+                                  className="h-6 px-2 rounded bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-[10.5px] font-extrabold cursor-pointer"
+                                >
+                                  {q > 0 ? "+" : (isZh ? "+ 加购" : "+ Add")}
+                                </button>
+                              </div>
                             </div>
                           );
                         })}
                       </div>
-                    )}
-
-                    <div className="grid grid-cols-4 gap-2">
-                      <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={() => sendVirtualTx("on", 0)}>
-                        I (ON)
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => sendVirtualTx("off", 0)}>
-                        O (OFF)
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("set_white", 0)}>
-                        W (White)
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("night_mode", 0)}>
-                        Hold Night
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("mode", 1)}>
-                        M (Mode)
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("mode_speed_down", 0)}>
-                        S-
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("mode_speed_up", 0)}>
-                        S+
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => sendVirtualTx("next_mode", 0)}>
-                        Next M
-                      </Button>
-                      {currentRemote && !isVirtualShowcaseRemote(currentRemote) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-bold"
-                          onClick={() => openPairModalFor(currentRemote.device_id, activeZone >= 1 ? activeZone : 1)}
-                        >
-                          {dtx("linkModalBtn")}
-                        </Button>
-                      )}
                     </div>
-                    {currentRemote && !isVirtualShowcaseRemote(currentRemote) && activeZone >= 1 && (() => {
-                      const stBridges = getRemoteBridges(currentRemote.device_id);
-                      const stEffId = stBridges.length > 0 ? Number(stBridges[0].target_device_id) : currentRemote.device_id;
-                      const stProf = houseOrg.zone_profiles[`${stEffId}:${activeZone}`] || { mode: "rgb_cct", area_id: "" };
-                      const stMeta = getZoneLedMeta(stProf.mode);
-                      const zTitle = allAliasEntries.find((a) => a.device_id === stEffId && a.zone === activeZone)?.alias || `Zone ${activeZone}`;
-                      return (
-                        <div className={`mt-2 rounded-lg border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] ${stMeta.badgeCls}`}>
-                          <div className="min-w-0">
-                            <span className="font-extrabold">Z{activeZone} ({zTitle})</span>{" \u00B7 "}
-                            <span className="opacity-90">{stMeta.hint}</span>
+
+                    {/* Checkout Summary Bar */}
+                    <div className="rounded-2xl border-2 border-rose-500/40 bg-rose-500/5 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] text-slate-500">
+                            {podQty}× {shellCode} Stencil
+                            {podExtraRemoteQty > 0 ? ` + ${podExtraRemoteQty}× ${shellCode} Panel` : ""}
+                            {lightsBundleItems.length > 0 ? ` + ${lightsBundleItems.reduce((s, x) => s + x.qty, 0)}× Lights` : ""}
                           </div>
-                          <select
-                            value={stProf.mode || "rgb_cct"}
-                            onChange={(e) => setZoneProfileField(stEffId, activeZone, { mode: e.target.value as ReceiverLedMode })}
-                            className="h-7 py-0 pl-2 pr-6 leading-tight rounded border bg-background text-foreground text-[11px] font-bold cursor-pointer shrink-0"
+                          <div className="text-lg font-extrabold text-slate-900 dark:text-white">
+                            {isZh ? `预估总计：$${grandTotalUsd} USD` : `Estimated Bundle: $${grandTotalUsd} USD`}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="outline" size="sm" onClick={downloadStageSvg} className="h-9 text-xs font-bold">
+                            🖨️ {isZh ? "1:1 纸样" : "1:1 SVG"}
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={handlePodOrderExportOrCheckout}
+                            className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition"
                           >
-                            <option value="rgb_cct">{dtx("ledModeRgbCct")}</option>
-                            <option value="rgbw">{dtx("ledModeRgbw")}</option>
-                            <option value="cct">{dtx("ledModeCct")}</option>
-                            <option value="rgb">{dtx("ledModeRgb")}</option>
-                            <option value="dimmer">{dtx("ledModeDimmer")}</option>
-                          </select>
+                            🛒 {podCheckoutUrl.trim() ? (isZh ? "前往 Stripe 结账 →" : "Proceed to Checkout →") : (isZh ? "生成定制订单包 (POD)" : "Order Custom Bundle →")}
+                          </button>
                         </div>
-                      );
-                    })()}
-
-                    <div className="space-y-2.5 pt-1">
-                      <div>
-                        <div className="flex justify-between text-xs mb-1">
-                          <span>Color Ring (Hue)</span>
-                          <span className="font-mono">{hueVal}°</span>
+                      </div>
+                      <details className="text-[10.5px] text-slate-500">
+                        <summary className="cursor-pointer font-semibold hover:text-slate-800 dark:hover:text-slate-200">
+                          {isZh ? "⚙️ 店主设置：绑定 Stripe / 在线商店结账链接 (可选)" : "⚙️ Storefront Endpoint (Optional Stripe / Shop Checkout URL)"}
+                        </summary>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <input
+                            type="url"
+                            value={podCheckoutUrl}
+                            onChange={(e) => {
+                              setPodCheckoutUrl(e.target.value);
+                              try { localStorage.setItem("mlrs_pod_checkout_url", e.target.value.trim()); } catch {}
+                            }}
+                            placeholder="https://you-automate.com/checkout"
+                            className="flex-1 h-7 px-2.5 rounded border bg-background text-xs font-mono"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={359}
-                          value={hueVal}
-                          onChange={(e) => setHueVal(Number(e.target.value))}
-                          onMouseUp={() => sendVirtualTx("hue", hueVal)}
-                          className="w-full accent-primary cursor-pointer"
-                         name="mlh_rem_field_8" aria-label="Remote control input"/>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1">
-                          <span>Brightness Slider</span>
-                          <span className="font-mono">{briVal}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={briVal}
-                          onChange={(e) => setBriVal(Number(e.target.value))}
-                          onMouseUp={() => sendVirtualTx("brightness", briVal)}
-                          className="w-full accent-primary cursor-pointer"
-                         name="mlh_rem_field_9" aria-label="Remote control input"/>
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-xs mb-1">
-                          <span>CCT Warm / Cool Bar</span>
-                          <span className="font-mono">{cctVal}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={cctVal}
-                          onChange={(e) => setCctVal(Number(e.target.value))}
-                          onMouseUp={() => sendVirtualTx("kelvin", cctVal)}
-                          className="w-full accent-primary cursor-pointer"
-                         name="mlh_rem_field_10" aria-label="Remote control input"/>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between text-xs font-semibold mb-1">
-                        <span>Live 2.4GHz Gesture &amp; Touch-Zone Log</span>
-                        <button type="button" className="text-muted-foreground hover:underline" onClick={() => setLogs([])}>
-                          Clear
-                        </button>
-                      </div>
-                      <div className="h-36 overflow-y-auto rounded-lg border bg-muted/30 p-2.5 font-mono text-xs space-y-1">
-                        {logs.length === 0 ? (
-                          <span className="text-muted-foreground">Tap, double-tap, hold, or touch a wheel slice...</span>
-                        ) : (
-                          logs.map((line, idx) => <div key={idx}>{line}</div>)
-                        )}
-                      </div>
+                      </details>
                     </div>
                   </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ======================================================================= */}
@@ -5613,327 +6895,856 @@ export default function RemotesPage() {
       )}
 
       {/* ======================================================================= */}
-      {/* MODAL 2: Responsive Full-Viewport Remote Showroom & Hero Preview        */}
+      {/* MODAL 2: Upper Child-Stencil Showcase + Lower Parent Hardware Carousel  */}
       {/* ======================================================================= */}
       {modalOpen && (() => {
-        const q = wizSearch.trim().toLowerCase();
-        const showroomModels = filteredWizardModels.filter((m) => {
-          if (wizCat === "proto_match" && wProto && m.proto !== wProto) return false;
-          if (!q) return true;
-          const hay = `${m.id} ${m.name || ""} ${m.proto || ""} ${m.zones || ""}z ${m.cat || ""} ${m.baseModel || ""}`.toLowerCase();
-          return hay.includes(q);
-        });
-        const basePool = wizCat === "proto_match"
-          ? catalogModels.filter((m) => (!wProto || m.proto === wProto) && (!q || `${m.id} ${m.name || ""} ${m.proto || ""} ${m.zones || ""}z`.toLowerCase().includes(q)))
-          : showroomModels;
-        const displayModels = wizCat === "proto_match" ? basePool : showroomModels;
+        const Cat = (window as any).MiBoxerCatalog;
 
-        const activePreviewId = wizHoverId || wModel;
-        const previewModel =
-          catalogModels.find((m) => m.id === activePreviewId) ||
-          catalogModels.find((m) => m.id === wModel) ||
-          displayModels[0] ||
-          catalogModels[0];
-
-        const curIdx = displayModels.findIndex((m) => m.id === wModel);
-        const stepModel = (delta: number) => {
-          if (!displayModels.length) return;
-          const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + displayModels.length) % displayModels.length;
-          const nextM = displayModels[nextIdx];
-          if (!nextM) return;
-          setWizHoverId(null);
-          setWModel(nextM.id);
-          setWProto(nextM.proto);
-          setWZones(nextM.zones || 8);
-          if (modalMode === "add") setWName(`${nextM.id} (${wHex})`);
+        const stripFinishSuffix = (id: string): string => {
+          const raw = String(id || "").trim();
+          return /-(B|W)$/i.test(raw) ? raw.replace(/-(B|W)$/i, "") : raw;
         };
 
-        const heroSvgRaw = previewModel && window.MiBoxerCatalog
-          ? window.MiBoxerCatalog.renderModelSvg(previewModel, { size: "large", uid: `wiz_hero_${previewModel.id}` })
-              .replace(/\swidth="[^"]*"/, "")
-              .replace(/\sheight="[^"]*"/, "")
-          : "";
+        // 1. Deduplicate Real Mi-Light Parent Hardware for the Lower Carousel
+        const rawHardwareOnly = catalogModels.filter((m: any) => !m.isCustom && !String(m.id || "").startsWith("CUST_"));
+        const familyMap = new Map<string, { primary: any; whiteMod: any | null; blackMod: any | null }>();
+
+        for (const m of rawHardwareOnly) {
+          const canon = stripFinishSuffix(m.id);
+          const isBlack = /-B$/i.test(m.id) || /\bblack\b/i.test(String(m.name || ""));
+          const cur = familyMap.get(canon) || { primary: m, whiteMod: null, blackMod: null };
+          if (isBlack) cur.blackMod = m;
+          else {
+            cur.whiteMod = m;
+            cur.primary = m;
+          }
+          familyMap.set(canon, cur);
+        }
+
+        const parentCarouselList = Array.from(familyMap.entries()).map(([canonId, entry]) => {
+          const rep = entry.whiteMod || entry.primary;
+          const z = Number(rep.zones) || 1;
+          const isPanelOrPuck = rep.cat === "panel" || /^(B[0-8]|T[1-4]|K[0-9]|P[1-3]|S[12])/i.test(canonId);
+          const isCap = Boolean(Cat?.isCapacitiveFlatPanel?.(rep) || /^(B[0-8]|T[1-4]|K6)/i.test(canonId));
+          const supportedCounts = new Set<number>([z >= 8 ? 8 : z]);
+          if (/^(B[1-4]|T[1-4])$/i.test(canonId)) {
+            supportedCounts.add(2);
+            supportedCounts.add(3);
+            supportedCounts.add(4);
+          }
+          if (/^K6$/i.test(canonId)) {
+            supportedCounts.add(1);
+            supportedCounts.add(2);
+            supportedCounts.add(3);
+            supportedCounts.add(4);
+          }
+          return {
+            canonId,
+            rep,
+            whiteMod: entry.whiteMod,
+            blackMod: entry.blackMod,
+            nativeZones: z,
+            supportedCounts,
+            isPanelOrPuck,
+            isCap,
+          };
+        });
+
+        parentCarouselList.sort((a, b) => {
+          if (a.isCap !== b.isCap) return a.isCap ? -1 : 1;
+          if (a.isPanelOrPuck !== b.isPanelOrPuck) return a.isPanelOrPuck ? -1 : 1;
+          return a.canonId.localeCompare(b.canonId);
+        });
+
+        const q = wizSearch.trim().toLowerCase();
+        const filteredParents = parentCarouselList.filter((fam) => {
+          if (wizFormFilter === "panel" && !fam.isPanelOrPuck) return false;
+          if (wizFormFilter === "handheld" && fam.isPanelOrPuck) return false;
+          if (wizGroupFilter !== "all" && !fam.supportedCounts.has(wizGroupFilter)) return false;
+          if (q && !`${fam.canonId} ${fam.rep.name || ""} ${fam.rep.proto || ""}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const activeCanonId = stripFinishSuffix(wModel);
+        const activeParent =
+          filteredParents.find((f) => f.canonId.toUpperCase() === activeCanonId.toUpperCase()) ||
+          parentCarouselList.find((f) => f.canonId.toUpperCase() === activeCanonId.toUpperCase()) ||
+          filteredParents[0] ||
+          parentCarouselList[0];
+
+        const activeParentIdx = filteredParents.findIndex((f) => f.canonId === activeParent?.canonId);
+        const wMod = activeParent?.whiteMod || null;
+        const bMod = activeParent?.blackMod || null;
+        const activeBaseMod =
+          catalogModels.find((m: any) => m.id === wModel && !m.isCustom) ||
+          activeParent?.rep ||
+          catalogModels[0];
+
+        // 2. Gather Stencils Strictly for the ONE Active Parent Remote in the Lower Carousel
+        const buildStencilsForActiveParent = (canonId: string, finishModId: string) => {
+          const isDark = /-B$/i.test(finishModId);
+          const themeName = isDark ? "matte_black" : "clean_white";
+          const padStyle = isDark ? "dark_pill" : "keycap";
+          const upper = canonId.toUpperCase();
+
+          const items: Array<{
+            id: string;
+            label: string;
+            usageTag: string;
+            status: "factory" | "active" | "wip" | "sample_light" | "sample_smart";
+            groupHint?: number;
+            facia: any;
+            touch_zones: any;
+          }> = [];
+
+          items.push({
+            id: "__bare_factory__",
+            label: isZh ? `原厂标准面板 (${finishModId})` : `Factory ${finishModId} (No Stencil)`,
+            usageTag: isZh ? "原厂按键" : "Standard Layout",
+            status: "factory",
+            facia: null,
+            touch_zones: null,
+          });
+
+          if (!activeParent?.isCap) return items;
+
+          remotes.forEach((rem) => {
+            const rShell = stripFinishSuffix(getShellFamily(rem) || rem.visual_model || "").toUpperCase();
+            if (rShell !== upper) return;
+            const rFacia = (rem as any).facia || (studioMetaMap as any)?.[String(rem.device_id)]?.facia;
+            if (!rFacia) return;
+            const customLife = (studioMetaMap as any)?._stencil_lifecycle?.[String(rem.device_id)];
+            const isAct = customLife ? customLife === "active" : (!isVirtualShowcaseRemote(rem) && isDeployedRemote(rem));
+            items.push({
+              id: `rem_${rem.device_id}`,
+              label: rem.name.replace(/^\[(Showcase|Template|WIP)\]\s*/i, ""),
+              usageTag: isAct ? (isZh ? "在用定制 (只读保护)" : "Active Deployed") : (isZh ? "草稿定制 (WIP)" : "WIP Custom Draft"),
+              status: isAct ? "active" : "wip",
+              facia: JSON.parse(JSON.stringify(rFacia)),
+              touch_zones: JSON.parse(JSON.stringify(rem.touch_zones || {})),
+            });
+          });
+
+          catalogModels.forEach((cm: any) => {
+            if (!cm.isCustom) return;
+            const pBase = stripFinishSuffix(String(cm.baseModel || cm.base || "")).toUpperCase();
+            if (pBase !== upper) return;
+            if (items.some((x) => x.label === cm.name)) return;
+            const cmLife = (studioMetaMap as any)?._model_lifecycle?.[cm.id] || "wip";
+            items.push({
+              id: `cat_${cm.id}`,
+              label: cm.name || cm.id,
+              usageTag: cmLife === "active" ? (isZh ? "已启用模板" : "Active Custom") : (isZh ? "草稿模板 (WIP)" : "WIP Custom"),
+              status: cmLife === "active" ? "active" : "wip",
+              facia: JSON.parse(JSON.stringify(cm.facia || {})),
+              touch_zones: JSON.parse(JSON.stringify(cm.touch_zones || cm.touchZones || {})),
+            });
+          });
+
+          if (/^B0$/i.test(upper)) {
+            items.push({
+              id: "lt_b0_1grp",
+              label: isZh ? "单房主灯 + 夜灯贴膜" : "1-Group Room & Nightlight",
+              usageTag: isZh ? "纯灯光 · 1组" : "Lighting · 1 Group",
+              status: "sample_light",
+              groupHint: 1,
+              touch_zones: {
+                hue_ring: { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ["", "", "", ""] },
+                bri_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                cct_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                sat_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+              },
+              facia: {
+                enabled: true, theme: themeName, panelTitle: isZh ? "主卧灯光" : "SUITE LIGHT",
+                defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                pads: {
+                  btn_on:  { style: padStyle, icon: "sun",  label: isZh ? "开灯" : "On" },
+                  btn_off: { style: padStyle, icon: "moon", label: isZh ? "夜灯/关" : "Off" },
+                  btn_w:   { style: padStyle, icon: "bulb", label: isZh ? "暖白" : "Warm" },
+                  btn_m:   { style: padStyle, icon: "sun",  label: isZh ? "日光" : "Day" },
+                },
+              },
+            });
+          }
+
+          if (/^K6$/i.test(upper)) {
+            items.push({
+              id: "lt_k6_4scene",
+              label: isZh ? "K6 四场景纯调光花瓣" : "K6 4-Scene Lighting Dial",
+              usageTag: isZh ? "纯灯光 · 旋钮" : "Lighting · Dial",
+              status: "sample_light",
+              groupHint: 1,
+              touch_zones: {
+                hue_ring: { enabled: true, segments: 4, offset_deg: -45, zone_mask: 65535, labels: ["Warm", "Read", "Bright", "Night"] },
+                sat_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                bri_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                cct_bar: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+              },
+              facia: {
+                enabled: true, theme: themeName, panelTitle: isZh ? "调光旋钮" : "LIGHT DIAL",
+                defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                pads: {
+                  hue_seg_1: { style: "minimal", icon: "sun",   label: isZh ? "暖光" : "Warm" },
+                  hue_seg_2: { style: "minimal", icon: "bulb",  label: isZh ? "阅读" : "Read" },
+                  hue_seg_3: { style: "minimal", icon: "sun",   label: isZh ? "全亮" : "Bright" },
+                  hue_seg_4: { style: "minimal", icon: "moon",  label: isZh ? "夜灯" : "Night" },
+                  btn_on:    { style: padStyle,  icon: "power", label: isZh ? "开关" : "Power" },
+                },
+              },
+            });
+          }
+
+          if (/^(B[1-4]|T[1-4])$/i.test(upper)) {
+            items.push(
+              {
+                id: `lt_${upper.toLowerCase()}_2grp`,
+                label: isZh ? "双回路灯组 (主灯+灯带)" : "2-Group Dual Light Switch",
+                usageTag: isZh ? "纯灯光 · 2组" : "Lighting · 2 Groups",
+                status: "sample_light",
+                groupHint: 2,
+                touch_zones: {
+                  hue_ring: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  bri_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                },
+                facia: {
+                  enabled: true, theme: themeName, panelTitle: isZh ? "双路灯光" : "2-GROUP LIGHTS",
+                  defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                  pads: {
+                    z1_on: { style: padStyle, icon: "bulb", label: isZh ? "主灯" : "Main" },
+                    z2_on: { style: padStyle, icon: "sun",  label: isZh ? "灯带" : "Strip" },
+                    z3_on: { style: "blank" }, z3_off: { style: "blank" },
+                    z4_on: { style: "blank" }, z4_off: { style: "blank" },
+                  },
+                },
+              },
+              {
+                id: `lt_${upper.toLowerCase()}_3grp`,
+                label: isZh ? "三回路灯组 (筒灯/吊灯/灯带)" : "3-Group Trio Light Switch",
+                usageTag: isZh ? "纯灯光 · 3组" : "Lighting · 3 Groups",
+                status: "sample_light",
+                groupHint: 3,
+                touch_zones: {
+                  hue_ring: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  bri_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                },
+                facia: {
+                  enabled: true, theme: themeName, panelTitle: isZh ? "三路灯光" : "3-GROUP LIGHTS",
+                  defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                  pads: {
+                    z1_on: { style: padStyle, icon: "bulb", label: isZh ? "筒灯" : "Down" },
+                    z2_on: { style: padStyle, icon: "sun",  label: isZh ? "吊灯" : "Pendant" },
+                    z3_on: { style: padStyle, icon: "moon", label: isZh ? "灯带" : "Strip" },
+                    z4_on: { style: "blank" }, z4_off: { style: "blank" },
+                  },
+                },
+              },
+              {
+                id: `lt_${upper.toLowerCase()}_4grp`,
+                label: isZh ? "四路房间具名灯光面板" : "4-Group Named Room Lights",
+                usageTag: isZh ? "纯灯光 · 4组" : "Lighting · 4 Groups",
+                status: "sample_light",
+                groupHint: 4,
+                touch_zones: {
+                  hue_ring: { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  bri_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                  sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                },
+                facia: {
+                  enabled: true, theme: themeName, panelTitle: isZh ? "四区灯光" : "4-ZONE LIGHTS",
+                  defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                  pads: {
+                    z1_on: { style: padStyle, icon: "bulb", label: isZh ? "客厅" : "Living" },
+                    z2_on: { style: padStyle, icon: "sun",  label: isZh ? "厨房" : "Kitchen" },
+                    z3_on: { style: padStyle, icon: "bulb", label: isZh ? "餐厅" : "Dining" },
+                    z4_on: { style: padStyle, icon: "moon", label: isZh ? "走廊" : "Hall" },
+                  },
+                },
+              }
+            );
+          }
+
+          if (/^B8$/i.test(upper)) {
+            items.push({
+              id: "lt_b8_8grp",
+              label: isZh ? "八路全屋房间灯光贴膜" : "8-Group Whole-Home Lights",
+              usageTag: isZh ? "纯灯光 · 8组" : "Lighting · 8 Groups",
+              status: "sample_light",
+              groupHint: 8,
+              touch_zones: {
+                hue_ring: { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ["", "", "", ""] },
+                cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                bri_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+                sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ["", ""] },
+              },
+              facia: {
+                enabled: true, theme: themeName, panelTitle: isZh ? "全屋八区灯光" : "HOME LIGHTING",
+                defaultPadStyle: padStyle, showLedPinhole: true, hideLogo: true,
+                pads: {
+                  z1_on: { style: padStyle, icon: "bulb", label: "Living" },
+                  z2_on: { style: padStyle, icon: "bulb", label: "Kitchen" },
+                  z3_on: { style: padStyle, icon: "bulb", label: "Dining" },
+                  z4_on: { style: padStyle, icon: "bulb", label: "Master" },
+                  z5_on: { style: padStyle, icon: "bulb", label: "Bed 2" },
+                  z6_on: { style: padStyle, icon: "bulb", label: "Study" },
+                  z7_on: { style: padStyle, icon: "bulb", label: "Hall" },
+                  z8_on: { style: padStyle, icon: "moon", label: "Patio" },
+                },
+              },
+            });
+          }
+
+          if (wizScope === "smarthome") {
+            const samplePresets = Cat?.getSamplePresetsForModel?.(upper) || [];
+            samplePresets.forEach((pr: any, idx: number) => {
+              const fCopy = JSON.parse(JSON.stringify(pr.facia || {}));
+              if (fCopy.bgImage?.presetId && Cat?.buildDynamicFaciaArtwork) {
+                fCopy.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(upper, pr.touch_zones, fCopy.bgImage.presetId);
+              }
+              items.push({
+                id: `sh_${upper.toLowerCase()}_${pr.id || idx}`,
+                label: pr.name || `${upper} Smart Preset #${idx + 1}`,
+                usageTag: isZh ? "智能家居多设备" : "Smart Home Multi-Device",
+                status: "sample_smart",
+                facia: fCopy,
+                touch_zones: JSON.parse(JSON.stringify(pr.touch_zones || {})),
+              });
+            });
+          }
+
+          return items;
+        };
+
+        const rawUpperStencils = activeParent
+          ? buildStencilsForActiveParent(activeParent.canonId, activeBaseMod?.id || activeParent.canonId)
+          : [];
+
+        const visibleUpperStencils = rawUpperStencils.filter((st) => {
+          if (wizStencilFilter === "all") return true;
+          if (wizStencilFilter === "lighting") return st.status === "factory" || st.status === "sample_light";
+          if (wizStencilFilter === "smarthome") return st.status === "sample_smart";
+          if (wizStencilFilter === "custom") return st.status === "active" || st.status === "wip";
+          return true;
+        });
+
+        const selectParentInCarousel = (fam: typeof parentCarouselList[number]) => {
+          const preferBlack = /-B$/i.test(wModel) && fam.blackMod;
+          const targetMod = preferBlack ? fam.blackMod : (fam.whiteMod || fam.rep);
+          setWModel(targetMod.id);
+          setWProto(targetMod.proto);
+          setWZones(targetMod.zones || 4);
+          setSelectedChildStencil(null);
+          if (modalMode === "add") {
+            const areaObj = houseOrg.areas.find((a) => a.id === recAreaId);
+            setWName(areaObj ? `${areaObj.name} ${targetMod.id}` : `${targetMod.id} Switch`);
+          }
+        };
+
+        const stepCarousel = (delta: number) => {
+          if (filteredParents.length === 0) return;
+          const nextIdx = activeParentIdx < 0 ? 0 : (activeParentIdx + delta + filteredParents.length) % filteredParents.length;
+          selectParentInCarousel(filteredParents[nextIdx]);
+        };
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-            <div className="bg-background text-foreground border rounded-2xl shadow-2xl w-[96vw] max-w-[1540px] h-[92vh] flex flex-col overflow-hidden">
-              {/* Top Header + Live 2.4GHz Auto-Detect Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3 bg-muted/20 shrink-0">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="text-lg font-bold">
-                    {modalMode === "edit" ? "Choose Remote Faceplate & Hardware Settings" : `Find & Pair Your MiBoxer Remote (${catalogModels.length} Models)`}
+          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
+            <div className="bg-background text-foreground border rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:w-[96vw] max-w-[1440px] h-[94dvh] sm:h-[92vh] flex flex-col overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 sm:px-5 py-2.5 bg-muted/25 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-sm sm:text-base font-extrabold">
+                    {isZh ? "选择原厂遥控器与配套贴膜" : "Choose Mi-Light Switch & Matching Stencil"}
                   </h2>
-                  {modalMode === "add" && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {[
-                        [1, pairStep >= 1 ? `✓ 1. Locked ${wHex}` : "👉 1. Press ANY Button"],
-                        [2, pairStep >= 2 ? "✓ 2. Pressed [ON]" : pairStep === 1 ? "👉 2. Press [ON]" : "2. Press [ON]"],
-                        [3, pairStep >= 3 ? "🔒 3. Verified!" : pairStep === 2 ? "👉 3. Press [OFF]" : "3. Press [OFF]"],
-                      ].map(([stNum, stLabel]) => {
-                        const done = pairStep >= Number(stNum);
-                        const active = pairStep + 1 === Number(stNum);
-                        return (
-                          <span
-                            key={String(stNum)}
-                            className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
-                              done
-                                ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-700"
-                                : active
-                                ? "bg-amber-500/15 border-amber-500/50 text-amber-700 animate-pulse"
-                                : "bg-muted/40 border-border text-muted-foreground"
-                            }`}
-                          >
-                            {stLabel}
-                          </span>
-                        );
-                      })}
-                      {pairCandidateId !== 0 && pairStep < 3 && (
-                        <button
-                          type="button"
-                          onClick={() => { setPairStep(0); setPairCandidateId(0); setModalSniffBanner("Reset! Press ANY button on your physical remote to start."); }}
-                          className="text-xs underline text-muted-foreground hover:text-foreground"
-                        >
-                          Reset
-                        </button>
-                      )}
-                      {pairStep < 3 && !pairBypassed && (
-                        <button
-                          type="button"
-                          onClick={() => setPairBypassed(true)}
-                          className="text-xs underline text-muted-foreground hover:text-foreground ml-1"
-                          title="Allow saving manually without physical 3-tap verification"
-                        >
-                          Skip check (manual ID)
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <div className="inline-flex rounded-xl border bg-background p-0.5 gap-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWizScope("lighting");
+                        if (wizStencilFilter === "smarthome") setWizStencilFilter("all");
+                      }}
+                      className={`px-2.5 py-1 rounded-lg font-extrabold cursor-pointer transition ${
+                        wizScope === "lighting" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      💡 {isZh ? "纯灯光" : "Lights Only"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWizScope("smarthome")}
+                      className={`px-2.5 py-1 rounded-lg font-extrabold cursor-pointer transition ${
+                        wizScope === "smarthome" ? "bg-sky-600 text-white" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      🏠 {isZh ? "灯光 + 智能家居" : "Lights + Smart Home"}
+                    </button>
+                  </div>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setModalOpen(false)}>
-                  ✕ Close
-                </Button>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Input
+                    className="h-8 text-xs w-40 sm:w-48 font-semibold"
+                    value={wName}
+                    onChange={(e) => setWName(e.target.value)}
+                    placeholder={isZh ? "开关名称 (如: 客厅面板)" : "Switch Name"}
+                  />
+                  <select
+                    value={recAreaId}
+                    onChange={(e) => setRecAreaId(e.target.value)}
+                    className="h-8 rounded-md border bg-background px-2 text-xs font-semibold"
+                  >
+                    {houseOrg.areas.map((ar) => (
+                      <option key={ar.id} value={ar.id}>{ar.name}</option>
+                    ))}
+                  </select>
+                  <Input
+                    className="h-8 text-xs font-mono w-22"
+                    value={wHex}
+                    onChange={(e) => setWHex(e.target.value)}
+                    title={pairStep >= 1 ? "Captured from 2.4GHz RF!" : "2.4GHz Hex ID (Press physical remote to auto-fill)"}
+                  />
+                  <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} className="h-8 text-xs">
+                    ✕
+                  </Button>
+                </div>
               </div>
 
-              {/* Main Responsive 2-Pane Showroom Body */}
-              <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-                {/* LEFT PANE (7 cols): Search, Category Filters & Large Scannable Remote Cards */}
-                <div className="lg:col-span-7 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r p-4 gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        ["all", `All (${catalogModels.length})`],
-                        ["proto_match", `✨ Protocol: ${wProto} (${catalogModels.filter((m) => m.proto === wProto).length})`],
-                        ["panel", `Wall Panels (${catalogModels.filter((m) => !m.isCustom && m.cat === "panel").length || 20})`],
-                        ["rgbcct", "RGB+CCT / RGBW"],
-                        ["cct", "CCT & Dimmer"],
-                        ["custom", `Custom (${catalogModels.filter((m) => m.isCustom).length})`],
-                      ].map(([catKey, label]) => (
-                        <Button
-                          key={catKey}
-                          size="sm"
-                          variant={wizCat === catKey ? "default" : "outline"}
-                          className="h-8 text-xs font-semibold"
-                          onClick={() => setWizCat(catKey)}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </div>
-                    <div className="relative min-w-[210px] flex-1 sm:max-w-[260px]">
-                      <Input
-                        placeholder="Search model (e.g. FUT089, B8, 4Z)..."
-                        value={wizSearch}
-                        onChange={(e) => setWizSearch(e.target.value)}
-                        className="h-8 text-xs pr-7"
-                       name="mlh_rem_field_17" aria-label="Remote control input"/>
-                      {wizSearch && (
+              {/* UPPER WINDOW: Stencils Designed for the ONE Selected Parent */}
+              <div className="flex-1 min-h-0 flex flex-col border-b bg-gradient-to-b from-slate-50/80 to-white dark:from-slate-900/70 dark:to-slate-950 p-3.5 sm:p-4 gap-2.5 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-mono text-xs font-extrabold">
+                      {activeParent?.canonId || wModel}
+                    </span>
+                    <span className="text-xs sm:text-sm font-extrabold">
+                      {isZh
+                        ? `适配 ${activeParent?.canonId || wModel} 的可用贴膜与定制方案 (${visibleUpperStencils.length})`
+                        : `Available Stencils & Designs for ${activeParent?.canonId || wModel} (${visibleUpperStencils.length})`}
+                    </span>
+
+                    {activeParent && wMod && bMod && (
+                      <div className="inline-flex rounded-lg border bg-background p-0.5 gap-0.5 text-[11px] ml-1">
                         <button
                           type="button"
-                          onClick={() => setWizSearch("")}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex-1 min-h-0 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start p-2 rounded-xl border bg-muted/15">
-                    {displayModels.map((m) => {
-                      const sel = wModel === m.id;
-                      const svgCard = window.MiBoxerCatalog
-                        ? window.MiBoxerCatalog.renderModelSvg(m, { size: "thumb", uid: `wiz_${m.id}` })
-                            .replace(/\swidth="[^"]*"/, "")
-                            .replace(/\sheight="[^"]*"/, "")
-                        : "";
-                      return (
-                        <div
-                          key={m.id}
-                          onMouseEnter={() => setWizHoverId(m.id)}
-                          onMouseLeave={() => setWizHoverId(null)}
-                          onClick={() => {
-                            setWModel(m.id);
-                            setWProto(m.proto);
-                            setWZones(m.zones || 8);
-                            if (modalMode === "add") setWName(`${m.id} (${wHex})`);
-                          }}
-                          className={`p-3 rounded-xl border text-center cursor-pointer flex flex-col items-center justify-between transition-all ${
-                            sel
-                              ? "border-primary ring-2 ring-primary/40 bg-primary/5 shadow-sm"
-                              : "hover:border-primary/60 hover:bg-accent/40 bg-background"
+                          onClick={() => setWModel(wMod.id)}
+                          className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                            wModel === wMod.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "text-muted-foreground"
                           }`}
                         >
-                          <div
-                            className="h-36 w-full flex items-center justify-center overflow-hidden py-1 [&>svg]:h-full [&>svg]:max-h-32 [&>svg]:w-auto [&>svg]:drop-shadow-sm"
-                            dangerouslySetInnerHTML={{ __html: svgCard }}
-                          />
-                          <div className="mt-2 w-full pt-1.5 border-t border-border/50">
-                            <div className="text-xs font-bold leading-tight truncate" title={m.name || m.id}>
-                              {m.isCustom ? m.name : m.id}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1 mt-0.5">
-                              <span>{m.isCustom ? `Custom ${m.baseModel}` : `${m.zones}Z • ${m.proto}`}</span>
-                              {m.isCustom && (
-                                <button
-                                  type="button"
-                                  title="Delete Custom Remote Model"
-                                  className="text-destructive hover:underline ml-1 font-bold"
-                                  onClick={async (ev) => {
-                                    ev.stopPropagation();
-                                    if (!confirm(`Delete custom remote "${m.name}"? Bound remotes will revert to ${m.baseModel}.`)) return;
-                                    await fetch("/api/remotes/custom_models/delete", {
-                                      method: "POST",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ id: m.id }),
-                                    });
-                                    await window.MiBoxerCatalog?.syncCustomModelsFromHub?.("");
-                                    setCatalogTick((t) => t + 1);
-                                    if (wModel === m.id) setWModel(m.baseModel || "B8");
-                                    await loadRemotes();
-                                  }}
-                                >
-                                  ✕
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {displayModels.length === 0 && (
-                      <div className="col-span-full py-12 text-center text-sm text-muted-foreground">
-                        No remotes match "{wizSearch}". Click <b>All ({catalogModels.length})</b> or clear search to view every model.
+                          ⚪ {isZh ? "白壳" : "White"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWModel(bMod.id)}
+                          className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                            wModel === bMod.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "text-muted-foreground"
+                          }`}
+                        >
+                          ⚫ {isZh ? "黑壳" : "Black"}
+                        </button>
                       </div>
                     )}
                   </div>
+
+                  {activeParent?.isCap && (
+                    <div className="inline-flex rounded-xl border bg-background p-0.5 gap-0.5 text-[11px]">
+                      {(
+                        [
+                          ["all", isZh ? "全部方案" : "All"],
+                          ["lighting", isZh ? "💡 灯光贴膜" : "💡 Lighting"],
+                          ...(wizScope === "smarthome" ? [["smarthome", isZh ? "🏠 智能家居" : "🏠 Smart Home"]] : []),
+                          ["custom", isZh ? "★ 我的定制 (WIP/在用)" : "★ My Custom"],
+                        ] as Array<[string, string]>
+                      ).map(([fk, fl]) => (
+                        <button
+                          key={fk}
+                          type="button"
+                          onClick={() => setWizStencilFilter(fk as any)}
+                          className={`px-2.5 py-0.5 rounded-lg font-bold cursor-pointer ${
+                            wizStencilFilter === fk ? "bg-fuchsia-600 text-white" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {fl}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* RIGHT PANE (5 cols): Giant Hero Spotlight Remote + Prev/Next Flipper + Save Form */}
-                <div className="lg:col-span-5 flex flex-col justify-between min-h-0 p-4 bg-muted/10 overflow-y-auto gap-3">
-                  {/* Spotlight Card */}
-                  <div className="flex-1 min-h-[300px] rounded-xl border bg-background p-4 flex flex-col items-center justify-between shadow-sm">
-                    <div className="w-full flex items-center justify-between gap-2 border-b pb-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-base font-extrabold truncate">
-                            {previewModel ? (previewModel.isCustom ? previewModel.name : previewModel.id) : wModel}
+                <div className="flex-1 min-h-0 flex items-stretch gap-3 overflow-x-auto pb-1 pt-0.5 px-0.5">
+                  {visibleUpperStencils.map((st) => {
+                    const isSelected =
+                      (st.status === "factory" && selectedChildStencil === null) ||
+                      (selectedChildStencil && selectedChildStencil.id === st.id);
+
+                    const renderMod =
+                      st.facia && activeBaseMod
+                        ? {
+                            ...activeBaseMod,
+                            isCustom: true,
+                            baseModel: activeBaseMod.id,
+                            facia: st.facia,
+                            touch_zones: st.touch_zones,
+                            touchZones: st.touch_zones,
+                          }
+                        : activeBaseMod;
+
+                    const stSvg =
+                      renderMod && Cat
+                        ? Cat.renderModelSvg(renderMod, {
+                            size: "large",
+                            uid: `up_st_${activeBaseMod?.id}_${st.id}`,
+                            facia: st.facia || undefined,
+                            touchZones: st.touch_zones || undefined,
+                          })
+                            .replace(/\swidth="[^"]*"/, "")
+                            .replace(/\sheight="[^"]*"/, "")
+                        : "";
+
+                    const badgeStyle =
+                      st.status === "active"
+                        ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-emerald-500/40"
+                        : st.status === "wip"
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/40"
+                        : st.status === "sample_light"
+                        ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/40"
+                        : st.status === "sample_smart"
+                        ? "bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-200 border-fuchsia-500/40"
+                        : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700";
+
+                    return (
+                      <div
+                        key={st.id}
+                        onClick={() => {
+                          if (st.status === "factory") {
+                            setSelectedChildStencil(null);
+                          } else {
+                            setSelectedChildStencil({
+                              id: st.id,
+                              label: st.label,
+                              desc: st.usageTag,
+                              category: st.status === "sample_light" ? "lighting" : st.status === "sample_smart" ? "smarthome" : "custom",
+                              facia: st.facia,
+                              touch_zones: st.touch_zones,
+                            });
+                            if (st.groupHint) setWZones(st.groupHint);
+                          }
+                        }}
+                        className={`shrink-0 w-[225px] sm:w-[245px] rounded-2xl border-2 p-3 flex flex-col justify-between transition-all cursor-pointer ${
+                          isSelected
+                            ? "border-fuchsia-600 bg-fuchsia-500/[0.06] shadow-md ring-2 ring-fuchsia-500/30"
+                            : "border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border truncate ${badgeStyle}`}>
+                            {st.status === "active" ? "🔒 " : st.status === "wip" ? "🚧 " : ""}{st.usageTag}
                           </span>
-                          {wizHoverId && wizHoverId !== wModel && (
-                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600">
-                              Hover Preview — Click Card to Select
-                            </span>
-                          )}
+                          {isSelected && <span className="text-fuchsia-600 font-extrabold text-xs">✓</span>}
                         </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {previewModel
-                            ? `${previewModel.name || previewModel.id} • ${previewModel.zones || 8} Zones • Protocol: ${previewModel.proto}`
-                            : ""}
+
+                        <div
+                          className="flex-1 min-h-[155px] flex items-center justify-center my-1.5 overflow-hidden [&>svg]:max-h-[175px] [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:drop-shadow-sm"
+                          dangerouslySetInnerHTML={{ __html: stSvg }}
+                        />
+
+                        <div className="space-y-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                          <div className="text-xs font-extrabold truncate text-center" title={st.label}>
+                            {st.label}
+                          </div>
+                          <div className="grid grid-cols-1 gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const chosen =
+                                  st.status === "factory"
+                                    ? null
+                                    : {
+                                        id: st.id,
+                                        label: st.label,
+                                        desc: st.usageTag,
+                                        category: (st.status === "sample_light" ? "lighting" : st.status === "sample_smart" ? "smarthome" : "custom") as any,
+                                        facia: st.facia,
+                                        touch_zones: st.touch_zones,
+                                      };
+                                setSelectedChildStencil(chosen);
+                                saveRemoteConfig(false, chosen, "active");
+                              }}
+                              className="w-full h-7 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 text-white text-[11px] font-extrabold cursor-pointer transition"
+                            >
+                              ✓ {isZh ? "选用并启用 (只读保护)" : "Select & Use"}
+                            </button>
+
+                            {activeParent?.isCap && st.status !== "factory" && (
+                              (st.status === "sample_smart" || isNonMiLightStencilData(st.facia)) ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setModalOpen(false);
+                                    openExternalSmartHomeStudio(null, activeParent.canonId);
+                                  }}
+                                  className="w-full h-7 rounded-lg border border-sky-500/50 bg-sky-500/10 hover:bg-sky-500/20 text-sky-800 dark:text-sky-200 text-[11px] font-extrabold cursor-pointer transition"
+                                  title={isZh ? "智能家居多设备贴膜请在 HA / Homebridge 贴膜工坊中定制" : "Smart Home stencils are customized in your HA / Homebridge Stencil Studio"}
+                                >
+                                  ↗ {isZh ? "在 HA/HB 工坊定制" : "Customize in HA/HB"}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const chosen = {
+                                      id: st.id,
+                                      label: st.label,
+                                      desc: st.usageTag,
+                                      category: "lighting" as const,
+                                      facia: st.facia,
+                                      touch_zones: st.touch_zones,
+                                    };
+                                    setSelectedChildStencil(chosen);
+                                    saveRemoteConfig(true, chosen, "wip");
+                                  }}
+                                  className="w-full h-7 rounded-lg border border-fuchsia-500/50 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-800 dark:text-fuchsia-200 text-[11px] font-extrabold cursor-pointer transition"
+                                >
+                                  💡 {isZh ? "在灯光工坊定制 (WIP)" : "Customize Lighting"}
+                                </button>
+                              )
+                            )}
+                          </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold" onClick={() => stepModel(-1)} title="Previous Remote">
-                          ◀ Prev
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold" onClick={() => stepModel(1)} title="Next Remote">
-                          Next ▶
-                        </Button>
-                      </div>
-                    </div>
+                    );
+                  })}
 
-                    <div
-                      className="flex-1 w-full flex items-center justify-center py-3 min-h-[250px] [&>svg]:h-[clamp(250px,42vh,410px)] [&>svg]:w-auto [&>svg]:max-w-full [&>svg]:drop-shadow-lg"
-                      dangerouslySetInnerHTML={{ __html: heroSvgRaw }}
-                    />
+                  {activeParent?.isCap && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (wizScope === "smarthome") {
+                          setModalOpen(false);
+                          openExternalSmartHomeStudio(null, activeParent.canonId);
+                          return;
+                        }
+                        setSelectedChildStencil(null);
+                        saveRemoteConfig(true, null, "wip");
+                      }}
+                      className="shrink-0 w-[210px] sm:w-[225px] rounded-2xl border-2 border-dashed border-fuchsia-400/70 dark:border-fuchsia-500/50 bg-fuchsia-500/[0.03] hover:bg-fuchsia-500/[0.09] p-4 flex flex-col items-center justify-center gap-2.5 text-center cursor-pointer transition group"
+                    >
+                      <div className="w-14 h-14 rounded-2xl bg-fuchsia-600/15 border border-fuchsia-500/40 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center text-3xl font-light group-hover:scale-105 transition">
+                        +
+                      </div>
+                      <div className="text-xs font-extrabold text-fuchsia-950 dark:text-fuchsia-100">
+                        {isZh ? `从空白新建 ${activeParent.canonId} 贴膜` : `Create New ${activeParent.canonId} Stencil`}
+                      </div>
+                      <div className="text-[10.5px] text-muted-foreground leading-snug">
+                        {isZh
+                          ? "在 1:1 画布中自由设计灯光、风扇、窗帘或全屋场景贴膜 (保存至 WIP 草稿)"
+                          : "Start with a blank 1:1 faceplate for lights, fans, blinds or room scenes (opens as WIP draft)"}
+                      </div>
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                    <div className="text-[11px] text-muted-foreground text-center">
-                      Compare button layout &amp; zone count above with the physical remote in your hand, or use <b>◀ Prev / Next ▶</b> to flip through models.
-                    </div>
-                  </div>
-
-                  {/* Compact Hardware & Name Settings */}
-                  <div className="rounded-xl border bg-background p-3.5 space-y-3 shrink-0">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium">Friendly Name (Room / Person)</div>
-                        <Input className="h-9 text-sm" value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Bedroom 8-Zone Remote"  name="mlh_rem_field_18" aria-label="Remote control input"/>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium">Remote Hex ID (Auto-filled on button press)</div>
-                        <Input className="h-9 text-sm font-mono" value={wHex} onChange={(e) => setWHex(e.target.value)}  name="mlh_rem_field_19" aria-label="Remote control input"/>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div className="sm:col-span-2 space-y-1">
-                        <div className="text-xs font-medium">RF Protocol</div>
-                        <select
-                          value={wProto}
-                          onChange={(e) => setWProto(e.target.value)}
-                          className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs"
-                         name="mlh_rem_field_20" aria-label="Remote option selector">
-                          <option value="fut089">fut089 (8-Zone RGB+CCT / B8 / FUT089)</option>
-                          <option value="rgb_cct">rgb_cct (4-Zone RGB+CCT / FUT092 / B4)</option>
-                          <option value="rgbw">rgbw (4-Zone RGBW / FUT096 / B3)</option>
-                          <option value="fut091">fut091 (4-Zone CCT / K1 / B2)</option>
-                          <option value="cct">cct (Legacy CCT / FUT007)</option>
-                          <option value="fut020">fut020 (RGB / FUT020)</option>
-                          <option value="fut100">fut100 (100-Zone FUT100)</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium">Zones</div>
-                        <Input className="h-9 text-sm" type="number" min={1} max={100} value={wZones} onChange={(e) => setWZones(Number(e.target.value))}  name="mlh_rem_field_21" aria-label="Remote control input"/>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-end justify-between gap-2 pt-1 border-t">
-                      <div className="space-y-1 flex-1 min-w-[180px]">
-                        <div className="text-[11px] text-muted-foreground font-medium">MQTT Topic Prefix</div>
-                        <Input className="h-8 text-xs font-mono" value={wPrefix} onChange={(e) => setWPrefix(e.target.value)}  name="mlh_rem_field_22" aria-label="Remote control input"/>
-                      </div>
-                      <div className="flex gap-2 shrink-0">
-                        <Button variant="outline" onClick={() => setModalOpen(false)}>
-                          Cancel
-                        </Button>
-                        <Button
-                          onClick={saveRemoteConfig}
-                          disabled={modalMode === "add" && pairStep < 3 && !pairBypassed}
-                          className="font-bold px-5"
-                          title={modalMode === "add" && pairStep < 3 && !pairBypassed ? "Complete the 3-tap physical remote check above (or click Skip check)" : ""}
+              {/* LOWER CAROUSEL: Real Physical Mi-Light Panels & Remotes */}
+              <div className="h-[225px] sm:h-[235px] shrink-0 bg-muted/20 p-3 sm:px-4 flex flex-col justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      {isZh ? "底部滚轮：选择底层原厂 Mi-Light 面板 / 遥控器" : "Parent Mi-Light Hardware Carousel"}
+                    </span>
+                    <div className="inline-flex rounded-lg border bg-background p-0.5 gap-0.5 text-[10.5px]">
+                      {(
+                        [
+                          ["all", isZh ? "全部" : "All"],
+                          [1, "1Z"],
+                          [2, "2Z"],
+                          [3, "3Z"],
+                          [4, "4Z"],
+                          [8, "8Z"],
+                        ] as const
+                      ).map(([gKey, gLbl]) => (
+                        <button
+                          key={String(gKey)}
+                          type="button"
+                          onClick={() => setWizGroupFilter(gKey)}
+                          className={`px-2 py-0.5 rounded font-extrabold cursor-pointer ${
+                            wizGroupFilter === gKey ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "text-muted-foreground"
+                          }`}
                         >
-                          {modalMode === "add" && pairStep < 3 && !pairBypassed
-                            ? `Complete 3-Tap Check (${pairStep}/3)`
-                            : `✓ Save Remote (${wModel})`}
-                        </Button>
-                      </div>
+                          {gLbl}
+                        </button>
+                      ))}
                     </div>
                   </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      placeholder={isZh ? "筛选型号 (B8, K6...)" : "Jump to B8, K6, FUT089..."}
+                      value={wizSearch}
+                      onChange={(e) => setWizSearch(e.target.value)}
+                      className="h-7 text-xs w-36 sm:w-44"
+                    />
+                    <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(-1)}>
+                      ◀
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(1)}>
+                      ▶
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex-1 min-h-0 flex items-stretch gap-2.5 overflow-x-auto pb-1 px-0.5">
+                  {filteredParents.map((fam) => {
+                    const isCenter = activeParent?.canonId === fam.canonId;
+                    const thumbMod = isCenter && /-B$/i.test(wModel) && fam.blackMod ? fam.blackMod : (fam.whiteMod || fam.rep);
+                    const hwSvg = Cat
+                      ? Cat.renderModelSvg(thumbMod, { size: "thumb", uid: `low_car_${thumbMod.id}` })
+                          .replace(/\swidth="[^"]*"/, "")
+                          .replace(/\sheight="[^"]*"/, "")
+                      : "";
+
+                    return (
+                      <button
+                        key={fam.canonId}
+                        type="button"
+                        onClick={() => selectParentInCarousel(fam)}
+                        className={`shrink-0 w-[138px] sm:w-[150px] rounded-xl border-2 p-2 flex flex-col items-center justify-between transition-all cursor-pointer ${
+                          isCenter
+                            ? "border-slate-900 dark:border-white bg-white dark:bg-slate-900 shadow-md scale-[1.02]"
+                            : "border-slate-200/80 dark:border-slate-800 bg-background/70 opacity-80 hover:opacity-100 hover:border-slate-400"
+                        }`}
+                      >
+                        <div className="w-full flex items-center justify-between text-[9.5px] font-mono font-bold">
+                          <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800">{fam.nativeZones}Z</span>
+                          {fam.isCap && <span className="text-fuchsia-600 dark:text-fuchsia-400 font-sans font-extrabold">✦ Panel</span>}
+                        </div>
+                        <div
+                          className="h-20 w-full flex items-center justify-center overflow-hidden [&>svg]:h-full [&>svg]:max-h-18 [&>svg]:w-auto"
+                          dangerouslySetInnerHTML={{ __html: hwSvg }}
+                        />
+                        <div className="w-full text-center border-t border-slate-100 dark:border-slate-800 pt-1">
+                          <div className="text-xs font-extrabold truncate">{fam.canonId}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           </div>
         );
       })()}
+
+      {/* =================================================================== */}
+      {/* MODAL 3: Guided Homebridge & Home Assistant Mi-Light Plugin Setup   */}
+      {/* =================================================================== */}
+      {hbHaGuideOpen && (
+        <div
+          onClick={() => setHbHaGuideOpen(false)}
+          className="fixed inset-0 z-[75] bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-600">
+                  🔌 {isZh ? "智能家居桥接向导" : "Smart Home Integration Concierge"}
+                </div>
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">
+                  {isZh
+                    ? "将 Mi-Light 遥控面板接入 Homebridge (HomeKit) 或 Home Assistant"
+                    : "Connect Your Remotes to Homebridge (Apple Home) & Home Assistant"}
+                </h2>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setHbHaGuideOpen(false)}>✕</Button>
+            </div>
+
+            <div className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${
+              mqttConfigured ? "border-emerald-500/45 bg-emerald-500/10" : "border-amber-500/45 bg-amber-500/10"
+            }`}>
+              <div>
+                <div className="font-extrabold text-xs">
+                  {mqttConfigured
+                    ? `🟢 ${isZh ? "第 1 步已完成：MQTT 已连接" : "Step 1 Ready: Hub MQTT Configured"} (${hubSettings?.mqtt_server})`
+                    : `⚠️ ${isZh ? "第 1 步：请先填写 MQTT 服务器地址" : "Step 1: Point Hub to Your MQTT Broker (Mosquitto)"}`}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                  {isZh
+                    ? "开启 MQTT 并设置状态/动作前缀后，所有按键、多击与色环切片都会毫秒级推送至智能家居。"
+                    : "Once MQTT is set in Settings → MQTT, every button tap, hold, slider & petal slice streams live."}
+                </div>
+              </div>
+              <a
+                href="#/settings"
+                onClick={() => setHbHaGuideOpen(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-extrabold text-[11px] shrink-0"
+              >
+                {isZh ? "打开 MQTT 设置 →" : "MQTT Settings →"}
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 bg-slate-50/60 dark:bg-slate-800/40">
+                <div className="font-extrabold text-sm text-indigo-700 dark:text-indigo-300">🟣 Homebridge (Apple HomeKit)</div>
+                <p className="text-[11px] text-slate-500">
+                  {isZh
+                    ? "在 Homebridge UI 插件搜索或终端安装官方配套插件，自动发现遥控按键、多档风扇与窗帘："
+                    : "Install the companion Homebridge plugin to expose stateless buttons, 1–6 speed fans & blind sliders to Apple Home:"}
+                </p>
+                <pre className="rounded-lg bg-slate-900 text-slate-100 p-2 font-mono text-[10.5px] overflow-x-auto">npm install -g homebridge-milight-remote</pre>
+                <div className="text-[10.5px] text-slate-500">
+                  Hub URL: <code className="font-mono font-bold">http://{window.location.hostname}</code>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 bg-slate-50/60 dark:bg-slate-800/40">
+                <div className="font-extrabold text-sm text-sky-700 dark:text-sky-300">🔵 Home Assistant (HACS)</div>
+                <p className="text-[11px] text-slate-500">
+                  {isZh
+                    ? "在 HACS 添加自定义集成仓库，一键绑定全屋实体、风扇档位循环与贴膜同步："
+                    : "Add the HACS integration to map any HA light, cover, fan speed or script directly onto your MiBoxer pads:"}
+                </p>
+                <pre className="rounded-lg bg-slate-900 text-slate-100 p-2 font-mono text-[10.5px] overflow-x-auto">ha-milight-remote-studio</pre>
+                <div className="text-[10.5px] text-slate-500">
+                  Auto-syncs <code className="font-mono font-bold">/api/remotes</code> &amp; 1:1 Stencils.
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartBridgeOverride("lighting");
+                  try { localStorage.setItem("mlrs_hub_scope_mode", "lighting"); } catch {}
+                  setHbHaGuideOpen(false);
+                }}
+                className="text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                {isZh ? "暂不使用，保持「纯灯光模式」" : "Keep Hub in Standalone Lights-Only Mode"}
+              </button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSmartBridgeOverride("smarthome");
+                  try { localStorage.setItem("mlrs_hub_scope_mode", "smarthome"); } catch {}
+                  setHbHaGuideOpen(false);
+                }}
+                className="bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs"
+              >
+                ✓ {isZh ? "开启 HB / HA 智能家居映射视图" : "Enable Smart Home Mapping View"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

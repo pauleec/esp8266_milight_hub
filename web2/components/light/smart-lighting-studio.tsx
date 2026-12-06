@@ -275,6 +275,7 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
           }
         }
       }}
+      data-no-card-select="1"
       style={{ background: trackBackground, touchAction: "none" }}
       className={`relative ${
         compact ? "h-9 sm:h-7" : "h-10 sm:h-8"
@@ -760,6 +761,20 @@ export function SmartLightingStudio() {
   };
 
   // Reusable Inspector Body (renders as a docked right column on lg+ desktops, and as a clean slide-up modal on portrait/mobile!)
+  const flipZoneColorMode = (targetLight: GatewayItem, aura: ReturnType<typeof computeLivingAura>, targetMode?: "white" | "rgb") => {
+    const goWhite = targetMode ? targetMode === "white" : aura.isRgb;
+    if (goWhite) {
+      const kv = typeof targetLight.state.kelvin === "number" ? targetLight.state.kelvin : 50;
+      sendZoneCommand(
+        targetLight,
+        { state: "ON", kelvin: kv, command: "set_white" },
+        { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
+      );
+    } else {
+      updateZoneHueSat(targetLight, aura.hsv.h || 30, Math.max(25, aura.hsv.s || 80));
+    }
+  };
+
   const renderInspectorCard = (targetLight: GatewayItem) => {
     const zKey = makeZoneKey(targetLight.device);
     const aura = computeLivingAura(targetLight);
@@ -768,10 +783,31 @@ export function SmartLightingStudio() {
       .filter((x) => Boolean(x.hw)) as Array<{ entry: ZoneFixtureEntry; hw: EnrichedCatalogFixture }>;
     const caps = getEffectiveCaps(targetLight, resolvedStack.map((x) => x.hw));
 
+    const zProfInsp = dashHouseOrg.zone_profiles[`${targetLight.device.device_id}:${targetLight.device.group_id}`] || { mode: "rgb_cct", area_id: "" };
+    const hasMultiInsp = stackHasMultiModeController(resolvedStack);
+    const effCaps = hasMultiInsp
+      ? {
+          brightness: true,
+          color: zProfInsp.mode !== "cct" && zProfInsp.mode !== "dimmer",
+          colorTemp: zProfInsp.mode === "rgb_cct" || zProfInsp.mode === "cct",
+        }
+      : caps;
+
+    const inspectorStyle: React.CSSProperties = aura.isOn
+      ? {
+          backgroundImage: `radial-gradient(135% 120% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.04) 68%, transparent 100%)`,
+          borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.62)`,
+          boxShadow: `0 8px 24px -6px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.glowAlpha})`,
+        }
+      : {};
+
     return (
-      <div className="rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+      <div
+        style={inspectorStyle}
+        className="rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden transition-all duration-200"
+      >
         <div style={{ height: "5px", background: aura.isOn ? aura.solidCss : "#94a3b8" }} />
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
@@ -780,23 +816,90 @@ export function SmartLightingStudio() {
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
                 {targetLight.device.alias}
               </h2>
-              <div className="text-[11px] font-semibold text-slate-500">
-                {aura.statusSummary} · {targetLight.device.device_type.toUpperCase()}{" "}
-                {formatHexId(targetLight.device.device_id)} {isZh ? "通道" : "Ch"}
-                {targetLight.device.group_id}
+              <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0 border border-black/15"
+                  style={{ backgroundColor: aura.isOn ? aura.solidCss : "#94a3b8" }}
+                />
+                <span>{aura.statusSummary}</span>
+                <span className="text-slate-400">·</span>
+                <span className="text-[10.5px] text-slate-500">
+                  {targetLight.device.device_type.toUpperCase()} {formatHexId(targetLight.device.device_id)} {isZh ? "通道" : "Ch"}{targetLight.device.group_id}
+                </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setInspectedZoneKey(null)}
-              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
-            >
-              <X size={16} />
-            </button>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Switch
+                checked={aura.isOn}
+                onCheckedChange={(checked) =>
+                  sendZoneCommand(
+                    targetLight,
+                    { state: checked ? "ON" : "OFF" },
+                    { state: checked ? "ON" : "OFF" }
+                  )
+                }
+              />
+              <button
+                type="button"
+                onClick={() => setInspectedZoneKey(null)}
+                className="p-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                title={isZh ? "关闭面板" : "Close Inspector"}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          {/* Explicit WhiteCCT vs RGBColourSat Mode Indicator & 1-Tap Switcher */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/75 dark:bg-slate-900/70 px-2.5 py-1.5">
+            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
+              {isZh ? "发光模式" : "Light Mode"}
+            </span>
+            {effCaps.color && effCaps.colorTemp ? (
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-950 p-0.5 gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => flipZoneColorMode(targetLight, aura, "white")}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
+                    !aura.isRgb
+                      ? "bg-amber-500/25 text-amber-950 dark:text-amber-100 border border-amber-500/45 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  ☀ {isZh ? "白光色温 (White CCT)" : "White CCT"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => flipZoneColorMode(targetLight, aura, "rgb")}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
+                    aura.isRgb
+                      ? "bg-fuchsia-500/25 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  🎨 {isZh ? "全彩饱和 (RGB+Sat)" : "RGB + Sat"}
+                </button>
+              </div>
+            ) : (
+              <span className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold border ${
+                effCaps.color
+                  ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/40"
+                  : effCaps.colorTemp
+                  ? "bg-amber-500/20 text-amber-950 dark:text-amber-100 border-amber-500/40"
+                  : "bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700"
+              }`}>
+                {effCaps.color
+                  ? (isZh ? "🎨 全彩模式 (RGB+Sat)" : "🎨 RGB Color + Sat")
+                  : effCaps.colorTemp
+                  ? (isZh ? "☀ 双色温白光 (White CCT)" : "☀ White CCT")
+                  : (isZh ? "🔅 单色调光 (Dimmer)" : "🔅 Single Dimmer")}
+              </span>
+            )}
           </div>
 
           <div className="space-y-2.5">
-            {caps.color && (
+            {effCaps.color && (
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 p-3 flex flex-col items-center gap-2.5">
                 <div className="w-full flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
                   <span>{isZh ? "2D 色相与饱和度色盘" : "2D Hue & Saturation"}</span>
@@ -823,7 +926,7 @@ export function SmartLightingStudio() {
               </div>
             )}
 
-            {caps.colorTemp && (
+            {effCaps.colorTemp && (
               <TactilePillTrack
                 compact
                 value={targetLight.state.kelvin ?? 50}
@@ -1333,7 +1436,14 @@ export function SmartLightingStudio() {
                 <article
                   key={light.device.id ?? zKey}
                   style={cardStyle}
-                  className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-150 ${
+                  onClick={(e) => {
+                    const el = e.target as HTMLElement;
+                    if (el.closest('button, [role="switch"], input, select, a, [data-no-card-select="1"]')) return;
+                    setInspectedZoneKey(zKey);
+                  }}
+                  className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer ${
+                    isInspected ? "ring-2 ring-rose-500/45 " : "hover:border-slate-300 dark:hover:border-slate-700 "
+                  }${
                     aura.isOn
                       ? "bg-white dark:bg-slate-900"
                       : "bg-slate-50/90 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800/90"
@@ -1344,7 +1454,7 @@ export function SmartLightingStudio() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
                         type="button"
-                        onClick={() => setInspectedZoneKey(isInspected ? null : zKey)}
+                        onClick={() => setInspectedZoneKey(zKey)}
                         title={isZh ? "精细调光与硬件配置" : "Open Zone Inspector"}
                         style={
                           aura.isOn
@@ -1381,17 +1491,47 @@ export function SmartLightingStudio() {
                       <div className="min-w-0">
                         <button
                           type="button"
-                          onClick={() => setInspectedZoneKey(isInspected ? null : zKey)}
+                          onClick={() => setInspectedZoneKey(zKey)}
                           className="text-left font-extrabold text-[13.5px] leading-tight text-slate-900 dark:text-slate-50 hover:text-rose-600 transition truncate block max-w-full cursor-pointer"
                         >
                           {light.device.alias}
                         </button>
-                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex items-center gap-1">
+                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex flex-wrap items-center gap-1">
                           <span
                             className="w-2 h-2 rounded-full shrink-0 border border-black/15"
                             style={{ backgroundColor: aura.isOn ? aura.solidCss : "#94a3b8" }}
                           />
                           <span className="truncate">{aura.statusSummary}</span>
+                          {caps.color && caps.colorTemp ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectedZoneKey(zKey);
+                                flipZoneColorMode(light, aura);
+                              }}
+                              title={isZh ? "点击切换 白光色温 / 全彩RGB 模式" : "Click to switch between White CCT & RGB Color+Sat"}
+                              className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border cursor-pointer transition shrink-0 ${
+                                aura.isRgb
+                                  ? "bg-fuchsia-500/20 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/40 hover:bg-fuchsia-500/30"
+                                  : "bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
+                              }`}
+                            >
+                              {aura.isRgb ? (isZh ? "RGB彩光" : "RGB+Sat") : (isZh ? "白光CCT" : "White CCT")}
+                            </button>
+                          ) : (
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border shrink-0 ${
+                                caps.color
+                                  ? "bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/35"
+                                  : caps.colorTemp
+                                  ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/35"
+                                  : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
+                              }`}
+                            >
+                              {caps.color ? "RGB+Sat" : caps.colorTemp ? "White CCT" : (isZh ? "单色调光" : "Dimmer")}
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"

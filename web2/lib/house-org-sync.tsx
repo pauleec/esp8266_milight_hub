@@ -872,3 +872,5 @@ export const DashboardLinkWizardModal: React.FC<{
     </div>
   );
 };
+
+export { ENRICHED_24GHZ_CATALOG };
