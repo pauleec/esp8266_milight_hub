@@ -1230,6 +1230,75 @@ export function ConsensusGroupMasterTile(props: {
                   ? `${consensus.level}% · H${consensus.h}° · S${consensus.s}%`
                   : `${consensus.level}% · ${consensus.kelvinLabelK}K`}
               </span>
+            
+              {/* Mode Pill (`RGB+Sat` / `White CCT` / `✨ M1–M9`) matching Individual Zone Tiles — Clickable to flip Group Mode! */}
+              {grpModeSpec ? (
+                <button
+                  type="button"
+                  data-group-mode-pill="scene"
+                  onClick={() =>
+                    supportsCct
+                      ? onApplyGroupCommand(
+                          { state: "ON", kelvin: consensus.kelvin ?? 50 },
+                          { state: "ON", kelvin: consensus.kelvin ?? 50, color_mode: "color_temp", bulb_mode: "white" }
+                        )
+                      : undefined
+                  }
+                  title={isZh ? "当前为硬件动态模式（点击切回白光）" : "Running hardware dynamic mode (click to switch to White CCT)"}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-fuchsia-400/70 bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-100 cursor-pointer hover:bg-fuchsia-500/25 transition leading-none shrink-0"
+                >
+                  ✨ {grpModeSpec.code}
+                </button>
+              ) : consensus.isRgb ? (
+                <button
+                  type="button"
+                  data-group-mode-pill="rgb"
+                  onClick={() => {
+                    if (!supportsCct) return;
+                    const kv = typeof consensus.kelvin === "number" ? consensus.kelvin : 50;
+                    onApplyGroupCommand(
+                      { state: "ON", kelvin: kv },
+                      { state: "ON", kelvin: kv, color_mode: "color_temp", bulb_mode: "white" }
+                    );
+                  }}
+                  title={
+                    supportsCct
+                      ? isZh
+                        ? "当前为彩光模式 · 点击将整组切换为色温白光"
+                        : "RGB Color + Sat mode · Click to switch group to White CCT"
+                      : undefined
+                  }
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-fuchsia-300 dark:border-fuchsia-800 bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-200 cursor-pointer hover:bg-fuchsia-500/25 transition leading-none shrink-0"
+                >
+                  {isZh ? "彩光 RGB+Sat" : "RGB+Sat"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-group-mode-pill="cct"
+                  onClick={() => {
+                    if (!supportsColor) return;
+                    const h = consensus.h || 30;
+                    const s = Math.max(25, consensus.s || 80);
+                    const c = consensus.rgb;
+                    onApplyGroupCommand(
+                      { state: "ON", color: c },
+                      { state: "ON", color_mode: "rgb", bulb_mode: "color" },
+                      { h, s }
+                    );
+                  }}
+                  title={
+                    supportsColor
+                      ? isZh
+                        ? "当前为色温白光模式 · 点击将整组切换为 RGB 彩光"
+                        : "White CCT mode · Click to switch group to RGB+Sat"
+                      : undefined
+                  }
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-amber-300/90 dark:border-amber-700 bg-amber-500/15 text-amber-950 dark:text-amber-200 cursor-pointer hover:bg-amber-500/25 transition leading-none shrink-0"
+                >
+                  {isZh ? "色温白光" : "White CCT"}
+                </button>
+              )}
             </>
           ) : isDiverged ? (
             <span
