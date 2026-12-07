@@ -285,11 +285,30 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
           }
         }
       }}
+      tabIndex={0}
+      role="slider"
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={Math.round(value)}
+      onKeyDown={(e) => {
+        const step = Math.max(1, Math.round(max * 0.05));
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const next = Math.min(max, Math.round(value + step));
+          onChange(next);
+          onCommitFinal?.(next);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = Math.max(0, Math.round(value - step));
+          onChange(next);
+          onCommitFinal?.(next);
+        }
+      }}
       data-no-card-select="1"
       style={{ background: trackBackground, touchAction: "none" }}
       className={`relative ${
-        compact ? "h-9 sm:h-7" : "h-10 sm:h-8"
-      } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner`}
+        compact ? "h-9 sm:h-7.5" : "h-10 sm:h-8.5"
+      } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500`}
     >
       {thumbMode === "fill" ? (
         <div
@@ -1585,6 +1604,9 @@ export function SmartLightingStudio() {
 
   const visibleDashboardGroups = allDashboardGroups.filter((g) => {
     if (studioAreaId === "all") return true;
+    if (studioAreaId.startsWith("custom:")) {
+      return g.kind === "custom" && `custom:${g.customDef?.id}` === studioAreaId;
+    }
     if (g.kind === "area") return g.areaId === studioAreaId;
     if (g.kind === "custom") {
       return g.members.some(
@@ -1736,8 +1758,8 @@ export function SmartLightingStudio() {
                 <span>
                   {isUni
                     ? isZh
-                      ? `同步一致 · ${consensus.level}%`
-                      : `Synced · ${consensus.level}%`
+                      ? `${grpSw.name} · ${consensus.level}%`
+                      : `${grpSw.name} · ${consensus.level}%`
                     : consensus.status === "diverged"
                     ? isZh
                       ? `状态不一 · ${consensus.onCount}/${consensus.totalCount} 开启`
@@ -2057,8 +2079,13 @@ export function SmartLightingStudio() {
     );
   };
 
+  const activeCustomFilterGrp = studioAreaId.startsWith("custom:")
+    ? (dashHouseOrg.custom_groups || []).find((cg) => `custom:${cg.id}` === studioAreaId) || null
+    : null;
   const areaFilteredLights = studioAreaId === "all"
     ? lights
+    : activeCustomFilterGrp
+    ? lights.filter((l) => (activeCustomFilterGrp.member_keys || []).includes(makeZoneKey(l.device)))
     : lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === studioAreaId);
   const activeDashArea = studioAreaId !== "all" ? dashHouseOrg.areas.find((a) => a.id === studioAreaId) || null : null;
   const activeDashTheme = activeDashArea ? AREA_ACCENT_THEMES[(activeDashArea.accent as AreaAccentKey) || "sky"] : null;
@@ -2248,11 +2275,11 @@ export function SmartLightingStudio() {
             <button
               type="button"
               onClick={() => setStudioAreaId("all")}
-              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
               }`}
             >
-              {isZh ? "全部区域" : "All Areas"} · {formatZoneCountLabel(lights.length, isZh)}
+              {isZh ? "全部群组与分区" : "All Groups"} · {formatZoneCountLabel(lights.length, isZh)}
             </button>
             {dashHouseOrg.areas.map((ar) => {
               const zCnt = lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id).length;
@@ -2301,14 +2328,50 @@ export function SmartLightingStudio() {
           ))}
         </div>
       ) : (
-        <div className={`grid gap-3.5 items-start ${inspectedLight ? "grid-cols-1 lg:grid-cols-[1fr_330px]" : "grid-cols-1"}`}>
-          <section
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 262px), 1fr))",
-              gap: "12px",
-            }}
+        <div className="rounded-2xl border border-slate-200/85 dark:border-slate-800/90 bg-white/55 dark:bg-slate-950/45 backdrop-blur-md p-2.5 sm:p-3.5 shadow-xs">
+          <div
+            className={`grid gap-3.5 items-start ${
+              inspectedLight || inspectedGroup
+                ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_344px] xl:grid-cols-[minmax(0,1fr)_368px]"
+                : "grid-cols-1"
+            }`}
           >
+            <div className="space-y-4 min-w-0">
+              {/* SECTION A: DEDICATED LIGHT GROUPS COMMAND DECK (Visually Separated from Individual Zones!) */}
+              {visibleDashboardGroups.length > 0 && (
+                <section className="rounded-2xl border border-indigo-200/75 dark:border-indigo-900/55 bg-gradient-to-br from-indigo-500/[0.05] via-slate-500/[0.02] to-sky-500/[0.04] p-2.5 sm:p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-indigo-600 text-white shadow-2xs">
+                        <Layers size={12} />
+                      </span>
+                      <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                        {isZh ? "灯光群组总控" : "Light Groups"}
+                      </h2>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        · {visibleDashboardGroups.length} {isZh ? "个群组（同步暴露至 Siri / Alexa）" : "groups (synced to Siri & Alexa)"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCustomGroup(null);
+                        setCustomGroupModalOpen(true);
+                      }}
+                      className="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus size={12} />
+                      {isZh ? "新建群组" : "New Group"}
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 272px), 1fr))",
+                      gap: "12px",
+                    }}
+                  >
             {visibleDashboardGroups.map((grp) => {
               const gKey = grp.key;
               const gMode: TrackMode = groupTrackMode[gKey] || "bri";
@@ -2336,24 +2399,27 @@ export function SmartLightingStudio() {
                       .map((other) => ({ groupKey: other.key, label: isZh ? other.titleZh : other.titleEn }))
                   : [];
 
+              const tileGrpSwatch = describeLiveLightSwatch({
+                isOn: consensus.onCount > 0,
+                level: consensus.level || 80,
+                hsv: { h: consensus.h, s: consensus.s },
+                isRgb: consensus.isRgb,
+                cct: kelvinToRgbAndLabel(consensus.kelvin),
+                rgb: consensus.rgb,
+                solidCss: `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})`,
+                surfaceAlpha: "0.18",
+                glowAlpha: "0.35",
+                statusSummary: "",
+              });
+
               return (
                 <ConsensusGroupMasterTile
                   key={gKey}
                   groupKey={gKey}
-                  badgeEn={grp.badgeEn}
-                  badgeZh={grp.badgeZh}
                   titleEn={grp.titleEn}
                   titleZh={grp.titleZh}
-                  subtitleEn={
-                    consensus.status === "unified_on"
-                      ? `Unified across all ${grp.members.length} zones`
-                      : `Controls ${grp.members.length} zones · click for wheel & modes`
-                  }
-                  subtitleZh={
-                    consensus.status === "unified_on"
-                      ? `全组 ${grp.members.length} 个分区同步一致`
-                      : `联动 ${grp.members.length} 个分区 · 点击打开色盘精调`
-                  }
+                  swatchName={tileGrpSwatch.name}
+                  swatchFillCss={tileGrpSwatch.fillCss}
                   isZh={isZh}
                   isInspected={inspectedGroupKey === gKey}
                   onInspectToggle={() => {
@@ -2496,6 +2562,31 @@ export function SmartLightingStudio() {
                 />
               );
             })}
+                  </div>
+                </section>
+              )}
+
+              {/* SECTION B: INDIVIDUAL LIGHTING ZONES */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <LampCeiling size={14} className="text-rose-600 dark:text-rose-400" />
+                    <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                      {isZh ? "独立灯光分区" : "Lighting Zones"}
+                    </h2>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      · {formatZoneCountLabel(areaFilteredLights.length, isZh)}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 268px), 1fr))",
+                    gap: "12px",
+                  }}
+                >
             {areaFilteredLights.map((light) => {
               const zKey = makeZoneKey(light.device);
               const isInspected = inspectedZoneKey === zKey;
@@ -2619,7 +2710,7 @@ export function SmartLightingStudio() {
                         <button
                           type="button"
                           onClick={() => setInspectedZoneKey(zKey)}
-                          className="text-left font-extrabold text-[13.5px] leading-tight text-slate-900 dark:text-slate-50 hover:text-rose-600 transition truncate block max-w-full cursor-pointer"
+                          className="text-left font-extrabold text-[14px] leading-snug text-slate-900 dark:text-slate-50 hover:text-rose-600 transition line-clamp-2 break-words block max-w-full cursor-pointer"
                         >
                           {light.device.alias}
                         </button>
@@ -2953,7 +3044,7 @@ export function SmartLightingStudio() {
                             onChange={(e) => setDashZoneProfile(light.device.device_id, light.device.group_id, { area_id: e.target.value })}
                             className="h-7 flex-1 min-w-0 py-0 pl-2 pr-6 leading-tight rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[10.5px] font-bold cursor-pointer truncate"
                           >
-                            <option value="">{isZh ? "未分配区域" : "Unassigned"}</option>
+                            <option value="">{isZh ? "未分配群组" : "No Group"}</option>
                             {dashHouseOrg.areas.map((ar) => (
                               <option key={ar.id} value={ar.id}>{localizeAreaName(ar, isZh)}</option>
                             ))}
@@ -3004,18 +3095,21 @@ export function SmartLightingStudio() {
                 </article>
               );
             })}
-          </section>
+                </div>
+              </section>
+            </div>
 
-          {/* Desktop Docked Inspector (lg and up) — Supports BOTH Single Zone & Group Master Tiles! */}
-          {(inspectedLight || inspectedGroup) && (
-            <aside className="hidden lg:block lg:sticky lg:top-3">
-              {inspectedLight
-                ? renderInspectorCard(inspectedLight)
-                : inspectedGroup
-                ? renderGroupInspectorCard(inspectedGroup)
-                : null}
-            </aside>
-          )}
+            {/* Desktop / Big-TV Right-Docked Inspector (Fits seamlessly inside the unified Studio Frame!) */}
+            {(inspectedLight || inspectedGroup) && (
+              <aside className="hidden lg:block lg:sticky lg:top-3">
+                {inspectedLight
+                  ? renderInspectorCard(inspectedLight)
+                  : inspectedGroup
+                  ? renderGroupInspectorCard(inspectedGroup)
+                  : null}
+              </aside>
+            )}
+          </div>
         </div>
       )}
 
