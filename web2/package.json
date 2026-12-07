@@ -8,10 +8,12 @@
     "build": "cross-env BROWSERSLIST_IGNORE_OLD_DATA=1 NODE_ENV=production node build.mjs && cross-env BROWSERSLIST_IGNORE_OLD_DATA=1 NODE_ENV=production node inline.js",
     "build-dev": "cross-env BROWSERSLIST_IGNORE_OLD_DATA=1 NODE_ENV=development node build.mjs && cross-env BROWSERSLIST_IGNORE_OLD_DATA=1 NODE_ENV=development node inline.js",
     "watch": "nodemon -w src -w components -w api -w inline.js -w lib -e js,jsx,ts,tsx --exec \"npm run build-dev\"",
-    "serve": "http-server dist"
+    "serve": "http-server dist",
+    "verify:contracts": "node scripts/verify-studio-contracts.mjs",
+    "prebuild": "node scripts/verify-studio-contracts.mjs"
   },
   "author": "",
-  "license": "ISC",
+  "license": "GPL-3.0-or-later",
   "devDependencies": {
     "@tailwindcss/forms": "^0.5.9",
     "@types/lodash": "^4.17.12",

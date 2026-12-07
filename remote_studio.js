@@ -1,3 +1,10 @@
+/*!
+ * Smart Spaces Suite — Mi-Light / MiBoxer Capacitive Stencil Studio & Catalog
+ * Copyright (C) 2025-2026 Paul Craton (You-Automate)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+// [MLRS_OUTER_CLOSURE_GUARD_V1]
+;(function() {
 // [MLRS_NLS_I18N_START]
 ;(function mlrsRuntimeInit(root, DICTS) {
   if (root.MLRS_I18N && root.MLRS_I18N.__v === 2) return;
@@ -278,6 +285,22 @@
         touch-action: none !important;
       }
       .mlrs-lifecycle-bar { display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap; }
+
+      /* [MLRS_RESPONSIVE_MOBILE_TABLET_V1] */
+      @media (max-width: 1080px) {
+        .mlrs-modal { width: 98vw !important; height: 96vh !important; max-height: 96vh !important; border-radius: 12px !important; }
+        .mlrs-body { display: flex !important; flex-direction: column !important; overflow-y: auto !important; gap: 10px !important; padding: 10px !important; }
+        .mlrs-body > .mlrs-col { width: 100% !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; border: 1px solid var(--mlrs-border) !important; border-radius: 10px !important; order: 2; }
+        .mlrs-body > div:nth-child(2) { order: 1; min-height: 320px !important; width: 100% !important; }
+        #mlrsCanvasStage svg { max-height: 44vh !important; width: auto !important; margin: 0 auto !important; }
+        .mlrs-hdr, .mlrs-subhdr, .mlrs-ftr { flex-wrap: wrap !important; gap: 6px !important; padding: 8px 10px !important; }
+      }
+      @media (max-width: 640px) {
+        .mlrs-modal { width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important; margin: 0 !important; }
+        #mlrsCanvasStage svg { max-height: 38vh !important; }
+        .mlrs-btn { min-height: 32px; }
+      }
+
       .mlrs-relay-box { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:6px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.35); font-size:11.5px; }
     `;
     document.head.appendChild(st);
@@ -3342,15 +3365,51 @@
               <div class="mlrs-sec-title" style="margin-bottom:6px">3. Selected Slot: <code style="padding:2px 6px;border-radius:4px;background:var(--mlrs-muted);border:1px solid var(--mlrs-border)">${selectedPadKey}</code></div>
               ${(() => {
                 const surfMap = { hue_ring: 'hue_ring', hue: 'hue_ring', sat_bar: 'sat_bar', saturation: 'sat_bar', bri_bar: 'bri_bar', brightness: 'bri_bar', cct_bar: 'cct_bar', kelvin: 'cct_bar' };
-                const targetSurf = surfMap[selectedPadKey];
-                if (targetSurf && tz[targetSurf] && !tz[targetSurf].enabled) {
-                  return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid var(--mlrs-primary)">
-                    <div style="font-size:11.5px;font-weight:700;margin-bottom:4px">Continuous Touch Surface Selected</div>
-                    <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-bottom:7px">Split this surface into 2–8 discrete buttons or custom <b>X% → Y% variable sliders</b>:</div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="mlrs-btn primary" id="mlrsQuickSplitSlider" data-surf="${targetSurf}">⚡ Split as Variable Sliders</button>
-                      <button type="button" class="mlrs-btn" id="mlrsQuickSplitBtn" data-surf="${targetSurf}">Split as Tap/Hold Buttons</button>
+                let targetSurf = surfMap[selectedPadKey];
+                if (!targetSurf) {
+                  const mSeg = String(selectedPadKey || '').match(/^(hue|cct|sat|bri)_seg_(\d+)$/);
+                  if (mSeg) targetSurf = mSeg[1] === 'hue' ? 'hue_ring' : `${mSeg[1]}_bar`;
+                }
+                if (targetSurf && tz[targetSurf]) {
+                  const sc = tz[targetSurf];
+                  const surfSlot = panelSurfaces.find(ps => ps.surf === targetSurf);
+                  const isRing = Boolean(surfSlot && surfSlot.type === 'ring');
+                  const maxSeg = isRing ? 8 : 6;
+                  const segPref = targetSurf === 'hue_ring' ? 'hue_seg_' : targetSurf === 'cct_bar' ? 'cct_seg_' : targetSurf === 'sat_bar' ? 'sat_seg_' : 'bri_seg_';
+                  const surfNice = isRing ? '360° Touch Ring' : targetSurf === 'sat_bar' ? 'Left Touch Bar' : targetSurf === 'bri_bar' ? 'Dimmer Bar' : 'Touch Strip';
+                  const rawSlotKey = (surfSlot && surfSlot.key) || targetSurf;
+                  if (!sc.enabled) {
+                    return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid var(--mlrs-primary);background:rgba(2,132,199,0.05)">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px">
+                        <span style="font-size:11.5px;font-weight:800">🎛️ ${surfNice} — Single Continuous Slider</span>
+                      </div>
+                      <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:7px">Keep as 1 full-length slider below, or split into independent sliders / buttons:</div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="mlrs-btn primary" id="mlrsQuickSplitSlider" data-surf="${targetSurf}">⚡ Split into ${isRing ? 3 : 2} Sliders</button>
+                        <button type="button" class="mlrs-btn" id="mlrsQuickSplitBtn" data-surf="${targetSurf}">🔘 Split into ${isRing ? 4 : 2} Buttons</button>
+                      </div>
+                    </div>`;
+                  }
+                  const curN = Math.max(2, Math.min(maxSeg, Number(sc.segments || 2)));
+                  let segTabs = '';
+                  for (let si = 1; si <= curN; si++) {
+                    const pk = `${segPref}${si}`;
+                    const pLbl = (draft.pads && draft.pads[pk] && draft.pads[pk].label) ? draft.pads[pk].label : `#${si}`;
+                    const isSel = selectedPadKey === pk;
+                    segTabs += `<button type="button" class="mlrs-btn ${isSel ? 'active-tab' : ''}" data-jump-pad="${pk}" style="padding:3px 8px;font-size:11px;font-weight:700">${si}: ${pLbl}</button>`;
+                  }
+                  return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0284c7;background:rgba(2,132,199,0.05)">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+                      <span style="font-size:11.5px;font-weight:800">🎛️ ${surfNice} — Split Surface</span>
+                      <div style="display:flex;align-items:center;gap:5px">
+                        <select class="mlrs-select" id="mlrsUnifiedSegCount" data-surf="${targetSurf}" style="width:auto;padding:2px 6px;font-size:11px;font-weight:700">
+                          ${Array.from({ length: maxSeg - 1 }, (_, k) => k + 2).map(n => `<option value="${n}" ${curN === n ? 'selected' : ''}>${n} Zones / Slices</option>`).join('')}
+                        </select>
+                        <button type="button" class="mlrs-btn" id="mlrsUnsplitSurfBtn" data-surf="${targetSurf}" data-rawslot="${rawSlotKey}" style="padding:2px 7px;font-size:10.5px" title="Merge back into 1 continuous bar/ring">↺ Unsplit</button>
+                      </div>
                     </div>
+                    <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:5px">Select which split section you are configuring below:</div>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">${segTabs}</div>
                   </div>`;
                 }
                 return '';
@@ -3368,18 +3427,21 @@
                 if (!supportsSlider && curPad.segmentMode === 'slider') { curPad.segmentMode = 'button'; }
                 const effMode = isUnsplitBar
                   ? (curPad.segmentMode || 'slider')
-                  : ((isSegSlot && curPad.segmentMode === 'slider') ? 'slider' : (curMf.enabled ? 'multistep' : 'button'));
+                  : ((isSegSlot && curPad.segmentMode === 'slider') ? 'slider' : (curMf.enabled ? 'multistep' : (curPad.segmentMode === 'toggle' ? 'toggle' : 'button')));
                 return `
                 <div class="mlrs-box-sub" id="mlrsTourStepBehaviour" style="margin-bottom:10px">
                   <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Slot Function &amp; Touch Behaviour</label>
                   <div style="display:grid;grid-template-columns:${supportsSlider ? '1fr 1fr 1fr' : '1fr 1fr'};gap:5px;margin-bottom:7px">
-                    <button type="button" class="mlrs-btn ${effMode === 'button' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="button">🔘 Tap</button>
-                    <button type="button" class="mlrs-btn ${effMode === 'toggle' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="toggle">🔀 Toggle</button>
+                    <button type="button" class="mlrs-btn ${effMode === 'button' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="button" title="Clean icon + label (no switch graphic)">🔘 Clean Pad</button>
+                    <button type="button" class="mlrs-btn ${effMode === 'toggle' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="toggle" title="Draws an ON/OFF switch pill badge below the label">🔀 Switch Icon</button>
                     <button type="button" class="mlrs-btn ${effMode === 'multistep' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="multistep">🔢 Step Cycle</button>
                     ${supportsSlider ? `<button type="button" class="mlrs-btn ${effMode === 'slider' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="slider">🎚️ ${isUnsplitBar ? 'Slider &amp; Arrows' : 'X–Y% Slider'}</button>` : ''}
                   </div>
                   ${effMode === 'button' ? `
-                    <div style="font-size:11px;color:var(--mlrs-muted-fg);line-height:1.38">Standard button pad (<b>1× Tap</b>, <b>2× Double</b>, <b>Hold</b>). Save stencil below to bind any HA/Homebridge entity in the Visual Mapper.</div>
+                    <div style="font-size:11px;color:var(--mlrs-muted-fg);line-height:1.38">Clean button pad (icon + text only, no switch graphic). Works with Tap, Toggle, or Hub Zone Plumbing.</div>
+                  ` : ''}
+                  ${effMode === 'toggle' ? `
+                    <div style="font-size:11px;color:var(--mlrs-muted-fg);line-height:1.38">Draws an <b>ON/OFF switch pill icon</b> underneath the button label. Click <b>🔘 Clean Pad</b> above to hide the switch graphic!</div>
                   ` : ''}
                   ${effMode === 'multistep' ? `
                     <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-bottom:6px">Short tap steps <b>1 → N</b> (e.g. Fan Speed / Blind Pos); <b>Long Hold</b> toggles OFF.</div>
@@ -3442,7 +3504,14 @@
                   <div style="grid-column:1 / -1;margin-top:2px;padding-top:6px;border-top:1px dashed var(--mlrs-border)">
                     <label style="display:block;margin-bottom:4px;font-size:11px;font-weight:700;color:#0284c7">Slider Visual Graphic Overlay (Wordless Scale)</label>
                     <select class="mlrs-select" id="mlrsSegGraphic" style="font-weight:600">
-                      ${Object.entries(Cat.SLIDER_GRAPHICS || { none: { name: 'None (Clean Track & Arrows Only)' } }).map(([gk, gv]) => `<option value="${gk}" ${(curPad.sliderGraphic || 'none') === gk ? 'selected' : ''}>${gv.name}</option>`).join('')}
+                      ${(() => {
+                        const LIGHTING_KEYS = new Set(['none', 'brightness', 'saturation', 'cct', 'hue']);
+                        const isHubLighting = Boolean(opts && opts.lightingOnly);
+                        return Object.entries(Cat.SLIDER_GRAPHICS || { none: { name: 'None (Clean Track & Arrows Only)' } })
+                          .filter(([gk]) => !isHubLighting || LIGHTING_KEYS.has(gk) || curPad.sliderGraphic === gk)
+                          .map(([gk, gv]) => `<option value="${gk}" ${(curPad.sliderGraphic || 'none') === gk ? 'selected' : ''}>${gv.name}</option>`)
+                          .join('');
+                      })()}
                     </select>
                   </div>
                     </div>
@@ -3451,6 +3520,57 @@
                 </div>`;
               })()}
 
+
+                ${(() => {
+                  const aliases = Array.isArray(backdrop._hubAliases) ? backdrop._hubAliases : [];
+                  const hp = curPad.hubPlumb || { fn: 'default', targets: [] };
+                  const curFn = hp.fn || 'default';
+                  const selSet = new Set((hp.targets || []).map(t => `${t.device_id}:${t.group_id}`));
+                  const isB0Family = /^B0/i.test(String(baseModel.id || ''));
+                  return `
+                  <div class="mlrs-box-sub" id="mlrsHubPlumbBox" style="margin-bottom:10px;border-left:3px solid #ec4899;background:rgba(236,72,153,0.04)">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap">
+                      <label style="font-size:11.5px;font-weight:800;margin:0;color:#db2777">⚡ Hub Local Zone Plumber (Zero-Broker RF)</label>
+                      ${isB0Family ? `<button type="button" class="mlrs-btn" id="mlrsLoadB0ConsolePreset" style="padding:2px 7px;font-size:10px;font-weight:700;border-color:#ec4899;color:#db2777" title="One-click load: 8 Zone Toggles + Down/Up Bri + 3-Way Hue + Down/Up Sat">✨ Load 8-Zone Console Preset</button>` : ''}
+                    </div>
+                    <div style="margin-bottom:6px">
+                      <label style="font-size:10.5px;font-weight:600;display:block;margin-bottom:3px">When <code>${selectedPadKey}</code> is touched, Hub sends:</label>
+                      <select class="mlrs-select" id="mlrsHubPlumbFn" style="font-weight:700">
+                        <option value="default" ${curFn === 'default' ? 'selected' : ''}>— Default Remote Behaviour (No Override) —</option>
+                        <option value="toggle" ${curFn === 'toggle' ? 'selected' : ''}>🔀 Stateful Toggle ON ⇄ OFF (Selected Zones)</option>
+                        <option value="on" ${curFn === 'on' ? 'selected' : ''}>💡 Turn ON</option>
+                        <option value="off" ${curFn === 'off' ? 'selected' : ''}>🌙 Turn OFF</option>
+                        <option value="white" ${curFn === 'white' ? 'selected' : ''}>☀️ Pure White Mode</option>
+                        <option value="night" ${curFn === 'night' ? 'selected' : ''}>🌌 Nightlight Mode (1%)</option>
+                        <option value="step_bri" ${curFn === 'step_bri' ? 'selected' : ''}>🔢 Step-Cycle Brightness (Off → 100%)</option>
+                        <option value="brightness" ${curFn === 'brightness' ? 'selected' : ''}>🔆 Condensed Brightness Sub-Slider (X→Y%)</option>
+                        <option value="hue" ${curFn === 'hue' ? 'selected' : ''}>🎨 Condensed Color Hue Sub-Arc (0→360°)</option>
+                        <option value="saturation" ${curFn === 'saturation' ? 'selected' : ''}>💧 Condensed Color Saturation (0% = White)</option>
+                        <option value="cct" ${curFn === 'cct' ? 'selected' : ''}>🌡️ Condensed White CCT (Warm → Cool)</option>
+                      </select>
+                    </div>
+                    ${curFn !== 'default' ? `
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">
+                        <button type="button" class="mlrs-btn" data-plumb-quick="down" style="padding:1px 6px;font-size:10px">Downstairs</button>
+                        <button type="button" class="mlrs-btn" data-plumb-quick="up" style="padding:1px 6px;font-size:10px">Upstairs</button>
+                        <button type="button" class="mlrs-btn" data-plumb-quick="out" style="padding:1px 6px;font-size:10px">Outside</button>
+                        <button type="button" class="mlrs-btn" data-plumb-quick="all" style="padding:1px 6px;font-size:10px">All</button>
+                        <button type="button" class="mlrs-btn" data-plumb-quick="none" style="padding:1px 6px;font-size:10px">Clear</button>
+                      </div>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;max-height:132px;overflow-y:auto;padding:4px;border-radius:6px;border:1px solid var(--mlrs-border);background:var(--mlrs-bg)">
+                        ${aliases.length > 0 ? aliases.map(a => {
+                          const k = `${a.device_id}:${a.group_id}`;
+                          const chk = selSet.has(k) ? 'checked' : '';
+                          return `<label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${a.alias} (Z${a.group_id})">
+                            <input type="checkbox" data-plumb-target="${k}" data-dev="${a.device_id}" data-type="${a.device_type}" data-grp="${a.group_id}" data-lbl="${a.alias.replace(/"/g, '&quot;')}" ${chk}/>
+                            <span style="overflow:hidden;text-overflow:ellipsis">${a.alias}</span>
+                          </label>`;
+                        }).join('') : `<div style="grid-column:1/-1;font-size:10.5px;color:var(--mlrs-muted-fg)">Loading Hub zones from /aliases…</div>`}
+                      </div>
+                    ` : `<div style="font-size:10.5px;color:var(--mlrs-muted-fg);line-height:1.35">Remap this button, split bar half, or wheel slice onto any Hub zone(s) or group!</div>`}
+                  </div>`;
+                })()}
+
               <div id="mlrsTourStepTypography">
               <div class="mlrs-field" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div>
@@ -3458,8 +3578,14 @@
                   <input type="text" class="mlrs-input" id="mlrsPadLabel" placeholder="e.g. Blinds, Living" value="${curPad.label !== undefined ? curPad.label : ''}"/>
                 </div>
                 <div>
-                  <label>Sub-Label (Line 2)</label>
-                  <input type="text" class="mlrs-input" id="mlrsPadSub" placeholder="Auto (X→Y% / Hold) or custom" value="${curPad.sublabel !== undefined ? curPad.sublabel : ''}"/>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:3px">
+                    <label style="margin:0">Sub-Label (Line 2)</label>
+                    ${(() => {
+                      const isNone = Boolean(curPad.hideSublabel || /^(none|off|-)$/i.test(String(curPad.sublabel || '').trim()));
+                      return `<button type="button" class="mlrs-btn ${isNone ? 'active-tab' : ''}" id="mlrsToggleHideSubBtn" style="padding:1px 6px;font-size:9.5px;font-weight:700" title="Hide or restore Line 2 sub-label (such as 0→100%)">${isNone ? '🚫 Hidden (Click for Auto)' : '🚫 None'}</button>`;
+                    })()}
+                  </div>
+                  <input type="text" class="mlrs-input" id="mlrsPadSub" placeholder="${curPad.hideSublabel ? 'Hidden (type to override)' : 'Auto (0→100%) or custom'}" value="${(curPad.hideSublabel || curPad.sublabel === 'none') ? '' : (curPad.sublabel !== undefined ? curPad.sublabel : '')}"/>
                 </div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;padding-top:5px;border-top:1px dashed var(--mlrs-border)">
@@ -3619,7 +3745,8 @@
           onAction: (act, val, z, customMsg, meta) => {
             const isSliderEv = (meta && meta.gesture === 'slider') || /^(brightness|level|kelvin|color_temp|temperature|saturation|hue)$/i.test(String(act || ''));
             const padIdEv = (meta && meta.padKey) || selectedPadKey;
-            const linked = isSlotLinkedToDevice(opts, padIdEv, act, z);
+            const hasLocalPlumb = Boolean(draft.pads && draft.pads[padIdEv] && draft.pads[padIdEv].hubPlumb && (draft.pads[padIdEv].hubPlumb.targets || []).length > 0);
+            const linked = hasLocalPlumb || isSlotLinkedToDevice(opts, padIdEv, act, z);
             if (mode === 'test' && isSliderEv && !linked) {
               const warnMsg = `⚠️ Slider "${padIdEv}" (${act}=${val}) is not linked to a device yet — map it in the Visual / Real-World Mapper to drive hardware.`;
               lastTestReadout = warnMsg;
@@ -3641,6 +3768,55 @@
                 b.style.color = '';
               }
             }
+            const pKeyTest = (meta && meta.padKey) || act;
+            const livePad = (draft && draft.pads && draft.pads[pKeyTest]) || null;
+            const liveHp = livePad && livePad.hubPlumb;
+            if (liveHp && liveHp.fn && liveHp.fn !== 'default' && Array.isArray(liveHp.targets) && liveHp.targets.length > 0) {
+              const fn = liveHp.fn;
+              let bodyObj = null;
+              if (fn === 'toggle') {
+                liveToggleMem[pKeyTest] = !liveToggleMem[pKeyTest];
+                bodyObj = { status: liveToggleMem[pKeyTest] ? 'ON' : 'OFF' };
+              } else if (fn === 'on') {
+                liveToggleMem[pKeyTest] = true;
+                bodyObj = { status: 'ON' };
+              } else if (fn === 'off') {
+                liveToggleMem[pKeyTest] = false;
+                bodyObj = { status: 'OFF' };
+              } else if (fn === 'white') {
+                bodyObj = { status: 'ON', command: 'set_white' };
+              } else if (fn === 'night') {
+                bodyObj = { command: 'night_mode' };
+              } else if (fn === 'brightness') {
+                bodyObj = { status: 'ON', level: Math.max(0, Math.min(100, Math.round(Number(val ?? 100)))) };
+              } else if (fn === 'hue') {
+                const hDeg = Number(val ?? 0) > 100 ? Math.round(Number(val)) % 360 : Math.round((Math.max(0, Math.min(100, Number(val ?? 0))) * 359) / 100);
+                bodyObj = { status: 'ON', hue: hDeg };
+              } else if (fn === 'saturation') {
+                const sPct = Math.max(0, Math.min(100, Math.round(Number(val ?? 100))));
+                bodyObj = sPct <= 3 ? { status: 'ON', command: 'set_white' } : { status: 'ON', saturation: sPct };
+              } else if (fn === 'cct') {
+                const cPct = Math.max(0, Math.min(100, Math.round(Number(val ?? 50))));
+                bodyObj = { status: 'ON', temperature: cPct };
+              }
+              if (bodyObj) {
+                liveHp.targets.forEach(t => {
+                  const devId = Number(t.device_id);
+                  const rType = t.remote_type || 'fut089';
+                  const grpId = Number(t.group_id ?? 1);
+                  if (devId > 0) {
+                    fetch(`${hubBase || ''}/gateways/${devId}/${rType}/${grpId}`, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(bodyObj)
+                    }).catch(() => {});
+                  }
+                });
+                const bEl = backdrop.querySelector('#mlrsTestBanner');
+                if (bEl) bEl.textContent = `⚡ Live Plumbed TX [${pKeyTest} -> ${liveHp.targets.length} zone(s)]: ${JSON.stringify(bodyObj)}`;
+                return;
+              }
+            }
             if (typeof opts.onTestAction === 'function') opts.onTestAction(act, val, z, meta);
           }
         });
@@ -3656,6 +3832,25 @@
       backdrop.querySelector('#mlrsModeEdit').onclick = () => { mode = 'edit'; renderModal(); };
       backdrop.querySelector('#mlrsModeTest').onclick = () => { mode = 'test'; lastTestReadout = 'Tap any multi-function device button to cycle steps (1→6), or Hold 0.6s to toggle ON/OFF!'; renderModal(); };
       backdrop.querySelector('#mlrsCloseBtn').onclick = () => backdrop.remove();
+      if (!Array.isArray(backdrop._hubAliases) && !backdrop._hubAliasesLoading) {
+        backdrop._hubAliasesLoading = true;
+        fetch(`${hubBase || ''}/aliases`)
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const rawList = Array.isArray(data) ? data : (Array.isArray(data && data.aliases) ? data.aliases : []);
+            backdrop._hubAliases = rawList
+              .filter(a => a && a.alias && a.device_id)
+              .map(a => ({
+                id: a.id,
+                alias: String(a.alias),
+                device_id: Number(a.device_id),
+                device_type: String(a.device_type || 'fut089'),
+                group_id: Number(a.group_id ?? 1)
+              }));
+            renderModal();
+          })
+          .catch(() => {});
+      }
       const cleanClose = () => {
         document.removeEventListener('fullscreenchange', onFsChange);
         if (document.fullscreenElement === backdrop && document.exitFullscreen) {
@@ -3834,6 +4029,144 @@
       }
       backdrop.querySelector('#mlrsCancelBtn').onclick = () => backdrop.remove();
 
+      const plumbFnEl = backdrop.querySelector('#mlrsHubPlumbFn');
+      if (plumbFnEl) {
+        plumbFnEl.onchange = (e) => {
+          const p = ensurePad();
+          const nextFn = e.target.value;
+          if (nextFn === 'default') {
+            delete p.hubPlumb;
+          } else {
+            p.hubPlumb = Object.assign({ fn: nextFn, targets: [] }, p.hubPlumb || {}, { fn: nextFn });
+            if (['brightness', 'hue', 'saturation', 'cct'].includes(nextFn) && supportsSliderGlobal(selectedPadKey)) {
+              p.segmentMode = 'slider';
+              p.sliderGraphic = nextFn;
+              p.customTrack = true;
+              if (p.sliderMin === undefined) p.sliderMin = nextFn === 'brightness' ? 5 : 0;
+              if (p.sliderMax === undefined) p.sliderMax = 100;
+            }
+          }
+          renderModal();
+        };
+      }
+      function supportsSliderGlobal(pk) {
+        const sd = bp.slots.find(s => s.key === pk);
+        return Boolean(/^(hue|bri|cct|sat)_seg_\d+$/.test(String(pk || '')) || (sd && (sd.type === 'vbar' || sd.type === 'hbar' || sd.type === 'ring')));
+      }
+      const syncPlumbCheckboxes = () => {
+        const p = ensurePad();
+        p.hubPlumb = p.hubPlumb || { fn: 'toggle', targets: [] };
+        const chosen = [];
+        backdrop.querySelectorAll('[data-plumb-target]').forEach(cb => {
+          if (cb.checked) {
+            chosen.push({
+              device_id: Number(cb.getAttribute('data-dev')),
+              device_type: cb.getAttribute('data-type') || 'fut089',
+              group_id: Number(cb.getAttribute('data-grp')),
+              label: cb.getAttribute('data-lbl') || ''
+            });
+          }
+        });
+        p.hubPlumb.targets = chosen;
+      };
+      backdrop.querySelectorAll('[data-plumb-target]').forEach(cb => {
+        cb.onchange = () => { syncPlumbCheckboxes(); };
+      });
+      backdrop.querySelectorAll('[data-plumb-quick]').forEach(qb => {
+        qb.onclick = () => {
+          const kind = qb.getAttribute('data-plumb-quick');
+          const aliases = Array.isArray(backdrop._hubAliases) ? backdrop._hubAliases : [];
+          const p = ensurePad();
+          p.hubPlumb = p.hubPlumb || { fn: 'toggle', targets: [] };
+          let matchFn = () => false;
+          if (kind === 'all') matchFn = () => true;
+          else if (kind === 'up') matchFn = (a) => /upstairs|bed|master/i.test(a.alias) || [2, 3].includes(a.group_id);
+          else if (kind === 'out') matchFn = (a) => /entrance|fence|spot|patio|garden|out/i.test(a.alias) || [6, 7, 8].includes(a.group_id);
+          else if (kind === 'down') matchFn = (a) => /main|kitchen|budha|living|dining|down/i.test(a.alias) || [1, 4, 5].includes(a.group_id);
+          p.hubPlumb.targets = kind === 'none' ? [] : aliases.filter(matchFn).map(a => ({
+            device_id: a.device_id, device_type: a.device_type, group_id: a.group_id, label: a.alias
+          }));
+          renderModal();
+        };
+      });
+
+      const b0ConsoleBtn = backdrop.querySelector('#mlrsLoadB0ConsolePreset');
+      if (b0ConsoleBtn) {
+        b0ConsoleBtn.onclick = () => {
+          const aliases = Array.isArray(backdrop._hubAliases) ? backdrop._hubAliases : [];
+          const pickByGroup = (grpList) => {
+            const matched = aliases.filter(a => grpList.includes(Number(a.group_id)));
+            if (matched.length > 0) {
+              return matched.map(a => ({ device_id: a.device_id, device_type: a.device_type, group_id: a.group_id, label: a.alias }));
+            }
+            return grpList.map(g => ({ device_id: 0x125C, device_type: 'fut089', group_id: g, label: `Zone ${g}` }));
+          };
+          const zName = (g, fallback) => {
+            const hit = aliases.find(a => Number(a.group_id) === g);
+            if (!hit) return fallback;
+            return hit.alias.replace(/\s+(Downlights|Lights|Lamps|Light|Lamp)$/i, '').trim() || hit.alias.slice(0, 10);
+          };
+          const downstairs = pickByGroup([1, 4, 5]);
+          const upstairs   = pickByGroup([2, 3]);
+          const outside    = pickByGroup([6, 7, 8]);
+
+          tz = normalizeTouchZones({
+            sat_bar:  { enabled: true, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Up Bri', 'Dn Bri'] },
+            hue_ring: { enabled: true, segments: 3, offset_deg: -60, zone_mask: 65535, labels: ['Dn Hue', 'Up Hue', 'Out Hue'] },
+            bri_bar:  { enabled: true, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Up Sat', 'Dn Sat'] },
+            cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['', ''] }
+          });
+
+          const padOrder = [
+            ['btn_on',  1, 'bulb',     'Main'],
+            ['btn_r',   2, 'bulb',     'Upstairs'],
+            ['btn_g',   3, 'lamp',     'Bedside'],
+            ['btn_b',   4, 'sparkles', 'Budha'],
+            ['btn_off', 5, 'sun',      'Kitchen'],
+            ['btn_m',   6, 'home_all', 'Entrance'],
+            ['btn_sdn', 7, 'garden',   'Fence'],
+            ['btn_sup', 8, 'sun',      'Spot']
+          ];
+          const nextPads = {
+            center_w: { style: 'keycap', icon: 'sun', label: 'All W', luminous: true, hubPlumb: { fn: 'white', targets: pickByGroup([1,2,3,4,5,6,7,8]) } },
+            sat_seg_1: { segmentMode: 'slider', sliderGraphic: 'brightness', customTrack: true, sliderMin: 5, sliderMax: 100, icon: 'sun', label: 'Up Bri', sublabel: '5→100%', luminous: true, hubPlumb: { fn: 'brightness', targets: upstairs } },
+            sat_seg_2: { segmentMode: 'slider', sliderGraphic: 'brightness', customTrack: true, sliderMin: 5, sliderMax: 100, icon: 'bulb', label: 'Dn Bri', sublabel: '5→100%', luminous: true, hubPlumb: { fn: 'brightness', targets: downstairs } },
+            hue_seg_1: { segmentMode: 'slider', sliderGraphic: 'hue', customTrack: true, sliderMin: 0, sliderMax: 100, style: 'outline', icon: 'sparkles', label: 'Dn Hue', luminous: true, hubPlumb: { fn: 'hue', targets: downstairs } },
+            hue_seg_2: { segmentMode: 'slider', sliderGraphic: 'hue', customTrack: true, sliderMin: 0, sliderMax: 100, style: 'outline', icon: 'sparkles', label: 'Up Hue', luminous: true, hubPlumb: { fn: 'hue', targets: upstairs } },
+            hue_seg_3: { segmentMode: 'slider', sliderGraphic: 'hue', customTrack: true, sliderMin: 0, sliderMax: 100, style: 'outline', icon: 'garden',   label: 'Out Hue', luminous: true, hubPlumb: { fn: 'hue', targets: outside } },
+            bri_seg_1: { segmentMode: 'slider', sliderGraphic: 'saturation', customTrack: true, sliderMin: 0, sliderMax: 100, icon: 'sparkles', label: 'Up Sat', sublabel: 'W→Col', luminous: true, hubPlumb: { fn: 'saturation', targets: upstairs } },
+            bri_seg_2: { segmentMode: 'slider', sliderGraphic: 'saturation', customTrack: true, sliderMin: 0, sliderMax: 100, icon: 'sparkles', label: 'Dn Sat', sublabel: 'W→Col', luminous: true, hubPlumb: { fn: 'saturation', targets: downstairs } }
+          };
+          padOrder.forEach(([pk, zNum, ico, fb]) => {
+            nextPads[pk] = {
+              style: 'dark_pill',
+              segmentMode: 'button',
+              icon: ico,
+              label: zName(zNum, fb),
+              sublabel: `Z${zNum}`,
+              luminous: true,
+              hubPlumb: { fn: 'toggle', targets: pickByGroup([zNum]) }
+            };
+          });
+
+          Object.assign(draft, {
+            v: 2,
+            enabled: true,
+            theme: 'matte_black',
+            defaultPadStyle: 'dark_pill',
+            panelTitle: 'WHOLE-HOME CONSOLE',
+            showLedPinhole: true,
+            hideLogo: true,
+            luminous: { enabled: true, border: true, header: true, slots: true },
+            pads: nextPads
+          });
+          selectedPadKey = 'btn_on';
+          step1Confirmed = true;
+          lastTestReadout = '✨ Loaded B0 Whole-Home Console (8 Zone Toggles + Split Bri/Hue/Sat)! Click any slot to customize or click Save below.';
+          renderModal();
+        };
+      }
+
       // Preset Showcase Loader buttons
       backdrop.querySelectorAll('[data-preset-idx]').forEach(btn => {
         btn.onclick = () => {
@@ -3850,7 +4183,7 @@
             panelTitle: '', material: 'matte_vinyl_peelable', colors: {}, pads: {}
           }, nextF, { enabled: true });
           if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
-            draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+            applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
           }
           selectedPadKey = Object.keys(draft.pads || {})[0] || selectedPadKey;
           step1Confirmed = true;
@@ -3859,17 +4192,108 @@
         };
       });
 
+      const applyLifecycleStage = (nextStage) => {
+        studioStage = nextStage === 'production' ? 'production' : 'wip';
+        mlrsActiveLifecycleTab = studioStage;
+        if (opts.hexId) mlrsSetRemoteLifecycle(opts.hexId, studioStage);
+        if (typeof opts.onLifecycleChange === 'function') opts.onLifecycleChange(studioStage);
+        renderModal();
+      };
+      backdrop.querySelectorAll('[data-mlrs-stage]').forEach(btn => {
+        btn.onclick = () => applyLifecycleStage(btn.getAttribute('data-mlrs-stage'));
+      });
+      const pullWipBtn = backdrop.querySelector('#mlrsPullToWipBtn');
+      if (pullWipBtn) pullWipBtn.onclick = () => applyLifecycleStage('wip');
+
+      const uniSegCnt = backdrop.querySelector('#mlrsUnifiedSegCount');
+      if (uniSegCnt) {
+        uniSegCnt.onchange = () => {
+          const sk = uniSegCnt.getAttribute('data-surf');
+          const nextN = Number(uniSegCnt.value || 2);
+          const oldN = Number(tz[sk].segments || 2);
+          tz[sk].enabled = true;
+          tz[sk].segments = nextN;
+          if (sk === 'hue_ring') tz[sk].offset_deg = nextN === 4 ? -45 : (-180 / nextN);
+          while (tz[sk].labels.length < nextN) tz[sk].labels.push('');
+          const pref = sk === 'hue_ring' ? 'hue_seg_' : sk === 'cct_bar' ? 'cct_seg_' : sk === 'sat_bar' ? 'sat_seg_' : 'bri_seg_';
+          const curPadSample = (draft.pads && draft.pads[`${pref}1`]) || {};
+          for (let si = oldN + 1; si <= nextN; si++) {
+            if (!draft.pads[`${pref}${si}`]) {
+              draft.pads[`${pref}${si}`] = curPadSample.segmentMode === 'slider'
+                ? { segmentMode: 'slider', sliderMin: 0, sliderMax: 100, sliderGraphic: curPadSample.sliderGraphic || 'brightness', customTrack: true }
+                : { segmentMode: 'button' };
+            }
+          }
+          if (draft.bgImage && draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
+          renderModal();
+        };
+      }
+      const unsplitBtn = backdrop.querySelector('#mlrsUnsplitSurfBtn');
+      if (unsplitBtn) {
+        unsplitBtn.onclick = () => {
+          const sk = unsplitBtn.getAttribute('data-surf');
+          tz[sk].enabled = false;
+          selectedPadKey = unsplitBtn.getAttribute('data-rawslot') || sk;
+          if (draft.bgImage && draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
+          renderModal();
+        };
+      }
+      backdrop.querySelectorAll('[data-jump-pad]').forEach(jb => {
+        jb.onclick = () => {
+          selectedPadKey = jb.getAttribute('data-jump-pad');
+          renderModal();
+        };
+      });
+
+      const hideSubBtn = backdrop.querySelector('#mlrsToggleHideSubBtn');
+      if (hideSubBtn) {
+        hideSubBtn.onclick = () => {
+          const p = ensurePad();
+          if (p.hideSublabel || /^(none|off|-)$/i.test(String(p.sublabel || '').trim())) {
+            delete p.hideSublabel;
+            delete p.sublabel;
+          } else {
+            p.hideSublabel = true;
+            p.sublabel = 'none';
+          }
+          renderModal();
+        };
+      }
+
+      const bgMotifCol = backdrop.querySelector('#mlrsBgMotifCol');
+      if (bgMotifCol) {
+        bgMotifCol.oninput = (e) => {
+          if (!draft.bgImage) return;
+          draft.bgImage.bgColor = e.target.value;
+          if (draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
+          refreshStageOnly();
+        };
+      }
+      const bgMotifReset = backdrop.querySelector('#mlrsBgMotifColReset');
+      if (bgMotifReset) {
+        bgMotifReset.onclick = () => {
+          if (!draft.bgImage) return;
+          delete draft.bgImage.bgColor;
+          if (draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
+          renderModal();
+        };
+      }
+
       const qsSlider = backdrop.querySelector('#mlrsQuickSplitSlider');
       if (qsSlider) qsSlider.onclick = () => {
         const sk = qsSlider.getAttribute('data-surf');
+        const surfSlot = panelSurfaces.find(ps => ps.surf === sk);
+        const isRing = Boolean(surfSlot && surfSlot.type === 'ring');
         tz[sk].enabled = true;
-        tz[sk].segments = sk === 'hue_ring' ? 4 : 2;
-        const pref = sk === 'hue_ring' ? 'hue_seg_1' : sk === 'cct_bar' ? 'cct_seg_1' : sk === 'sat_bar' ? 'sat_seg_1' : 'bri_seg_1';
-        selectedPadKey = pref;
-        const p = ensurePad();
-        p.segmentMode = 'slider';
-        if (p.sliderMin === undefined) p.sliderMin = 0;
-        if (p.sliderMax === undefined) p.sliderMax = 100;
+        tz[sk].segments = isRing ? 3 : 2;
+        if (isRing) tz[sk].offset_deg = -60;
+        const pref = sk === 'hue_ring' ? 'hue_seg_' : sk === 'cct_bar' ? 'cct_seg_' : sk === 'sat_bar' ? 'sat_seg_' : 'bri_seg_';
+        const defGfx = sk === 'hue_ring' ? 'hue' : sk === 'sat_bar' ? 'brightness' : 'saturation';
+        for (let i = 1; i <= tz[sk].segments; i++) {
+          draft.pads[`${pref}${i}`] = Object.assign({ segmentMode: 'slider', sliderMin: 0, sliderMax: 100, sliderGraphic: defGfx, customTrack: true }, draft.pads[`${pref}${i}`] || {}, { segmentMode: 'slider' });
+        }
+        selectedPadKey = `${pref}1`;
+        if (draft.bgImage && draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
         renderModal();
       };
       const qsBtn = backdrop.querySelector('#mlrsQuickSplitBtn');
@@ -3899,7 +4323,7 @@
           if (sk === 'hue_ring') tz[sk].offset_deg = tz[sk].segments === 4 ? -45 : (-180 / tz[sk].segments);
           while (tz[sk].labels.length < tz[sk].segments) tz[sk].labels.push('');
           if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
-            draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+            applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
             // Refresh contrast ink for new slices if sunflower / perkins / env_zones
             for (let si = 1; si <= tz[sk].segments; si++) {
               const pKey = `hue_seg_${si}`;
@@ -4317,7 +4741,7 @@
       }
       const syncDynamicBgDataUrl = () => {
         if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
-          draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+          applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
         }
       };
       const bgGalSel = backdrop.querySelector('#mlrsBgGallerySel');
@@ -4329,7 +4753,7 @@
           const hasRingSlot = panelSurfaces.some(ps => ps.surf === 'hue_ring' && ps.type === 'ring');
           if (hasRingSlot && !tz.hue_ring.enabled) {
             tz.hue_ring.enabled = true;
-            tz.hue_ring.segments = gItem.id === 'sunflower_auto' ? 6 : 4;
+            tz.hue_ring.segments = /^(sunflower|botanical_stem|lotus_stem|aurora_petal)/.test(gItem.id) ? 6 : 4;
             tz.hue_ring.offset_deg = tz.hue_ring.segments === 4 ? -45 : (-180 / tz.hue_ring.segments);
             while (tz.hue_ring.labels.length < tz.hue_ring.segments) tz.hue_ring.labels.push('');
           } else if (hasRingSlot && tz.hue_ring.enabled) {
@@ -4365,7 +4789,7 @@
           for (let si = 1; si <= segN; si++) {
             const sk = `hue_seg_${si}`;
             if (!draft.pads[sk]) draft.pads[sk] = {};
-            if (gItem.id === 'sunflower_auto') {
+            if (/^(sunflower|botanical_stem|lotus_stem|aurora_petal)/.test(gItem.id)) {
               // Dark navy ink directly inside each bright golden outer petal!
               draft.pads[sk].style = 'minimal';
               draft.pads[sk].color = '#0f172a';
@@ -4417,6 +4841,7 @@
           draft.bgImage[prop] = Number(e.target.value);
           const lbl = el.previousElementSibling;
           if (lbl) lbl.textContent = `${lblTxt} (${draft.bgImage[prop]}%)`;
+          if (draft.bgImage.presetId) applyDynamicPresetContrastAndSync(draft.bgImage.presetId);
           refreshStageOnly();
         };
       });
@@ -5933,14 +6358,39 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
     } catch (_) {}
   }
-  if (typeof window !== 'undefined' && typeof mountInteractiveStage === 'function') {
-    window.MiLightRemoteStudio = window.MiLightRemoteStudio || {
+  if (typeof root !== 'undefined') {
+    root.MiLightRemoteStudio = Object.assign(root.MiLightRemoteStudio || {}, {
       mountInteractiveStage,
+      mountPeelableStage,
+      openFaciaDesigner,
+      openPrintSheetWindow,
+      buildOneToOnePrintSvg,
+      buildPodOrderPayload,
+      openSampleRemotesBrowser,
+      openWipDraftsManager,
+      openPublishQrModal,
+      mountPublishedWebRemoteView,
+      openDeviceRecommenderWizard,
       syncWorkingModeEverywhere
-    };
+    });
+    if (typeof window !== 'undefined') {
+      window.MiLightRemoteStudio = root.MiLightRemoteStudio;
+      window.MiBoxerStudio = root.MiLightRemoteStudio;
+    }
   }
   if (typeof window !== 'undefined' && window.MiLightRemoteStudio) {
     window.MiLightRemoteStudio.hsvToRingClockDeg = mbxHsvToRingClockDeg;
     window.MiLightRemoteStudio.ringClockDegToHsv = mbxRingClockDegToHsv;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+;(function(g) {
+  var api = g.MiLightRemoteStudio || g.MiBoxerStudio || g.RemoteStudio;
+  if (api && typeof api.openFaciaDesigner === 'function') {
+    g.MiLightRemoteStudio = api;
+    g.MiBoxerStudio = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+})();

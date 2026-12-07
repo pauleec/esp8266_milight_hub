@@ -60,6 +60,7 @@ import {
   ReceiverLedMode,
   ZoneFixtureBrowserModal,
   DashboardLinkWizardModal,
+  localizeAreaName,
 } from "@/lib/house-org-sync";
 
 type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
@@ -390,6 +391,88 @@ export function SmartLightingStudio() {
   const [dashSetupMode, setDashSetupMode] = useState<boolean>(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
   const [dashLinkTarget, setDashLinkTarget] = useState<GatewayItem | null>(null);
+  const [dashLinkInitialMode, setDashLinkInitialMode] = useState<"pair" | "unpair">("pair");
+  const [hbSyncModalOpen, setHbSyncModalOpen] = useState<boolean>(false);
+  const triggerSmartHomeDiscoverySync = async (silent = false) => {
+    try {
+      const sRes = await fetch("/settings", { cache: "no-store" });
+      if (sRes.ok) {
+        const cur = await sRes.json();
+        const cleanPrefix = String(cur.home_assistant_discovery_prefix || "homeassistant").replace(/\/+$/, "") || "homeassistant";
+        await fetch("/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            home_assistant_discovery_prefix: cleanPrefix,
+          }),
+        });
+      }
+      if (!silent) {
+        toast.toast({
+          title: isZh ? "已重发 MQTT / HA 自动发现" : "Re-broadcasted HA & HB Discovery",
+          description: isZh ? "Home Assistant 与 Mi-Light Studio Hub 已收到最新分区名称" : "Updated zone names published to broker",
+        });
+      }
+    } catch {}
+  };
+  const openDashLinkWizard = (lightItem: GatewayItem, mode: "pair" | "unpair" = "pair") => {
+    setDashLinkInitialMode(mode);
+    setDashLinkTarget(lightItem);
+  };
+
+  const describeLiveLightSwatch = (auraObj: ReturnType<typeof computeLivingAura>) => {
+    const toHex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, "0");
+    const hex = `#${toHex2(auraObj.rgb.r)}${toHex2(auraObj.rgb.g)}${toHex2(auraObj.rgb.b)}`;
+    if (!auraObj.isOn) {
+      return {
+        hex: "#334155",
+        fillCss: "#475569",
+        name: isZh ? "已关闭" : "Off",
+        sub: isZh ? "待机" : "Standby",
+      };
+    }
+    if (!auraObj.isRgb) {
+      const k = auraObj.cct?.k || 4000;
+      const cctName =
+        k <= 2900 ? (isZh ? "烛光暖白" : "Candle Warm") :
+        k <= 3600 ? (isZh ? "温馨暖白" : "Warm White") :
+        k <= 4800 ? (isZh ? "自然柔白" : "Neutral White") :
+        k <= 5700 ? (isZh ? "清亮日光" : "Daylight") :
+                    (isZh ? "冷白晴空" : "Cool Daylight");
+      return {
+        hex,
+        fillCss: auraObj.solidCss,
+        name: cctName,
+        sub: `${k}K`,
+      };
+    }
+    const h = ((auraObj.hsv.h % 360) + 360) % 360;
+    const s = auraObj.hsv.s;
+    if (s <= 14) {
+      return {
+        hex,
+        fillCss: auraObj.solidCss,
+        name: isZh ? "冰晶纯白" : "Soft Ice",
+        sub: `S${s}%`,
+      };
+    }
+    const pastel = s <= 56;
+    const hueName =
+      h < 16 || h >= 345 ? (isZh ? (pastel ? "珊瑚粉红" : "绯红赤焰") : (pastel ? "Coral Blush" : "Crimson Red")) :
+      h < 42             ? (isZh ? (pastel ? "蜜桃暖橙" : "琥珀金橙") : (pastel ? "Peach Glow" : "Amber Gold")) :
+      h < 68             ? (isZh ? (pastel ? "柠檬柔黄" : "暖阳金黄") : (pastel ? "Soft Lemon" : "Sunburst Yellow")) :
+      h < 150            ? (isZh ? (pastel ? "薄荷浅绿" : "翡翠鲜绿") : (pastel ? "Mint Mist" : "Emerald Green")) :
+      h < 195            ? (isZh ? (pastel ? "浅海青蓝" : "极光青碧") : (pastel ? "Aqua Mist" : "Cyan Lagoon")) :
+      h < 252            ? (isZh ? (pastel ? "晴空粉蓝" : "皇家深蓝") : (pastel ? "Sky Periwinkle" : "Royal Blue")) :
+      h < 292            ? (isZh ? (pastel ? "薰衣草紫" : "星云电紫") : (pastel ? "Lavender" : "Electric Violet")) :
+                           (isZh ? (pastel ? "樱花粉紫" : "霓虹洋红") : (pastel ? "Rose Petal" : "Hot Magenta"));
+    return {
+      hex,
+      fillCss: auraObj.solidCss,
+      name: hueName,
+      sub: `H${Math.round(h)}°·S${Math.round(s)}%`,
+    };
+  };
   const [dashFixtureTarget, setDashFixtureTarget] = useState<GatewayItem | null>(null);
 
   useEffect(() => {
@@ -867,7 +950,7 @@ export function SmartLightingStudio() {
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
-                  ☀ {isZh ? "白光色温 (White CCT)" : "White CCT"}
+                  ☀ {isZh ? "色温白光" : "White CCT"}
                 </button>
                 <button
                   type="button"
@@ -878,7 +961,7 @@ export function SmartLightingStudio() {
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
-                  🎨 {isZh ? "全彩饱和 (RGB+Sat)" : "RGB + Sat"}
+                  🎨 {isZh ? "全彩光" : "RGB + Sat"}
                 </button>
               </div>
             ) : (
@@ -890,41 +973,109 @@ export function SmartLightingStudio() {
                   : "bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700"
               }`}>
                 {effCaps.color
-                  ? (isZh ? "🎨 全彩模式 (RGB+Sat)" : "🎨 RGB Color + Sat")
+                  ? (isZh ? "🎨 全彩模式" : "🎨 RGB Color + Sat")
                   : effCaps.colorTemp
-                  ? (isZh ? "☀ 双色温白光 (White CCT)" : "☀ White CCT")
+                  ? (isZh ? "☀ 双色温白光" : "☀ White CCT")
                   : (isZh ? "🔅 单色调光 (Dimmer)" : "🔅 Single Dimmer")}
               </span>
             )}
           </div>
 
           <div className="space-y-2.5">
-            {effCaps.color && (
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 p-3 flex flex-col items-center gap-2.5">
-                <div className="w-full flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  <span>{isZh ? "2D 色相与饱和度色盘" : "2D Hue & Saturation"}</span>
-                  <span className="font-mono text-[10.5px] text-slate-500">
-                    H:{aura.hsv.h}° · S:{aura.hsv.s}%
-                  </span>
+            <TactilePillTrack
+              compact
+              value={aura.isOn ? aura.level : 0}
+              max={100}
+              trackBackground="rgba(148, 163, 184, 0.22)"
+              fillBackground={
+                aura.isOn
+                  ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.45), rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.95))`
+                  : "rgba(148, 163, 184, 0.4)"
+              }
+              leftLabel={isZh ? "亮度" : "Brightness"}
+              rightLabel={`${aura.isOn ? aura.level : 0}%`}
+              onChange={(v) =>
+                sendZoneCommand(
+                  targetLight,
+                  { state: v > 0 ? "ON" : "OFF", level: v },
+                  { state: v > 0 ? "ON" : "OFF", level: v }
+                )
+              }
+            />
+
+            {(() => {
+              const inspSw = describeLiveLightSwatch(aura);
+              return effCaps.color ? (
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+                  <div className="w-full flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <span>{isZh ? "2D 色盘与实时光色样片" : "2D Wheel & Actual Light Swatch"}</span>
+                    <span className="font-mono text-[10.5px] text-slate-500">
+                      {isZh ? `色相:${aura.hsv.h}° · 饱和:${aura.hsv.s}%` : `H:${aura.hsv.h}° · S:${aura.hsv.s}%`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="shrink-0">
+                      <Wheel
+                        width={142}
+                        height={142}
+                        color={{ h: aura.hsv.h, s: aura.hsv.s, v: 100, a: 1 }}
+                        onChange={(col) => updateZoneHueSat(targetLight, col.hsva.h, col.hsva.s)}
+                      />
+                    </div>
+
+                    {/* Clean Unobstructed Live Output Color Swatch Patch */}
+                    <div className="flex-1 min-w-[104px] rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 flex flex-col items-center text-center shadow-2xs">
+                      <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                        {isZh ? "当前实际发光" : "Actual Color"}
+                      </div>
+                      <div
+                        className="w-full h-14 rounded-lg border-2 border-black/10 dark:border-white/15 transition-all duration-150"
+                        style={{
+                          backgroundColor: inspSw.fillCss,
+                          boxShadow: aura.isOn ? `0 6px 18px -4px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.65)` : "none",
+                        }}
+                      />
+                      <div className="mt-1.5 font-extrabold text-[11px] leading-tight text-slate-900 dark:text-white truncate max-w-full">
+                        {inspSw.name}
+                      </div>
+                      <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                        {aura.isOn ? `${aura.level}% · ${inspSw.sub}` : (isZh ? "电源关闭" : "Light Off")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <TactilePillTrack
+                    compact
+                    value={aura.hsv.s}
+                    max={100}
+                    thumbMode="indicator"
+                    trackBackground={`linear-gradient(90deg, #ffffff 0%, hsl(${aura.hsv.h}, 100%, 50%) 100%)`}
+                    leftLabel={isZh ? "饱和度" : "Saturation"}
+                    rightLabel={`${aura.hsv.s}%`}
+                    onChange={(nextS) => updateZoneHueSat(targetLight, aura.hsv.h, nextS)}
+                  />
                 </div>
-                <Wheel
-                  width={156}
-                  height={156}
-                  color={{ h: aura.hsv.h, s: aura.hsv.s, v: 100, a: 1 }}
-                  onChange={(col) => updateZoneHueSat(targetLight, col.hsva.h, col.hsva.s)}
-                />
-                <TactilePillTrack
-                  compact
-                  value={aura.hsv.s}
-                  max={100}
-                  thumbMode="indicator"
-                  trackBackground={`linear-gradient(90deg, #ffffff 0%, hsl(${aura.hsv.h}, 100%, 50%) 100%)`}
-                  leftLabel={isZh ? "饱和度" : "Saturation"}
-                  rightLabel={`${aura.hsv.s}%`}
-                  onChange={(nextS) => updateZoneHueSat(targetLight, aura.hsv.h, nextS)}
-                />
-              </div>
-            )}
+              ) : (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-2.5 flex items-center gap-3">
+                  <div
+                    className="w-12 h-10 rounded-lg border border-black/15 shrink-0"
+                    style={{
+                      backgroundColor: inspSw.fillCss,
+                      boxShadow: aura.isOn ? `0 4px 12px -2px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)` : "none",
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                      {isZh ? "当前实际发光色块" : "Actual Light Swatch"}
+                    </div>
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                      {inspSw.name}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {effCaps.colorTemp && (
               <TactilePillTrack
@@ -1052,54 +1203,63 @@ export function SmartLightingStudio() {
             )}
           </div>
 
-          {/* Rename + RF Pair / Unpair / Delete */}
+          {/* Titled Zone / Device Name + RF Pair / Unpair / Delete */}
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex gap-1.5">
-              <Input
-                value={aliasDraft}
-                onChange={(e) => setAliasDraft(e.target.value)}
-                className="h-7 text-xs"
-                placeholder={isZh ? "分区名称" : "Zone name"}
-              />
-              <Button
-                size="sm"
-                onClick={() => {
-                  const trimmed = aliasDraft.trim();
-                  if (!trimmed) return;
-                  api.putAliasesId({ alias: trimmed }, { params: { id: targetLight.device.id } });
-                  dispatch({ type: "UPDATE_LIGHT_NAME", device: targetLight.device, name: trimmed });
-                  toast.toast({ title: isZh ? "名称已保存" : "Zone renamed", description: trimmed });
-                }}
-                className="h-7 px-2"
-              >
-                <Check size={13} />
-              </Button>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {isZh ? "设备 / 分区名称" : "Device / Zone Name"}
+                </label>
+                <span className="text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  {isZh ? "自动同步至 HB / HA" : "Syncs to HB & HA"}
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                <Input
+                  value={aliasDraft}
+                  onChange={(e) => setAliasDraft(e.target.value)}
+                  className="h-7 text-xs font-semibold"
+                  placeholder={isZh ? "输入灯具或分区名称..." : "Enter light or zone name..."}
+                />
+                <Button
+                  size="sm"
+                  title={isZh ? "保存名称并同步至智能家居" : "Save name & sync to Smart Home"}
+                  onClick={async () => {
+                    const trimmed = aliasDraft.trim();
+                    if (!trimmed) return;
+                    await api.putAliasesId({ alias: trimmed }, { params: { id: targetLight.device.id } });
+                    dispatch({ type: "UPDATE_LIGHT_NAME", device: targetLight.device, name: trimmed });
+                    triggerSmartHomeDiscoverySync(true);
+                    toast.toast({
+                      title: isZh ? "名称已保存并同步" : "Zone name saved & synced",
+                      description: trimmed,
+                    });
+                  }}
+                  className="h-7 px-2 cursor-pointer"
+                >
+                  <Check size={13} />
+                </Button>
+              </div>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex gap-1.5">
+                            <div className="flex gap-1.5">
                 <Button
                   size="sm"
-                  onClick={() => {
-                    sendZoneCommand(targetLight, { command: "pair" });
-                    toast.toast({ title: isZh ? "已发送对码信号 (Pair)" : "Sent RF Pair Signal" });
-                  }}
-                  className="h-7 px-2.5 text-[11px] font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={() => openDashLinkWizard(targetLight, "pair")}
+                  className="h-7 px-2.5 text-[11px] font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                 >
                   <Link2 size={12} />
-                  {isZh ? "对码 Pair" : "Pair"}
+                  {isZh ? "对码绑定" : "Pair"}
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    sendZoneCommand(targetLight, { command: "unpair" });
-                    toast.toast({ title: isZh ? "已发送清码信号 (Unpair)" : "Sent RF Unpair Signal" });
-                  }}
-                  className="h-7 px-2.5 text-[11px] font-bold gap-1 text-amber-700 border-amber-300"
+                  onClick={() => openDashLinkWizard(targetLight, "unpair")}
+                  className="h-7 px-2.5 text-[11px] font-bold gap-1 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700 hover:bg-rose-500/15 cursor-pointer"
                 >
                   <Unlink2 size={12} />
-                  {isZh ? "清码 Unpair" : "Unpair"}
+                  {isZh ? "清除绑定" : "Unpair"}
                 </Button>
               </div>
 
@@ -1263,6 +1423,15 @@ export function SmartLightingStudio() {
             <Button
               variant="outline"
               size="sm"
+              onClick={() => setHbSyncModalOpen(true)}
+              title={isZh ? "更新 Mi-Light Studio Hub (HB) 与 Home Assistant 配置" : "Update HB Plugin Configuration & HA Discovery"}
+              className="h-7 px-2.5 text-xs gap-1 border-violet-300 dark:border-violet-800 bg-violet-500/10 hover:bg-violet-500/20 text-violet-800 dark:text-violet-200 font-bold cursor-pointer"
+            >
+              🔄 {isZh ? "更新 HB / HA 配置" : "Update HB Config"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => openCatalog(inspectedZoneKey || zoneOptions[0]?.zoneKey || "", "append")}
               className="h-7 px-2.5 text-xs gap-1 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 font-bold"
             >
@@ -1329,7 +1498,7 @@ export function SmartLightingStudio() {
                   }`}
                 >
                   <IconComp className="w-3.5 h-3.5 shrink-0" />
-                  <span>{ar.name}</span>
+                  <span>{localizeAreaName(ar, isZh)}</span>
                   {zCnt > 0 && <span className="opacity-90 text-[10.5px] font-semibold">· {formatZoneCountLabel(zCnt, isZh)}</span>}
                 </button>
               );
@@ -1496,43 +1665,59 @@ export function SmartLightingStudio() {
                         >
                           {light.device.alias}
                         </button>
-                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex flex-wrap items-center gap-1">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0 border border-black/15"
-                            style={{ backgroundColor: aura.isOn ? aura.solidCss : "#94a3b8" }}
-                          />
-                          <span className="truncate">{aura.statusSummary}</span>
-                          {caps.color && caps.colorTemp ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setInspectedZoneKey(zKey);
-                                flipZoneColorMode(light, aura);
-                              }}
-                              title={isZh ? "点击切换 白光色温 / 全彩RGB 模式" : "Click to switch between White CCT & RGB Color+Sat"}
-                              className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border cursor-pointer transition shrink-0 ${
-                                aura.isRgb
-                                  ? "bg-fuchsia-500/20 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/40 hover:bg-fuchsia-500/30"
-                                  : "bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
-                              }`}
-                            >
-                              {aura.isRgb ? (isZh ? "RGB彩光" : "RGB+Sat") : (isZh ? "白光CCT" : "White CCT")}
-                            </button>
-                          ) : (
-                            <span
-                              className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border shrink-0 ${
-                                caps.color
-                                  ? "bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/35"
-                                  : caps.colorTemp
-                                  ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/35"
-                                  : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
-                              }`}
-                            >
-                              {caps.color ? "RGB+Sat" : caps.colorTemp ? "White CCT" : (isZh ? "单色调光" : "Dimmer")}
-                            </span>
-                          )}
-                        </div>
+                        {(() => {
+                          const tileSw = describeLiveLightSwatch(aura);
+                          return (
+                            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex flex-wrap items-center gap-1">
+                              <span
+                                title={`${tileSw.name} (${tileSw.hex})`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-black/15 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-2xs shrink-0"
+                              >
+                                <span
+                                  className="w-3.5 h-3.5 rounded-[4px] border border-black/20 dark:border-white/20 shrink-0"
+                                  style={{
+                                    backgroundColor: tileSw.fillCss,
+                                    boxShadow: aura.isOn ? `0 0 8px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.65)` : "none",
+                                  }}
+                                />
+                                <span className="text-[10px] font-extrabold text-slate-900 dark:text-slate-100 leading-none">
+                                  {tileSw.name}
+                                </span>
+                              </span>
+                              <span className="truncate text-[10.5px] text-slate-600 dark:text-slate-300">{aura.statusSummary}</span>
+                              {caps.color && caps.colorTemp ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInspectedZoneKey(zKey);
+                                    flipZoneColorMode(light, aura);
+                                  }}
+                                  title={isZh ? "点击切换 色温白光 / 全彩光 模式" : "Click to switch between White CCT & RGB Color+Sat"}
+                                  className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border cursor-pointer transition shrink-0 ${
+                                    aura.isRgb
+                                      ? "bg-fuchsia-500/20 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/40 hover:bg-fuchsia-500/30"
+                                      : "bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
+                                  }`}
+                                >
+                                  {aura.isRgb ? (isZh ? "全彩光" : "RGB+Sat") : (isZh ? "色温白光" : "White CCT")}
+                                </button>
+                              ) : (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border shrink-0 ${
+                                    caps.color
+                                      ? "bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/35"
+                                      : caps.colorTemp
+                                      ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/35"
+                                      : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
+                                  }`}
+                                >
+                                  {caps.color ? (isZh ? "全彩光" : "RGB+Sat") : caps.colorTemp ? (isZh ? "色温白光" : "White CCT") : (isZh ? "单色调光" : "Dimmer")}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() =>
@@ -1760,7 +1945,7 @@ export function SmartLightingStudio() {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setDashLinkTarget(light)}
+                            onClick={() => openDashLinkWizard(light, "pair")}
                             title={isZh ? "2.4GHz 灯具对码与清码向导" : "2.4GHz RF Link / Unlink Assistant"}
                             className="h-7 px-2 rounded-md text-[10.5px] leading-none font-extrabold whitespace-nowrap shrink-0 border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 cursor-pointer inline-flex items-center justify-center gap-1"
                           >
@@ -1783,7 +1968,7 @@ export function SmartLightingStudio() {
                           >
                             <option value="">{isZh ? "未分配区域" : "Unassigned"}</option>
                             {dashHouseOrg.areas.map((ar) => (
-                              <option key={ar.id} value={ar.id}>{ar.name}</option>
+                              <option key={ar.id} value={ar.id}>{localizeAreaName(ar, isZh)}</option>
                             ))}
                           </select>
                         </div>
@@ -1798,10 +1983,10 @@ export function SmartLightingStudio() {
                               onChange={(e) => setDashZoneProfile(light.device.device_id, light.device.group_id, { mode: e.target.value as ReceiverLedMode })}
                               className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
                             >
-                              <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · RGB+CCT (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
-                              <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · RGBW (4路)" : "🟢 Green · RGBW (4ch)"}</option>
-                              <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · CCT 双色温 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
-                              <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · RGB 彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
+                              <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · 五路全彩冷暖 (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
+                              <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · 四路彩光暖白 (4路)" : "🟢 Green · RGBW (4ch)"}</option>
+                              <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · 双路色温白光 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
+                              <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · 三路全彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
                               <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "⚪ 白灯 · 单色调光 (1路)" : "⚪ White · Dimmer (1ch)"}</option>
                             </select>
                           </div>
@@ -2020,6 +2205,7 @@ export function SmartLightingStudio() {
         return (
           <DashboardLinkWizardModal
             open={Boolean(dashLinkTarget)}
+            initialMode={dashLinkInitialMode}
             onClose={() => setDashLinkTarget(null)}
             deviceId={dashLinkTarget.device.device_id}
             remoteType={dashLinkTarget.device.device_type}
@@ -2031,6 +2217,87 @@ export function SmartLightingStudio() {
             houseOrg={dashHouseOrg}
             onUpdateProfile={(patch) => setDashZoneProfile(dashLinkTarget.device.device_id, dashLinkTarget.device.group_id, patch)}
           />
+        );
+      })()}
+
+            {hbSyncModalOpen && (() => {
+        const hubHost = window.location.hostname || "milight-hub.local";
+        const hbPlatformConfig = {
+          name: "Mi-Light Studio Hub",
+          platform: "MiLightStudioHub",
+          package: "@you-automate/homebridge-milight-studio",
+          hubUrl: `http://${hubHost}`,
+          syncZoneNamesFromHub: true,
+          exposeLights: true,
+          exposeRemotes: true,
+          zones: lights.map((l) => {
+            const zk = `${l.device.device_id}:${l.device.group_id}`;
+            const zp = dashHouseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+            const arObj = dashHouseOrg.areas.find((a) => a.id === zp.area_id);
+            return {
+              name: l.device.alias,
+              device_id: formatHexId(l.device.device_id),
+              remote_type: l.device.device_type,
+              zone: l.device.group_id,
+              led_mode: zp.mode || "rgb_cct",
+              area: arObj ? arObj.name : undefined,
+            };
+          }),
+        };
+        const jsonText = JSON.stringify(hbPlatformConfig, null, 2);
+        return (
+          <div onClick={() => setHbSyncModalOpen(false)} className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-4 space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    🔄 {isZh ? "Mi-Light Studio Hub · Homebridge 与 HA 同步" : "Mi-Light Studio Hub · Homebridge & HA Sync"}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {isZh
+                      ? "分区名称与通道已自动发布至 MQTT (Home Assistant)，并生成 @you-automate/homebridge-milight-studio 配置。"
+                      : "Zone names auto-publish via MQTT Discovery to Home Assistant & sync directly with @you-automate/homebridge-milight-studio."}
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setHbSyncModalOpen(false)} className="h-7 px-2.5 text-xs cursor-pointer">
+                  ✕
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
+                <div className="text-[11px] font-bold text-emerald-950 dark:text-emerald-100">
+                  📡 {isZh ? `已就绪：${lights.length} 个灯光分区名称同步` : `Ready: ${lights.length} Hub Light Zones & Names`}
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    onClick={() => triggerSmartHomeDiscoverySync(false)}
+                    className="h-7 px-2.5 text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  >
+                    {isZh ? "立即重发 HA MQTT 发现" : "Re-Broadcast HA Discovery"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(jsonText);
+                      toast.toast({
+                        title: isZh ? "已复制 Homebridge 配置 JSON" : "Copied Mi-Light Studio Hub JSON",
+                        description: "@you-automate/homebridge-milight-studio",
+                      });
+                    }}
+                    className="h-7 px-2.5 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    {isZh ? "复制 HB 插件配置" : "Copy HB Plugin JSON"}
+                  </Button>
+                </div>
+              </div>
+
+              <pre className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-emerald-300 p-3 font-mono text-[10.5px] overflow-x-auto max-h-[300px]">
+                {jsonText}
+              </pre>
+            </div>
+          </div>
         );
       })()}
 

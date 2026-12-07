@@ -91,10 +91,413 @@ struct PendingBridgeRelay {
   bool fromMasterGroup0 = false;
   char jsonPayload[192] = {0};
 };
-static constexpr uint8_t BRIDGE_QUEUE_CAP = 32;
+static constexpr uint8_t BRIDGE_QUEUE_CAP = 64;
 static PendingBridgeRelay g_pendingBridgeQueue[BRIDGE_QUEUE_CAP];
 static uint8_t g_pendingBridgeHead = 0;
 static uint8_t g_pendingBridgeTail = 0;
+
+// ============================================================================
+GroupStateStore* stateStore = NULL;
+
+// HUB-NATIVE UNIVERSAL STENCIL PAD & SUB-SLIDER PLUMBER (Model-Agnostic)
+// Reads `facia.pads[slotKey].hubPlumb` directly from `/studio_meta.json`
+// ============================================================================
+struct PlumbTargetSpec {
+  uint16_t deviceId = 0;
+  MiLightRemoteType remoteType = REMOTE_TYPE_FUT089;
+  uint8_t groupId = 1;
+};
+
+struct StudioPadPlumbRule {
+  uint16_t sourceDeviceId = 0;
+  String slotKey;     // e.g. "btn_on", "btn_r", "zone_3", "sat_seg_1", "hue_seg_2"
+  String mode;        // "toggle", "on", "off", "white", "night", "brightness", "hue", "saturation", "cct", "step_bri"
+  int16_t sliderMin = 0;
+  int16_t sliderMax = 100;
+  uint8_t stepCount = 4;
+  uint8_t stepCursor = 0;
+  uint32_t lastFireMs = 0;
+  std::vector<PlumbTargetSpec> targets;
+};
+
+static std::vector<StudioPadPlumbRule> g_studioPlumbRules;
+
+static void enqueueDirectPlumbRelay(uint16_t devId, MiLightRemoteType rType, uint8_t grp, const JsonObject& cmdObj) {
+  uint8_t nextHead = (g_pendingBridgeHead + 1) % BRIDGE_QUEUE_CAP;
+  if (nextHead == g_pendingBridgeTail) return;
+  PendingBridgeRelay& slot = g_pendingBridgeQueue[g_pendingBridgeHead];
+  slot.sourceDeviceId = devId;
+  slot.sourceType = rType;
+  slot.targetSourceGroup = grp;
+  slot.fromMasterGroup0 = false;
+  serializeJson(cmdObj, slot.jsonPayload, sizeof(slot.jsonPayload));
+  slot.pending = true;
+  g_pendingBridgeHead = nextHead;
+}
+
+void reloadStudioPlumbRules() {
+  g_studioPlumbRules.clear();
+  if (!ProjectFS.exists("/studio_meta.json")) return;
+  File f = ProjectFS.open("/studio_meta.json", "r");
+  if (!f) return;
+  DynamicJsonDocument doc(20480);
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  if (err || !doc.is<JsonObject>()) return;
+
+  for (JsonPair kv : doc.as<JsonObject>()) {
+    const char* keyStr = kv.key().c_str();
+    if (!keyStr || keyStr[0] == '_') continue;
+    uint16_t srcDevId = 0;
+    if (strncmp(keyStr, "0x", 2) == 0 || strncmp(keyStr, "0X", 2) == 0) {
+      srcDevId = (uint16_t)strtoul(keyStr + 2, nullptr, 16);
+    } else {
+      srcDevId = (uint16_t)strtoul(keyStr, nullptr, 10);
+    }
+    if (srcDevId == 0 || !kv.value().is<JsonObject>()) continue;
+    JsonObject remMeta = kv.value().as<JsonObject>();
+    if (!remMeta.containsKey("facia") || !remMeta["facia"].is<JsonObject>()) continue;
+    JsonObject facia = remMeta["facia"].as<JsonObject>();
+    if (!facia.containsKey("pads") || !facia["pads"].is<JsonObject>()) continue;
+
+    for (JsonPair pk : facia["pads"].as<JsonObject>()) {
+      if (!pk.value().is<JsonObject>()) continue;
+      JsonObject padObj = pk.value().as<JsonObject>();
+      if (!padObj.containsKey("hubPlumb") || !padObj["hubPlumb"].is<JsonObject>()) continue;
+      JsonObject hp = padObj["hubPlumb"].as<JsonObject>();
+      const char* fnMode = hp["fn"] | "";
+      if (!fnMode || fnMode[0] == '\0' || strcmp(fnMode, "default") == 0) continue;
+      if (!hp.containsKey("targets") || !hp["targets"].is<JsonArray>()) continue;
+
+      StudioPadPlumbRule rule;
+      rule.sourceDeviceId = srcDevId;
+      rule.slotKey = String(pk.key().c_str());
+      rule.mode = String(fnMode);
+      rule.sliderMin = (int16_t)constrain((int)(padObj["sliderMin"] | 0), 0, 100);
+      rule.sliderMax = (int16_t)constrain((int)(padObj["sliderMax"] | 100), 0, 100);
+      rule.stepCount = (uint8_t)constrain((int)(padObj["multifunc"]["steps"] | 4), 2, 8);
+
+      for (JsonVariant tv : hp["targets"].as<JsonArray>()) {
+        if (!tv.is<JsonObject>()) continue;
+        JsonObject to = tv.as<JsonObject>();
+        uint16_t tDev = to["device_id"] | 0;
+        const char* tTypeStr = to["device_type"] | "fut089";
+        uint8_t tGrp = to["group_id"] | 1;
+        if (tDev == 0) continue;
+        PlumbTargetSpec spec;
+        spec.deviceId = tDev;
+        spec.remoteType = MiLightRemoteTypeHelpers::remoteTypeFromString(String(tTypeStr));
+        spec.groupId = tGrp;
+        rule.targets.push_back(spec);
+      }
+      if (!rule.targets.empty()) {
+        g_studioPlumbRules.push_back(rule);
+      }
+    }
+  }
+}
+
+static StudioPadPlumbRule* findPlumbRule(uint16_t devId, const String& slotKey) {
+  for (size_t i = 0; i < g_studioPlumbRules.size(); i++) {
+    if (g_studioPlumbRules[i].sourceDeviceId == devId && g_studioPlumbRules[i].slotKey == slotKey) {
+      return &g_studioPlumbRules[i];
+    }
+  }
+  return nullptr;
+}
+
+static bool executePlumbRule(StudioPadPlumbRule& rule, int32_t localPctOrDeg, bool isContinuousSurf) {
+  uint32_t now = millis();
+  if (isContinuousSurf && (now - rule.lastFireMs < 110)) {
+    return true; // Throttle continuous RF sub-slider stream so PacketSender stays crisp
+  }
+  rule.lastFireMs = now;
+
+  const String& m = rule.mode;
+  if (m == "toggle") {
+    bool anyOn = false;
+    if (stateStore != nullptr) {
+      for (const auto& t : rule.targets) {
+        GroupState* gs = stateStore->get(BulbId(t.deviceId, t.groupId, t.remoteType));
+        if (gs != nullptr && gs->isSetState() && gs->getState() == MiLightStatus::ON) {
+          anyOn = true;
+          break;
+        }
+      }
+    }
+    StaticJsonDocument<96> doc;
+    JsonObject obj = doc.to<JsonObject>();
+    obj["status"] = anyOn ? "OFF" : "ON";
+    for (const auto& t : rule.targets) enqueueDirectPlumbRelay(t.deviceId, t.remoteType, t.groupId, obj);
+    return true;
+  }
+
+  if (m == "on" || m == "off" || m == "white" || m == "night") {
+    StaticJsonDocument<96> doc;
+    JsonObject obj = doc.to<JsonObject>();
+    if (m == "on") obj["status"] = "ON";
+    else if (m == "off") obj["status"] = "OFF";
+    else if (m == "white") { obj["status"] = "ON"; obj["command"] = "set_white"; }
+    else if (m == "night") { obj["command"] = "night_mode"; }
+    for (const auto& t : rule.targets) enqueueDirectPlumbRelay(t.deviceId, t.remoteType, t.groupId, obj);
+    return true;
+  }
+
+  if (m == "step_bri") {
+    rule.stepCursor = (rule.stepCursor + 1) % (rule.stepCount + 1);
+    StaticJsonDocument<96> doc;
+    JsonObject obj = doc.to<JsonObject>();
+    if (rule.stepCursor == 0) {
+      obj["status"] = "OFF";
+    } else {
+      uint8_t lv = (uint8_t)constrain((int)roundf((100.0f * rule.stepCursor) / rule.stepCount), 5, 100);
+      obj["status"] = "ON";
+      obj["level"] = lv;
+    }
+    for (const auto& t : rule.targets) enqueueDirectPlumbRelay(t.deviceId, t.remoteType, t.groupId, obj);
+    return true;
+  }
+
+  // Rescale [0..100] local segment coordinate into [sliderMin..sliderMax]
+  float norm = constrain((float)localPctOrDeg, 0.0f, 100.0f) / 100.0f;
+  float spanOut = (float)rule.sliderMin + norm * ((float)rule.sliderMax - (float)rule.sliderMin);
+  int outPct = constrain((int)roundf(spanOut), 0, 100);
+
+  StaticJsonDocument<128> doc;
+  JsonObject obj = doc.to<JsonObject>();
+  if (m == "brightness") {
+    if (outPct <= 1) {
+      obj["status"] = "OFF";
+    } else {
+      obj["status"] = "ON";
+      obj["level"] = outPct;
+    }
+  } else if (m == "hue") {
+    int hueDeg = ((int)roundf(norm * 360.0f)) % 360;
+    obj["status"] = "ON";
+    obj["hue"] = hueDeg;
+  } else if (m == "saturation") {
+    obj["status"] = "ON";
+    if (outPct <= 4) {
+      obj["command"] = "set_white";
+    } else {
+      obj["saturation"] = outPct;
+    }
+  } else if (m == "cct") {
+    uint16_t mireds = (uint16_t)roundf(370.0f - (outPct / 100.0f) * (370.0f - 153.0f));
+    obj["status"] = "ON";
+    obj["color_temp"] = mireds;
+  } else {
+    return false;
+  }
+
+  for (const auto& t : rule.targets) enqueueDirectPlumbRelay(t.deviceId, t.remoteType, t.groupId, obj);
+  return true;
+}
+
+static bool handleStudioLocalPlumber(
+  uint16_t devId,
+  uint8_t groupId,
+  const String& remoteTypeName,
+  const String& rawAction,
+  int32_t rawValue,
+  const String& explicitPadKey,
+  bool fromVirtual
+) {
+  if (g_studioPlumbRules.empty()) return false;
+  const RegisteredRemote* r = RemoteRegistry::instance().find(devId);
+
+  // 1. Direct explicit padKey match (from Virtual Stage / Designer Interactive Test)
+  if (explicitPadKey.length() > 0) {
+    StudioPadPlumbRule* directRule = findPlumbRule(devId, explicitPadKey);
+    if (directRule != nullptr) {
+      bool isSurf = explicitPadKey.indexOf("_seg_") > 0 || explicitPadKey.endsWith("_bar") || explicitPadKey == "hue_ring";
+      int32_t normVal = rawValue;
+      if (rawAction == "hue") normVal = constrain((int)roundf((rawValue / 360.0f) * 100.0f), 0, 100);
+      return executePlumbRule(*directRule, normVal, isSurf && !fromVirtual);
+    }
+  }
+
+  // 2. Segmented action strings (e.g. hue_seg_1, sat_seg_2, bri_seg_1, cct_seg_1)
+  if (rawAction.startsWith("hue_seg_") || rawAction.startsWith("sat_seg_") ||
+      rawAction.startsWith("bri_seg_") || rawAction.startsWith("cct_seg_")) {
+    StudioPadPlumbRule* segRule = findPlumbRule(devId, rawAction);
+    if (segRule != nullptr) {
+      uint8_t segIdx = (uint8_t)constrain(rawAction.substring(8).toInt(), 1, 12);
+      uint8_t totalSegs = 2;
+      if (r != nullptr) {
+        if (rawAction.startsWith("hue_")) totalSegs = max((uint8_t)2, r->hueRing.segments);
+        else if (rawAction.startsWith("sat_")) totalSegs = max((uint8_t)2, r->satBar.segments);
+        else if (rawAction.startsWith("bri_")) totalSegs = max((uint8_t)2, r->briBar.segments);
+        else if (rawAction.startsWith("cct_")) totalSegs = max((uint8_t)2, r->cctBar.segments);
+      }
+      int32_t localPct = 50;
+      if (rawAction.startsWith("hue_") && rawValue >= 0 && rawValue <= 360 && r != nullptr) {
+        float span = 360.0f / (float)totalSegs;
+        float shifted = fmodf((float)rawValue - (float)r->hueRing.offsetDeg + 720.0f, 360.0f);
+        float within = shifted - (segIdx - 1) * span;
+        localPct = constrain((int)roundf((within / span) * 100.0f), 0, 100);
+      } else if (rawValue >= 0 && rawValue <= 100) {
+        float span = 100.0f / (float)totalSegs;
+        float within = (float)rawValue - (segIdx - 1) * span;
+        localPct = constrain((int)roundf((within / span) * 100.0f), 0, 100);
+      }
+      return executePlumbRule(*segRule, localPct, false);
+    }
+  }
+
+  // 3. Physical RF Continuous Surfaces (Sub-Sliders & Sub-Wheels + B0 fixed R/G/B hue buttons!)
+  if (rawAction == "hue") {
+    // Check B0 R / G / B physical touch buttons first if btn_r / btn_g / btn_b are plumbed!
+    // Physical B0 R/G/B pads transmit discrete constant hues near 0/360 (R), 120 (G), 240 (B)
+    auto nearAngle = [](int32_t deg, int32_t target) -> bool {
+      int32_t d = abs(((deg - target + 540) % 360) - 180);
+      return d <= 6;
+    };
+    if (nearAngle(rawValue, 0)) {
+      StudioPadPlumbRule* rBtn = findPlumbRule(devId, "btn_r");
+      if (rBtn != nullptr && rBtn->mode != "hue") return executePlumbRule(*rBtn, 100, false);
+    }
+    if (nearAngle(rawValue, 120)) {
+      StudioPadPlumbRule* gBtn = findPlumbRule(devId, "btn_g");
+      if (gBtn != nullptr && gBtn->mode != "hue") return executePlumbRule(*gBtn, 100, false);
+    }
+    if (nearAngle(rawValue, 240)) {
+      StudioPadPlumbRule* bBtn = findPlumbRule(devId, "btn_b");
+      if (bBtn != nullptr && bBtn->mode != "hue") return executePlumbRule(*bBtn, 100, false);
+    }
+
+    if (r != nullptr && r->hueRing.enabled) {
+      uint8_t n = constrain(r->hueRing.segments, (uint8_t)2, (uint8_t)12);
+      float span = 360.0f / (float)n;
+      float shifted = fmodf((float)rawValue - (float)r->hueRing.offsetDeg + 720.0f, 360.0f);
+      uint8_t seg = (uint8_t)constrain((int)floorf(shifted / span) + 1, 1, (int)n);
+      StudioPadPlumbRule* hrRule = findPlumbRule(devId, "hue_seg_" + String(seg));
+      if (hrRule != nullptr) {
+        float within = shifted - (seg - 1) * span;
+        int32_t localPct = constrain((int)roundf((within / span) * 100.0f), 0, 100);
+        return executePlumbRule(*hrRule, localPct, !fromVirtual);
+      }
+    }
+    StudioPadPlumbRule* fullRing = findPlumbRule(devId, "hue_ring");
+    if (fullRing != nullptr) {
+      int32_t pct = constrain((int)roundf((rawValue / 360.0f) * 100.0f), 0, 100);
+      return executePlumbRule(*fullRing, pct, !fromVirtual);
+    }
+  }
+
+  const bool isCct = (rawAction == "color_temp" || rawAction == "kelvin");
+  const bool isSat = (rawAction == "saturation");
+  if (isCct || isSat) {
+    int32_t pct = (isCct && rawValue > 100)
+      ? constrain((int)roundf(((370.0f - rawValue) / (370.0f - 153.0f)) * 100.0f), 0, 100)
+      : constrain((int)rawValue, 0, 100);
+    // Check both sat_bar and cct_bar rules seamlessly (handles B0/B8 shared dual-slider!)
+    if (r != nullptr && (r->satBar.enabled || r->cctBar.enabled)) {
+      const bool useSat = r->satBar.enabled && (isSat || !r->cctBar.enabled);
+      uint8_t n = constrain(useSat ? r->satBar.segments : r->cctBar.segments, (uint8_t)2, (uint8_t)6);
+      float span = 100.0f / (float)n;
+      uint8_t seg = (uint8_t)constrain((int)floorf(pct / span) + 1, 1, (int)n);
+      String pfx = useSat ? "sat_seg_" : "cct_seg_";
+      StudioPadPlumbRule* barRule = findPlumbRule(devId, pfx + String(seg));
+      if (barRule == nullptr) {
+        barRule = findPlumbRule(devId, (useSat ? "cct_seg_" : "sat_seg_") + String(seg));
+      }
+      if (barRule != nullptr) {
+        float within = (float)pct - (seg - 1) * span;
+        int32_t localPct = constrain((int)roundf((within / span) * 100.0f), 0, 100);
+        return executePlumbRule(*barRule, localPct, !fromVirtual);
+      }
+    }
+    StudioPadPlumbRule* unsplitBar = findPlumbRule(devId, isSat ? "sat_bar" : "cct_bar");
+    if (unsplitBar == nullptr) unsplitBar = findPlumbRule(devId, isSat ? "cct_bar" : "sat_bar");
+    if (unsplitBar != nullptr) return executePlumbRule(*unsplitBar, pct, !fromVirtual);
+  }
+
+  if (rawAction == "brightness") {
+    int32_t pct = fromVirtual
+      ? constrain((int)rawValue, 0, 100)
+      : constrain((int)roundf(((max((int32_t)26, rawValue) - 26.0f) / (255.0f - 26.0f)) * 100.0f), 0, 100);
+    if (r != nullptr && r->briBar.enabled) {
+      uint8_t n = constrain(r->briBar.segments, (uint8_t)2, (uint8_t)6);
+      float span = 100.0f / (float)n;
+      uint8_t seg = (uint8_t)constrain((int)floorf(pct / span) + 1, 1, (int)n);
+      StudioPadPlumbRule* briRule = findPlumbRule(devId, "bri_seg_" + String(seg));
+      if (briRule != nullptr) {
+        float within = (float)pct - (seg - 1) * span;
+        int32_t localPct = constrain((int)roundf((within / span) * 100.0f), 0, 100);
+        return executePlumbRule(*briRule, localPct, !fromVirtual);
+      }
+    }
+    StudioPadPlumbRule* fullBri = findPlumbRule(devId, "bri_bar");
+    if (fullBri != nullptr) return executePlumbRule(*fullBri, pct, !fromVirtual);
+  }
+
+  // 4. Discrete Push Buttons & Multi-Zone Rocker Pads (B0..B8, T1..T4, K6, FUT089)
+  std::vector<String> candKeys;
+  if (rawAction == "on") {
+    if (groupId >= 1 && groupId <= 8) {
+      candKeys.push_back("z" + String(groupId) + "_on");
+      candKeys.push_back("zone_" + String(groupId));
+    } else if (groupId == 0) {
+      candKeys.push_back("zone_0");
+    }
+    candKeys.push_back("btn_on");
+  } else if (rawAction == "off") {
+    if (groupId >= 1 && groupId <= 8) {
+      candKeys.push_back("z" + String(groupId) + "_off");
+      candKeys.push_back("zone_" + String(groupId));
+    } else if (groupId == 0) {
+      candKeys.push_back("zone_0");
+    }
+    candKeys.push_back("btn_off");
+  } else if (rawAction == "set_white") {
+    candKeys.push_back("center_w");
+    candKeys.push_back("btn_w");
+  } else if (rawAction == "mode") {
+    candKeys.push_back("btn_m");
+  } else if (rawAction == "mode_speed_down") {
+    candKeys.push_back("btn_sdn");
+  } else if (rawAction == "mode_speed_up") {
+    candKeys.push_back("btn_sup");
+  } else if (rawAction == "night_mode" || rawAction == "delay_off_60s") {
+    candKeys.push_back("btn_60s");
+    candKeys.push_back("btn_dly");
+    candKeys.push_back("btn_off");
+  }
+
+  for (const auto& ck : candKeys) {
+    StudioPadPlumbRule* btnRule = findPlumbRule(devId, ck);
+    if (btnRule != nullptr) {
+      return executePlumbRule(*btnRule, 100, false);
+    }
+  }
+  return false;
+}
+
+static bool extractPacketSimpleAction(const JsonObject& result, String& outAct, int32_t& outVal) {
+  outAct = "";
+  outVal = 0;
+  if (result.containsKey("command")) {
+    outAct = result["command"].as<const char*>();
+    return true;
+  }
+  if (result.containsKey("state")) {
+    const char* st = result["state"] | "OFF";
+    outAct = (strcmp(st, "ON") == 0) ? "on" : "off";
+    outVal = (outAct == "on") ? 1 : 0;
+    return true;
+  }
+  if (result.containsKey("hue")) { outAct = "hue"; outVal = result["hue"] | 0; return true; }
+  if (result.containsKey("saturation")) { outAct = "saturation"; outVal = result["saturation"] | 0; return true; }
+  if (result.containsKey("color_temp")) { outAct = "color_temp"; outVal = result["color_temp"] | 0; return true; }
+  if (result.containsKey("kelvin")) { outAct = "kelvin"; outVal = result["kelvin"] | 0; return true; }
+  if (result.containsKey("brightness")) { outAct = "brightness"; outVal = result["brightness"] | 26; return true; }
+  if (result.containsKey("level")) { outAct = "brightness"; outVal = result["level"] | 0; return true; }
+  if (result.containsKey("mode")) { outAct = "mode"; outVal = result["mode"] | 0; return true; }
+  return false;
+}
+
 
 MiLightClient* milightClient = NULL;
 RadioSwitchboard* radios = nullptr;
@@ -135,8 +538,8 @@ MqttClient* mqttClient = NULL;
 bool initialized = false;
 MiLightDiscoveryServer* discoveryServer = NULL;
 uint8_t currentRadioType = 0;
+// (hoisted stateStore above Plumber)
 
-GroupStateStore* stateStore = NULL;
 BulbStateUpdater* bulbStateUpdater = NULL;
 TransitionController transitions;
 
@@ -230,8 +633,19 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
     result["state"] = "ON";
   }
 
-  // Always persist state on the actual transmitted bulbId (atomic fixture) AND mirror onto any bridged source zones!
-  BulbId effectiveStateBulbId = bulbId;
+  // Always persist & publish MQTT/WS state for BOTH the actual transmitted bulbId (e.g. 0x125C)
+  // AND every bridged/virtual source zone (e.g. 0x4542 or 1-to-Many Virtual Groups) — never overwrite bulbId!
+  char cleanMqttOutput[256];
+  if (mqttClient) {
+    StaticJsonDocument<256> cleanMqttDoc;
+    for (JsonPair kv : result) {
+      if (strcmp(kv.key().c_str(), "v2_dec") != 0) {
+        cleanMqttDoc[kv.key()] = kv.value();
+      }
+    }
+    serializeJson(cleanMqttDoc, cleanMqttOutput, sizeof(cleanMqttOutput));
+  }
+
   {
     GroupState* atomicState = stateStore->get(bulbId);
     const GroupState atomicUpdates(atomicState, result);
@@ -241,19 +655,30 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
     } else {
       stateStore->set(bulbId, atomicUpdates);
     }
+    GroupState* savedPrimary = stateStore->get(bulbId);
+    if (mqttClient) {
+      mqttClient->sendUpdate(remoteConfig, bulbId.deviceId, bulbId.groupId, cleanMqttOutput);
+      if (savedPrimary != NULL) {
+        bulbStateUpdater->enqueueUpdate(bulbId, *savedPrimary);
+      }
+    }
   }
 
-  bool mirroredFirstSource = false;
+  if (httpServer) {
+    httpServer->handlePacketSent(packet, remoteConfig, bulbId, result);
+  }
+
   for (size_t zbIdx = 0; zbIdx < settings.zoneBridges.size(); zbIdx++) {
     const ZoneBridgeConfig& zb = settings.zoneBridges[zbIdx];
     if (zb.targetDeviceId == bulbId.deviceId &&
         zb.targetType == bulbId.deviceType &&
         zb.targetGroup == bulbId.groupId) {
-      BulbId srcBulb(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType);
-      if (!mirroredFirstSource) {
-        effectiveStateBulbId = srcBulb;
-        mirroredFirstSource = true;
+      if (zb.sourceDeviceId == bulbId.deviceId &&
+          zb.sourceType == bulbId.deviceType &&
+          zb.sourceGroup == bulbId.groupId) {
+        continue; // Identity self-bridge already published above
       }
+      BulbId srcBulb(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType);
       GroupState* sState = stateStore->get(srcBulb);
       const GroupState sUpdates(sState, result);
       if (sState != NULL) {
@@ -262,29 +687,18 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
       } else {
         stateStore->set(srcBulb, sUpdates);
       }
-    }
-  }
-  GroupState* groupState = stateStore->get(effectiveStateBulbId);
-
-  if (mqttClient) {
-    char output[256];
-    StaticJsonDocument<256> cleanMqttDoc;
-    for (JsonPair kv : result) {
-      if (strcmp(kv.key().c_str(), "v2_dec") != 0) {
-        cleanMqttDoc[kv.key()] = kv.value();
+      const MiLightRemoteConfig* srcCfg = MiLightRemoteConfig::fromType(srcBulb.deviceType);
+      GroupState* savedSrc = stateStore->get(srcBulb);
+      if (mqttClient && srcCfg != nullptr) {
+        mqttClient->sendUpdate(*srcCfg, srcBulb.deviceId, srcBulb.groupId, cleanMqttOutput);
+        if (savedSrc != NULL) {
+          bulbStateUpdater->enqueueUpdate(srcBulb, *savedSrc);
+        }
+      }
+      if (httpServer && srcCfg != nullptr) {
+        httpServer->handlePacketSent(packet, *srcCfg, srcBulb, result);
       }
     }
-    serializeJson(cleanMqttDoc, output, sizeof(output));
-    const MiLightRemoteConfig* effCfg = MiLightRemoteConfig::fromType(effectiveStateBulbId.deviceType);
-    mqttClient->sendUpdate(effCfg ? *effCfg : remoteConfig, effectiveStateBulbId.deviceId, effectiveStateBulbId.groupId, output);
-
-    if (groupState != NULL) {
-      bulbStateUpdater->enqueueUpdate(effectiveStateBulbId, *groupState);
-    }
-  }
-
-  if (httpServer) {
-    httpServer->handlePacketSent(packet, remoteConfig, bulbId, result);
   }
 
   if (isFromRxSniffer) {
@@ -332,8 +746,15 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
     }
     RemoteRegistry::instance().handlePacket(bulbId.deviceId, bulbId.groupId, remoteConfig.name, result);
 
-    // ZoneBridge Sniffer Relay: enqueue for main loop() to avoid re-entrant radio/packetSender lockups
-    if (!settings.zoneBridges.empty()) {
+    String pAct;
+    int32_t pVal = 0;
+    bool plumbedHandled = false;
+    if (extractPacketSimpleAction(result, pAct, pVal)) {
+      plumbedHandled = handleStudioLocalPlumber(bulbId.deviceId, bulbId.groupId, remoteConfig.name, pAct, pVal, "", false);
+    }
+
+    // ZoneBridge Sniffer Relay: enqueue for main loop() unless intercepted by a Stencil Pad Plumber rule!
+    if (!plumbedHandled && !settings.zoneBridges.empty()) {
       for (size_t zbIdx = 0; zbIdx < settings.zoneBridges.size(); zbIdx++) {
         const ZoneBridgeConfig& zb = settings.zoneBridges[zbIdx];
         if (zb.sourceDeviceId == bulbId.deviceId &&
@@ -344,7 +765,7 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
             String c = result["command"].as<String>();
             if (c == "pair" || c == "unpair") continue;
           }
-          uint8_t nextHead = (g_pendingBridgeHead + 1) % 8;
+          uint8_t nextHead = (g_pendingBridgeHead + 1) % BRIDGE_QUEUE_CAP;
           if (nextHead != g_pendingBridgeTail) {
             PendingBridgeRelay& slot = g_pendingBridgeQueue[g_pendingBridgeHead];
             slot.sourceDeviceId = bulbId.deviceId;
@@ -738,6 +1159,8 @@ void applySettings() {
   }
 
   RemoteRegistry::instance().begin(&mqttClient, &milightClient);
+  RemoteRegistry::instance().setLocalPlumbHandler(handleStudioLocalPlumber);
+  reloadStudioPlumbRules();
     if (mqttClient == NULL && settings.mqttServer().length() > 0) {
     mqttClient = new MqttClient(settings, milightClient);
     mqttClient->begin();

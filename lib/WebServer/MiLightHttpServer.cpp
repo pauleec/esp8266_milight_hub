@@ -1228,6 +1228,7 @@ void MiLightHttpServer::handleBatchUpdateGroups(RequestContext& request) {
   request.response.json[F("success")] = true;
 }
 
+extern void reloadStudioPlumbRules();
 static const char* STUDIO_META_FILE = "/studio_meta.json";
 static const char* CUSTOM_MODELS_FILE = "/custom_models.json";
 
@@ -1291,6 +1292,7 @@ static bool saveStudioMetaDoc(const DynamicJsonDocument& metaDoc) {
   if (!f) return false;
   serializeJson(metaDoc, f);
   f.close();
+  reloadStudioPlumbRules();
   return true;
 }
 
@@ -1652,8 +1654,9 @@ void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
 
   String action = body["action"] | (body["command"] | "on");
   int32_t val = body["value"] | (body["arg"] | 0);
+  String padKey = body["pad_key"] | (body["slot"] | "");
 
-  RemoteRegistry::instance().virtualSend(devId, rType, grp, action, val);
+  RemoteRegistry::instance().virtualSend(devId, rType, grp, action, val, padKey);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, "{\"success\":true}");

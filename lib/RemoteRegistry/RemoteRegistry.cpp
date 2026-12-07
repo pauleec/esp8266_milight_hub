@@ -125,6 +125,7 @@ RemoteRegistry::RemoteRegistry()
   : mqttClientPtr(nullptr)
   , milightClientPtr(nullptr)
   , fallbackPub(nullptr)
+  , localPlumbFn(nullptr)
   , loaded(false)
   , discoverySent(false)
   , lastDiscRetryMs(0)
@@ -136,6 +137,10 @@ RemoteRegistry::RemoteRegistry()
 
 void RemoteRegistry::setFallbackPublisher(RawPublishFn fn) {
   this->fallbackPub = fn;
+}
+
+void RemoteRegistry::setLocalPlumbHandler(LocalPlumbFn fn) {
+  this->localPlumbFn = fn;
 }
 
 void RemoteRegistry::sendMqtt(const char* topic, const char* payload, bool retain) {
@@ -153,6 +158,7 @@ void RemoteRegistry::fireSinglePairStep(const PendingPairBurst& pb) {
   if (milightClientPtr == nullptr || *milightClientPtr == nullptr) return;
   MiLightClient* mc = *milightClientPtr;
   mc->setInternalOrigin(true);
+  mc->setBypassBridge(true);
 
   String effType = pb.remoteType;
   uint8_t grp = pb.groupId;
@@ -180,17 +186,17 @@ void RemoteRegistry::fireSinglePairStep(const PendingPairBurst& pb) {
       for (uint8_t k = 0; k < 3; k++) {
         mc->updateStatus(MiLightStatus::ON);
       }
-    } else if (effType == "rgb") {
-      mc->pair();
-    } else if (effType == "fut020") {
-      mc->pair();
+    } else if (effType == "fut100") {
+      for (uint8_t k = 0; k < 3; k++) {
+        mc->pair();
+      }
     } else {
       mc->pair();
     }
   } else {
     if (isV2) {
-      // Verified working V2 Unlink: 2 rapid Group-0 ON frames per tick with packet[7] = grp
-      for (uint8_t k = 0; k < 2; k++) {
+      // Verified working V2 Unlink: 3 rapid Group-0 ON frames per tick while prepared on `grp` (sets packet[7] = grp)
+      for (uint8_t k = 0; k < 3; k++) {
         mc->command(0x01, 0x00);
       }
     } else if (effType == "rgbw") {
@@ -199,10 +205,17 @@ void RemoteRegistry::fireSinglePairStep(const PendingPairBurst& pb) {
       for (uint8_t k = 0; k < 3; k++) {
         mc->updateStatus(MiLightStatus::ON);
       }
+    } else if (effType == "fut100") {
+      for (uint8_t k = 0; k < 3; k++) {
+        mc->unpair();
+      }
     } else {
       mc->unpair();
     }
   }
+
+  mc->setBypassBridge(false);
+  mc->setInternalOrigin(false);
 }
 
 void RemoteRegistry::tick() {
@@ -901,7 +914,7 @@ void RemoteRegistry::emitResolvedEvent(
   sendMqtt(stateTopic, stPayload, true);
 }
 
-bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName, uint8_t groupId, const String& action, int32_t value) {
+bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName, uint8_t groupId, const String& action, int32_t value, const String& padKey) {
   if (action == "pair_abort" || action == "unlink_abort") {
     pairBurst.active = false;
     pairBurst.burstsRemaining = 0;
@@ -930,6 +943,11 @@ bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName
     }
     const RegisteredRemote* regPtr = find(deviceId);
     emitResolvedEvent(regPtr, deviceId, safeGrp, remoteTypeName, isUnp ? "unpair" : "pair", "single", totalBursts, true);
+    return true;
+  }
+  if (localPlumbFn && localPlumbFn(deviceId, groupId, remoteTypeName, action, value, padKey, true)) {
+    const RegisteredRemote* rp = find(deviceId);
+    emitResolvedEvent(rp, deviceId, groupId, remoteTypeName, padKey.length() ? padKey : action, "single", value, true);
     return true;
   }
   // Support direct segmented virtual clicks (e.g., hue_seg_2, cct_seg_3) without transmitting raw bulb RF if desired
