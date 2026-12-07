@@ -80,7 +80,8 @@ MiLightClient::MiLightClient(
   , repeatsOverride(0)
   , internalOriginFlag(false)
   , bypassBridgeFlag(false)
-  , inMasterFanoutFlag(false)
+  , inMasterFanoutFlag(false),
+    inMultiBridgeFanoutFlag(false)
   , requestedRemote(nullptr)
   , requestedDeviceId(0)
   , requestedGroupId(0)
@@ -452,17 +453,79 @@ void MiLightClient::update(JsonObject request) {
     this->updateEndHandler();
   }
 
-  if (!reqBypass && !this->inMasterFanoutFlag && this->requestedRemote != nullptr && this->requestedGroupId == 0) {
+  // 1-to-Many Virtual Zone Fan-Out: if (requestedDeviceId, requestedRemote, requestedGroupId > 0)
+  // has multiple ZoneBridgeConfig targets, prepare() handled target [0]; fan out to targets [1..N-1] here!
+  if (!reqBypass && !this->inMultiBridgeFanoutFlag && this->requestedRemote != nullptr && this->requestedGroupId > 0) {
+    const MiLightRemoteConfig* origRem = this->requestedRemote;
+    const uint16_t origDev = this->requestedDeviceId;
+    const uint8_t origGrp = this->requestedGroupId;
+
+    size_t matchIndex = 0;
+    this->inMultiBridgeFanoutFlag = true;
+    const bool prevBypass = this->bypassBridgeFlag;
+
+    for (size_t i = 0; i < settings.zoneBridges.size(); i++) {
+      const ZoneBridgeConfig& zb = settings.zoneBridges[i];
+      if (zb.sourceDeviceId == origDev && zb.sourceType == origRem->type && zb.sourceGroup == origGrp) {
+        if (matchIndex > 0) {
+          const MiLightRemoteConfig* targetCfg = MiLightRemoteConfig::fromType(zb.targetType);
+          if (targetCfg != nullptr && !(zb.targetDeviceId == origDev && zb.targetType == origRem->type && zb.targetGroup == origGrp)) {
+            this->bypassBridgeFlag = true;
+            this->prepare(targetCfg, zb.targetDeviceId, zb.targetGroup);
+            this->update(request);
+          }
+        }
+        matchIndex++;
+      }
+    }
+
+    this->bypassBridgeFlag = prevBypass;
+    this->inMultiBridgeFanoutFlag = false;
+    if (matchIndex > 1) {
+      this->prepare(origRem, origDev, origGrp);
+    }
+  }
+
+  // Master Group 0 ("All Zones") Fan-Out: deduplicate by unique physical target so overlapping groups never double-fire!
+  if (!reqBypass && !this->inMasterFanoutFlag && !this->inMultiBridgeFanoutFlag && this->requestedRemote != nullptr && this->requestedGroupId == 0) {
     const MiLightRemoteConfig* origRem = this->requestedRemote;
     const uint16_t origDev = this->requestedDeviceId;
     this->inMasterFanoutFlag = true;
+    this->inMultiBridgeFanoutFlag = true;
+    const bool prevBypass = this->bypassBridgeFlag;
+
+    struct FiredTarget {
+      uint16_t dev;
+      MiLightRemoteType type;
+      uint8_t grp;
+    };
+    std::vector<FiredTarget> firedTargets;
+
     for (size_t i = 0; i < settings.zoneBridges.size(); i++) {
       const ZoneBridgeConfig& zb = settings.zoneBridges[i];
       if (zb.sourceDeviceId == origDev && zb.sourceType == origRem->type) {
-        this->prepare(origRem, origDev, zb.sourceGroup);
-        this->update(request);
+        bool alreadyFired = false;
+        for (size_t k = 0; k < firedTargets.size(); k++) {
+          if (firedTargets[k].dev == zb.targetDeviceId &&
+              firedTargets[k].type == zb.targetType &&
+              firedTargets[k].grp == zb.targetGroup) {
+            alreadyFired = true;
+            break;
+          }
+        }
+        if (alreadyFired) continue;
+        const MiLightRemoteConfig* targetCfg = MiLightRemoteConfig::fromType(zb.targetType);
+        if (targetCfg != nullptr) {
+          firedTargets.push_back({ zb.targetDeviceId, zb.targetType, zb.targetGroup });
+          this->bypassBridgeFlag = true;
+          this->prepare(targetCfg, zb.targetDeviceId, zb.targetGroup);
+          this->update(request);
+        }
       }
     }
+
+    this->bypassBridgeFlag = prevBypass;
+    this->inMultiBridgeFanoutFlag = false;
     this->inMasterFanoutFlag = false;
     this->prepare(origRem, origDev, 0);
   }

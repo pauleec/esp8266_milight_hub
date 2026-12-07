@@ -28,6 +28,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { ENRICHED_24GHZ_CATALOG, EnrichedCatalogFixture } from "@/components/light/offline-catalog-thumbs";
 
+export function localizeAreaName(area: { id?: string; name: string }, isZh: boolean): string {
+  const raw = (area.name || "").trim();
+  if (area.id === "indoor" && (raw === "Indoor" || raw === "室内空间")) {
+    return isZh ? "室内空间" : "Indoor";
+  }
+  if (area.id === "outdoor" && (raw === "Outdoor & Fence" || raw === "户外与围栏")) {
+    return isZh ? "户外与围栏" : "Outdoor & Fence";
+  }
+  return raw;
+}
+
 export type ReceiverLedMode = "rgb_cct" | "rgbw" | "cct" | "rgb" | "dimmer";
 export type AreaAccentKey = "sky" | "emerald" | "violet" | "amber" | "rose" | "cyan";
 
@@ -626,6 +637,7 @@ export const DashboardLinkWizardModal: React.FC<{
   remoteType: string;
   zone: number;
   zoneTitle: string;
+  initialMode?: "pair" | "unpair";
   isZh: boolean;
   currentEntries: Array<{ entry: SharedFixtureStackItem; hw: EnrichedCatalogFixture }>;
   onOpenFixturePicker: () => void;
@@ -638,16 +650,56 @@ export const DashboardLinkWizardModal: React.FC<{
   remoteType,
   zone,
   zoneTitle,
+  initialMode = "pair",
   isZh,
   currentEntries,
   onOpenFixturePicker,
   houseOrg,
   onUpdateProfile,
 }) => {
-  const [mode, setMode] = useState<"pair" | "unpair">("pair");
+  const [mode, setMode] = useState<"pair" | "unpair">(initialMode);
   const [endMs, setEndMs] = useState<number>(0);
   const [nowMs, setNowMs] = useState<number>(0);
   const [doneMode, setDoneMode] = useState<"pair" | "unpair" | null>(null);
+  const [bridgedTargets, setBridgedTargets] = useState<Array<{ device_id: number; remote_type: string; group_id: number }>>([]);
+  const [targetIdx, setTargetIdx] = useState<number>(-1); // -1 = Native (deviceId, remoteType, zone); >=0 = bridgedTargets[idx]
+
+  React.useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setDoneMode(null);
+      setEndMs(0);
+      setTargetIdx(-1);
+      fetch("/settings", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s) => {
+          if (!s || !Array.isArray(s.zone_bridges)) {
+            setBridgedTargets([]);
+            return;
+          }
+          const matches = s.zone_bridges
+            .filter(
+              (b: any) =>
+                Number(b.source_device_id) === Number(deviceId) &&
+                Number(b.source_group) === Number(zone) &&
+                !(
+                  Number(b.target_device_id) === Number(deviceId) &&
+                  String(b.target_type || remoteType) === String(remoteType || "fut089") &&
+                  Number(b.target_group) === Number(zone)
+                )
+            )
+            .map((b: any) => ({
+              device_id: Number(b.target_device_id),
+              remote_type: String(b.target_type || remoteType || "fut089"),
+              group_id: Number(b.target_group || zone),
+            }));
+          setBridgedTargets(matches);
+          // Default to first bridged hardware target if one exists (e.g. Zone 7 RGBW or Atomic Fixture!)
+          if (matches.length > 0) setTargetIdx(0);
+        })
+        .catch(() => setBridgedTargets([]));
+    }
+  }, [open, initialMode, deviceId, remoteType, zone]);
 
   React.useEffect(() => {
     if (endMs <= 0) return;
@@ -665,11 +717,17 @@ export const DashboardLinkWizardModal: React.FC<{
 
   if (!open) return null;
 
+  const effTarget =
+    targetIdx >= 0 && bridgedTargets[targetIdx]
+      ? bridgedTargets[targetIdx]
+      : { device_id: Number(deviceId), remote_type: remoteType || "fut089", group_id: Number(zone) };
+
   const totalMs = mode === "unpair" ? 3200 : 3500;
   const isBroadcasting = endMs > nowMs && endMs > 0;
   const remMs = isBroadcasting ? Math.max(0, endMs - nowMs) : 0;
   const pct = isBroadcasting ? Math.min(100, Math.max(5, Math.round(((totalMs - remMs) / totalMs) * 100))) : 0;
-  const hexId = "0x" + Number(deviceId || 0).toString(16).toUpperCase().padStart(4, "0");
+  const hexId = "0x" + Number(effTarget.device_id || 0).toString(16).toUpperCase().padStart(4, "0");
+  const nativeHex = "0x" + Number(deviceId || 0).toString(16).toUpperCase().padStart(4, "0");
 
   const zk = `${deviceId}:${zone}`;
   const prof = houseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
@@ -677,6 +735,24 @@ export const DashboardLinkWizardModal: React.FC<{
   const ledMeta = getReceiverLedMeta(prof.mode, isZh);
   const primaryHw = currentEntries[0]?.hw;
   const totalQty = currentEntries.reduce((s, x) => s + x.entry.qty, 0);
+
+  const handleCloseModal = () => {
+    if (isBroadcasting) {
+      fetch("/api/remotes/virtual_send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: effTarget.device_id,
+          remote_type: effTarget.remote_type,
+          group_id: effTarget.group_id,
+          action: "pair_abort",
+          value: 0,
+        }),
+      }).catch(() => {});
+      setEndMs(0);
+    }
+    onClose();
+  };
 
   const fireBroadcast = async () => {
     const isUnp = mode === "unpair";
@@ -689,9 +765,9 @@ export const DashboardLinkWizardModal: React.FC<{
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          device_id: deviceId,
-          remote_type: remoteType || "fut089",
-          group_id: zone,
+          device_id: effTarget.device_id,
+          remote_type: effTarget.remote_type,
+          group_id: effTarget.group_id,
           action: isUnp ? "unpair_burst" : "pair_burst",
           value: isUnp ? 15 : 16,
         }),
@@ -705,9 +781,9 @@ export const DashboardLinkWizardModal: React.FC<{
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          device_id: deviceId,
-          remote_type: remoteType || "fut089",
-          group_id: zone,
+          device_id: effTarget.device_id,
+          remote_type: effTarget.remote_type,
+          group_id: effTarget.group_id,
           action: act,
           value: 0,
         }),
@@ -716,7 +792,7 @@ export const DashboardLinkWizardModal: React.FC<{
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div onClick={handleCloseModal} className="fixed inset-0 z-[65] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border-t-2 sm:border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl text-xs mb-safe-bottom">
         <div className={`px-4 py-3 border-b flex items-start justify-between gap-2 ${mode === "unpair" ? "bg-rose-500/12 border-rose-500/40" : "bg-emerald-500/12 border-emerald-500/40"}`}>
           <div>
@@ -724,15 +800,55 @@ export const DashboardLinkWizardModal: React.FC<{
               {isZh ? "2.4 GHz 灯具对码 / 清码向导" : "2.4 GHz Light Link / Unlink Assistant"}
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              {zoneTitle} · {hexId} · {(remoteType || "fut089").toUpperCase()} {isZh ? `第 ${zone} 区` : `Zone ${zone}`}
+              {zoneTitle} · {hexId} · {effTarget.remote_type.toUpperCase()} {isZh ? `第 ${effTarget.group_id} 区` : `Zone ${effTarget.group_id}`}
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={onClose} className="h-7 px-2.5 text-xs">
+          <Button variant="outline" size="sm" onClick={handleCloseModal} className="h-7 px-2.5 text-xs">
             {isZh ? "关闭" : "Close"} ✕
           </Button>
         </div>
 
         <div className="p-4 space-y-3">
+          {bridgedTargets.length > 0 && (
+            <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 p-2.5 space-y-1.5">
+              <div className="text-[10.5px] font-extrabold text-violet-950 dark:text-violet-200">
+                🔀 {isZh ? "检测到桥接目标槽位（清码时需匹配灯具原始绑定的 ID）：" : "Bridged RF Target Detected (match the ID the bulb was linked to):"}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {bridgedTargets.map((bt, idx) => {
+                  const bHex = "0x" + bt.device_id.toString(16).toUpperCase().padStart(4, "0");
+                  return (
+                    <button
+                      key={`${bt.remote_type}:${bt.device_id}:${bt.group_id}`}
+                      type="button"
+                      disabled={isBroadcasting}
+                      onClick={() => setTargetIdx(idx)}
+                      className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold border cursor-pointer ${
+                        targetIdx === idx
+                          ? "bg-emerald-600 border-emerald-600 text-white"
+                          : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                      }`}
+                    >
+                      Bridged: {bHex} · {bt.remote_type.toUpperCase()} Z{bt.group_id}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  disabled={isBroadcasting}
+                  onClick={() => setTargetIdx(-1)}
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold border cursor-pointer ${
+                    targetIdx === -1
+                      ? "bg-violet-600 border-violet-600 text-white"
+                      : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  Native: {nativeHex} · {(remoteType || "fut089").toUpperCase()} Z{zone}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -798,7 +914,7 @@ export const DashboardLinkWizardModal: React.FC<{
               >
                 <option value="">{isZh ? "-- 未分配区域 --" : "-- Unassigned Area --"}</option>
                 {houseOrg.areas.map((ar) => (
-                  <option key={ar.id} value={ar.id}>{ar.name}</option>
+                  <option key={ar.id} value={ar.id}>{localizeAreaName(ar, isZh)}</option>
                 ))}
               </select>
             </div>
@@ -813,10 +929,10 @@ export const DashboardLinkWizardModal: React.FC<{
                   onChange={(e) => onUpdateProfile({ mode: e.target.value as ReceiverLedMode })}
                   className={`w-full h-7 py-0 pl-2 pr-6 leading-tight rounded-md border text-[11px] font-bold cursor-pointer ${ledMeta.badgeCls}`}
                 >
-                  <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · RGB+CCT (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
-                  <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · RGBW (4路)" : "🟢 Green · RGBW (4ch)"}</option>
-                  <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · CCT 双色温 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
-                  <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · RGB 彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
+                  <option value="rgb_cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔵 蓝灯 · 五路全彩冷暖 (5路)" : "🔵 Blue · RGB+CCT (5ch)"}</option>
+                  <option value="rgbw" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟢 绿灯 · 四路彩光暖白 (4路)" : "🟢 Green · RGBW (4ch)"}</option>
+                  <option value="cct" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🟡 黄灯 · 双路色温白光 (2路)" : "🟡 Yellow · CCT (2ch)"}</option>
+                  <option value="rgb" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "🔴 红灯 · 三路全彩光 (3路)" : "🔴 Red · RGB (3ch)"}</option>
                   <option value="dimmer" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{isZh ? "⚪ 白灯 · 单色调光 (1路)" : "⚪ White · Dimmer (1ch)"}</option>
                 </select>
               </div>

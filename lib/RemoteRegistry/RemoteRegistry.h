@@ -123,8 +123,10 @@ struct PendingSegmentSettle {
 class RemoteRegistry {
 public:
   using RawPublishFn = std::function<bool(const char*, const char*, bool)>;
+  using LocalPlumbFn = std::function<bool(uint16_t, uint8_t, const String&, const String&, int32_t, const String&, bool)>;
   static RemoteRegistry& instance();
   void setFallbackPublisher(RawPublishFn fn);
+  void setLocalPlumbHandler(LocalPlumbFn fn);
   void tick();
 
   void begin(MqttClient** mqttClientPtr, MiLightClient** milightClientPtr);
@@ -141,7 +143,7 @@ public:
   uint8_t resolveGroupId(uint16_t deviceId, uint8_t rawGroupId, uint8_t protocolMaxZones);
   bool hasTypeOverride(uint16_t deviceId, MiLightRemoteType& outType) const;
   void handlePacket(uint16_t deviceId, uint8_t groupId, const String& remoteTypeName, const JsonObject& result, bool fromVirtual = false);
-  bool virtualSend(uint16_t deviceId, const String& remoteTypeName, uint8_t groupId, const String& action, int32_t value);
+  bool virtualSend(uint16_t deviceId, const String& remoteTypeName, uint8_t groupId, const String& action, int32_t value, const String& padKey = "");
 
   void serializeRemotes(JsonArray arr) const;
   void serializeLastSeen(JsonObject obj) const;
@@ -158,6 +160,7 @@ private:
   MqttClient** mqttClientPtr;
   MiLightClient** milightClientPtr;
   RawPublishFn fallbackPub;
+  LocalPlumbFn localPlumbFn;
   void sendMqtt(const char* topic, const char* payload, bool retain);
   void emitResolvedEvent(
     const RegisteredRemote* r,

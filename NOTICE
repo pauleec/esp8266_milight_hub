@@ -1,0 +1,18 @@
+Smart Spaces Suite / ESP32 MiLight Hub & Capacitive Stencil Studio Extensions
+Copyright (C) 2025-2026 Paul Craton (You-Automate)
+
+This combined distribution and all ESP32, Web2 UI, Virtual Zone Fan-Out,
+Protocol Relay, and Capacitive Facia & Stencil Studio components are free
+software: you can redistribute them and/or modify them under the terms of
+the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version
+(SPDX-License-Identifier: GPL-3.0-or-later).
+
+See LICENSE for the full GNU General Public License v3.0 text.
+
+-------------------------------------------------------------------------------
+Upstream Attribution Notice:
+This project extends esp8266_milight_hub, originally created by Chris Mullins
+(https://github.com/sidoh/esp8266_milight_hub) under the MIT License.
+The original upstream MIT copyright and permission notice is preserved in full
+in LICENSE.MIT-upstream.

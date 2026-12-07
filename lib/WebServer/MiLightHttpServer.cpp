@@ -1,4 +1,8 @@
 #include "MiBoxerCatalogAsset.h"
+#ifdef ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
 #include "RemoteStudioAsset.h"
 #include <FS.h>
 #include <WiFiUdp.h>
@@ -358,8 +362,15 @@ void MiLightHttpServer::handleUpdateFile(const char* filename) {
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+      #ifdef ESP32
+      vTaskDelay(1);
+      #endif
     updateFile = ProjectFS.open(filename, "w");
   } else if(upload.status == UPLOAD_FILE_WRITE){
+      #ifdef ESP32
+      static uint16_t otaWdtChunkCount = 0;
+      if ((++otaWdtChunkCount & 0x03) == 0) { vTaskDelay(1); }
+      #endif
     if (updateFile.write(upload.buf, upload.currentSize) != upload.currentSize) {
       Serial.println(F("Error updating web file"));
     }
@@ -769,49 +780,51 @@ void MiLightHttpServer::handleWsEvent(uint8_t num, WStype_t type, uint8_t *paylo
 
 void MiLightHttpServer::handlePacketSent(uint8_t *packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result) {
   if (wsServer.connectedClients() > 0 || numWsClients > 0) {
-    // If this packet was sent on a ZoneBridge virtual target (e.g. virtual RGBW),
-    // map the WebSocket state broadcast back to the user's visible source zone (e.g. 0x125C fut089 grp 7)!
-    BulbId effectiveBulbId = bulbId;
+    auto emitWsPacketFor = [&](const BulbId& targetBulb) {
+      DynamicJsonDocument output(2048);
+      output[F("t")] = F("packet");
+      JsonObject uObj = output.createNestedObject(F("u"));
+      for (JsonPair kv : result) {
+        if (strcmp(kv.key().c_str(), "v2_dec") != 0) {
+          uObj[kv.key()] = kv.value();
+        }
+      }
+
+      JsonObject device = output.createNestedObject(F("d"));
+      device[F("di")] = targetBulb.deviceId;
+      device[F("gi")] = targetBulb.groupId;
+      device[F("rt")] = MiLightRemoteTypeHelpers::remoteTypeToString(targetBulb.deviceType);
+
+      JsonArray responsePacket = output.createNestedArray(F("p"));
+      for (size_t i = 0; i < config.packetFormatter->getPacketLength(); ++i) {
+        responsePacket.add(packet[i]);
+      }
+
+      const GroupState* bulbState = this->stateStore->get(targetBulb);
+      if (bulbState != nullptr) {
+        JsonObject state = output.createNestedObject(F("s"));
+        bulbState->applyState(state, targetBulb, NORMALIZED_GROUP_STATE_FIELDS);
+      }
+
+      String serialized;
+      serialized.reserve(384);
+      serializeJson(output, serialized);
+      wsServer.broadcastTXT(serialized);
+    };
+
+    // Always emit for the atomic / direct target bulb first
+    emitWsPacketFor(bulbId);
+
+    // Mirror onto every bridged Virtual Zone Group that contains this bulb!
     for (size_t i = 0; i < settings.zoneBridges.size(); i++) {
       const ZoneBridgeConfig& zb = settings.zoneBridges[i];
       if (zb.targetDeviceId == bulbId.deviceId &&
           zb.targetType == bulbId.deviceType &&
-          zb.targetGroup == bulbId.groupId) {
-        effectiveBulbId = BulbId(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType);
-        break;
+          zb.targetGroup == bulbId.groupId &&
+          !(zb.sourceDeviceId == bulbId.deviceId && zb.sourceType == bulbId.deviceType && zb.sourceGroup == bulbId.groupId)) {
+        emitWsPacketFor(BulbId(zb.sourceDeviceId, zb.sourceGroup, zb.sourceType));
       }
     }
-
-    DynamicJsonDocument output(4096);
-
-    output[F("t")] = F("packet");
-    JsonObject uObj = output.createNestedObject(F("u"));
-    for (JsonPair kv : result) {
-      if (strcmp(kv.key().c_str(), "v2_dec") != 0) {
-        uObj[kv.key()] = kv.value();
-      }
-    }
-
-    JsonObject device = output.createNestedObject(F("d"));
-    device[F("di")] = effectiveBulbId.deviceId;
-    device[F("gi")] = effectiveBulbId.groupId;
-    device[F("rt")] = MiLightRemoteTypeHelpers::remoteTypeToString(effectiveBulbId.deviceType);
-
-    JsonArray responsePacket = output.createNestedArray(F("p"));
-    for (size_t i = 0; i < config.packetFormatter->getPacketLength(); ++i) {
-      responsePacket.add(packet[i]);
-    }
-
-    const GroupState* bulbState = this->stateStore->get(effectiveBulbId);
-    if (bulbState != nullptr) {
-      JsonObject state = output.createNestedObject(F("s"));
-      bulbState->applyState(state, effectiveBulbId, NORMALIZED_GROUP_STATE_FIELDS);
-    }
-
-    String serialized;
-    serialized.reserve(384);
-    serializeJson(output, serialized);
-    wsServer.broadcastTXT(serialized);
   }
 }
 
@@ -1226,6 +1239,7 @@ void MiLightHttpServer::handleBatchUpdateGroups(RequestContext& request) {
   request.response.json[F("success")] = true;
 }
 
+extern void reloadStudioPlumbRules();
 static const char* STUDIO_META_FILE = "/studio_meta.json";
 static const char* CUSTOM_MODELS_FILE = "/custom_models.json";
 
@@ -1289,6 +1303,7 @@ static bool saveStudioMetaDoc(const DynamicJsonDocument& metaDoc) {
   if (!f) return false;
   serializeJson(metaDoc, f);
   f.close();
+  reloadStudioPlumbRules();
   return true;
 }
 
@@ -1650,8 +1665,9 @@ void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
 
   String action = body["action"] | (body["command"] | "on");
   int32_t val = body["value"] | (body["arg"] | 0);
+  String padKey = body["pad_key"] | (body["slot"] | "");
 
-  RemoteRegistry::instance().virtualSend(devId, rType, grp, action, val);
+  RemoteRegistry::instance().virtualSend(devId, rType, grp, action, val, padKey);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, "{\"success\":true}");

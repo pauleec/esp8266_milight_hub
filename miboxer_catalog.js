@@ -1,3 +1,8 @@
+/*!
+ * Smart Spaces Suite — Mi-Light / MiBoxer Capacitive Stencil Studio & Catalog
+ * Copyright (C) 2025-2026 Paul Craton (You-Automate)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 ;(function() { /* MBX_CAT_SAFE_IIFE_GUARD */
 // Hardware-Accurate MiBoxer / Mi-Light SVG Catalog (Shared by ESP32 Hub /remotes-ui & Homebridge v2.0)
 (function(root){
@@ -1365,11 +1370,16 @@
   }
 
   // Build exact 1:1 hardware-aligned SVG background artwork for ANY MiBoxer model & segment count!
-  function buildDynamicFaciaArtwork(modelOrId, touchZones, presetId) {
+  function buildDynamicFaciaArtwork(modelOrId, touchZones, presetId, artOpts) {
     const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
     const bp = getPanelBlueprint(m);
     const gx = bp.glass.x, gy = bp.glass.y, gw = bp.glass.w, gh = bp.glass.h;
     const tz = touchZones || {};
+    const ao = artOpts || {};
+    const motifScale = Math.max(0.35, Math.min(2.6, Number(ao.scale ?? 100) / 100));
+    const motifPanX = (Number(ao.x ?? 0) / 100) * gw;
+    const motifPanY = (Number(ao.y ?? 0) / 100) * gh;
+    const customBg = (ao.bgColor && /^#[0-9a-fA-F]{6}$/.test(ao.bgColor)) ? ao.bgColor : null;
 
     const ringSlot = bp.slots.find(s => s.type === 'ring');
     const barSlots = bp.slots.filter(s => s.type === 'vbar' || s.type === 'hbar');
@@ -1384,91 +1394,141 @@
       return { enabled: false, n: 1, off: 0 };
     };
 
+    // Universal motif pivot for ANY model (K6 shifted hub, Ring center, or Strip upper focal center)
+    const pivBaseX = ringSlot ? ringSlot.cx : (gx + gw / 2);
+    const pivBaseY = (m.layout === 'k_display') ? 95 : (ringSlot ? ringSlot.cy : (barSlots.length ? (barSlots[0].y + barSlots[0].h / 2 + 8) : (gy + gh * 0.42)));
+    const wrapMotifTransform = (innerSvg) =>
+      `<g transform="translate(${(pivBaseX + motifPanX).toFixed(2)},${(pivBaseY + motifPanY).toFixed(2)}) scale(${motifScale.toFixed(3)}) translate(${(-pivBaseX).toFixed(2)},${(-pivBaseY).toFixed(2)})">${innerSvg}</g>`;
+
+    // Helper: Find lowest row/cluster of discrete buttons so stems & leaves cradle ANY layout (B0, B8, U1..U3, B1..B4, M4, K6, S-Puck)
+    const lowerBtns = discreteSlots.filter(ds => {
+      const yMid = ds.cy !== undefined ? ds.cy : (ds.y + ds.h / 2);
+      return ringSlot ? (Math.hypot((ds.cx !== undefined ? ds.cx : (ds.x + ds.w / 2)) - ringSlot.cx, yMid - ringSlot.cy) > ringSlot.rIn + 4) : (yMid > gy + gh * 0.44);
+    });
+
     // -------------------------------------------------------------------------
-    // PRESET 1: DUAL-COROLLA BOTANICAL SUNFLOWER (Shifted Hub + Inner & Outer Petals!)
+    // PRESET A: GOLDEN SUNFLOWER + LIVING GREEN STEM & BUTTON-CRADLING LEAVES (All Models!)
     // -------------------------------------------------------------------------
-    if (presetId === 'sunflower_auto' || presetId === 'sunflower_6' || presetId === 'sunflower_8') {
-      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="#071936"/>`;
-      // Subtle botanical radial glow
-      const glowCx = ringSlot ? ringSlot.cx : (gx + gw / 2);
-      const glowCy = (m.layout === 'k_display') ? 103 : (ringSlot ? ringSlot.cy : (gy + gh * 0.42));
+    if (presetId === 'botanical_stem_auto') {
+      const baseBg = customBg || '#071f18';
+      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
       out += `<defs>
-        <radialGradient id="sfGlow" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stop-color="#1e3a5f" stop-opacity="0.65"/>
-          <stop offset="100%" stop-color="#071936" stop-opacity="0"/>
+        <radialGradient id="lfGlow" cx="50%" cy="44%" r="58%">
+          <stop offset="0%" stop-color="#facc15" stop-opacity="0.28"/>
+          <stop offset="60%" stop-color="#10b981" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="${baseBg}" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="sfOuterPet" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#eab308"/><stop offset="55%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef08a"/>
+        <linearGradient id="lfBlade" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#065f46"/><stop offset="52%" stop-color="#10b981"/><stop offset="100%" stop-color="#6ee7b7"/>
         </linearGradient>
-        <linearGradient id="sfInnerPet" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#b45309"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fbbf24"/>
+        <linearGradient id="sfGoldOuter" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#d97706"/><stop offset="50%" stop-color="#facc15"/><stop offset="100%" stop-color="#fef08a"/>
+        </linearGradient>
+        <linearGradient id="sfGoldInner" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#b45309"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fde047"/>
         </linearGradient>
       </defs>`;
-      out += `<circle cx="${glowCx}" cy="${glowCy}" r="${Math.max(gw, gh) * 0.52}" fill="url(#sfGlow)"/>`;
+      out += `<circle cx="${pivBaseX.toFixed(1)}" cy="${pivBaseY.toFixed(1)}" r="${(Math.max(gw, gh) * 0.56).toFixed(1)}" fill="url(#lfGlow)"/>`;
 
+      let motif = '';
+      const cxM = ringSlot ? ringSlot.cx : (gx + gw / 2);
+      const stemBotY = gy + gh - 2;
+      const stemTopY = ringSlot
+        ? (ringSlot.cy + ringSlot.rOut - 2)
+        : (barSlots.length ? (barSlots[barSlots.length - 1].y + barSlots[barSlots.length - 1].h + 3) : (gy + gh * 0.44));
+
+      // 1) LIVING GREEN STEM + BRANCHING GREEN LEAVES OVERLAPPING EACH LOWER BUTTON!
+      if (stemBotY - stemTopY > 10) {
+        // Organic S-curve main green stem flowing from bottom edge right up into the flower calyx!
+        motif += `<path d="M ${cxM.toFixed(1)} ${stemBotY.toFixed(1)} C ${(cxM - 8).toFixed(1)} ${(stemBotY - (stemBotY - stemTopY) * 0.35).toFixed(1)}, ${(cxM + 7).toFixed(1)} ${(stemTopY + (stemBotY - stemTopY) * 0.32).toFixed(1)}, ${cxM.toFixed(1)} ${stemTopY.toFixed(1)}" fill="none" stroke="#10b981" stroke-width="3.0" stroke-linecap="round"/>`;
+        motif += `<path d="M ${cxM.toFixed(1)} ${stemBotY.toFixed(1)} C ${(cxM - 8).toFixed(1)} ${(stemBotY - (stemBotY - stemTopY) * 0.35).toFixed(1)}, ${(cxM + 7).toFixed(1)} ${(stemTopY + (stemBotY - stemTopY) * 0.32).toFixed(1)}, ${cxM.toFixed(1)} ${stemTopY.toFixed(1)}" fill="none" stroke="#6ee7b7" stroke-width="1.1" stroke-linecap="round" opacity="0.8"/>`;
+
+        // Branch a dedicated green leaf from the stem out through/under EVERY lower button so each button sits nestled on its own leaf!
+        lowerBtns.forEach((ds) => {
+          const bx = ds.cx !== undefined ? ds.cx : (ds.x + ds.w / 2);
+          const by = ds.cy !== undefined ? ds.cy : (ds.y + ds.h / 2);
+          const br = ds.r !== undefined ? ds.r : (Math.max(ds.w, ds.h) * 0.52);
+          const dx = bx - cxM;
+          const sign = dx < -2 ? -1 : (dx > 2 ? 1 : 0);
+          // Node on central stem slightly below the button's row so the leaf sweeps upward & outward across the button!
+          const nodeY = Math.min(stemBotY - 3, Math.max(stemTopY + 3, by + 11));
+          const nodeX = cxM + (sign * 1.5);
+          const vx = bx - nodeX;
+          const vy = by - nodeY;
+          const dist = Math.hypot(vx, vy);
+          const ang = (Math.atan2(vx, -vy) * 180 / Math.PI + 360) % 360;
+          const leafLen = dist + br + 5.5;
+          // Sub-petiole twig from main stem to leaf base + lush green leaf blade overlapping the button!
+          motif += `<path d="M ${cxM.toFixed(1)} ${(Math.min(stemBotY - 2, nodeY + 4)).toFixed(1)} Q ${(cxM + vx * 0.32).toFixed(1)} ${(nodeY + 1).toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="#10b981" stroke-width="1.35" stroke-linecap="round" opacity="0.82"/>`;
+          const dLeaf = radialPetalPath(nodeX, nodeY, 1.5, ang, leafLen, 21, 0.56);
+          const tipPt = polarPt(nodeX, nodeY, leafLen * 0.88, ang);
+          motif += `<path d="${dLeaf}" fill="url(#lfBlade)" stroke="#6ee7b7" stroke-width="0.9" opacity="0.90"/>`;
+          motif += `<line x1="${nodeX.toFixed(1)}" y1="${nodeY.toFixed(1)}" x2="${tipPt.x.toFixed(1)}" y2="${tipPt.y.toFixed(1)}" stroke="#a7f3d0" stroke-width="0.7" opacity="0.72"/>`;
+        });
+
+        // Two small green calyx sepal leaves hugging the base of the yellow sunflower head
+        motif += `<path d="${radialPetalPath(cxM - 2, stemTopY + 3, 0, -52, 18, 17, 0.55)}" fill="url(#lfBlade)" stroke="#6ee7b7" stroke-width="0.85" opacity="0.92"/>`;
+        motif += `<path d="${radialPetalPath(cxM + 2, stemTopY + 3, 0,  52, 18, 17, 0.55)}" fill="url(#lfBlade)" stroke="#6ee7b7" stroke-width="0.85" opacity="0.92"/>`;
+      }
+
+      // 2) GOLDEN YELLOW SUNFLOWER PETALS ON THE RING / CROWN!
       if (ringSlot) {
         const seg = getSegInfo(ringSlot);
-        const nOuter = seg.enabled ? seg.n : (presetId === 'sunflower_8' ? 8 : 6);
+        const nOuter = seg.enabled ? seg.n : 6;
         const offDeg = seg.enabled ? seg.off : (nOuter === 4 ? -45 : -180 / nOuter);
         const span = 360 / nOuter;
-
-        // 1) OUTER COROLLA PETALS: Locked to outer ring center (ringSlot.cx, ringSlot.cy) & exact user segment angles!
         for (let i = 0; i < nOuter; i++) {
           const midA = offDeg + (i + 0.5) * span;
           const hw = Math.min(41, span * 0.46);
-          const rStart = Math.max(10, ringSlot.rIn - 1.2);
-          const rTip = ringSlot.rOut - 0.2;
-          const dPet = radialPetalPath(ringSlot.cx, ringSlot.cy, rStart, midA, rTip, hw, 0.62);
-          const veinP1 = polarPt(ringSlot.cx, ringSlot.cy, ringSlot.rIn + 2, midA);
-          const veinP2 = polarPt(ringSlot.cx, ringSlot.cy, rTip - 3.2, midA);
-          out += `<path d="${dPet}" fill="url(#sfOuterPet)" stroke="#ca8a04" stroke-width="1.15"/>`;
-          out += `<line x1="${veinP1.x.toFixed(1)}" y1="${veinP1.y.toFixed(1)}" x2="${veinP2.x.toFixed(1)}" y2="${veinP2.y.toFixed(1)}" stroke="#ca8a04" stroke-width="1.1" stroke-linecap="round" opacity="0.65"/>`;
+          const dPet = radialPetalPath(ringSlot.cx, ringSlot.cy, Math.max(10, ringSlot.rIn - 1.2), midA, ringSlot.rOut + 1.8, hw, 0.62);
+          const v1 = polarPt(ringSlot.cx, ringSlot.cy, ringSlot.rIn + 2, midA);
+          const v2 = polarPt(ringSlot.cx, ringSlot.cy, ringSlot.rOut - 2.2, midA);
+          motif += `<path d="${dPet}" fill="url(#sfGoldOuter)" stroke="#ca8a04" stroke-width="1.15"/>`;
+          motif += `<line x1="${v1.x.toFixed(1)}" y1="${v1.y.toFixed(1)}" x2="${v2.x.toFixed(1)}" y2="${v2.y.toFixed(1)}" stroke="#a16207" stroke-width="0.9" stroke-linecap="round" opacity="0.58"/>`;
         }
-        // Clean dark botanical ring separator between inner disc and outer ring
-        out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${ringSlot.rIn.toFixed(1)}" fill="#081d3d" stroke="#ca8a04" stroke-width="1.1"/>`;
+        motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${ringSlot.rIn.toFixed(1)}" fill="${baseBg}" stroke="#eab308" stroke-width="1.2"/>`;
 
-        // 2) INNER COROLLA & SHIFTED SEED CENTER:
         if (m.layout === 'k_display') {
-          // K6 SPECIAL: Center button `btn_on` is LOWER at (95, 103), LED display is at (75..115, 57..75)!
-          const hubX = 95, hubY = 103, hubR = 16.2;
-          const innerBtns = discreteSlots.filter(s => s.key !== 'btn_on' && s.cx !== undefined);
-          innerBtns.forEach(bs => {
+          const hubX = 95, hubY = 103, hubR = 16.0;
+          discreteSlots.filter(s => s.key !== 'btn_on' && s.cx !== undefined).forEach(bs => {
             const dx = bs.cx - hubX, dy = bs.cy - hubY;
-            const dist = Math.hypot(dx, dy);
             const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-            // Petal swells out around the exact physical button center (bs.cx, bs.cy) and tapers past it!
-            const dIn = radialPetalPath(hubX, hubY, hubR - 2, ang, dist + bs.r + 3.2, 18.5, 0.66);
-            out += `<path d="${dIn}" fill="url(#sfInnerPet)" stroke="#d97706" stroke-width="1.0"/>`;
-            out += `<circle cx="${bs.cx}" cy="${bs.cy}" r="${(bs.r + 1.4).toFixed(1)}" fill="rgba(15,23,42,0.22)" stroke="#fef08a" stroke-width="0.7" opacity="0.8"/>`;
+            motif += `<path d="${radialPetalPath(hubX, hubY, hubR - 2, ang, Math.hypot(dx, dy) + bs.r + 3.0, 18.5, 0.66)}" fill="url(#sfGoldInner)" stroke="#d97706" stroke-width="1.0"/>`;
           });
-          // Frame the 100% LED cutout window cleanly so no petal looks chopped!
-          if (bp.cutout) {
-            out += `<rect x="${bp.cutout.x - 2}" y="${bp.cutout.y - 2}" width="${bp.cutout.w + 4}" height="${bp.cutout.h + 4}" rx="${bp.cutout.rx + 1.5}" fill="#1e1b18" stroke="#eab308" stroke-width="1.3"/>`;
-          }
-          // Shifted dark brown sunflower seed disc centered right on `btn_on` (95, 103)!
-          out += `<circle cx="${hubX}" cy="${hubY}" r="${hubR}" fill="#3b1d0a" stroke="#eab308" stroke-width="1.8"/>`;
-          out += `<circle cx="${hubX}" cy="${hubY}" r="${(hubR - 3.2).toFixed(1)}" fill="none" stroke="#92400e" stroke-width="1.1" stroke-dasharray="2.2 2.8"/>`;
+          motif += `<circle cx="${hubX}" cy="${hubY}" r="${hubR}" fill="#3b1d0a" stroke="#eab308" stroke-width="1.8"/>`;
+          motif += `<circle cx="${hubX}" cy="${hubY}" r="${(hubR - 3.2).toFixed(1)}" fill="none" stroke="#f59e0b" stroke-width="1.1" stroke-dasharray="2 2" opacity="0.8"/>`;
         } else {
-          // B0, B8, S1/S2, FUT087, FUT089, FUT092: Center seed hub at center button / ring center
           const centerBtn = discreteSlots.find(s => s.cx === ringSlot.cx && s.cy === ringSlot.cy);
           const hubR = centerBtn ? (centerBtn.r + 3.0) : Math.max(12, ringSlot.rIn * 0.72);
-          // For S-puck (4 inner buttons around center), draw 4 inner petals too!
           const innerAround = discreteSlots.filter(s => s !== centerBtn && s.cx !== undefined && Math.hypot(s.cx - ringSlot.cx, s.cy - ringSlot.cy) < ringSlot.rIn);
           innerAround.forEach(bs => {
             const dx = bs.cx - ringSlot.cx, dy = bs.cy - ringSlot.cy;
-            const dist = Math.hypot(dx, dy);
             const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-            out += `<path d="${radialPetalPath(ringSlot.cx, ringSlot.cy, 6, ang, dist + bs.r + 2.2, 24, 0.65)}" fill="url(#sfInnerPet)" stroke="#d97706" stroke-width="0.9"/>`;
+            motif += `<path d="${radialPetalPath(ringSlot.cx, ringSlot.cy, 6, ang, Math.hypot(dx, dy) + bs.r + 2.2, 24, 0.65)}" fill="url(#sfGoldInner)" stroke="#d97706" stroke-width="1.0"/>`;
           });
           if (!innerAround.length) {
-            out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${hubR.toFixed(1)}" fill="#3b1d0a" stroke="#eab308" stroke-width="1.8"/>`;
-            out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${Math.max(4, hubR - 3.5).toFixed(1)}" fill="none" stroke="#92400e" stroke-width="1.1" stroke-dasharray="2.2 2.8"/>`;
+            motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${hubR.toFixed(1)}" fill="#3b1d0a" stroke="#eab308" stroke-width="1.8"/>`;
+            motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${Math.max(4, hubR - 3.5).toFixed(1)}" fill="none" stroke="#f59e0b" stroke-width="1.0" stroke-dasharray="2 2.2" opacity="0.8"/>`;
           }
+        }
+      } else if (barSlots.length) {
+        const topBar = barSlots[0];
+        const seg = getSegInfo(topBar);
+        const nCrown = seg.enabled ? seg.n : 5;
+        const crownCx = topBar.x + topBar.w / 2;
+        const crownCy = topBar.y + topBar.h + 12;
+        for (let i = 0; i < nCrown; i++) {
+          const ang = -68 + (i / Math.max(1, nCrown - 1)) * 136;
+          motif += `<path d="${radialPetalPath(crownCx, crownCy, 8, ang, topBar.h + 26, 22, 0.6)}" fill="url(#sfGoldOuter)" stroke="#ca8a04" stroke-width="1.05" opacity="0.94"/>`;
         }
       }
 
-      // 3) LINEAR BARS & DISCRETE BUTTONS (B8, B0, B1..B4, U1..U3, M4, B5, Handhelds):
-      //    Draw golden petal capsules for segmented/unsplit bars & warm leaf/petal frames for lower buttons!
+      out += wrapMotifTransform(motif);
+
+      // 3) 1:1 HARDWARE-LOCKED BARS & SEMI-TRANSLUCENT LEAF-FRAMED LOWER BUTTONS (So green leaves show right through/under each button!)
+      if (bp.cutout) {
+        out += `<rect x="${bp.cutout.x - 2}" y="${bp.cutout.y - 2}" width="${bp.cutout.w + 4}" height="${bp.cutout.h + 4}" rx="${(bp.cutout.rx || 3) + 1}" fill="${baseBg}" stroke="#eab308" stroke-width="1.0"/>`;
+      }
       barSlots.forEach(bs => {
         const seg = getSegInfo(bs);
         const vert = bs.type === 'vbar';
@@ -1480,20 +1540,164 @@
             const ry = vert ? bs.y + idx * ((bs.h + gap) / seg.n) : bs.y;
             const rw = vert ? bs.w : (bs.w - gap * (seg.n - 1)) / seg.n;
             const rh = vert ? (bs.h - gap * (seg.n - 1)) / seg.n : bs.h;
-            out += `<rect x="${(rx - 0.6).toFixed(1)}" y="${(ry - 0.6).toFixed(1)}" width="${(rw + 1.2).toFixed(1)}" height="${(rh + 1.2).toFixed(1)}" rx="${Math.min(7, Math.min(rw, rh) / 2).toFixed(1)}" fill="url(#sfOuterPet)" stroke="#ca8a04" stroke-width="1.0"/>`;
+            out += `<rect x="${(rx - 0.6).toFixed(1)}" y="${(ry - 0.6).toFixed(1)}" width="${(rw + 1.2).toFixed(1)}" height="${(rh + 1.2).toFixed(1)}" rx="${(Math.min(rw, rh, 8) / 2).toFixed(1)}" fill="rgba(6,78,59,0.42)" stroke="#eab308" stroke-width="0.95"/>`;
           }
         } else {
-          out += `<rect x="${(bs.x - 0.8).toFixed(1)}" y="${(bs.y - 0.8).toFixed(1)}" width="${(bs.w + 1.6).toFixed(1)}" height="${(bs.h + 1.6).toFixed(1)}" rx="${Math.min(8, Math.min(bs.w, bs.h) / 2).toFixed(1)}" fill="#102a4c" stroke="#eab308" stroke-width="1.0"/>`;
+          out += `<rect x="${(bs.x - 0.8).toFixed(1)}" y="${(bs.y - 0.8).toFixed(1)}" width="${(bs.w + 1.6).toFixed(1)}" height="${(bs.h + 1.6).toFixed(1)}" rx="${(Math.min(bs.w, bs.h) / 2 + 0.8).toFixed(1)}" fill="rgba(6,78,59,0.42)" stroke="#eab308" stroke-width="0.95"/>`;
+        }
+      });
+      lowerBtns.forEach(ds => {
+        // Translucent dark-emerald tint (`0.28` alpha) so the vivid green leaf overlapping each button shines right through!
+        if (ds.type === 'circle') {
+          out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.2).toFixed(1)}" fill="rgba(4,47,36,0.28)" stroke="#6ee7b7" stroke-width="0.95"/>`;
+        } else {
+          out += `<rect x="${(ds.x - 0.9).toFixed(1)}" y="${(ds.y - 0.9).toFixed(1)}" width="${(ds.w + 1.8).toFixed(1)}" height="${(ds.h + 1.8).toFixed(1)}" rx="${((ds.rx || 4) + 0.9).toFixed(1)}" fill="rgba(4,47,36,0.28)" stroke="#6ee7b7" stroke-width="0.95"/>`;
+        }
+      });
+      return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${gx} ${gy} ${gw} ${gh}">${out}</svg>`);
+    }
+
+    // -------------------------------------------------------------------------
+    // PRESET 1 / B / C: COROLLA PETAL FAMILY (Sunflower / Rose Lotus & Stem / Sapphire Aurora) — All Models!
+    // -------------------------------------------------------------------------
+    if (presetId === 'sunflower_auto' || presetId === 'sunflower_6' || presetId === 'sunflower_8' || presetId === 'lotus_stem_auto' || presetId === 'aurora_petal_auto') {
+      const isLotus = presetId === 'lotus_stem_auto';
+      const isAurora = presetId === 'aurora_petal_auto';
+      const baseBg = customBg || (isLotus ? '#131c2e' : isAurora ? '#0b192c' : '#071936');
+      const pOuter0 = isLotus ? '#be185d' : isAurora ? '#0369a1' : '#eab308';
+      const pOuter1 = isLotus ? '#f472b6' : isAurora ? '#38bdf8' : '#facc15';
+      const pOuter2 = isLotus ? '#fce7f3' : isAurora ? '#e0f2fe' : '#fef08a';
+      const pInner0 = isLotus ? '#9d174d' : isAurora ? '#1d4ed8' : '#b45309';
+      const pInner1 = isLotus ? '#ec4899' : isAurora ? '#0ea5e9' : '#f59e0b';
+      const pStroke = isLotus ? '#f472b6' : isAurora ? '#38bdf8' : '#ca8a04';
+      const pVein   = isLotus ? '#9d174d' : isAurora ? '#0369a1' : '#a16207';
+      const hubFill = isLotus ? '#3b0a26' : isAurora ? '#0c2d48' : '#3b1d0a';
+      const podFill = isLotus ? 'rgba(80,18,52,0.55)' : isAurora ? 'rgba(12,45,72,0.58)' : '#12312b';
+
+      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
+      const glowCx = pivBaseX;
+      const glowCy = (m.layout === 'k_display') ? 103 : pivBaseY;
+      out += `<defs>
+        <radialGradient id="sfGlow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="${pOuter1}" stop-opacity="0.30"/>
+          <stop offset="100%" stop-color="${baseBg}" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="sfOuterPet" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="${pOuter0}"/><stop offset="55%" stop-color="${pOuter1}"/><stop offset="100%" stop-color="${pOuter2}"/>
+        </linearGradient>
+        <linearGradient id="sfInnerPet" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="${pInner0}"/><stop offset="52%" stop-color="${pInner1}"/><stop offset="100%" stop-color="${pOuter2}"/>
+        </linearGradient>
+        <linearGradient id="sfStemLeaf" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#065f46"/><stop offset="60%" stop-color="#10b981"/><stop offset="100%" stop-color="#6ee7b7"/>
+        </linearGradient>
+      </defs>`;
+      out += `<circle cx="${glowCx}" cy="${glowCy}" r="${(Math.max(gw, gh) * 0.52).toFixed(1)}" fill="url(#sfGlow)"/>`;
+
+      let motif = '';
+      // Optional emerald stem & paired leaves rising from bottom bezel on Lotus preset (adapts to B0, B8, U-series, B-strips!)
+      if (isLotus) {
+        const cxStem = gx + gw / 2;
+        const sy0 = gy + gh - 3;
+        const sy1 = ringSlot ? (ringSlot.cy + ringSlot.rOut - 2) : (gy + gh * 0.46);
+        if (sy0 - sy1 > 12) {
+          motif += `<path d="M ${cxStem.toFixed(1)} ${sy0.toFixed(1)} Q ${(cxStem - 6).toFixed(1)} ${((sy0 + sy1) / 2).toFixed(1)} ${cxStem.toFixed(1)} ${sy1.toFixed(1)}" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>`;
+          motif += `<path d="${radialPetalPath(cxStem - 2, sy1 + Math.min(14, (sy0 - sy1) * 0.35), 0, -64, Math.min(28, gw * 0.16), 20, 0.56)}" fill="url(#sfStemLeaf)" stroke="#6ee7b7" stroke-width="0.85" opacity="0.88"/>`;
+          motif += `<path d="${radialPetalPath(cxStem + 2, sy1 + Math.min(14, (sy0 - sy1) * 0.35), 0,  64, Math.min(28, gw * 0.16), 20, 0.56)}" fill="url(#sfStemLeaf)" stroke="#6ee7b7" stroke-width="0.85" opacity="0.88"/>`;
+        }
+      }
+
+      if (ringSlot) {
+        const seg = getSegInfo(ringSlot);
+        const nOuter = seg.enabled ? seg.n : (presetId === 'sunflower_8' ? 8 : 6);
+        const offDeg = seg.enabled ? seg.off : (nOuter === 4 ? -45 : -180 / nOuter);
+        const span = 360 / nOuter;
+
+        // 1) OUTER COROLLA PETALS: Locked to outer ring center & exact segment count/rotation on ALL ring models!
+        for (let i = 0; i < nOuter; i++) {
+          const midA = offDeg + (i + 0.5) * span;
+          const hw = Math.min(41, span * 0.46);
+          const rStart = Math.max(10, ringSlot.rIn - 1.2);
+          const rTip = ringSlot.rOut - 0.2;
+          const dPet = radialPetalPath(ringSlot.cx, ringSlot.cy, rStart, midA, rTip, hw, 0.62);
+          const veinP1 = polarPt(ringSlot.cx, ringSlot.cy, ringSlot.rIn + 2, midA);
+          const veinP2 = polarPt(ringSlot.cx, ringSlot.cy, rTip - 3.2, midA);
+          motif += `<path d="${dPet}" fill="url(#sfOuterPet)" stroke="${pStroke}" stroke-width="1.15"/>`;
+          motif += `<line x1="${veinP1.x.toFixed(1)}" y1="${veinP1.y.toFixed(1)}" x2="${veinP2.x.toFixed(1)}" y2="${veinP2.y.toFixed(1)}" stroke="${pVein}" stroke-width="0.9" stroke-linecap="round" opacity="0.55"/>`;
+        }
+        motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${ringSlot.rIn.toFixed(1)}" fill="${baseBg}" stroke="${pStroke}" stroke-width="1.15"/>`;
+
+        // 2) INNER COROLLA & SEED CENTER (K6 shifted hub vs S1/S2 4-button inner ring vs B0/B8/FUT center button):
+        if (m.layout === 'k_display') {
+          const hubX = 95, hubY = 103, hubR = 16.2;
+          const innerBtns = discreteSlots.filter(s => s.key !== 'btn_on' && s.cx !== undefined);
+          innerBtns.forEach(bs => {
+            const dx = bs.cx - hubX, dy = bs.cy - hubY;
+            const dist = Math.hypot(dx, dy);
+            const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+            const dIn = radialPetalPath(hubX, hubY, hubR - 2, ang, dist + bs.r + 3.2, 18.5, 0.66);
+            motif += `<path d="${dIn}" fill="url(#sfInnerPet)" stroke="${pStroke}" stroke-width="1.0"/>`;
+            motif += `<circle cx="${bs.cx}" cy="${bs.cy}" r="${(bs.r + 1.4).toFixed(1)}" fill="rgba(15,23,42,0.28)" stroke="${pOuter2}" stroke-width="0.7" opacity="0.75"/>`;
+          });
+          motif += `<circle cx="${hubX}" cy="${hubY}" r="${hubR}" fill="${hubFill}" stroke="${pStroke}" stroke-width="1.8"/>`;
+          motif += `<circle cx="${hubX}" cy="${hubY}" r="${(hubR - 3.2).toFixed(1)}" fill="none" stroke="${pOuter1}" stroke-width="1.1" stroke-dasharray="2 2" opacity="0.75"/>`;
+        } else {
+          const centerBtn = discreteSlots.find(s => s.cx === ringSlot.cx && s.cy === ringSlot.cy);
+          const hubR = centerBtn ? (centerBtn.r + 3.0) : Math.max(12, ringSlot.rIn * 0.72);
+          const innerAround = discreteSlots.filter(s => s !== centerBtn && s.cx !== undefined && Math.hypot(s.cx - ringSlot.cx, s.cy - ringSlot.cy) < ringSlot.rIn);
+          innerAround.forEach(bs => {
+            const dx = bs.cx - ringSlot.cx, dy = bs.cy - ringSlot.cy;
+            const dist = Math.hypot(dx, dy);
+            const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+            motif += `<path d="${radialPetalPath(ringSlot.cx, ringSlot.cy, 6, ang, dist + bs.r + 2.2, 24, 0.65)}" fill="url(#sfInnerPet)" stroke="${pStroke}" stroke-width="1.0"/>`;
+          });
+          if (!innerAround.length) {
+            motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${hubR.toFixed(1)}" fill="${hubFill}" stroke="${pStroke}" stroke-width="1.8"/>`;
+            motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${Math.max(4, hubR - 3.5).toFixed(1)}" fill="none" stroke="${pOuter1}" stroke-width="1.0" stroke-dasharray="2 2.2" opacity="0.75"/>`;
+          }
+        }
+      } else if (barSlots.length) {
+        // Strip-only capacitive panels (B1..B4, U1..U3, M4, B5): Render radial half-corolla petals behind the top segmented bar!
+        const topBar = barSlots[0];
+        const seg = getSegInfo(topBar);
+        const nCrown = seg.enabled ? seg.n : 5;
+        const crownCx = topBar.x + topBar.w / 2;
+        const crownCy = topBar.y + topBar.h + 12;
+        for (let i = 0; i < nCrown; i++) {
+          const ang = -68 + (i / Math.max(1, nCrown - 1)) * 136;
+          motif += `<path d="${radialPetalPath(crownCx, crownCy, 8, ang, topBar.h + 26, 22, 0.6)}" fill="url(#sfOuterPet)" stroke="${pStroke}" stroke-width="1.0" opacity="0.9"/>`;
+        }
+      }
+
+      out += wrapMotifTransform(motif);
+
+      // 3) 1:1 HARDWARE-LOCKED BARS, CUTOUTS & LOWER BUTTON PODS (Never distorted by Zoom!)
+      if (bp.cutout) {
+        out += `<rect x="${bp.cutout.x - 2}" y="${bp.cutout.y - 2}" width="${bp.cutout.w + 4}" height="${bp.cutout.h + 4}" rx="${(bp.cutout.rx || 3) + 1}" fill="${baseBg}" stroke="${pStroke}" stroke-width="1.0"/>`;
+      }
+      barSlots.forEach(bs => {
+        const seg = getSegInfo(bs);
+        const vert = bs.type === 'vbar';
+        if (seg.enabled) {
+          const gap = 2.0;
+          for (let i = 0; i < seg.n; i++) {
+            const idx = vert ? (seg.n - 1 - i) : i;
+            const rx = vert ? bs.x : bs.x + idx * ((bs.w + gap) / seg.n);
+            const ry = vert ? bs.y + idx * ((bs.h + gap) / seg.n) : bs.y;
+            const rw = vert ? bs.w : (bs.w - gap * (seg.n - 1)) / seg.n;
+            const rh = vert ? (bs.h - gap * (seg.n - 1)) / seg.n : bs.h;
+            out += `<rect x="${(rx - 0.6).toFixed(1)}" y="${(ry - 0.6).toFixed(1)}" width="${(rw + 1.2).toFixed(1)}" height="${(rh + 1.2).toFixed(1)}" rx="${(Math.min(rw, rh, 8) / 2).toFixed(1)}" fill="url(#sfInnerPet)" stroke="${pOuter2}" stroke-width="0.9" opacity="0.88"/>`;
+          }
+        } else {
+          out += `<rect x="${(bs.x - 0.8).toFixed(1)}" y="${(bs.y - 0.8).toFixed(1)}" width="${(bs.w + 1.6).toFixed(1)}" height="${(bs.h + 1.6).toFixed(1)}" rx="${(Math.min(bs.w, bs.h) / 2 + 0.8).toFixed(1)}" fill="${podFill}" stroke="${pStroke}" stroke-width="1.0" opacity="0.88"/>`;
         }
       });
 
-      // Lower / non-ring buttons get subtle golden-rimmed botanical pods so every physical button belongs to the artwork!
-      discreteSlots.forEach(ds => {
-        if (ringSlot && ds.cx !== undefined && Math.hypot(ds.cx - ringSlot.cx, ds.cy - ringSlot.cy) <= ringSlot.rIn + 2) return;
+      lowerBtns.forEach(ds => {
         if (ds.type === 'circle') {
-          out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.5).toFixed(1)}" fill="#12312b" stroke="#eab308" stroke-width="1.0"/>`;
+          out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.5).toFixed(1)}" fill="${podFill}" stroke="${pStroke}" stroke-width="1.0"/>`;
         } else {
-          out += `<rect x="${(ds.x - 1.2).toFixed(1)}" y="${(ds.y - 1.2).toFixed(1)}" width="${(ds.w + 2.4).toFixed(1)}" height="${(ds.h + 2.4).toFixed(1)}" rx="${(ds.rx || 4) + 1}" fill="${ds.type === 'rocker' ? '#12312b' : '#162d4c'}" stroke="#eab308" stroke-width="0.95"/>`;
+          out += `<rect x="${(ds.x - 1.2).toFixed(1)}" y="${(ds.y - 1.2).toFixed(1)}" width="${(ds.w + 2.4).toFixed(1)}" height="${(ds.h + 2.4).toFixed(1)}" rx="${((ds.rx || 4) + 1.2).toFixed(1)}" fill="${podFill}" stroke="${pStroke}" stroke-width="1.0"/>`;
         }
       });
 
@@ -1501,12 +1705,14 @@
     }
 
     // -------------------------------------------------------------------------
-    // PRESET 2: SCENIC ENVIRONMENTAL ZONES (Daylight Sun / Sky Breeze / Starry Night / Lush Garden)
+    // PRESET 2: SCENIC ENVIRONMENTAL ZONES (Motif-Only Zoom + Custom BG Across All Models!)
     // -------------------------------------------------------------------------
     if (presetId === 'env_zones_auto' || presetId === 'quad_accessible' || presetId === 'b8_banded_rows') {
       const zonePalette = ['#f59e0b', '#38bdf8', '#1e293b', '#10b981', '#fb7185', '#8b5cf6', '#eab308', '#14b8a6'];
       const innerPalette = ['#d97706', '#0284c7', '#0f172a', '#059669', '#e11d48', '#6d28d9', '#ca8a04', '#0d9488'];
-      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="#0f172a"/>`;
+      const baseBg = customBg || '#0f172a';
+      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
+      let motif = '';
 
       if (ringSlot) {
         const seg = getSegInfo(ringSlot);
@@ -1521,29 +1727,16 @@
 
         for (let i = 0; i < nSeg; i++) {
           const sA = offDeg + i * span, eA = offDeg + (i + 1) * span;
-          out += `<path d="${ringWedgePath(cx, cy, 4, rInner, sA, eA)}" fill="${innerPalette[i % innerPalette.length]}" opacity="0.88"/>`;
-        }
-        if (nSeg === 4) {
-          const sunY = (m.layout === 'k_display') ? (cy - rInner + 12) : (cy - rInner * 0.56);
-          out += `<circle cx="${cx}" cy="${sunY.toFixed(1)}" r="15" fill="#fef08a" opacity="0.85"/>`;
-          out += `<circle cx="${cx}" cy="${sunY.toFixed(1)}" r="21" fill="#fde047" opacity="0.32"/>`;
-          out += `<path d="M ${(cx + 18).toFixed(1)} ${(cy - 16).toFixed(1)} Q ${(cx + 34).toFixed(1)} ${(cy - 22).toFixed(1)} ${(cx + 50).toFixed(1)} ${(cy - 13).toFixed(1)}" fill="none" stroke="#e0f2fe" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>`;
-          out += `<path d="M ${(cx + 22).toFixed(1)} ${(cy + 16).toFixed(1)} Q ${(cx + 38).toFixed(1)} ${(cy + 10).toFixed(1)} ${(cx + 52).toFixed(1)} ${(cy + 19).toFixed(1)}" fill="none" stroke="#bae6fd" stroke-width="2.0" stroke-linecap="round" opacity="0.68"/>`;
-          const mX = cx + 4, mY = cy + rInner - 14;
-          out += `<path d="M ${(mX - 6).toFixed(1)} ${(mY - 9).toFixed(1)} A 10.5 10.5 0 1 0 ${(mX + 8).toFixed(1)} ${(mY + 5).toFixed(1)} A 8.2 8.2 0 1 1 ${(mX - 6).toFixed(1)} ${(mY - 9).toFixed(1)} Z" fill="#fde047" opacity="0.92"/>`;
-          out += `<circle cx="${(cx - 14).toFixed(1)}" cy="${(mY - 4).toFixed(1)}" r="1.5" fill="#fef9c3" opacity="0.9"/>`;
-          out += `<circle cx="${(cx + 17).toFixed(1)}" cy="${(mY - 7).toFixed(1)}" r="1.2" fill="#fef9c3" opacity="0.8"/>`;
-          const lX = cx - rInner + 15, lY = cy - 18;
-          out += `<path d="M ${lX.toFixed(1)} ${(lY + 12).toFixed(1)} Q ${(lX - 8).toFixed(1)} ${lY.toFixed(1)} ${(lX + 5).toFixed(1)} ${(lY - 5).toFixed(1)} Q ${(lX + 9).toFixed(1)} ${(lY + 6).toFixed(1)} ${lX.toFixed(1)} ${(lY + 12).toFixed(1)} Z" fill="#6ee7b7" opacity="0.65"/>`;
-          out += `<path d="M ${(lX + 4).toFixed(1)} ${(lY + 42).toFixed(1)} Q ${(lX - 6).toFixed(1)} ${(lY + 34).toFixed(1)} ${(lX + 8).toFixed(1)} ${(lY + 28).toFixed(1)} Q ${(lX + 11).toFixed(1)} ${(lY + 38).toFixed(1)} ${(lX + 4).toFixed(1)} ${(lY + 42).toFixed(1)} Z" fill="#a7f3d0" opacity="0.58"/>`;
+          motif += `<path d="${ringWedgePath(cx, cy, 4, rInner, sA, eA)}" fill="${innerPalette[i % innerPalette.length]}" opacity="0.88"/>`;
         }
         for (let i = 0; i < nSeg; i++) {
           const sA = offDeg + i * span, eA = offDeg + (i + 1) * span;
-          out += `<path d="${ringWedgePath(cx, cy, rInner, rOuter, sA, eA)}" fill="${zonePalette[i % zonePalette.length]}" stroke="#ffffff" stroke-width="2.0"/>`;
+          motif += `<path d="${ringWedgePath(cx, cy, rInner, rOuter, sA, eA)}" fill="${zonePalette[i % zonePalette.length]}" stroke="#ffffff" stroke-width="1.6"/>`;
         }
-        out += `<circle cx="${cx}" cy="${cy}" r="${rInner.toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="2.2"/>`;
-        out += `<circle cx="${cx}" cy="${hubCy}" r="${hubR.toFixed(1)}" fill="#0f172a" stroke="#f8fafc" stroke-width="1.6"/>`;
+        motif += `<circle cx="${cx}" cy="${cy}" r="${rInner.toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="2.2"/>`;
+        motif += `<circle cx="${cx}" cy="${hubCy}" r="${hubR.toFixed(1)}" fill="${baseBg}" stroke="#f8fafc" stroke-width="1.6"/>`;
       }
+      out += wrapMotifTransform(motif);
 
       barSlots.forEach((bs, bIdx) => {
         const seg = getSegInfo(bs);
@@ -1556,10 +1749,10 @@
             const ry = vert ? bs.y + idx * ((bs.h + gap) / seg.n) : bs.y;
             const rw = vert ? bs.w : (bs.w - gap * (seg.n - 1)) / seg.n;
             const rh = vert ? (bs.h - gap * (seg.n - 1)) / seg.n : bs.h;
-            out += `<rect x="${(rx - 1.2).toFixed(1)}" y="${(ry - 1.2).toFixed(1)}" width="${(rw + 2.4).toFixed(1)}" height="${(rh + 2.4).toFixed(1)}" rx="4" fill="${zonePalette[(i + bIdx * 2) % zonePalette.length]}" stroke="#ffffff" stroke-width="1.3"/>`;
+            out += `<rect x="${(rx - 1.2).toFixed(1)}" y="${(ry - 1.2).toFixed(1)}" width="${(rw + 2.4).toFixed(1)}" height="${(rh + 2.4).toFixed(1)}" rx="5" fill="${zonePalette[(i + bIdx) % zonePalette.length]}" stroke="#ffffff" stroke-width="1.0" opacity="0.92"/>`;
           }
         } else {
-          out += `<rect x="${(bs.x - 1.2).toFixed(1)}" y="${(bs.y - 1.2).toFixed(1)}" width="${(bs.w + 2.4).toFixed(1)}" height="${(bs.h + 2.4).toFixed(1)}" rx="5" fill="${bIdx === 0 ? '#0284c7' : '#f59e0b'}" opacity="0.90" stroke="#ffffff" stroke-width="1.2"/>`;
+          out += `<rect x="${(bs.x - 1.2).toFixed(1)}" y="${(bs.y - 1.2).toFixed(1)}" width="${(bs.w + 2.4).toFixed(1)}" height="${(bs.h + 2.4).toFixed(1)}" rx="6" fill="${zonePalette[bIdx % zonePalette.length]}" stroke="#ffffff" stroke-width="1.0" opacity="0.72"/>`;
         }
       });
 
@@ -1568,17 +1761,17 @@
         out += `<rect x="15" y="170.5" width="160" height="29" rx="7" fill="#10b981" opacity="0.90"/>`;
         out += `<rect x="15" y="202" width="160" height="29" rx="7" fill="#38bdf8" opacity="0.90"/>`;
       } else {
-        discreteSlots.forEach((ds, dIdx) => {
+        lowerBtns.forEach((ds, dIdx) => {
+          const hc = zonePalette[dIdx % zonePalette.length];
           if (ds.type === 'circle') {
-            out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.8).toFixed(1)}" fill="rgba(15,23,42,0.55)" stroke="#ffffff" stroke-width="1.25"/>`;
+            out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.8).toFixed(1)}" fill="rgba(15,23,42,0.55)" stroke="${hc}" stroke-width="1.4"/>`;
           } else {
-            const hc = zonePalette[dIdx % zonePalette.length];
-            out += `<rect x="${(ds.x - 1.5).toFixed(1)}" y="${(ds.y - 1.5).toFixed(1)}" width="${(ds.w + 3.0).toFixed(1)}" height="${(ds.h + 3.0).toFixed(1)}" rx="${(ds.rx || 4) + 1.5}" fill="${ds.type === 'rocker' ? hc : '#1e293b'}" fill-opacity="${ds.type === 'rocker' ? '0.86' : '0.92'}" stroke="#ffffff" stroke-width="1.2"/>`;
+            out += `<rect x="${(ds.x - 1.5).toFixed(1)}" y="${(ds.y - 1.5).toFixed(1)}" width="${(ds.w + 3.0).toFixed(1)}" height="${(ds.h + 3.0).toFixed(1)}" rx="${((ds.rx || 4) + 1.5).toFixed(1)}" fill="${hc}" stroke="#ffffff" stroke-width="1.0" opacity="0.88"/>`;
           }
         });
       }
       if (bp.cutout) {
-        out += `<rect x="${bp.cutout.x - 2}" y="${bp.cutout.y - 2}" width="${bp.cutout.w + 4}" height="${bp.cutout.h + 4}" rx="${bp.cutout.rx + 1.5}" fill="#090d16" stroke="#f8fafc" stroke-width="1.3"/>`;
+        out += `<rect x="${bp.cutout.x - 2}" y="${bp.cutout.y - 2}" width="${bp.cutout.w + 4}" height="${bp.cutout.h + 4}" rx="${(bp.cutout.rx || 3) + 1}" fill="${baseBg}" stroke="#f8fafc" stroke-width="1.0"/>`;
       }
       return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${gx} ${gy} ${gw} ${gh}">${out}</svg>`);
     }
@@ -1587,7 +1780,9 @@
     // PRESET 3: PERKINS LOW-VISION HIGH-CONTRAST YELLOW & BLACK (>80% LRV)
     // -------------------------------------------------------------------------
     if (presetId === 'perkins_auto' || presetId === 'perkins_hc') {
-      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="#09090b"/>`;
+      const baseBg = customBg || '#09090b';
+      let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
+      let motif = '';
       if (ringSlot) {
         const seg = getSegInfo(ringSlot);
         const nSeg = seg.enabled ? seg.n : 4;
@@ -1595,10 +1790,11 @@
         const span = 360 / nSeg;
         for (let i = 0; i < nSeg; i++) {
           const isYellow = (i % 2 === 0);
-          out += `<path d="${ringWedgePath(ringSlot.cx, ringSlot.cy, ringSlot.rIn, ringSlot.rOut + 4, offDeg + i * span, offDeg + (i + 1) * span)}" fill="${isYellow ? '#facc15' : '#18181b'}" stroke="#ffffff" stroke-width="2.0"/>`;
+          motif += `<path d="${ringWedgePath(ringSlot.cx, ringSlot.cy, ringSlot.rIn, ringSlot.rOut + 4, offDeg + i * span, offDeg + (i + 1) * span)}" fill="${isYellow ? '#facc15' : baseBg}" stroke="#facc15" stroke-width="2.0"/>`;
         }
-        out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${ringSlot.rIn.toFixed(1)}" fill="#09090b" stroke="#facc15" stroke-width="2.2"/>`;
+        motif += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${ringSlot.rIn.toFixed(1)}" fill="${baseBg}" stroke="#facc15" stroke-width="2.2"/>`;
       }
+      out += wrapMotifTransform(motif);
       barSlots.forEach(bs => {
         const seg = getSegInfo(bs);
         const vert = bs.type === 'vbar';
@@ -1610,17 +1806,17 @@
             const ry = vert ? bs.y + idx * ((bs.h + gap) / seg.n) : bs.y;
             const rw = vert ? bs.w : (bs.w - gap * (seg.n - 1)) / seg.n;
             const rh = vert ? (bs.h - gap * (seg.n - 1)) / seg.n : bs.h;
-            out += `<rect x="${(rx - 1).toFixed(1)}" y="${(ry - 1).toFixed(1)}" width="${(rw + 2).toFixed(1)}" height="${(rh + 2).toFixed(1)}" rx="4" fill="${i % 2 === 0 ? '#facc15' : '#18181b'}" stroke="#ffffff" stroke-width="1.5"/>`;
+            out += `<rect x="${(rx - 1).toFixed(1)}" y="${(ry - 1).toFixed(1)}" width="${(rw + 2).toFixed(1)}" height="${(rh + 2).toFixed(1)}" rx="4" fill="${i % 2 === 0 ? '#facc15' : baseBg}" stroke="#facc15" stroke-width="1.8"/>`;
           }
         } else {
-          out += `<rect x="${(bs.x - 1).toFixed(1)}" y="${(bs.y - 1).toFixed(1)}" width="${(bs.w + 2).toFixed(1)}" height="${(bs.h + 2).toFixed(1)}" rx="4" fill="#facc15" stroke="#ffffff" stroke-width="1.5"/>`;
+          out += `<rect x="${(bs.x - 1).toFixed(1)}" y="${(bs.y - 1).toFixed(1)}" width="${(bs.w + 2).toFixed(1)}" height="${(bs.h + 2).toFixed(1)}" rx="5" fill="${baseBg}" stroke="#facc15" stroke-width="1.8"/>`;
         }
       });
       discreteSlots.forEach(ds => {
         if (ds.type === 'circle') {
-          out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.8).toFixed(1)}" fill="#09090b" stroke="#facc15" stroke-width="1.8"/>`;
+          out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.8).toFixed(1)}" fill="${baseBg}" stroke="#facc15" stroke-width="1.8"/>`;
         } else {
-          out += `<rect x="${(ds.x - 1.4).toFixed(1)}" y="${(ds.y - 1.4).toFixed(1)}" width="${(ds.w + 2.8).toFixed(1)}" height="${(ds.h + 2.8).toFixed(1)}" rx="${(ds.rx || 4) + 1}" fill="#09090b" stroke="#facc15" stroke-width="1.6"/>`;
+          out += `<rect x="${(ds.x - 1.4).toFixed(1)}" y="${(ds.y - 1.4).toFixed(1)}" width="${(ds.w + 2.8).toFixed(1)}" height="${(ds.h + 2.8).toFixed(1)}" rx="${((ds.rx || 4) + 1).toFixed(1)}" fill="${baseBg}" stroke="#facc15" stroke-width="1.8"/>`;
         }
       });
       return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${gx} ${gy} ${gw} ${gh}">${out}</svg>`);
@@ -1631,23 +1827,28 @@
     // -------------------------------------------------------------------------
     let out = `<defs>
       <linearGradient id="walnutBg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#3b2112"/><stop offset="50%" stop-color="#56321d"/><stop offset="100%" stop-color="#29150a"/>
+        <stop offset="0%" stop-color="${customBg || '#3b2112'}"/><stop offset="50%" stop-color="${customBg || '#56321d'}"/><stop offset="100%" stop-color="#29150a"/>
       </linearGradient>
     </defs>
     <rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="url(#walnutBg)"/>`;
+    let grain = '';
     for (let k = 1; k <= 7; k++) {
       const yLine = gy + (gh * k) / 8;
-      out += `<path d="M ${gx} ${yLine.toFixed(1)} Q ${(gx + gw * 0.35).toFixed(1)} ${(yLine - 5).toFixed(1)} ${(gx + gw * 0.68).toFixed(1)} ${(yLine + 4).toFixed(1)} T ${gx + gw} ${yLine.toFixed(1)}" fill="none" stroke="#221006" stroke-width="1.8" opacity="0.5"/>`;
+      grain += `<path d="M ${gx} ${yLine.toFixed(1)} Q ${(gx + gw * 0.35).toFixed(1)} ${(yLine - 5).toFixed(1)} ${(gx + gw * 0.68).toFixed(1)} ${(yLine + 3).toFixed(1)} T ${gx + gw} ${yLine.toFixed(1)}" fill="none" stroke="rgba(20,10,4,0.34)" stroke-width="1.3"/>`;
     }
+    out += wrapMotifTransform(grain);
     if (ringSlot) {
-      out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${(ringSlot.rOut + 1.4).toFixed(1)}" fill="none" stroke="#d4af37" stroke-width="1.3"/>`;
-      out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${(ringSlot.rIn - 1.2).toFixed(1)}" fill="#231208" stroke="#d4af37" stroke-width="1.2"/>`;
+      out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${(ringSlot.rOut + 1.4).toFixed(1)}" fill="none" stroke="#d4af37" stroke-width="1.6"/>`;
+      out += `<circle cx="${ringSlot.cx}" cy="${ringSlot.cy}" r="${Math.max(4, ringSlot.rIn - 1.2).toFixed(1)}" fill="none" stroke="#d4af37" stroke-width="1.2"/>`;
     }
+    barSlots.forEach(bs => {
+      out += `<rect x="${(bs.x - 1.2).toFixed(1)}" y="${(bs.y - 1.2).toFixed(1)}" width="${(bs.w + 2.4).toFixed(1)}" height="${(bs.h + 2.4).toFixed(1)}" rx="6" fill="rgba(20,12,6,0.45)" stroke="#d4af37" stroke-width="1.2"/>`;
+    });
     discreteSlots.forEach(ds => {
       if (ds.type === 'circle') {
-        out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.4).toFixed(1)}" fill="#1c0f07" stroke="#d4af37" stroke-width="1.0"/>`;
+        out += `<circle cx="${ds.cx}" cy="${ds.cy}" r="${(ds.r + 1.4).toFixed(1)}" fill="rgba(20,12,6,0.48)" stroke="#d4af37" stroke-width="1.15"/>`;
       } else {
-        out += `<rect x="${(ds.x - 1.2).toFixed(1)}" y="${(ds.y - 1.2).toFixed(1)}" width="${(ds.w + 2.4).toFixed(1)}" height="${(ds.h + 2.4).toFixed(1)}" rx="${(ds.rx || 4) + 1}" fill="#1c0f07" stroke="#d4af37" stroke-width="0.95"/>`;
+        out += `<rect x="${(ds.x - 1.2).toFixed(1)}" y="${(ds.y - 1.2).toFixed(1)}" width="${(ds.w + 2.4).toFixed(1)}" height="${(ds.h + 2.4).toFixed(1)}" rx="${((ds.rx || 4) + 1).toFixed(1)}" fill="rgba(20,12,6,0.48)" stroke="#d4af37" stroke-width="1.15"/>`;
       }
     });
     return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${gx} ${gy} ${gw} ${gh}">${out}</svg>`);
@@ -1656,8 +1857,23 @@
   const FACIA_BG_GALLERY = [
     {
       id: 'sunflower_auto',
-      name: '\uD83C\uDF3B Dual-Petal Sunflower (Auto-Aligned to Inner Buttons & Outer Segments)',
+      name: '\uD83C\uDF3B Golden Sunflower Petals (Petal-Only Zoom + Custom BG)',
       dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 18, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+    },
+    {
+      id: 'botanical_stem_auto',
+      name: '\uD83C\uDF3F Botanical Green Leaves & Living Stem (Cradles Buttons & Ring)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 22, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+    },
+    {
+      id: 'lotus_stem_auto',
+      name: '\uD83E\uDEB7 Rose Lotus Blossom & Emerald Stem Leaves (Petal-Only Zoom)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+    },
+    {
+      id: 'aurora_petal_auto',
+      name: '\uD83D\uDCA0 Sapphire Aurora Corolla Petals (Petal-Only Zoom + Custom BG)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
     },
     {
       id: 'env_zones_auto',
@@ -2105,7 +2321,7 @@
         brightness:  ['#1e293b', '#475569', '#38bdf8', '#bae6fd', '#fef08a'],
         cct:         ['#f59e0b', '#fbbf24', '#fef9c3', '#bae6fd', '#38bdf8'],
         hue:         ['#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#ec4899'],
-        saturation:  ['#f8fafc', '#e2e8f0', '#93c5fd', '#3b82f6', '#1d4ed8'],
+        saturation:  ['#ffffff', '#f8fafc', '#fbcfe8', '#f43f5e', '#a855f7'],
         temperature: ['#0284c7', '#38bdf8', '#10b981', '#f59e0b', '#ef4444'],
         speed:       ['#0f172a', '#0369a1', '#0ea5e9', '#22d3ee', '#67e8f9'],
         height:      ['#334155', '#475569', '#64748b', '#94a3b8', '#e2e8f0'],
@@ -2332,17 +2548,19 @@
     let bgImgMarkup = '';
     if (bgImg) {
       const clipId = `bgclip_${u}`;
-      const zScale = Math.max(0.3, Math.min(3.0, Number(bgImg.scale ?? 100) / 100));
-      const panX = Number(bgImg.x ?? 0), panY = Number(bgImg.y ?? 0);
-      const fitMode = bgImg.fit || 'cover';
+      const isDynMotif = Boolean(bgImg.presetId && /^(sunflower|botanical_stem|lotus_stem|aurora_petal|env_zones|quad_accessible|b8_banded|perkins|brass_inlay|walnut)/.test(bgImg.presetId));
+      const zScale = isDynMotif ? 1.0 : Math.max(0.3, Math.min(3.0, Number(bgImg.scale ?? 100) / 100));
+      const panX = isDynMotif ? 0 : Number(bgImg.x ?? 0);
+      const panY = isDynMotif ? 0 : Number(bgImg.y ?? 0);
+      const fitMode = isDynMotif ? 'stretch' : (bgImg.fit || 'cover');
       const par = fitMode === 'contain' ? 'xMidYMid meet' : (fitMode === 'stretch' ? 'none' : 'xMidYMid slice');
       const iw = bp.glass.w * zScale, ih = bp.glass.h * zScale;
       const ix = bp.glass.x + (bp.glass.w - iw) / 2 + (panX / 100) * bp.glass.w;
       const iy = bp.glass.y + (bp.glass.h - ih) / 2 + (panY / 100) * bp.glass.h;
       const rawOp = Math.max(0.05, Math.min(1, Number(bgImg.opacity ?? 88) / 100));
       const effOp = darkPreview ? (rawOp * 0.18) : rawOp;
-      const liveBgHref = (bgImg.presetId && /^(sunflower|env_zones|quad_accessible|b8_banded|perkins|brass_inlay|walnut)/.test(bgImg.presetId))
-        ? buildDynamicFaciaArtwork(m, tz, bgImg.presetId)
+      const liveBgHref = isDynMotif
+        ? buildDynamicFaciaArtwork(m, tz, bgImg.presetId, { scale: bgImg.scale, x: bgImg.x, y: bgImg.y, bgColor: bgImg.bgColor || facia.bgColor })
         : bgImg.dataUrl;
       bgImgMarkup = `<defs><clipPath id="${clipId}"><rect x="${bp.glass.x}" y="${bp.glass.y}" width="${bp.glass.w}" height="${bp.glass.h}" rx="${bp.glass.rx}"/></clipPath></defs>` +
         `<g clip-path="url(#${clipId})" pointer-events="none" style="pointer-events:none"><image pointer-events="none" style="pointer-events:none" href="${escXml(liveBgHref)}" x="${ix.toFixed(2)}" y="${iy.toFixed(2)}" width="${iw.toFixed(2)}" height="${ih.toFixed(2)}" preserveAspectRatio="${par}" opacity="${effOp.toFixed(2)}"/></g>`;
@@ -2679,10 +2897,12 @@
               const isMf = Boolean(!isSlider && cfg && cfg.multifunc && cfg.multifunc.enabled);
               const sMin = Number(cfg.sliderMin ?? 0);
               const sMax = Number(cfg.sliderMax ?? 100);
-              const subStr = (cfg && cfg.sublabel !== undefined && String(cfg.sublabel).trim() !== '')
-                ? String(cfg.sublabel).trim()
+              const rawSubTrim = (cfg && cfg.sublabel !== undefined) ? String(cfg.sublabel).trim() : '';
+              const subHidden = Boolean((cfg && cfg.hideSublabel) || /^(none|off|-)$/i.test(rawSubTrim));
+              const subStr = subHidden ? ''
+                : (rawSubTrim !== '' ? rawSubTrim
                 : isSlider ? `${sMin}→${sMax}%`
-                : isMf ? `1-${cfg.multifunc.steps || 4} • Hold` : '';
+                : isMf ? `1-${cfg.multifunc.steps || 4} • Hold` : '');
 
               // Helper: emit curved text along reading-order sub-arc [readStartDeg -> readEndDeg]
               const emitSubArcText = (idSuffix, rBand, rStartDeg, rEndDeg, txt, desiredFs, minFs, weight, fillCol, fontStack) => {
@@ -2864,6 +3084,7 @@
             const hasBarSegGfx = Boolean(!darkPreview && cfg && cfg.sliderGraphic && cfg.sliderGraphic !== 'none');
             const barTransBg = Boolean(!darkPreview && bgImg && cfg.style !== 'dark_pill' && cfg.style !== 'light_pill');
             if (hasBarSegGfx && pc.st !== 'blank') {
+              body += `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="${Math.min(rw, rh, 6) / 2}" fill="${col.padFill}" pointer-events="none"/>`;
               body += renderSliderGraphicOverlay({ shape: 'rect', uid: `${u}_bsg_${s.key}_${i}`, graphic: cfg.sliderGraphic, x: rx, y: ry, w: rw, h: rh, vert, sMin: cfg.sliderMin ?? 0, sMax: cfg.sliderMax ?? 100 });
             }
             body += `<rect class="mbx-seg-hit" data-seg-act="${sKey}" data-pad-key="${sKey}" ${pc.st === 'blank' ? 'data-blanked="1"' : ''} x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="4" fill="${(barTransBg || hasBarSegGfx) ? 'rgba(0,0,0,0.001)' : pc.fill}" pointer-events="all" stroke="${isSelected ? col.accent : ((barTransBg || hasBarSegGfx) ? 'rgba(255,255,255,0.65)' : pc.stroke)}" stroke-width="${isSelected ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''}${pc.lum ? ` filter="url(#glow_${u})"` : ''} style="cursor:pointer"/>`;
