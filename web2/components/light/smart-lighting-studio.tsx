@@ -847,11 +847,15 @@ export function SmartLightingStudio() {
 
   const activateZoneHardwareMode = (targetLight: GatewayItem, modeNum: number) => {
     const zKey = makeZoneKey(targetLight.device);
+    const curLevel =
+      typeof targetLight.state.level === "number" && targetLight.state.level > 0
+        ? Math.round(targetLight.state.level)
+        : 100;
     setModeSpeedByZone((p) => ({ ...p, [zKey]: p[zKey] ?? 5 }));
     sendZoneCommand(
       targetLight,
-      { state: "ON", mode: modeNum },
-      { state: "ON", bulb_mode: "scene", mode: modeNum, color_mode: "brightness" as any } as any,
+      { state: "ON", mode: modeNum, level: curLevel },
+      { state: "ON", level: curLevel, bulb_mode: "scene", mode: modeNum, color_mode: "brightness" as any } as any,
       false
     );
   };
@@ -886,7 +890,7 @@ export function SmartLightingStudio() {
     applyGroupTileCommand(
       gKey,
       members,
-      { state: "ON", mode: modeNum },
+      { state: "ON", mode: modeNum, level: targetLvl },
       { state: "ON", level: targetLvl, bulb_mode: "scene", mode: modeNum, color_mode: "brightness" as any } as any,
       undefined,
       false
@@ -1151,7 +1155,8 @@ export function SmartLightingStudio() {
 
   const computeLivingAura = (light: GatewayItem) => {
     const isOn = light.state.state === "ON";
-    const level = typeof light.state.level === "number" ? Math.round(light.state.level) : isOn ? 100 : 0;
+    const rawLvl = typeof light.state.level === "number" ? Math.round(light.state.level) : isOn ? 100 : 0;
+    const level = isOn && rawLvl === 0 && String((light.state as any).bulb_mode || "") === "scene" ? 100 : rawLvl;
     const hsv = getZoneHsv(light);
     const isRgb = light.state.color_mode === "rgb";
     const cct = kelvinToRgbAndLabel(light.state.kelvin);
@@ -1376,8 +1381,8 @@ export function SmartLightingStudio() {
                   <div className="flex items-center justify-center gap-3">
                     <div className="shrink-0">
                       <Wheel
-                        width={142}
-                        height={142}
+                        width={124}
+                        height={124}
                         color={{ h: aura.hsv.h, s: aura.hsv.s, v: 100, a: 1 }}
                         onChange={(col) => updateZoneHueSat(targetLight, col.hsva.h, col.hsva.s)}
                       />
@@ -2431,7 +2436,7 @@ export function SmartLightingStudio() {
                         {isZh ? "灯光群组总控" : "Light Groups"}
                       </h2>
                       <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        · {visibleDashboardGroups.length} {isZh ? "个群组（同步暴露至 Siri / Alexa）" : "groups (synced to Siri & Alexa)"}
+                        · {visibleDashboardGroups.length} {isZh ? "个群组（同步暴露至 Siri / Alexa）" : "groups · sub-groups synced to Siri & Alexa"}
                       </span>
                     </div>
                     <button
@@ -2721,7 +2726,6 @@ export function SmartLightingStudio() {
               const cardStyle: React.CSSProperties = aura.isOn
                 ? {
                     backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.03) 68%, transparent 100%)`,
-                    animation: aura.isOn && aura.modeSpec ? `${aura.modeSpec.keyframe} ${aura.modeDurationSec}s ${aura.modeSpec.timingFn} infinite` : undefined,
                     borderColor: isInspected
                       ? "#e11d48"
                       : `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)`,
@@ -3443,7 +3447,7 @@ export function SmartLightingStudio() {
           exposeLights: true,
           exposeGroups: true,
           exposeRemotes: true,
-          groups: allDashboardGroups.map((g) => ({
+          groups: allDashboardGroups.filter((g) => g.kind !== "all" && !/^(all\s+lights?|lights?)$/i.test(g.titleEn.trim())).map((g) => ({
             id: g.key,
             name: g.titleEn,
             kind: g.kind,
