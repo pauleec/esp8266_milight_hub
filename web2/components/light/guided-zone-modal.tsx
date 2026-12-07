@@ -30,6 +30,12 @@ import {
 } from "@/components/ui/dialog";
 import { ENRICHED_24GHZ_CATALOG, EnrichedCatalogFixture } from "./offline-catalog-thumbs";
 import {
+  TileCompactModeControls,
+  computeModeCycleDurationSec,
+  extractActiveHardwareMode,
+  getHardwareModeSpec,
+} from "./hardware-modes";
+import {
   CustomZoneGroupDef,
   HouseAreaDef,
   ReceiverLedMode,
@@ -814,6 +820,7 @@ export interface GroupConsensusSnapshot {
   h: number;
   s: number;
   rgb: { r: number; g: number; b: number };
+  activeMode?: number | null;
 }
 
 export function evaluateGroupConsensus(
@@ -885,6 +892,7 @@ export function evaluateGroupConsensus(
 
   // All members are ON — check strict state consensus (or intact UI group activation stamp)
   const first = auras[0];
+  const baseMode = extractActiveHardwareMode(first.light.state as any);
   const baseIsRgb = first.aura.isRgb;
   const baseLvl = first.aura.level;
   const baseKv = typeof first.light.state.kelvin === "number" ? first.light.state.kelvin : 50;
@@ -894,9 +902,18 @@ export function evaluateGroupConsensus(
   let allMatchNaturally = true;
   for (let i = 1; i < auras.length; i++) {
     const cur = auras[i];
+    const curMode = extractActiveHardwareMode(cur.light.state as any);
+    if (baseMode !== curMode) {
+      allMatchNaturally = false;
+      break;
+    }
     if (Math.abs(cur.aura.level - baseLvl) > 3) {
       allMatchNaturally = false;
       break;
+    }
+    if (baseMode !== null) {
+      // All members so far are running the exact same hardware mode & brightness!
+      continue;
     }
     const curCapsColor = cur.light.device.device_type !== "cct" && cur.light.device.device_type !== "fut091";
     if (curCapsColor && cur.aura.isRgb !== baseIsRgb) {
@@ -926,7 +943,8 @@ export function evaluateGroupConsensus(
   } else if (activatedStamp?.active) {
     stampIntact = auras.every(({ light, aura }) => {
       const zk = `${light.device.device_type}:${light.device.device_id}:${light.device.group_id}`;
-      const curSig = `${aura.isOn ? 1 : 0}|${aura.level}|${aura.isRgb ? "rgb" : "cct"}|${light.state.kelvin ?? 50}|${aura.hsv.h}|${aura.hsv.s}`;
+      const mAct = extractActiveHardwareMode(light.state as any) ?? 0;
+      const curSig = `${aura.isOn ? 1 : 0}|${aura.level}|${mAct ? `M${mAct}` : aura.isRgb ? "rgb" : "cct"}|${light.state.kelvin ?? 50}|${aura.hsv.h}|${aura.hsv.s}`;
       return activatedStamp.sigByZone[zk] === curSig;
     });
   }
@@ -962,6 +980,7 @@ export function evaluateGroupConsensus(
     h: baseH,
     s: baseS,
     rgb: { r: rgb.r, g: rgb.g, b: rgb.b },
+    activeMode: baseMode,
   };
 }
 
@@ -983,6 +1002,9 @@ export function ConsensusGroupMasterTile(props: {
   consensus: GroupConsensusSnapshot;
   supportsColor: boolean;
   supportsCct: boolean;
+  speedStep?: number;
+  onSelectGroupMode?: (modeNum: number) => void;
+  onStepGroupSpeed?: (delta: -1 | 1) => void;
   renderSliderTrack: (opts: {
     trackMode: TrackMode;
     consensus: GroupConsensusSnapshot;
@@ -1024,6 +1046,9 @@ export function ConsensusGroupMasterTile(props: {
     consensus,
     supportsColor,
     supportsCct,
+    speedStep = 5,
+    onSelectGroupMode,
+    onStepGroupSpeed,
     renderSliderTrack,
     trackMode,
     onTrackModeChange,
@@ -1034,6 +1059,8 @@ export function ConsensusGroupMasterTile(props: {
   if (members.length < 1) return null;
 
   const isUnified = consensus.status === "unified_on";
+  const grpModeSpec = isUnified ? getHardwareModeSpec(consensus.activeMode) : null;
+  const grpModeDur = grpModeSpec ? computeModeCycleDurationSec(grpModeSpec, speedStep) : 3.5;
   const isDiverged = consensus.status === "diverged";
   const anyOn = consensus.onCount > 0;
 
@@ -1080,12 +1107,17 @@ export function ConsensusGroupMasterTile(props: {
       <div
         className="absolute inset-x-0 top-0 h-1.5"
         style={{
-          background: isUnified
-            ? `linear-gradient(90deg, rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}), rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.55))`
-            : isDiverged
-            ? "repeating-linear-gradient(90deg, #64748b 0px, #64748b 10px, #cbd5e1 10px, #cbd5e1 16px)"
-            : "linear-gradient(90deg, #6366f1, #8b5cf6)",
-          opacity: isUnified ? 0.95 : 0.55,
+          backgroundImage: grpModeSpec ? grpModeSpec.previewGradient : undefined,
+          backgroundSize: grpModeSpec ? "200% 100%" : undefined,
+          animation: grpModeSpec ? `mbx-bar-shimmer ${grpModeDur}s linear infinite` : undefined,
+          background: !grpModeSpec
+            ? isUnified
+              ? `linear-gradient(90deg, rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}), rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.55))`
+              : isDiverged
+              ? "repeating-linear-gradient(90deg, #64748b 0px, #64748b 10px, #cbd5e1 10px, #cbd5e1 16px)"
+              : "linear-gradient(90deg, #6366f1, #8b5cf6)"
+            : undefined,
+          opacity: isUnified ? 0.98 : 0.55,
         }}
       />
 
@@ -1174,13 +1206,19 @@ export function ConsensusGroupMasterTile(props: {
               <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md border border-black/15 dark:border-white/15 bg-white/95 dark:bg-slate-900/95 shadow-2xs shrink-0">
                 <span
                   className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0"
-                  style={{
-                    backgroundColor: swatchFillCss || `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})`,
-                    boxShadow: `0 0 8px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
-                  }}
+                  style={
+                    grpModeSpec
+                      ? { animation: `${grpModeSpec.keyframe} ${grpModeDur}s ${grpModeSpec.timingFn} infinite` }
+                      : {
+                          backgroundColor: swatchFillCss || `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})`,
+                          boxShadow: `0 0 8px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
+                        }
+                  }
                 />
                 <span className="text-[10.5px] font-extrabold text-slate-900 dark:text-slate-100 leading-none">
-                  {swatchName || (consensus.isRgb ? `H${consensus.h}°` : `${consensus.kelvinLabelK}K`)}
+                  {grpModeSpec
+                    ? `${grpModeSpec.code} · ${isZh ? grpModeSpec.shortZh : grpModeSpec.shortEn}`
+                    : swatchName || (consensus.isRgb ? `H${consensus.h}°` : `${consensus.kelvinLabelK}K`)}
                 </span>
                 <span
                   title={isZh ? `全组 ${consensus.totalCount} 个分区同步一致` : `All ${consensus.totalCount} zones in sync`}
@@ -1295,6 +1333,16 @@ export function ConsensusGroupMasterTile(props: {
               {isZh ? preset.nameZh : preset.nameEn}
             </button>
           ))}
+
+        {supportsColor && onSelectGroupMode && onStepGroupSpeed && (
+          <TileCompactModeControls
+            isZh={isZh}
+            activeMode={grpModeSpec ? grpModeSpec.id : null}
+            speedStep={speedStep}
+            onSelectMode={onSelectGroupMode}
+            onStepSpeed={onStepGroupSpeed}
+          />
+        )}
 
         {applyTargets && applyTargets.length > 0 && onApplyToGroup && (
           <select

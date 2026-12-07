@@ -59,6 +59,23 @@ function devicesAreEqual(a: Device, b: Device) {
   );
 }
 
+function sanitizeModeTransition(
+  prev: Partial<z.infer<typeof schemas.NormalizedGroupState>>,
+  patch: Partial<z.infer<typeof schemas.NormalizedGroupState>>
+): Partial<z.infer<typeof schemas.NormalizedGroupState>> {
+  const merged: any = { ...prev, ...patch };
+  if (
+    (patch.bulb_mode && patch.bulb_mode !== "scene") ||
+    (patch.color_mode && (patch.color_mode === "rgb" || patch.color_mode === "color_temp"))
+  ) {
+    if (patch.bulb_mode !== "scene") {
+      merged.bulb_mode = patch.bulb_mode || (patch.color_mode === "rgb" ? "color" : "white");
+      delete merged.mode;
+    }
+  }
+  return merged;
+}
+
 // Reducer function
 export function reducer(
   state: LightIndexState,
@@ -70,7 +87,7 @@ export function reducer(
         ...state,
         lights: state.lights.map((light) =>
           devicesAreEqual(light.device, action.device)
-            ? { ...light, state: { ...light.state, ...action.payload } }
+            ? { ...light, state: sanitizeModeTransition(light.state, action.payload) }
             : light
         ),
       };
@@ -131,7 +148,7 @@ export function reducer(
         ...state,
         lights: state.lights.map((light) =>
           action.devices.some((d) => devicesAreEqual(light.device, d))
-            ? { ...light, state: { ...light.state, ...action.payload } }
+            ? { ...light, state: sanitizeModeTransition(light.state, action.payload) }
             : light
         ),
       };

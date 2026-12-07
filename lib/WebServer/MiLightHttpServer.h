@@ -26,6 +26,8 @@ const char APPLICATION_JSON[] = "application/json";
 const std::vector<GroupStateField> NORMALIZED_GROUP_STATE_FIELDS = {
     GroupStateField::STATE,
     GroupStateField::COLOR_MODE,
+    GroupStateField::BULB_MODE,
+    GroupStateField::MODE,
     GroupStateField::LEVEL,
     GroupStateField::COLOR,
     GroupStateField::KELVIN,
