@@ -1,4 +1,8 @@
 #include "MiBoxerCatalogAsset.h"
+#ifdef ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
 #include "RemoteStudioAsset.h"
 #include <FS.h>
 #include <WiFiUdp.h>
@@ -358,8 +362,15 @@ void MiLightHttpServer::handleUpdateFile(const char* filename) {
   HTTPUpload& upload = server.upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+      #ifdef ESP32
+      vTaskDelay(1);
+      #endif
     updateFile = ProjectFS.open(filename, "w");
   } else if(upload.status == UPLOAD_FILE_WRITE){
+      #ifdef ESP32
+      static uint16_t otaWdtChunkCount = 0;
+      if ((++otaWdtChunkCount & 0x03) == 0) { vTaskDelay(1); }
+      #endif
     if (updateFile.write(upload.buf, upload.currentSize) != upload.currentSize) {
       Serial.println(F("Error updating web file"));
     }
