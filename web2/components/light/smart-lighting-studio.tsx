@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   List,
   Trash2,
+  Pencil,
   Power,
   CheckCircle2,
   Link2,
@@ -37,7 +38,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import ConfirmationDialog from "@/components/confirmation-dialog";
-import NewLightForm from "./new-light-form";
+import {
+  GuidedZoneWizardModal,
+  GuidedZoneSavePayload,
+  ConsensusGroupMasterTile,
+  evaluateGroupConsensus,
+} from "./guided-zone-modal";
 import { LightList } from "./light-list";
 import { RemoteTypeCapabilities } from "./remote-data";
 import { FixtureCatalogGrid } from "./fixture-catalog-grid";
@@ -522,6 +528,9 @@ export function SmartLightingStudio() {
   const [catalogAddMode, setCatalogAddMode] = useState<"replace" | "append">("append");
 
   const [addZoneOpen, setAddZoneOpen] = useState(false);
+  const [zoneToEdit, setZoneToEdit] = useState<GatewayItem | null>(null);
+  const [groupTrackMode, setGroupTrackMode] = useState<Record<string, TrackMode>>({});
+  const [groupActivationStamp, setGroupActivationStamp] = useState<Record<string, { active: boolean; sigByZone: Record<string, string> }>>({});
   const [lightToDelete, setLightToDelete] = useState<GatewayItem | null>(null);
 
   // Single-in-flight coalescing + velocity dead-reckoning queues (prevents TCP socket exhaustion & eliminates bulb catch-up lag!)
@@ -678,6 +687,152 @@ export function SmartLightingStudio() {
     if (!lights.length) return;
     api.putGateways([{ gateways: lights.map((l) => l.device), update: update as any }]).catch(() => {});
     dispatch({ type: "UPDATE_ALL_STATE", payload: optimisticPatch as GroupStateUpdate });
+  };
+
+  const applyGroupTileCommand = (
+    gKey: string,
+    members: GatewayItem[],
+    update: Record<string, any>,
+    optimisticPatch: Partial<GroupStateUpdate>,
+    hsvOverride?: { h: number; s: number }
+  ) => {
+    if (!members.length) return;
+    api.putGateways([{ gateways: members.map((l) => l.device), update: update as any }]).catch(() => {});
+    if (hsvOverride) {
+      setHsvByZone((prev) => {
+        const next = { ...prev };
+        for (const m of members) {
+          next[makeZoneKey(m.device)] = { h: hsvOverride.h, s: hsvOverride.s };
+        }
+        return next;
+      });
+    }
+    dispatch({
+      type: "UPDATE_SUBSET_STATE",
+      devices: members.map((m) => m.device),
+      payload: optimisticPatch as GroupStateUpdate,
+    });
+
+    // Stamp post-command member signatures so Consensus Tile lights up ONLY when unified via UI and greys out on any member drift!
+    const isTurningOn = (optimisticPatch.state ?? update.state) !== "OFF";
+    if (!isTurningOn) {
+      setGroupActivationStamp((prev) => ({ ...prev, [gKey]: { active: false, sigByZone: {} } }));
+      return;
+    }
+    const sigByZone: Record<string, string> = {};
+    for (const m of members) {
+      const mergedLight: GatewayItem = {
+        ...m,
+        state: { ...m.state, ...(optimisticPatch as any) },
+      };
+      const zk = `${m.device.device_type}:${m.device.device_id}:${m.device.group_id}`;
+      const nextHsv = hsvOverride || getZoneHsv(mergedLight);
+      const isRgb = (optimisticPatch as any).color_mode
+        ? (optimisticPatch as any).color_mode === "rgb"
+        : mergedLight.state.color_mode === "rgb";
+      const lvl = typeof mergedLight.state.level === "number" ? Math.round(mergedLight.state.level) : 100;
+      const kv = mergedLight.state.kelvin ?? 50;
+      sigByZone[zk] = `1|${lvl}|${isRgb ? "rgb" : "cct"}|${kv}|${nextHsv.h}|${nextHsv.s}`;
+    }
+    setGroupActivationStamp((prev) => ({ ...prev, [gKey]: { active: true, sigByZone } }));
+  };
+
+  const handleGuidedZoneSave = async (payload: GuidedZoneSavePayload, isEdit: boolean): Promise<GatewayItem | null> => {
+    let savedItem: GatewayItem | null = null;
+    if (isEdit && zoneToEdit) {
+      const oldDev = zoneToEdit.device;
+      const oldZKey = makeZoneKey(oldDev);
+      const oldProfKey = `${oldDev.device_id}:${oldDev.group_id}`;
+
+      await api.putAliasesId(
+        {
+          alias: payload.alias,
+          device_id: payload.device_id,
+          device_type: payload.device_type,
+          group_id: payload.group_id,
+        } as any,
+        { params: { id: oldDev.id } }
+      );
+
+      const nextDevice = {
+        id: oldDev.id,
+        alias: payload.alias,
+        device_id: payload.device_id,
+        device_type: payload.device_type,
+        group_id: payload.group_id,
+      };
+      dispatch({ type: "UPDATE_LIGHT_FULL", oldDevice: oldDev, nextDevice });
+
+      const newZKey = makeZoneKey(nextDevice);
+      const newProfKey = `${payload.device_id}:${payload.group_id}`;
+
+      // Migrate or update fixture stack
+      const nextStacks = { ...stacksByZone };
+      if (payload.selected_sku) {
+        nextStacks[newZKey] = [{ sku: payload.selected_sku.toUpperCase(), qty: payload.selected_qty || 1 }];
+        if (oldZKey !== newZKey) delete nextStacks[oldZKey];
+      } else if (oldZKey !== newZKey && nextStacks[oldZKey]) {
+        nextStacks[newZKey] = nextStacks[oldZKey];
+        delete nextStacks[oldZKey];
+      }
+      setStacksByZone(nextStacks);
+      saveZoneStacks(nextStacks);
+
+      // Update area & receiver LED mode profile
+      const nextProfiles = { ...dashHouseOrg.zone_profiles };
+      if (oldProfKey !== newProfKey) delete nextProfiles[oldProfKey];
+      nextProfiles[newProfKey] = { mode: payload.led_mode, area_id: payload.area_id };
+      await persistDashHouseOrg({ ...dashHouseOrg, zone_profiles: nextProfiles });
+
+      if (inspectedZoneKey === oldZKey) setInspectedZoneKey(newZKey);
+      triggerSmartHomeDiscoverySync(true);
+      toast.toast({
+        title: isZh ? "分区已更新" : "Zone Updated",
+        description: `${payload.alias} (${payload.device_type.toUpperCase()} · Ch${payload.group_id})`,
+      });
+      savedItem = { device: nextDevice, state: zoneToEdit.state };
+    } else {
+      const res = await api.postAliases({
+        alias: payload.alias,
+        device_id: payload.device_id,
+        device_type: payload.device_type,
+        group_id: payload.group_id,
+      });
+      const createdDev = {
+        id: res.id!,
+        alias: payload.alias,
+        device_id: payload.device_id,
+        device_type: payload.device_type,
+        group_id: payload.group_id,
+      };
+      dispatch({ type: "ADD_LIGHT", device: createdDev });
+
+      const newZKey = makeZoneKey(createdDev);
+      if (payload.selected_sku) {
+        const nextStacks = {
+          ...stacksByZone,
+          [newZKey]: [{ sku: payload.selected_sku.toUpperCase(), qty: payload.selected_qty || 1 }],
+        };
+        setStacksByZone(nextStacks);
+        saveZoneStacks(nextStacks);
+      }
+
+      const newProfKey = `${payload.device_id}:${payload.group_id}`;
+      await persistDashHouseOrg({
+        ...dashHouseOrg,
+        zone_profiles: {
+          ...dashHouseOrg.zone_profiles,
+          [newProfKey]: { mode: payload.led_mode, area_id: payload.area_id },
+        },
+      });
+      triggerSmartHomeDiscoverySync(true);
+      toast.toast({
+        title: isZh ? "新灯光分区已创建" : "New Lighting Zone Created",
+        description: `${payload.alias} · ${payload.device_type.toUpperCase()} Ch${payload.group_id}`,
+      });
+      savedItem = { device: createdDev, state: { state: "OFF" } as any };
+    }
+    return savedItem;
   };
 
   const getEffectiveCaps = (light: GatewayItem, resolvedHw: EnrichedCatalogFixture[]) => {
@@ -1336,7 +1491,7 @@ export function SmartLightingStudio() {
               <div className="flex items-center gap-1 flex-wrap sm:ml-2 sm:pl-2.5 sm:border-l border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => applyMasterScene({ state: "ON" }, { state: "ON" })}
+                  onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "ON" }, { state: "ON" })}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer hover:opacity-90"
                 >
                   <Power size={10} />
@@ -1344,7 +1499,7 @@ export function SmartLightingStudio() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => applyMasterScene({ state: "OFF" }, { state: "OFF" })}
+                  onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "OFF" }, { state: "OFF" })}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer hover:opacity-90"
                 >
                   <Power size={10} />
@@ -1353,7 +1508,9 @@ export function SmartLightingStudio() {
                 <button
                   type="button"
                   onClick={() =>
-                    applyMasterScene(
+                    applyGroupTileCommand(
+                      `group:${studioAreaId}`,
+                      areaFilteredLights,
                       { state: "ON", level: 70, kelvin: 95 },
                       { state: "ON", level: 70, kelvin: 95, color_mode: "color_temp" as any }
                     )
@@ -1366,7 +1523,9 @@ export function SmartLightingStudio() {
                 <button
                   type="button"
                   onClick={() =>
-                    applyMasterScene(
+                    applyGroupTileCommand(
+                      `group:${studioAreaId}`,
+                      areaFilteredLights,
                       { state: "ON", level: 100, kelvin: 5 },
                       { state: "ON", level: 100, kelvin: 5, color_mode: "color_temp" as any }
                     )
@@ -1441,7 +1600,7 @@ export function SmartLightingStudio() {
 
             <Button
               size="sm"
-              onClick={() => setAddZoneOpen(true)}
+              onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
               className="h-7 px-2.5 text-xs gap-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white font-bold"
             >
               <Plus size={13} />
@@ -1538,6 +1697,156 @@ export function SmartLightingStudio() {
               gap: "12px",
             }}
           >
+            {areaFilteredLights.length >= 2 && (() => {
+              const gKey = `group:${studioAreaId}`;
+              const gMode: TrackMode = groupTrackMode[gKey] || "bri";
+              const consensus = evaluateGroupConsensus(
+                areaFilteredLights,
+                computeLivingAura,
+                groupActivationStamp[gKey] || null
+              );
+              const gSupportsColor = areaFilteredLights.some((l) => {
+                const rs = (stacksByZone[makeZoneKey(l.device)] || [])
+                  .map((e) => catalogBySku.get(e.sku.toUpperCase()))
+                  .filter(Boolean) as EnrichedCatalogFixture[];
+                return getEffectiveCaps(l, rs).color;
+              });
+              const gSupportsCct = areaFilteredLights.some((l) => {
+                const rs = (stacksByZone[makeZoneKey(l.device)] || [])
+                  .map((e) => catalogBySku.get(e.sku.toUpperCase()))
+                  .filter(Boolean) as EnrichedCatalogFixture[];
+                return getEffectiveCaps(l, rs).colorTemp;
+              });
+              const areaTitle = activeDashArea ? localizeAreaName(activeDashArea, isZh) : "";
+              return (
+                <ConsensusGroupMasterTile
+                  key={gKey}
+                  groupKey={gKey}
+                  titleEn={studioAreaId === "all" ? "All Lights" : `${areaTitle} Lights`}
+                  titleZh={studioAreaId === "all" ? "全屋所有灯光" : `${areaTitle}总控`}
+                  subtitleEn={
+                    consensus.status === "unified_on"
+                      ? `Unified control across all ${areaFilteredLights.length} zones`
+                      : `Controls ${areaFilteredLights.length} zones · greys out when any zone diverges`
+                  }
+                  subtitleZh={
+                    consensus.status === "unified_on"
+                      ? `全组 ${areaFilteredLights.length} 个分区处于同步状态`
+                      : `联动 ${areaFilteredLights.length} 个分区 · 任一成员单独变化自动灰显`
+                  }
+                  isZh={isZh}
+                  members={areaFilteredLights}
+                  consensus={consensus}
+                  supportsColor={gSupportsColor}
+                  supportsCct={gSupportsCct}
+                  trackMode={gMode}
+                  onTrackModeChange={(m) => setGroupTrackMode((p) => ({ ...p, [gKey]: m }))}
+                  onApplyGroupCommand={(patch, opt, hsvOvr) =>
+                    applyGroupTileCommand(gKey, areaFilteredLights, patch, opt, hsvOvr)
+                  }
+                  presets={HUB_BUILT_IN_PRESETS}
+                  renderSliderTrack={({ trackMode: tm, consensus: cs }) => {
+                    const isUni = cs.status === "unified_on";
+                    if (tm === "cct") {
+                      return (
+                        <TactilePillTrack
+                          compact
+                          value={cs.kelvin}
+                          max={100}
+                          thumbMode="indicator"
+                          trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
+                          leftLabel="6500K"
+                          rightLabel={isUni ? `${cs.kelvinLabelK}K` : isZh ? "统一色温" : "Unify CCT"}
+                          onChange={(kv) =>
+                            applyGroupTileCommand(
+                              gKey,
+                              areaFilteredLights,
+                              { state: "ON", kelvin: kv },
+                              { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
+                            )
+                          }
+                        />
+                      );
+                    }
+                    if (tm === "hue") {
+                      return (
+                        <TactilePillTrack
+                          compact
+                          value={cs.h}
+                          max={360}
+                          thumbMode="indicator"
+                          trackBackground="linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)"
+                          leftLabel={isZh ? "光谱色相" : "Hue"}
+                          rightLabel={isUni ? `${cs.h}°` : isZh ? "统一色相" : "Unify Hue"}
+                          onChange={(nextH) => {
+                            const rgba = hsvaToRgba({ h: nextH, s: cs.s || 85, v: 100, a: 1 });
+                            applyGroupTileCommand(
+                              gKey,
+                              areaFilteredLights,
+                              { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+                              { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+                              { h: nextH, s: cs.s || 85 }
+                            );
+                          }}
+                        />
+                      );
+                    }
+                    if (tm === "sat") {
+                      return (
+                        <TactilePillTrack
+                          compact
+                          value={cs.s}
+                          max={100}
+                          thumbMode="indicator"
+                          trackBackground={`linear-gradient(90deg, #ffffff 0%, hsl(${cs.h}, 100%, 50%) 100%)`}
+                          leftLabel={isZh ? "色彩饱和" : "Sat"}
+                          rightLabel={isUni ? `${cs.s}%` : isZh ? "统一饱和" : "Unify Sat"}
+                          onChange={(nextS) => {
+                            const rgba = hsvaToRgba({ h: cs.h, s: nextS, v: 100, a: 1 });
+                            applyGroupTileCommand(
+                              gKey,
+                              areaFilteredLights,
+                              { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+                              { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+                              { h: cs.h, s: nextS }
+                            );
+                          }}
+                        />
+                      );
+                    }
+                    return (
+                      <TactilePillTrack
+                        compact
+                        value={cs.onCount > 0 ? cs.level : 0}
+                        max={100}
+                        trackBackground="rgba(148, 163, 184, 0.22)"
+                        fillBackground={
+                          isUni
+                            ? `linear-gradient(90deg, rgba(${cs.rgb.r},${cs.rgb.g},${cs.rgb.b},0.45), rgba(${cs.rgb.r},${cs.rgb.g},${cs.rgb.b},0.95))`
+                            : "rgba(100, 116, 139, 0.45)"
+                        }
+                        leftLabel={isZh ? "亮度" : "Bri"}
+                        rightLabel={
+                          isUni
+                            ? `${cs.level}%`
+                            : cs.onCount > 0
+                            ? `${isZh ? "均值" : "Avg"} ${cs.level}%`
+                            : "0%"
+                        }
+                        onChange={(v) =>
+                          applyGroupTileCommand(
+                            gKey,
+                            areaFilteredLights,
+                            { state: v > 0 ? "ON" : "OFF", level: v },
+                            { state: v > 0 ? "ON" : "OFF", level: v }
+                          )
+                        }
+                      />
+                    );
+                  }}
+                />
+              );
+            })()}
             {areaFilteredLights.map((light) => {
               const zKey = makeZoneKey(light.device);
               const isInspected = inspectedZoneKey === zKey;
@@ -1971,6 +2280,26 @@ export function SmartLightingStudio() {
                               <option key={ar.id} value={ar.id}>{localizeAreaName(ar, isZh)}</option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setZoneToEdit(light);
+                              setAddZoneOpen(true);
+                            }}
+                            title={isZh ? "编辑分区名称、灯具型号或射频通道" : "Edit zone name, light model, or RF slot"}
+                            className="h-7 px-2 rounded-md text-[10.5px] leading-none font-extrabold shrink-0 border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-900 dark:text-sky-200 cursor-pointer inline-flex items-center justify-center gap-1"
+                          >
+                            <Pencil size={11} className="shrink-0" />
+                            <span className="hidden sm:inline">{isZh ? "编辑" : "Edit"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLightToDelete(light)}
+                            title={isZh ? "删除此分区（支持先清码灯泡）" : "Delete zone (with optional bulb Unpair helper)"}
+                            className="h-7 px-2 rounded-md text-[10.5px] leading-none font-extrabold shrink-0 border border-rose-500/45 bg-rose-500/10 hover:bg-rose-500/20 text-rose-800 dark:text-rose-300 cursor-pointer inline-flex items-center justify-center"
+                          >
+                            <Trash2 size={11} className="shrink-0" />
+                          </button>
                         </div>
 
                         {hasMultiCtrl && (
@@ -2301,44 +2630,116 @@ export function SmartLightingStudio() {
         );
       })()}
 
-      {/* Add Zone Modal */}
-      <Dialog open={addZoneOpen} onOpenChange={setAddZoneOpen}>
-        <DialogContent className="w-[94vw] max-w-xl">
+      {/* Guided Add / Edit Zone Wizard Modal */}
+      <GuidedZoneWizardModal
+        open={addZoneOpen}
+        onOpenChange={(o) => {
+          setAddZoneOpen(o);
+          if (!o) setZoneToEdit(null);
+        }}
+        isZh={isZh}
+        editTarget={zoneToEdit}
+        existingLights={lights}
+        areas={dashHouseOrg.areas}
+        defaultAreaId={studioAreaId}
+        initialAreaId={
+          zoneToEdit
+            ? dashHouseOrg.zone_profiles[`${zoneToEdit.device.device_id}:${zoneToEdit.device.group_id}`]?.area_id || ""
+            : undefined
+        }
+        initialLedMode={
+          zoneToEdit
+            ? dashHouseOrg.zone_profiles[`${zoneToEdit.device.device_id}:${zoneToEdit.device.group_id}`]?.mode || "rgb_cct"
+            : undefined
+        }
+        initialSku={zoneToEdit ? stacksByZone[makeZoneKey(zoneToEdit.device)]?.[0]?.sku : undefined}
+        initialQty={zoneToEdit ? stacksByZone[makeZoneKey(zoneToEdit.device)]?.[0]?.qty : undefined}
+        onSaveZone={handleGuidedZoneSave}
+        onLaunchPairWizard={(newLight) => openDashLinkWizard(newLight, "pair")}
+      />
+
+      {/* Enhanced Delete Zone Dialog (With Optional Unpair Physical Bulb First Helper!) */}
+      <Dialog open={Boolean(lightToDelete)} onOpenChange={(o) => !o && setLightToDelete(null)}>
+        <DialogContent className="w-[94vw] max-w-md p-5">
           <DialogHeader>
-            <DialogTitle className="mb-3">
-              {isZh ? "新建 2.4GHz 灯光分区" : "Add New Lighting Zone"}
+            <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-rose-600">
+              <Trash2 size={17} />
+              {isZh ? "删除灯光分区" : "Delete Lighting Zone"}
             </DialogTitle>
           </DialogHeader>
-          <NewLightForm
-            onSubmit={async (data) => {
-              const res = await api.postAliases(data);
-              dispatch({ type: "ADD_LIGHT", device: { ...data, id: res.id! } });
-              setAddZoneOpen(false);
-            }}
-          />
+          {lightToDelete && (
+            <div className="space-y-3.5 pt-1">
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {isZh
+                  ? `确定要从控制台移除分区「${lightToDelete.device.alias}」(${lightToDelete.device.device_type.toUpperCase()} · Ch${lightToDelete.device.group_id}) 吗？`
+                  : `Remove "${lightToDelete.device.alias}" (${lightToDelete.device.device_type.toUpperCase()} · Ch${lightToDelete.device.group_id}) from your Hub Dashboard?`}
+              </p>
+
+              <div className="rounded-xl border border-amber-400/45 bg-amber-500/10 p-3 space-y-2">
+                <div className="text-[11px] font-extrabold text-amber-900 dark:text-amber-200">
+                  {isZh ? "💡 实体灯泡已绑定在此通道上？" : "💡 Is a physical bulb already paired to this slot?"}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {isZh
+                    ? "如果您准备将该灯泡改配到其他分区，建议先对灯泡执行「清除绑定 (Unpair)」，以释放灯泡内部的4个记忆槽位。"
+                    : "If you are retiring or moving a physical bulb, you can open the Unpair Wizard first so its 4-slot NVR memory stays clean."}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const target = lightToDelete;
+                    setLightToDelete(null);
+                    openDashLinkWizard(target, "unpair");
+                  }}
+                  className="h-7 text-[11px] font-extrabold gap-1 border-amber-500/50 text-amber-900 dark:text-amber-200 cursor-pointer"
+                >
+                  <Unlink2 size={12} />
+                  {isZh ? "先打开灯泡清码向导..." : "Open Unpair Bulb Wizard First..."}
+                </Button>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setLightToDelete(null)}
+                  className="cursor-pointer font-bold"
+                >
+                  {isZh ? "取消" : "Cancel"}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    const target = lightToDelete;
+                    await api.deleteAliasesId(undefined, { params: { id: target.device.id } });
+                    dispatch({ type: "DELETE_LIGHT", device: target.device });
+                    const zk = makeZoneKey(target.device);
+                    if (inspectedZoneKey === zk) setInspectedZoneKey(null);
+                    if (stacksByZone[zk]) {
+                      const nextS = { ...stacksByZone };
+                      delete nextS[zk];
+                      setStacksByZone(nextS);
+                      saveZoneStacks(nextS);
+                    }
+                    triggerSmartHomeDiscoverySync(true);
+                    setLightToDelete(null);
+                    toast.toast({
+                      title: isZh ? "分区已删除" : "Zone Deleted",
+                      description: target.device.alias,
+                    });
+                  }}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold gap-1.5 cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  {isZh ? "确认删除分区" : "Delete Zone"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
-
-      {/* Delete Confirmation */}
-      {lightToDelete && (
-        <ConfirmationDialog
-          open={Boolean(lightToDelete)}
-          setOpen={(o) => !o && setLightToDelete(null)}
-          onConfirm={async () => {
-            await api.deleteAliasesId(undefined, { params: { id: lightToDelete.device.id } });
-            dispatch({ type: "DELETE_LIGHT", device: lightToDelete.device });
-            if (inspectedZoneKey === makeZoneKey(lightToDelete.device)) setInspectedZoneKey(null);
-            setLightToDelete(null);
-          }}
-          onCancel={() => setLightToDelete(null)}
-          title={isZh ? "确认删除分区" : "Confirm Zone Deletion"}
-          description={
-            isZh
-              ? `确定要删除分区「${lightToDelete.device.alias}」吗？`
-              : `Are you sure you want to delete "${lightToDelete.device.alias}"?`
-          }
-        />
-      )}
     </div>
   );
 }
