@@ -3079,7 +3079,7 @@ export function SmartLightingStudio() {
                       +{isZh ? "预设" : "Preset"}
                     </button>
 
-                    {effCaps.color && (
+                    {rawCaps.color && (
                       <TileCompactModeControls
                         isZh={isZh}
                         activeMode={aura.activeMode}
