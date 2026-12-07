@@ -1,0 +1,1225 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
+import { hsvaToRgba } from "@uiw/color-convert";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Link2,
+  Pencil,
+  Plus,
+  Power,
+  Search,
+  Sparkles,
+  Sun,
+  Trash2,
+  Unlink2,
+  Wand2,
+} from "lucide-react";
+import { schemas } from "@/api/api-zod";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ENRICHED_24GHZ_CATALOG, EnrichedCatalogFixture } from "./offline-catalog-thumbs";
+import {
+  HouseAreaDef,
+  ReceiverLedMode,
+  localizeAreaName,
+} from "@/lib/house-org-sync";
+
+type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
+type TrackMode = "bri" | "cct" | "hue" | "sat";
+
+export interface GuidedZoneSavePayload {
+  alias: string;
+  device_type: z.infer<typeof schemas.RemoteType>;
+  device_id: number;
+  group_id: number;
+  area_id: string;
+  led_mode: ReceiverLedMode;
+  selected_sku?: string;
+  selected_qty?: number;
+}
+
+const LIGHT_TYPE_PROFILES: Array<{
+  mode: ReceiverLedMode;
+  defaultProto: z.infer<typeof schemas.RemoteType>;
+  titleEn: string;
+  titleZh: string;
+  subEn: string;
+  subZh: string;
+  swatchCls: string;
+}> = [
+  {
+    mode: "rgb_cct",
+    defaultProto: "fut089" as any,
+    titleEn: "RGB + CCT (Full Color & White)",
+    titleZh: "五路全彩 + 双色温 (RGB+CCT)",
+    subEn: "Best for MiBoxer RGB+CCT bulbs, downlights, garden lights & 5-in-1 strips (8-ch FUT089)",
+    subZh: "适用于全彩冷暖球泡、筒灯、庭院灯及五合一控制器 (默认8通道 FUT089)",
+    swatchCls: "bg-gradient-to-r from-rose-500 via-amber-400 to-sky-400",
+  },
+  {
+    mode: "cct",
+    defaultProto: "cct" as any,
+    titleEn: "Dual White (Warm / Cool CCT)",
+    titleZh: "双色温白光 (暖白 / 冷白 CCT)",
+    subEn: "2700K–6500K tunable white downlights & 2-wire CCT LED strips",
+    subZh: "适用于 2700K–6500K 双色温筒灯及二合一色温灯带",
+    swatchCls: "bg-gradient-to-r from-amber-400 via-amber-100 to-sky-300",
+  },
+  {
+    mode: "rgbw",
+    defaultProto: "rgbw" as any,
+    titleEn: "RGBW (Color + Dedicated White)",
+    titleZh: "四路彩光 + 单白光 (RGBW)",
+    subEn: "Legacy 4-zone RGBW bulbs & 4-channel strip controllers",
+    subZh: "适用于四分区 RGBW 灯泡与四路灯带控制器",
+    swatchCls: "bg-gradient-to-r from-fuchsia-500 via-emerald-400 to-amber-200",
+  },
+  {
+    mode: "dimmer",
+    defaultProto: "cct" as any,
+    titleEn: "Single-Color Dimmer / Smart Relay",
+    titleZh: "单色调光 / 智能通断模块",
+    subEn: "Single-channel LED dimmers, TRIAC wall dimmers & smart switches",
+    subZh: "适用于单色灯带调光器、可控硅调光与通断器",
+    swatchCls: "bg-gradient-to-r from-slate-600 to-amber-200",
+  },
+];
+
+export function maxChannelsForProtocol(proto: string): number {
+  if (proto === "fut089") return 8;
+  if (proto === "rgb" || proto === "fut020") return 1;
+  return 4;
+}
+
+export function allocateCollisionFreeSlot(
+  existingLights: GatewayItem[],
+  proto: string,
+  excludeLight?: GatewayItem | null
+): { device_id: number; group_id: number } {
+  const maxCh = maxChannelsForProtocol(proto);
+  const occupied = new Set<string>();
+  const existingHubIds: number[] = [];
+
+  for (const l of existingLights) {
+    if (
+      excludeLight &&
+      l.device.device_id === excludeLight.device.device_id &&
+      l.device.group_id === excludeLight.device.group_id &&
+      l.device.device_type === excludeLight.device.device_type
+    ) {
+      continue;
+    }
+    occupied.add(`${l.device.device_type}:${l.device.device_id}:${l.device.group_id}`);
+    if (l.device.device_type === proto && l.device.device_id > 0) {
+      if (!existingHubIds.includes(l.device.device_id)) {
+        existingHubIds.push(l.device.device_id);
+      }
+    }
+  }
+
+  // First try open channels 1..maxCh on existing Hub Device IDs of the same protocol so 8-zone virtual remotes pack cleanly
+  for (const devId of existingHubIds) {
+    for (let ch = 1; ch <= maxCh; ch++) {
+      if (!occupied.has(`${proto}:${devId}:${ch}`)) {
+        return { device_id: devId, group_id: ch };
+      }
+    }
+  }
+
+  // Otherwise mint a clean deterministic 16-bit Device ID in 0x3A10..0x3AFF with zero collision across ANY protocol
+  const allDevIds = new Set(existingLights.map((l) => Number(l.device.device_id)));
+  for (let candidate = 0x3a11; candidate <= 0x7eff; candidate += 0x0013) {
+    if (!allDevIds.has(candidate)) {
+      return { device_id: candidate, group_id: 1 };
+    }
+  }
+  return { device_id: 0x3a99, group_id: 1 };
+}
+
+function inferLedModeAndProtoFromFixture(hw: EnrichedCatalogFixture): {
+  mode: ReceiverLedMode;
+  proto: z.infer<typeof schemas.RemoteType>;
+} {
+  const caps = new Set(hw.capabilities || []);
+  if (caps.has("rgb_cct") || caps.has("spi_ddp")) {
+    return { mode: "rgb_cct", proto: "fut089" as any };
+  }
+  if (caps.has("rgbw")) {
+    return { mode: "rgbw", proto: "rgbw" as any };
+  }
+  if (caps.has("rgb")) {
+    return { mode: "rgb", proto: "rgb" as any };
+  }
+  if (caps.has("cct")) {
+    return { mode: "cct", proto: "cct" as any };
+  }
+  return { mode: "dimmer", proto: "cct" as any };
+}
+
+function fmtHex(id: number): string {
+  return `0x${Math.max(0, Number(id) || 0).toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+export function GuidedZoneWizardModal(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  isZh: boolean;
+  editTarget: GatewayItem | null;
+  existingLights: GatewayItem[];
+  areas: HouseAreaDef[];
+  defaultAreaId: string;
+  initialAreaId?: string;
+  initialLedMode?: ReceiverLedMode;
+  initialSku?: string;
+  initialQty?: number;
+  onSaveZone: (payload: GuidedZoneSavePayload, isEdit: boolean) => Promise<GatewayItem | null>;
+  onLaunchPairWizard: (light: GatewayItem) => void;
+}) {
+  const {
+    open,
+    onOpenChange,
+    isZh,
+    editTarget,
+    existingLights,
+    areas,
+    defaultAreaId,
+    initialAreaId,
+    initialLedMode,
+    initialSku,
+    initialQty,
+    onSaveZone,
+    onLaunchPairWizard,
+  } = props;
+
+  const isEdit = Boolean(editTarget);
+  const [name, setName] = useState("");
+  const [areaId, setAreaId] = useState("");
+  const [ledMode, setLedMode] = useState<ReceiverLedMode>("rgb_cct");
+  const [proto, setProto] = useState<z.infer<typeof schemas.RemoteType>>("fut089" as any);
+  const [selectedSku, setSelectedSku] = useState<string>("");
+  const [selectedQty, setSelectedQty] = useState<number>(1);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [showCatalogPicker, setShowCatalogPicker] = useState(false);
+
+  const [manualRf, setManualRf] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [deviceIdText, setDeviceIdText] = useState("0x3A11");
+  const [groupId, setGroupId] = useState<number>(1);
+
+  const [saving, setSaving] = useState(false);
+  const [errMsg, setErrMsg] = useState("");
+  const [createdLight, setCreatedLight] = useState<GatewayItem | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setErrMsg("");
+    setSaving(false);
+    setCreatedLight(null);
+    setCatalogSearch("");
+    setShowCatalogPicker(false);
+
+    if (editTarget) {
+      setName(editTarget.device.alias || "");
+      setAreaId(initialAreaId ?? "");
+      setLedMode(initialLedMode || "rgb_cct");
+      setProto(editTarget.device.device_type);
+      setSelectedSku(initialSku || "");
+      setSelectedQty(initialQty && initialQty > 0 ? initialQty : 1);
+      setManualRf(true);
+      setShowAdvanced(false);
+      setDeviceIdText(fmtHex(editTarget.device.device_id));
+      setGroupId(Number(editTarget.device.group_id) || 1);
+    } else {
+      const defProto = "fut089" as any;
+      const autoSlot = allocateCollisionFreeSlot(existingLights, defProto, null);
+      setName("");
+      setAreaId(defaultAreaId !== "all" ? defaultAreaId : (areas[0]?.id || ""));
+      setLedMode("rgb_cct");
+      setProto(defProto);
+      setSelectedSku("");
+      setSelectedQty(1);
+      setManualRf(false);
+      setShowAdvanced(false);
+      setDeviceIdText(fmtHex(autoSlot.device_id));
+      setGroupId(autoSlot.group_id);
+    }
+  }, [open, editTarget]);
+
+  // Keep auto-allocated RF address updated whenever protocol changes in Auto mode
+  useEffect(() => {
+    if (!open || isEdit || manualRf) return;
+    const autoSlot = allocateCollisionFreeSlot(existingLights, proto, null);
+    setDeviceIdText(fmtHex(autoSlot.device_id));
+    setGroupId(autoSlot.group_id);
+  }, [proto, manualRf, open, isEdit]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    const list = ENRICHED_24GHZ_CATALOG.filter((f) => !(f.capabilities || []).includes("sensor"));
+    if (!q) return list.slice(0, 18);
+    return list
+      .filter(
+        (f) =>
+          f.sku.toLowerCase().includes(q) ||
+          (f.cleanName || "").toLowerCase().includes(q) ||
+          (f.cleanNameZh || "").toLowerCase().includes(q) ||
+          (f.category || "").toLowerCase().includes(q)
+      )
+      .slice(0, 24);
+  }, [catalogSearch]);
+
+  const chosenFixture = useMemo(
+    () => (selectedSku ? ENRICHED_24GHZ_CATALOG.find((f) => f.sku.toUpperCase() === selectedSku.toUpperCase()) || null : null),
+    [selectedSku]
+  );
+
+  const maxChannels = maxChannelsForProtocol(proto);
+
+  const parsedDevId = useMemo(() => {
+    const raw = deviceIdText.trim();
+    if (/^0x[0-9a-fA-F]{1,4}$/.test(raw)) return parseInt(raw, 16);
+    if (/^[0-9]{1,5}$/.test(raw)) {
+      const n = parseInt(raw, 10);
+      return n >= 1 && n <= 65535 ? n : NaN;
+    }
+    return NaN;
+  }, [deviceIdText]);
+
+  const slotCollision = useMemo(() => {
+    if (Number.isNaN(parsedDevId)) return null;
+    return existingLights.find(
+      (l) =>
+        (!editTarget || l.device.id !== editTarget.device.id) &&
+        l.device.device_type === proto &&
+        Number(l.device.device_id) === parsedDevId &&
+        Number(l.device.group_id) === groupId
+    );
+  }, [existingLights, editTarget, proto, parsedDevId, groupId]);
+
+  const handlePickLightProfile = (p: (typeof LIGHT_TYPE_PROFILES)[number]) => {
+    setLedMode(p.mode);
+    if (!isEdit || !manualRf) {
+      setProto(p.defaultProto);
+    }
+  };
+
+  const handlePickFixture = (hw: EnrichedCatalogFixture) => {
+    setSelectedSku(hw.sku);
+    const inferred = inferLedModeAndProtoFromFixture(hw);
+    setLedMode(inferred.mode);
+    if (!isEdit) {
+      setProto(inferred.proto);
+    }
+    if (!name.trim()) {
+      setName(hw.sku);
+    }
+    setShowCatalogPicker(false);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrMsg("");
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setErrMsg(isZh ? "请输入分区名称（例如：厨房筒灯）" : "Please enter a zone name (e.g. Kitchen Downlights).");
+      return;
+    }
+    if (
+      existingLights.some(
+        (l) =>
+          (!editTarget || l.device.id !== editTarget.device.id) &&
+          (l.device.alias || "").trim().toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      setErrMsg(isZh ? `分区名称「${trimmed}」已存在，请换一个名称。` : `A zone named "${trimmed}" already exists.`);
+      return;
+    }
+    if (Number.isNaN(parsedDevId) || parsedDevId <= 0 || parsedDevId > 0xffff) {
+      setErrMsg(isZh ? "设备 ID 必须是 0x0001–0xFFFF 之间的十六进制或十进制数字。" : "Device ID must be between 0x0001 and 0xFFFF.");
+      return;
+    }
+    const safeGroup = Math.max(1, Math.min(maxChannels, groupId));
+    setSaving(true);
+    try {
+      const saved = await onSaveZone(
+        {
+          alias: trimmed,
+          device_type: proto,
+          device_id: parsedDevId,
+          group_id: safeGroup,
+          area_id: areaId,
+          led_mode: ledMode,
+          selected_sku: selectedSku || undefined,
+          selected_qty: selectedQty,
+        },
+        isEdit
+      );
+      if (isEdit) {
+        onOpenChange(false);
+      } else if (saved) {
+        setCreatedLight(saved);
+      } else {
+        onOpenChange(false);
+      }
+    } catch (err: any) {
+      setErrMsg(err?.message || (isZh ? "保存失败，请重试" : "Failed to save zone. Please try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[95vw] max-w-2xl max-h-[92vh] overflow-y-auto p-4 sm:p-6">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
+            <Wand2 size={18} className="text-emerald-600 shrink-0" />
+            {createdLight
+              ? isZh
+                ? `分区「${createdLight.device.alias}」已创建！现在对码实体灯具吗？`
+                : `Zone "${createdLight.device.alias}" Created — Pair Bulb Now?`
+              : isEdit
+              ? isZh
+                ? `编辑灯光分区：${editTarget?.device.alias}`
+                : `Edit Lighting Zone — ${editTarget?.device.alias}`
+              : isZh
+              ? "新建智能灯光分区（自动分配无冲突射频通道）"
+              : "Add New Lighting Zone (Best-Practice Guided Setup)"}
+          </DialogTitle>
+        </DialogHeader>
+
+        {createdLight ? (
+          <div className="space-y-4 pt-2">
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-1.5">
+              <div className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                {isZh ? "✅ 独立射频地址已就绪（无任何通道冲突）" : "✅ Dedicated Collision-Free RF Slot Ready"}
+              </div>
+              <div className="text-xs text-slate-700 dark:text-slate-300">
+                {isZh
+                  ? `协议：${createdLight.device.device_type.toUpperCase()} · 虚拟遥控 ID：${fmtHex(createdLight.device.device_id)} · 通道 Ch${createdLight.device.group_id}`
+                  : `Protocol: ${createdLight.device.device_type.toUpperCase()} · Hub Virtual ID: ${fmtHex(createdLight.device.device_id)} · Channel Ch${createdLight.device.group_id}`}
+              </div>
+              <p className="text-[11.5px] text-slate-600 dark:text-slate-400 pt-1">
+                {isZh
+                  ? "最佳实践提示：让 ESP32 Hub 作为该回路的主对码地址，之后任何实体墙面面板或遥控器都可以通过「协议中继 / 虚拟编组」零重新断电直接联动此灯！"
+                  : "Best-practice tip: Pair physical bulbs directly to this clean Hub slot once. Any wall panels or handheld remotes can then control it via Virtual Zones or Protocol Relay without ever climbing a ladder to re-pair!"}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                className="cursor-pointer font-bold"
+              >
+                {isZh ? "稍后再对码（完成）" : "Pair Later (Done)"}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const target = createdLight;
+                  onOpenChange(false);
+                  setTimeout(() => onLaunchPairWizard(target), 80);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold gap-1.5 cursor-pointer"
+              >
+                <Link2 size={14} />
+                {isZh ? "立即对码实体灯具（断电通电3秒向导）" : "Pair Physical Bulb Now (3s Power-On Wizard)"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+            {/* Step 1: Zone Name & Area */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2 space-y-1">
+                <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  {isZh ? "1. 分区名称" : "1. Zone / Circuit Name"}
+                </label>
+                <Input
+                  autoFocus
+                  autoComplete="off"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={isZh ? "例如：客厅主灯 / 院子围栏灯带" : "e.g. Alfresco Strip, Dining Pendants"}
+                  className="h-9 text-sm font-semibold"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  {isZh ? "所属空间区域" : "Room / Area"}
+                </label>
+                <select
+                  value={areaId}
+                  onChange={(e) => setAreaId(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer"
+                >
+                  <option value="">{isZh ? "未分配区域" : "Unassigned"}</option>
+                  {areas.map((ar) => (
+                    <option key={ar.id} value={ar.id}>
+                      {localizeAreaName(ar, isZh)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Step 2: Pick MiBoxer Fixture OR Broad Light Capability */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  {isZh ? "2. 灯具或控制器类型（自动匹配最佳射频协议）" : "2. Light Type or MiBoxer Model (Auto-Selects RF Protocol)"}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowCatalogPicker((v) => !v)}
+                  className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Search size={12} />
+                  {showCatalogPicker
+                    ? isZh
+                      ? "收起 130 款型号库"
+                      : "Hide 130-Model Catalog"
+                    : chosenFixture
+                    ? isZh
+                      ? `更换型号（已选 ${chosenFixture.sku}）`
+                      : `Change Model (${chosenFixture.sku})`
+                    : isZh
+                    ? "从 130 款 MiBoxer 灯具库中精确选择..."
+                    : "Pick exact model from 130-Fixture Catalog..."}
+                </button>
+              </div>
+
+              {chosenFixture && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-400/45 bg-rose-500/8 px-3 py-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={chosenFixture.thumb || chosenFixture.imageUrl}
+                      alt={chosenFixture.sku}
+                      className="w-9 h-9 rounded bg-white object-contain p-0.5 border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                        {chosenFixture.sku} · {isZh ? chosenFixture.cleanNameZh || chosenFixture.cleanName : chosenFixture.cleanName || chosenFixture.title}
+                      </div>
+                      <div className="text-[10.5px] text-slate-500">
+                        {chosenFixture.keySpecs?.power || ""} · {isZh ? "自动匹配协议：" : "Auto protocol:"}{" "}
+                        <span className="font-mono font-bold text-rose-600">{proto.toUpperCase()}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10.5px] font-bold text-slate-500">{isZh ? "数量" : "Qty"}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={selectedQty}
+                      onChange={(e) => setSelectedQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      className="w-12 h-7 px-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-extrabold text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSku("")}
+                      className="text-[11px] font-bold text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {showCatalogPicker && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/80 p-2.5 space-y-2">
+                  <Input
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                    placeholder={isZh ? "搜索型号（如 FUT104、FUT066、FUTC01、SR5、TRI-C1）..." : "Search SKU or light type (e.g. FUT104, downlight, garden, SR5, TRI-C1)..."}
+                    className="h-8 text-xs"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {filteredCatalog.map((hw) => (
+                      <button
+                        key={hw.id}
+                        type="button"
+                        onClick={() => handlePickFixture(hw)}
+                        className="flex items-center gap-2 p-1.5 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-950 hover:border-rose-400 text-left cursor-pointer transition"
+                      >
+                        <img
+                          src={hw.thumb || hw.imageUrl}
+                          alt={hw.sku}
+                          className="w-8 h-8 rounded object-contain bg-white p-0.5 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                            {hw.sku} {hw.keySpecs?.power ? `· ${hw.keySpecs.power}` : ""}
+                          </div>
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {isZh ? hw.cleanNameZh || hw.cleanName || hw.title : hw.cleanName || hw.title}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {LIGHT_TYPE_PROFILES.map((p) => {
+                  const active = ledMode === p.mode;
+                  return (
+                    <button
+                      key={p.mode}
+                      type="button"
+                      onClick={() => handlePickLightProfile(p)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-start gap-2.5 ${
+                        active
+                          ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40"
+                          : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 hover:border-slate-300"
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full mt-0.5 shrink-0 border border-black/15 ${p.swatchCls}`} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100 leading-tight">
+                          {isZh ? p.titleZh : p.titleEn}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                          {isZh ? p.subZh : p.subEn}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Step 3: Auto-Allocated RF Summary + Collapsible Advanced Manual / Clone Remote Drawer */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold">
+                    {manualRf
+                      ? isZh
+                        ? "手动 / 克隆射频地址"
+                        : "Manual / Cloned RF Slot"
+                      : isZh
+                      ? "自动无冲突分配"
+                      : "Auto-Allocated RF Slot"}
+                  </span>
+                  <span className="font-mono text-xs">
+                    {proto.toUpperCase()} · {deviceIdText} · {isZh ? `通道 ${groupId}` : `Channel ${groupId}`} (1–{maxChannels})
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {showAdvanced
+                    ? isZh
+                      ? "收起高级射频设置"
+                      : "Hide Advanced RF"
+                    : isZh
+                    ? "高级：克隆已有遥控器 / 修改通道"
+                    : "Advanced: Clone Existing Remote / Manual Channel"}
+                  {showAdvanced ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </button>
+              </div>
+
+              {showAdvanced && (
+                <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {isZh
+                      ? "说明：每个虚拟遥控器 ID (0x0001–0xFFFF) 拥有 4 个（如 RGB+CCT / CCT）或 8 个（FUT089 / B8）独立分组通道。Hub 支持创建不限数量的虚拟遥控器 ID，因此没有任何 4×8 的分区上限！仅当您的灯泡已经绑定在某个实体遥控器上且不想重新对码时，才需在此输入该遥控器的 ID 与通道。"
+                      : "How RF Slots work: Each 16-bit Device ID (0x0001–0xFFFF) carries 4 channels (RGB+CCT / CCT / RGBW) or 8 channels (FUT089 / B8). Because the Hub can mint thousands of Device IDs, there is NO 4×8 zone limit. Only edit these if cloning an existing physical remote already paired to a bulb."}
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                        {isZh ? "2.4GHz 射频协议 (Remote Type)" : "2.4GHz RF Protocol (Remote Type)"}
+                      </label>
+                      <select
+                        value={proto}
+                        onChange={(e) => {
+                          const nextP = e.target.value as z.infer<typeof schemas.RemoteType>;
+                          setProto(nextP);
+                          setManualRf(true);
+                          const nextMax = maxChannelsForProtocol(nextP);
+                          if (groupId > nextMax) setGroupId(1);
+                        }}
+                        className="w-full h-8 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
+                      >
+                        {Object.values(schemas.RemoteType.Values).map((rt) => (
+                          <option key={rt} value={rt}>
+                            {rt.toUpperCase()} ({maxChannelsForProtocol(rt)} {isZh ? "通道" : "ch"})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                          {isZh ? "16位设备 ID (十六进制或十进制)" : "16-Bit Device ID (Hex or Decimal)"}
+                        </label>
+                        {!isEdit && manualRf && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualRf(false);
+                              const autoS = allocateCollisionFreeSlot(existingLights, proto, null);
+                              setDeviceIdText(fmtHex(autoS.device_id));
+                              setGroupId(autoS.group_id);
+                            }}
+                            className="text-[10px] font-extrabold text-emerald-600 hover:underline cursor-pointer"
+                          >
+                            {isZh ? "恢复自动分配" : "Reset to Auto"}
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        value={deviceIdText}
+                        onChange={(e) => {
+                          setManualRf(true);
+                          setDeviceIdText(e.target.value);
+                        }}
+                        placeholder="0x3A11"
+                        className="h-8 text-xs font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                      {isZh
+                        ? `分组通道号 (Channel / Group 1–${maxChannels})`
+                        : `Channel / Group Slot (1–${maxChannels} for ${proto.toUpperCase()})`}
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from({ length: maxChannels }, (_, i) => i + 1).map((ch) => {
+                        const usedBy = existingLights.find(
+                          (l) =>
+                            (!editTarget || l.device.id !== editTarget.device.id) &&
+                            l.device.device_type === proto &&
+                            Number(l.device.device_id) === parsedDevId &&
+                            Number(l.device.group_id) === ch
+                        );
+                        const selected = groupId === ch;
+                        return (
+                          <button
+                            key={ch}
+                            type="button"
+                            title={usedBy ? `${isZh ? "已被占用：" : "Used by: "}${usedBy.device.alias}` : `Ch${ch}`}
+                            onClick={() => {
+                              setManualRf(true);
+                              setGroupId(ch);
+                            }}
+                            className={`h-8 min-w-[38px] px-2 rounded-lg text-xs font-extrabold border cursor-pointer transition ${
+                              selected
+                                ? "bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900"
+                                : usedBy
+                                ? "bg-amber-500/10 border-amber-400/50 text-amber-800 dark:text-amber-300"
+                                : "bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            Ch{ch}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {slotCollision && (
+                <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded-lg px-2.5 py-1.5">
+                  {isZh
+                    ? `⚠️ 注意：此射频通道当前已绑定给「${slotCollision.device.alias}」，保存后两个磁贴将控制同一组物理灯泡。`
+                    : `⚠️ Note: This RF slot is already used by "${slotCollision.device.alias}". Both tiles would control the same physical circuit.`}
+                </div>
+              )}
+            </div>
+
+            {errMsg && (
+              <div className="rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+                {errMsg}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
+                {isZh ? "取消" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                disabled={saving}
+                className="bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white font-extrabold gap-1.5 cursor-pointer"
+              >
+                <Check size={14} />
+                {saving
+                  ? isZh
+                    ? "保存中..."
+                    : "Saving..."
+                  : isEdit
+                  ? isZh
+                    ? "保存分区修改"
+                    : "Save Zone Changes"
+                  : isZh
+                  ? "创建分区"
+                  : "Create Lighting Zone"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ==============================================================================
+// CONSENSUS GROUP MASTER TILE ("All Lights" + Per-Area Master Tiles)
+// ==============================================================================
+// Strict Consensus Rule:
+//   - Only displays active color / white CCT glow & swatch when EITHER:
+//       (a) Activated directly via this Group Master Tile and ZERO member zones
+//           have diverged since activation, OR
+//       (b) Every member zone in the group is ON and shares the exact same mode
+//           (RGB vs CCT), hue/sat or kelvin, and brightness within ±3%.
+//   - The moment ANY single member zone turns off or changes brightness/color/CCT
+//     independently (via physical RF remote, MQTT, or individual tile), consensus
+//     breaks immediately and the tile renders neutral frosted slate grey ("Mixed").
+export interface GroupConsensusSnapshot {
+  status: "unified_on" | "diverged" | "all_off";
+  onCount: number;
+  totalCount: number;
+  level: number;
+  isRgb: boolean;
+  kelvin: number;
+  kelvinLabelK: number;
+  h: number;
+  s: number;
+  rgb: { r: number; g: number; b: number };
+}
+
+export function evaluateGroupConsensus(
+  members: GatewayItem[],
+  computeAura: (l: GatewayItem) => {
+    isOn: boolean;
+    level: number;
+    isRgb: boolean;
+    hsv: { h: number; s: number };
+    cct: { k: number; r: number; g: number; b: number };
+    rgb: { r: number; g: number; b: number };
+  },
+  activatedStamp: {
+    active: boolean;
+    sigByZone: Record<string, string>;
+  } | null
+): GroupConsensusSnapshot {
+  const totalCount = members.length;
+  if (totalCount === 0) {
+    return {
+      status: "all_off",
+      onCount: 0,
+      totalCount: 0,
+      level: 0,
+      isRgb: false,
+      kelvin: 50,
+      kelvinLabelK: 4600,
+      h: 30,
+      s: 80,
+      rgb: { r: 148, g: 163, b: 184 },
+    };
+  }
+
+  const auras = members.map((m) => ({ light: m, aura: computeAura(m) }));
+  const onList = auras.filter((x) => x.aura.isOn);
+  const onCount = onList.length;
+
+  if (onCount === 0) {
+    return {
+      status: "all_off",
+      onCount: 0,
+      totalCount,
+      level: 0,
+      isRgb: false,
+      kelvin: 50,
+      kelvinLabelK: 4600,
+      h: 30,
+      s: 80,
+      rgb: { r: 148, g: 163, b: 184 },
+    };
+  }
+
+  // If not all members are ON, the group is immediately diverged / partial!
+  if (onCount < totalCount) {
+    const avgLvl = Math.round(onList.reduce((s, x) => s + x.aura.level, 0) / onCount);
+    return {
+      status: "diverged",
+      onCount,
+      totalCount,
+      level: avgLvl,
+      isRgb: false,
+      kelvin: 50,
+      kelvinLabelK: 4600,
+      h: 30,
+      s: 80,
+      rgb: { r: 148, g: 163, b: 184 },
+    };
+  }
+
+  // All members are ON — check strict state consensus (or intact UI group activation stamp)
+  const first = auras[0];
+  const baseIsRgb = first.aura.isRgb;
+  const baseLvl = first.aura.level;
+  const baseKv = typeof first.light.state.kelvin === "number" ? first.light.state.kelvin : 50;
+  const baseH = first.aura.hsv.h;
+  const baseS = first.aura.hsv.s;
+
+  let allMatchNaturally = true;
+  for (let i = 1; i < auras.length; i++) {
+    const cur = auras[i];
+    if (Math.abs(cur.aura.level - baseLvl) > 3) {
+      allMatchNaturally = false;
+      break;
+    }
+    const curCapsColor = cur.light.device.device_type !== "cct" && cur.light.device.device_type !== "fut091";
+    if (curCapsColor && cur.aura.isRgb !== baseIsRgb) {
+      allMatchNaturally = false;
+      break;
+    }
+    if (baseIsRgb && curCapsColor) {
+      const dh = Math.min(Math.abs(cur.aura.hsv.h - baseH), 360 - Math.abs(cur.aura.hsv.h - baseH));
+      if (dh > 6 || Math.abs(cur.aura.hsv.s - baseS) > 6) {
+        allMatchNaturally = false;
+        break;
+      }
+    } else if (!baseIsRgb) {
+      const kv = typeof cur.light.state.kelvin === "number" ? cur.light.state.kelvin : 50;
+      if (Math.abs(kv - baseKv) > 5) {
+        allMatchNaturally = false;
+        break;
+      }
+    }
+  }
+
+  // Also check if activated through UI Group Tile and zero member signatures changed
+  let stampIntact = false;
+  if (activatedStamp?.active) {
+    stampIntact = auras.every(({ light, aura }) => {
+      const zk = `${light.device.device_type}:${light.device.device_id}:${light.device.group_id}`;
+      const curSig = `${aura.isOn ? 1 : 0}|${aura.level}|${aura.isRgb ? "rgb" : "cct"}|${light.state.kelvin ?? 50}|${aura.hsv.h}|${aura.hsv.s}`;
+      return activatedStamp.sigByZone[zk] === curSig;
+    });
+  }
+
+  if (!allMatchNaturally && !stampIntact) {
+    const avgLvl = Math.round(auras.reduce((s, x) => s + x.aura.level, 0) / totalCount);
+    return {
+      status: "diverged",
+      onCount,
+      totalCount,
+      level: avgLvl,
+      isRgb: false,
+      kelvin: 50,
+      kelvinLabelK: 4600,
+      h: 30,
+      s: 80,
+      rgb: { r: 148, g: 163, b: 184 },
+    };
+  }
+
+  const rgb = baseIsRgb
+    ? hsvaToRgba({ h: baseH, s: baseS, v: 100, a: 1 })
+    : { r: first.aura.cct.r, g: first.aura.cct.g, b: first.aura.cct.b };
+
+  return {
+    status: "unified_on",
+    onCount,
+    totalCount,
+    level: baseLvl,
+    isRgb: baseIsRgb,
+    kelvin: baseKv,
+    kelvinLabelK: first.aura.cct.k,
+    h: baseH,
+    s: baseS,
+    rgb: { r: rgb.r, g: rgb.g, b: rgb.b },
+  };
+}
+
+export function ConsensusGroupMasterTile(props: {
+  groupKey: string;
+  titleEn: string;
+  titleZh: string;
+  subtitleEn: string;
+  subtitleZh: string;
+  isZh: boolean;
+  members: GatewayItem[];
+  consensus: GroupConsensusSnapshot;
+  supportsColor: boolean;
+  supportsCct: boolean;
+  renderSliderTrack: (opts: {
+    trackMode: TrackMode;
+    consensus: GroupConsensusSnapshot;
+  }) => React.ReactNode;
+  trackMode: TrackMode;
+  onTrackModeChange: (m: TrackMode) => void;
+  onApplyGroupCommand: (
+    patch: Record<string, any>,
+    optimistic: Record<string, any>,
+    hsvOverride?: { h: number; s: number }
+  ) => void;
+  presets: Array<{
+    id: string;
+    nameEn: string;
+    nameZh: string;
+    swatch: string;
+    needsColor?: boolean;
+    needsCct?: boolean;
+    h?: number;
+    s?: number;
+    patch: Record<string, any>;
+    optimistic: Record<string, any>;
+  }>;
+}) {
+  const {
+    titleEn,
+    titleZh,
+    subtitleEn,
+    subtitleZh,
+    isZh,
+    members,
+    consensus,
+    supportsColor,
+    supportsCct,
+    renderSliderTrack,
+    trackMode,
+    onTrackModeChange,
+    onApplyGroupCommand,
+    presets,
+  } = props;
+
+  if (members.length < 2) return null;
+
+  const isUnified = consensus.status === "unified_on";
+  const isDiverged = consensus.status === "diverged";
+  const anyOn = consensus.onCount > 0;
+
+  const cardStyle: React.CSSProperties = isUnified
+    ? {
+        backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.22) 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.04) 70%, transparent 100%)`,
+        borderColor: `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
+        boxShadow: `0 4px 18px -5px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.42)`,
+      }
+    : {};
+
+  return (
+    <article
+      style={cardStyle}
+      className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-200 ${
+        isUnified
+          ? "bg-white dark:bg-slate-900"
+          : isDiverged
+          ? "bg-slate-100/90 dark:bg-slate-900/75 border-dashed border-slate-300 dark:border-slate-700"
+          : "bg-slate-50/90 dark:bg-slate-900/55 border-slate-200/90 dark:border-slate-800"
+      }`}
+    >
+      {/* Row 1: Group Icon + Consensus Status Swatch + Master Switch */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            style={
+              isUnified
+                ? {
+                    backgroundColor: `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.22)`,
+                    borderColor: `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
+                    boxShadow: `0 0 10px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.35)`,
+                  }
+                : undefined
+            }
+            className={`relative w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 transition ${
+              isUnified
+                ? "bg-white dark:bg-slate-800"
+                : "bg-slate-200/75 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-500"
+            }`}
+          >
+            <Layers
+              size={18}
+              style={{
+                color: isUnified ? `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})` : "#64748b",
+              }}
+            />
+            <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[9px] font-extrabold leading-tight">
+              {consensus.totalCount}
+            </span>
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="font-extrabold text-[13.5px] leading-tight text-slate-900 dark:text-slate-50 truncate">
+                {isZh ? titleZh : titleEn}
+              </span>
+              <span className="px-1.5 py-0.2 rounded bg-slate-900/90 dark:bg-slate-100 text-white dark:text-slate-900 text-[9px] font-extrabold uppercase tracking-wider shrink-0">
+                {isZh ? "群组总控" : "Group"}
+              </span>
+            </div>
+
+            <div className="text-[11px] font-bold mt-0.5 flex flex-wrap items-center gap-1">
+              {isUnified ? (
+                <>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-black/15 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-2xs shrink-0">
+                    <span
+                      className="w-3.5 h-3.5 rounded-[4px] border border-black/20 shrink-0"
+                      style={{
+                        backgroundColor: `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})`,
+                        boxShadow: `0 0 8px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
+                      }}
+                    />
+                    <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 leading-none">
+                      {isZh ? "同步一致" : "Synced"}
+                    </span>
+                  </span>
+                  <span className="text-[10.5px] text-slate-700 dark:text-slate-200">
+                    {consensus.isRgb
+                      ? `${consensus.level}% · H${consensus.h}° · S${consensus.s}%`
+                      : `${consensus.level}% · ${consensus.kelvinLabelK}K`}
+                  </span>
+                </>
+              ) : isDiverged ? (
+                <>
+                  <span
+                    title={
+                      isZh
+                        ? "组内某成员灯光状态已被单独改变；操作此卡片可重新同步全组"
+                        : "One or more member zones changed independently; tap a preset or drag slider to unify"
+                    }
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                  >
+                    <span className="w-3 h-3 rounded-[3px] bg-gradient-to-br from-slate-400 to-slate-500 shrink-0" />
+                    <span className="text-[10px] font-extrabold leading-none">
+                      {isZh ? `状态不一 · ${consensus.onCount}/${consensus.totalCount} 开启` : `Mixed · ${consensus.onCount}/${consensus.totalCount} On`}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 text-slate-500 text-[10px] font-extrabold">
+                  {isZh ? `全部关闭 · 0/${consensus.totalCount}` : `All Off · 0/${consensus.totalCount}`}
+                </span>
+              )}
+            </div>
+
+            <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              {isZh ? subtitleZh : subtitleEn}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Switch
+            checked={isUnified || anyOn}
+            onCheckedChange={(checked) =>
+              onApplyGroupCommand(
+                { state: checked ? "ON" : "OFF" },
+                { state: checked ? "ON" : "OFF" }
+              )
+            }
+          />
+        </div>
+      </div>
+
+      {/* Row 2: Unified Group Bri / CCT / Hue / Sat Controls */}
+      <div className="space-y-1">
+        <div className="inline-flex rounded-md bg-slate-200/75 dark:bg-slate-800 p-0.5 gap-0.5">
+          <button
+            type="button"
+            onClick={() => onTrackModeChange("bri")}
+            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
+              trackMode === "bri"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
+                : "text-slate-600 dark:text-slate-400"
+            }`}
+          >
+            {isZh ? "群组亮度" : "Bri"}
+          </button>
+          {supportsCct && (
+            <button
+              type="button"
+              onClick={() => onTrackModeChange("cct")}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
+                trackMode === "cct"
+                  ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs"
+                  : "text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              {isZh ? "色温" : "CCT"}
+            </button>
+          )}
+          {supportsColor && (
+            <>
+              <button
+                type="button"
+                onClick={() => onTrackModeChange("hue")}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
+                  trackMode === "hue"
+                    ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                {isZh ? "色相" : "Hue"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onTrackModeChange("sat")}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
+                  trackMode === "sat"
+                    ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                {isZh ? "饱和" : "Sat"}
+              </button>
+            </>
+          )}
+        </div>
+
+        {renderSliderTrack({ trackMode, consensus })}
+      </div>
+
+      {/* Row 3: 1-Tap Unifying Scene Presets */}
+      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+        {presets
+          .filter((p) => (!p.needsColor || supportsColor) && (!p.needsCct || supportsCct))
+          .map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() =>
+                onApplyGroupCommand(
+                  preset.patch,
+                  preset.optimistic,
+                  preset.h !== undefined && preset.s !== undefined ? { h: preset.h, s: preset.s } : undefined
+                )
+              }
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 cursor-pointer"
+            >
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: preset.swatch }} />
+              {isZh ? preset.nameZh : preset.nameEn}
+            </button>
+          ))}
+      </div>
+    </article>
+  );
+}

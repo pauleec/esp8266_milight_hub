@@ -39,6 +39,16 @@ type Action =
       type: "UPDATE_LIGHT_NAME";
       device: z.infer<typeof schemas.GatewayListItem>["device"];
       name: string;
+    }
+  | {
+      type: "UPDATE_LIGHT_FULL";
+      oldDevice: Device;
+      nextDevice: z.infer<typeof schemas.GatewayListItem>["device"];
+    }
+  | {
+      type: "UPDATE_SUBSET_STATE";
+      devices: Device[];
+      payload: Partial<z.infer<typeof schemas.NormalizedGroupState>>;
     };
 
 function devicesAreEqual(a: Device, b: Device) {
@@ -104,6 +114,24 @@ export function reducer(
         lights: state.lights.map((light) =>
           devicesAreEqual(light.device, action.device)
             ? { ...light, device: { ...light.device, alias: action.name } }
+            : light
+        ),
+      };
+    case "UPDATE_LIGHT_FULL":
+      return {
+        ...state,
+        lights: state.lights.map((light) =>
+          devicesAreEqual(light.device, action.oldDevice)
+            ? { ...light, device: { ...light.device, ...action.nextDevice } }
+            : light
+        ),
+      };
+    case "UPDATE_SUBSET_STATE":
+      return {
+        ...state,
+        lights: state.lights.map((light) =>
+          action.devices.some((d) => devicesAreEqual(light.device, d))
+            ? { ...light, state: { ...light.state, ...action.payload } }
             : light
         ),
       };
