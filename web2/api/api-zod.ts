@@ -47,6 +47,8 @@ const NormalizedGroupState = z
       .passthrough(),
     level: z.number().int().gte(0).lte(100),
     kelvin: z.number().int().gte(0).lte(100),
+    bulb_mode: z.string(),
+    mode: z.number().int().gte(0).lte(9),
     color_mode:
       ColorMode.describe(`Describes the current color mode of the bulb.  Useful for HomeAssistant.
 `),

@@ -46,6 +46,14 @@ import {
   GroupConsensusSnapshot,
   evaluateGroupConsensus,
 } from "./guided-zone-modal";
+import {
+  HardwareModeStyleTag,
+  InspectorHardwareEffectsPanel,
+  TileCompactModeControls,
+  computeModeCycleDurationSec,
+  extractActiveHardwareMode,
+  getHardwareModeSpec,
+} from "./hardware-modes";
 import { LightList } from "./light-list";
 import { RemoteTypeCapabilities } from "./remote-data";
 import { FixtureCatalogGrid } from "./fixture-catalog-grid";
@@ -451,6 +459,15 @@ export function SmartLightingStudio() {
   const describeLiveLightSwatch = (auraObj: ReturnType<typeof computeLivingAura>) => {
     const toHex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, "0");
     const hex = `#${toHex2(auraObj.rgb.r)}${toHex2(auraObj.rgb.g)}${toHex2(auraObj.rgb.b)}`;
+    if (auraObj.isOn && (auraObj as any).modeSpec) {
+      const ms = (auraObj as any).modeSpec;
+      return {
+        hex: ms.accentHex,
+        fillCss: ms.accentHex,
+        name: `${ms.code} · ${isZh ? ms.shortZh : ms.shortEn}`,
+        sub: isZh ? `动态模式 · 速度 ${(auraObj as any).speedStep ?? 5}/9` : `Dynamic · Spd ${(auraObj as any).speedStep ?? 5}/9`,
+      };
+    }
     if (!auraObj.isOn) {
       return {
         hex: "#334155",
@@ -541,6 +558,8 @@ export function SmartLightingStudio() {
   const [customPresetsByZone, setCustomPresetsByZone] = useState<Record<string, CustomZonePreset[]>>(loadCustomPresets);
   const [trackModeByZone, setTrackModeByZone] = useState<Record<string, TrackMode>>({});
   const [hsvByZone, setHsvByZone] = useState<Record<string, { h: number; s: number }>>({});
+  const [modeSpeedByZone, setModeSpeedByZone] = useState<Record<string, number>>({});
+  const [groupSpeedByKey, setGroupSpeedByKey] = useState<Record<string, number>>({});
 
   const [inspectedZoneKey, setInspectedZoneKey] = useState<string | null>(null);
   const [aliasDraft, setAliasDraft] = useState<string>("");
@@ -567,6 +586,15 @@ export function SmartLightingStudio() {
 
   useEffect(() => {
     if (lastMessage && lastMessage.t === "packet" && lastMessage.d) {
+      const wsZk = `${lastMessage.d.rt}:${lastMessage.d.di}:${lastMessage.d.gi}`;
+      const rawU: any = (lastMessage as any).u || {};
+      const rawCmd = String(rawU.command || "").toLowerCase();
+      if (rawCmd === "mode_speed_up") {
+        setModeSpeedByZone((p) => ({ ...p, [wsZk]: Math.min(9, (p[wsZk] ?? 5) + 1) }));
+      } else if (rawCmd === "mode_speed_down") {
+        setModeSpeedByZone((p) => ({ ...p, [wsZk]: Math.max(1, (p[wsZk] ?? 5) - 1) }));
+      }
+      setGroupActivationStamp({});
       dispatch({
         type: "UPDATE_STATE",
         device: {
@@ -811,9 +839,79 @@ export function SmartLightingStudio() {
         : mergedLight.state.color_mode === "rgb";
       const lvl = typeof mergedLight.state.level === "number" ? Math.round(mergedLight.state.level) : 100;
       const kv = mergedLight.state.kelvin ?? 50;
-      sigByZone[zk] = `1|${lvl}|${isRgb ? "rgb" : "cct"}|${kv}|${nextHsv.h}|${nextHsv.s}`;
+      const mStamp = extractActiveHardwareMode(mergedLight.state as any) ?? 0;
+      sigByZone[zk] = `1|${lvl}|${mStamp ? `M${mStamp}` : isRgb ? "rgb" : "cct"}|${kv}|${nextHsv.h}|${nextHsv.s}`;
     }
     setGroupActivationStamp((prev) => ({ ...prev, [gKey]: { active: true, sigByZone } }));
+  };
+
+  const activateZoneHardwareMode = (targetLight: GatewayItem, modeNum: number) => {
+    const zKey = makeZoneKey(targetLight.device);
+    setModeSpeedByZone((p) => ({ ...p, [zKey]: p[zKey] ?? 5 }));
+    sendZoneCommand(
+      targetLight,
+      { state: "ON", mode: modeNum },
+      { state: "ON", bulb_mode: "scene", mode: modeNum, color_mode: "brightness" as any } as any,
+      false
+    );
+  };
+
+  const stepZoneHardwareSpeed = (targetLight: GatewayItem, delta: -1 | 1) => {
+    const zKey = makeZoneKey(targetLight.device);
+    setModeSpeedByZone((p) => ({
+      ...p,
+      [zKey]: Math.max(1, Math.min(9, (p[zKey] ?? 5) + delta)),
+    }));
+    sendZoneCommand(
+      targetLight,
+      { state: "ON", command: delta > 0 ? "mode_speed_up" : "mode_speed_down" },
+      undefined,
+      false
+    );
+  };
+
+  const activateGroupHardwareMode = (gKey: string, members: GatewayItem[], modeNum: number) => {
+    if (!members.length) return;
+    const spd = groupSpeedByKey[gKey] ?? 5;
+    setModeSpeedByZone((prev) => {
+      const next = { ...prev };
+      for (const m of members) next[makeZoneKey(m.device)] = spd;
+      return next;
+    });
+    const lvlList = members
+      .filter((m) => m.state.state === "ON" && typeof m.state.level === "number" && (m.state.level as number) > 0)
+      .map((m) => Math.round(m.state.level as number));
+    const targetLvl = lvlList.length > 0 ? Math.round(lvlList.reduce((a, b) => a + b, 0) / lvlList.length) : 100;
+
+    applyGroupTileCommand(
+      gKey,
+      members,
+      { state: "ON", mode: modeNum },
+      { state: "ON", level: targetLvl, bulb_mode: "scene", mode: modeNum, color_mode: "brightness" as any } as any,
+      undefined,
+      false
+    );
+  };
+
+  const stepGroupHardwareSpeed = (gKey: string, members: GatewayItem[], delta: -1 | 1) => {
+    if (!members.length) return;
+    const nextSpd = Math.max(1, Math.min(9, (groupSpeedByKey[gKey] ?? 5) + delta));
+    setGroupSpeedByKey((p) => ({ ...p, [gKey]: nextSpd }));
+    setModeSpeedByZone((prev) => {
+      const next = { ...prev };
+      for (const m of members) next[makeZoneKey(m.device)] = nextSpd;
+      return next;
+    });
+    fetch("/gateways", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([
+        {
+          gateways: members.map((m) => m.device),
+          update: { state: "ON", command: delta > 0 ? "mode_speed_up" : "mode_speed_down" },
+        },
+      ]),
+    }).catch(() => {});
   };
 
   const handleGuidedZoneSave = async (payload: GuidedZoneSavePayload, isEdit: boolean): Promise<GatewayItem | null> => {
@@ -1074,7 +1172,34 @@ export function SmartLightingStudio() {
         : `${level}% · H${hsv.h}° · S${hsv.s}%`
       : `${level}% · ${cct.k}K ${isZh ? cct.shortZh : cct.shortEn}`;
 
-    return { isOn, level, hsv, isRgb, cct, rgb, solidCss, surfaceAlpha, glowAlpha, statusSummary };
+    const zKeyForMode = makeZoneKey(light.device);
+    const activeMode = extractActiveHardwareMode(light.state as any);
+    const modeSpec = getHardwareModeSpec(activeMode);
+    const speedStep = modeSpeedByZone[zKeyForMode] ?? 5;
+    const modeDurationSec = modeSpec ? computeModeCycleDurationSec(modeSpec, speedStep) : 3.5;
+    const finalStatusSummary =
+      isOn && modeSpec
+        ? isZh
+          ? `${level}% · ${modeSpec.code} ${modeSpec.shortZh} · 速度${speedStep}`
+          : `${level}% · ${modeSpec.code} ${modeSpec.shortEn} · Spd ${speedStep}`
+        : statusSummary;
+
+    return {
+      isOn,
+      level,
+      hsv,
+      isRgb,
+      cct,
+      rgb,
+      solidCss,
+      surfaceAlpha,
+      glowAlpha,
+      statusSummary: finalStatusSummary,
+      activeMode,
+      modeSpec,
+      speedStep,
+      modeDurationSec,
+    };
   };
 
   // Reusable Inspector Body (renders as a docked right column on lg+ desktops, and as a clean slide-up modal on portrait/mobile!)
@@ -1265,10 +1390,14 @@ export function SmartLightingStudio() {
                       </div>
                       <div
                         className="w-full h-14 rounded-lg border-2 border-black/10 dark:border-white/15 transition-all duration-150"
-                        style={{
-                          backgroundColor: inspSw.fillCss,
-                          boxShadow: aura.isOn ? `0 6px 18px -4px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.65)` : "none",
-                        }}
+                        style={
+                                aura.isOn && aura.modeSpec
+                                  ? { animation: `${aura.modeSpec.keyframe} ${aura.modeDurationSec}s ${aura.modeSpec.timingFn} infinite` }
+                                  : {
+                                      backgroundColor: inspSw.fillCss,
+                                      boxShadow: aura.isOn ? `0 0 8px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.65)` : "none",
+                                    }
+                              }
                       />
                       <div className="mt-1.5 font-extrabold text-[11px] leading-tight text-slate-900 dark:text-white truncate max-w-full">
                         {inspSw.name}
@@ -1331,42 +1460,16 @@ export function SmartLightingStudio() {
             )}
           </div>
 
-          {/* MiBoxer Dynamic Effects M1..M9 */}
-          <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                {isZh ? "动态模式 (M1–M9)" : "Hardware Effects (M1–M9)"}
-              </span>
-              <div className="inline-flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => sendZoneCommand(targetLight, { command: "mode_speed_down" }, undefined, false)}
-                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
-                >
-                  {isZh ? "减速 S-" : "S-"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => sendZoneCommand(targetLight, { command: "mode_speed_up" }, undefined, false)}
-                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
-                >
-                  {isZh ? "加速 S+" : "S+"}
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-9 gap-1">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((mNum) => (
-                <button
-                  key={mNum}
-                  type="button"
-                  onClick={() => sendZoneCommand(targetLight, { state: "ON", mode: mNum }, { state: "ON" }, false)}
-                  className="py-1 rounded-md text-[10.5px] font-extrabold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-rose-500 hover:text-rose-600 cursor-pointer"
-                >
-                  M{mNum}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* MiBoxer Dynamic Effects M1..M9 (Named & Animated) */}
+          {effCaps.color && (
+            <InspectorHardwareEffectsPanel
+              isZh={isZh}
+              activeMode={aura.activeMode}
+              speedStep={aura.speedStep}
+              onSelectMode={(mNum) => activateZoneHardwareMode(targetLight, mNum)}
+              onStepSpeed={(delta) => stepZoneHardwareSpeed(targetLight, delta)}
+            />
+          )}
 
           {/* Multi-Light Zone Stack */}
           <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -1710,9 +1813,14 @@ export function SmartLightingStudio() {
       return getEffectiveCaps(l, rs).colorTemp;
     });
 
+    const inspGrpModeSpec = isUni ? getHardwareModeSpec(consensus.activeMode) : null;
     const synthAura = {
       isOn: anyOn,
       level: consensus.level || 80,
+      activeMode: isUni ? consensus.activeMode ?? null : null,
+      modeSpec: inspGrpModeSpec,
+      speedStep: groupSpeedByKey[grp.key] ?? 5,
+      modeDurationSec: inspGrpModeSpec ? computeModeCycleDurationSec(inspGrpModeSpec, groupSpeedByKey[grp.key] ?? 5) : 3.5,
       hsv: { h: consensus.h, s: consensus.s },
       isRgb: consensus.isRgb,
       cct: kelvinToRgbAndLabel(consensus.kelvin),
@@ -1964,43 +2072,16 @@ export function SmartLightingStudio() {
             )}
           </div>
 
-          <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                {isZh ? "群组同步动态模式 (M1–M9)" : "Group Hardware Effects (M1–M9)"}
-              </span>
-              <div className="inline-flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => applyGroupTileCommand(`${grp.key}:raw`, grp.members, { command: "mode_speed_down" }, {}, undefined, false)}
-                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
-                >
-                  {isZh ? "减速 S-" : "S-"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyGroupTileCommand(`${grp.key}:raw`, grp.members, { command: "mode_speed_up" }, {}, undefined, false)}
-                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
-                >
-                  {isZh ? "加速 S+" : "S+"}
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-9 gap-1">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((mNum) => (
-                <button
-                  key={mNum}
-                  type="button"
-                  onClick={() =>
-                    applyGroupTileCommand(`${grp.key}:raw`, grp.members, { state: "ON", mode: mNum }, { state: "ON" }, undefined, false)
-                  }
-                  className="py-1 rounded-md text-[10.5px] font-extrabold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 cursor-pointer"
-                >
-                  M{mNum}
-                </button>
-              ))}
-            </div>
-          </div>
+          {gSupportsColor && (
+            <InspectorHardwareEffectsPanel
+              isZh={isZh}
+              isGroup
+              activeMode={isUni ? consensus.activeMode ?? null : null}
+              speedStep={groupSpeedByKey[grp.key] ?? 5}
+              onSelectMode={(mNum) => activateGroupHardwareMode(grp.key, grp.members, mNum)}
+              onStepSpeed={(delta) => stepGroupHardwareSpeed(grp.key, grp.members, delta)}
+            />
+          )}
 
           {otherGroupTargets.length > 0 && (
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -2098,6 +2179,7 @@ export function SmartLightingStudio() {
           <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
         </div>
       )}
+      <HardwareModeStyleTag />
       {/* 1. Full-Bleed Responsive Command Header */}
       <header className={`rounded-2xl px-3.5 py-2.5 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -2306,7 +2388,7 @@ export function SmartLightingStudio() {
               onClick={() => setDashAreaModalOpen(true)}
               className="px-2 py-1 rounded-lg text-[11px] font-bold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
-              {isZh ? "+ 管理区域" : "+ Areas"}
+              {isZh ? "+ 管理群组" : "+ Groups"}
             </button>
           </div>
         </div>
@@ -2399,9 +2481,14 @@ export function SmartLightingStudio() {
                       .map((other) => ({ groupKey: other.key, label: isZh ? other.titleZh : other.titleEn }))
                   : [];
 
+              const grpActiveModeSpec = consensus.status === "unified_on" ? getHardwareModeSpec(consensus.activeMode) : null;
               const tileGrpSwatch = describeLiveLightSwatch({
                 isOn: consensus.onCount > 0,
                 level: consensus.level || 80,
+                activeMode: consensus.activeMode ?? null,
+                modeSpec: grpActiveModeSpec,
+                speedStep: groupSpeedByKey[gKey] ?? 5,
+                modeDurationSec: grpActiveModeSpec ? computeModeCycleDurationSec(grpActiveModeSpec, groupSpeedByKey[gKey] ?? 5) : 3.5,
                 hsv: { h: consensus.h, s: consensus.s },
                 isRgb: consensus.isRgb,
                 cct: kelvinToRgbAndLabel(consensus.kelvin),
@@ -2454,6 +2541,9 @@ export function SmartLightingStudio() {
                   consensus={consensus}
                   supportsColor={gSupportsColor}
                   supportsCct={gSupportsCct}
+                  speedStep={groupSpeedByKey[gKey] ?? 5}
+                  onSelectGroupMode={(mNum) => activateGroupHardwareMode(gKey, grp.members, mNum)}
+                  onStepGroupSpeed={(delta) => stepGroupHardwareSpeed(gKey, grp.members, delta)}
                   trackMode={gMode}
                   onTrackModeChange={(m) => setGroupTrackMode((p) => ({ ...p, [gKey]: m }))}
                   onApplyGroupCommand={(patch, opt, hsvOvr) =>
@@ -2631,6 +2721,7 @@ export function SmartLightingStudio() {
               const cardStyle: React.CSSProperties = aura.isOn
                 ? {
                     backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.03) 68%, transparent 100%)`,
+                    animation: aura.isOn && aura.modeSpec ? `${aura.modeSpec.keyframe} ${aura.modeDurationSec}s ${aura.modeSpec.timingFn} infinite` : undefined,
                     borderColor: isInspected
                       ? "#e11d48"
                       : `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)`,
@@ -2867,7 +2958,9 @@ export function SmartLightingStudio() {
                         max={100}
                         trackBackground="rgba(148, 163, 184, 0.22)"
                         fillBackground={
-                          aura.isOn
+                          aura.isOn && aura.modeSpec
+                            ? aura.modeSpec.previewGradient
+                            : aura.isOn
                             ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.45), rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.95))`
                             : "rgba(148, 163, 184, 0.4)"
                         }
@@ -2985,6 +3078,16 @@ export function SmartLightingStudio() {
                     >
                       +{isZh ? "预设" : "Preset"}
                     </button>
+
+                    {effCaps.color && (
+                      <TileCompactModeControls
+                        isZh={isZh}
+                        activeMode={aura.activeMode}
+                        speedStep={aura.speedStep}
+                        onSelectMode={(mNum) => activateZoneHardwareMode(light, mNum)}
+                        onStepSpeed={(delta) => stepZoneHardwareSpeed(light, delta)}
+                      />
+                    )}
 
                     {allDashboardGroups.length > 0 && (
                       <select
