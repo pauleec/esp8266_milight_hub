@@ -42,6 +42,8 @@ import {
   GuidedZoneWizardModal,
   GuidedZoneSavePayload,
   ConsensusGroupMasterTile,
+  CustomGroupBuilderModal,
+  GroupConsensusSnapshot,
   evaluateGroupConsensus,
 } from "./guided-zone-modal";
 import { LightList } from "./light-list";
@@ -58,6 +60,7 @@ import {
   AreaAccentKey,
   HouseAreaDef,
   HouseOrgConfig,
+  CustomZoneGroupDef,
   inferAreaStyleFromName,
   normalizeHouseOrg,
   formatZoneCountLabel,
@@ -531,6 +534,11 @@ export function SmartLightingStudio() {
   const [zoneToEdit, setZoneToEdit] = useState<GatewayItem | null>(null);
   const [groupTrackMode, setGroupTrackMode] = useState<Record<string, TrackMode>>({});
   const [groupActivationStamp, setGroupActivationStamp] = useState<Record<string, { active: boolean; sigByZone: Record<string, string> }>>({});
+  const [inspectedGroupKey, setInspectedGroupKey] = useState<string | null>(null);
+  const [customGroupModalOpen, setCustomGroupModalOpen] = useState<boolean>(false);
+  const [editingCustomGroup, setEditingCustomGroup] = useState<CustomZoneGroupDef | null>(null);
+  const groupInFlightRef = useRef<Record<string, boolean>>({});
+  const groupPendingRef = useRef<Record<string, { devices: GatewayItem['device'][]; update: Record<string, any>; useNormalized: boolean }>>({});
   const [lightToDelete, setLightToDelete] = useState<GatewayItem | null>(null);
 
   // Single-in-flight coalescing + velocity dead-reckoning queues (prevents TCP socket exhaustion & eliminates bulb catch-up lag!)
@@ -579,7 +587,10 @@ export function SmartLightingStudio() {
   );
 
   useEffect(() => {
-    if (inspectedLight) setAliasDraft(inspectedLight.device.alias);
+    if (inspectedLight) {
+      setAliasDraft(inspectedLight.device.alias);
+      setInspectedGroupKey(null);
+    }
   }, [inspectedLight]);
 
   const getZoneHsv = (light: GatewayItem): { h: number; s: number } => {
@@ -651,6 +662,7 @@ export function SmartLightingStudio() {
     useNormalized = true
   ) => {
     const zKey = makeZoneKey(light.device);
+    setGroupActivationStamp({});
     if (optimistic) {
       dispatch({
         type: "UPDATE_STATE",
@@ -689,15 +701,63 @@ export function SmartLightingStudio() {
     dispatch({ type: "UPDATE_ALL_STATE", payload: optimisticPatch as GroupStateUpdate });
   };
 
+  const flushGroupGatewayQueue = (gKey: string) => {
+    if (groupInFlightRef.current[gKey] || !groupPendingRef.current[gKey]) return;
+    const job = groupPendingRef.current[gKey];
+    delete groupPendingRef.current[gKey];
+    groupInFlightRef.current[gKey] = true;
+    const url = job.useNormalized ? "/gateways?fmt=normalized" : "/gateways";
+    fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([{ gateways: job.devices, update: job.update }]),
+    })
+      .catch(() => {})
+      .finally(() => {
+        groupInFlightRef.current[gKey] = false;
+        if (groupPendingRef.current[gKey]) {
+          flushGroupGatewayQueue(gKey);
+        }
+      });
+  };
+
   const applyGroupTileCommand = (
     gKey: string,
     members: GatewayItem[],
     update: Record<string, any>,
     optimisticPatch: Partial<GroupStateUpdate>,
-    hsvOverride?: { h: number; s: number }
+    hsvOverride?: { h: number; s: number },
+    useNormalized = true
   ) => {
     if (!members.length) return;
-    api.putGateways([{ gateways: members.map((l) => l.device), update: update as any }]).catch(() => {});
+
+    const turningOn = (optimisticPatch.state ?? update.state) !== "OFF";
+    const unifiedUpdate: Record<string, any> = { ...update };
+    const unifiedOptimistic: Record<string, any> = { ...optimisticPatch };
+
+    if (useNormalized && turningOn && typeof unifiedUpdate.level !== "number" && !unifiedUpdate.command) {
+      const activeLevels = members
+        .filter((m) => m.state.state === "ON" && typeof m.state.level === "number" && (m.state.level as number) > 0)
+        .map((m) => Math.round(m.state.level as number));
+      const targetLevel =
+        activeLevels.length > 0
+          ? Math.max(10, Math.min(100, Math.round(activeLevels.reduce((a, b) => a + b, 0) / activeLevels.length)))
+          : 100;
+      unifiedUpdate.level = targetLevel;
+      unifiedOptimistic.level = targetLevel;
+    }
+
+    const prevPending =
+      groupPendingRef.current[gKey]?.useNormalized === useNormalized
+        ? groupPendingRef.current[gKey]?.update || {}
+        : {};
+    groupPendingRef.current[gKey] = {
+      devices: members.map((l) => l.device),
+      update: { ...prevPending, ...unifiedUpdate },
+      useNormalized,
+    };
+    flushGroupGatewayQueue(gKey);
+
     if (hsvOverride) {
       setHsvByZone((prev) => {
         const next = { ...prev };
@@ -707,15 +767,15 @@ export function SmartLightingStudio() {
         return next;
       });
     }
-    dispatch({
-      type: "UPDATE_SUBSET_STATE",
-      devices: members.map((m) => m.device),
-      payload: optimisticPatch as GroupStateUpdate,
-    });
+    if (Object.keys(unifiedOptimistic).length > 0) {
+      dispatch({
+        type: "UPDATE_SUBSET_STATE",
+        devices: members.map((m) => m.device),
+        payload: unifiedOptimistic as GroupStateUpdate,
+      });
+    }
 
-    // Stamp post-command member signatures so Consensus Tile lights up ONLY when unified via UI and greys out on any member drift!
-    const isTurningOn = (optimisticPatch.state ?? update.state) !== "OFF";
-    if (!isTurningOn) {
+    if (!turningOn) {
       setGroupActivationStamp((prev) => ({ ...prev, [gKey]: { active: false, sigByZone: {} } }));
       return;
     }
@@ -723,12 +783,12 @@ export function SmartLightingStudio() {
     for (const m of members) {
       const mergedLight: GatewayItem = {
         ...m,
-        state: { ...m.state, ...(optimisticPatch as any) },
+        state: { ...m.state, ...(unifiedOptimistic as any) },
       };
       const zk = `${m.device.device_type}:${m.device.device_id}:${m.device.group_id}`;
       const nextHsv = hsvOverride || getZoneHsv(mergedLight);
-      const isRgb = (optimisticPatch as any).color_mode
-        ? (optimisticPatch as any).color_mode === "rgb"
+      const isRgb = (unifiedOptimistic as any).color_mode
+        ? (unifiedOptimistic as any).color_mode === "rgb"
         : mergedLight.state.color_mode === "rgb";
       const lvl = typeof mergedLight.state.level === "number" ? Math.round(mergedLight.state.level) : 100;
       const kv = mergedLight.state.kelvin ?? 50;
@@ -1458,6 +1518,545 @@ export function SmartLightingStudio() {
       zone_profiles: { ...dashHouseOrg.zone_profiles, [zk]: { ...cur, ...patch } },
     });
   };
+  const zoneAreaByProfileKey: Record<string, string> = {};
+  for (const [pk, prof] of Object.entries(dashHouseOrg.zone_profiles || {})) {
+    if (prof?.area_id) zoneAreaByProfileKey[pk] = prof.area_id;
+  }
+
+  interface DashboardGroupDescriptor {
+    key: string;
+    kind: "all" | "area" | "custom";
+    badgeEn: string;
+    badgeZh: string;
+    titleEn: string;
+    titleZh: string;
+    members: GatewayItem[];
+    areaId?: string;
+    customDef?: CustomZoneGroupDef;
+  }
+
+  const allDashboardGroups: DashboardGroupDescriptor[] = [];
+  if (lights.length >= 2) {
+    allDashboardGroups.push({
+      key: "group:all",
+      kind: "all",
+      badgeEn: "All",
+      badgeZh: "全屋",
+      titleEn: "All Lights",
+      titleZh: "全屋所有灯光",
+      members: lights,
+    });
+  }
+  for (const ar of dashHouseOrg.areas) {
+    const arMembers = lights.filter(
+      (l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id
+    );
+    if (arMembers.length >= 2) {
+      const arNameEn = localizeAreaName(ar, false);
+      const arNameZh = localizeAreaName(ar, true);
+      allDashboardGroups.push({
+        key: `group:area:${ar.id}`,
+        kind: "area",
+        badgeEn: "Area",
+        badgeZh: "区域",
+        titleEn: arNameEn.toLowerCase().endsWith("lights") ? arNameEn : `${arNameEn} Lights`,
+        titleZh: `${arNameZh}总控`,
+        members: arMembers,
+        areaId: ar.id,
+      });
+    }
+  }
+  for (const cg of dashHouseOrg.custom_groups || []) {
+    const keySet = new Set(cg.member_keys || []);
+    const cgMembers = lights.filter((l) => keySet.has(makeZoneKey(l.device)));
+    if (cgMembers.length >= 1) {
+      allDashboardGroups.push({
+        key: `group:custom:${cg.id}`,
+        kind: "custom",
+        badgeEn: "Group",
+        badgeZh: "自定义组",
+        titleEn: cg.name,
+        titleZh: cg.name,
+        members: cgMembers,
+        customDef: cg,
+      });
+    }
+  }
+
+  const visibleDashboardGroups = allDashboardGroups.filter((g) => {
+    if (studioAreaId === "all") return true;
+    if (g.kind === "area") return g.areaId === studioAreaId;
+    if (g.kind === "custom") {
+      return g.members.some(
+        (m) => dashHouseOrg.zone_profiles[`${m.device.device_id}:${m.device.group_id}`]?.area_id === studioAreaId
+      );
+    }
+    return false;
+  });
+
+  const inspectedGroup = inspectedGroupKey
+    ? allDashboardGroups.find((g) => g.key === inspectedGroupKey) || null
+    : null;
+
+  const handleSaveCustomGroup = async (grp: CustomZoneGroupDef) => {
+    const prevList = dashHouseOrg.custom_groups || [];
+    const exists = prevList.some((x) => x.id === grp.id);
+    const nextList = exists ? prevList.map((x) => (x.id === grp.id ? grp : x)) : [...prevList, grp];
+    await persistDashHouseOrg({ ...dashHouseOrg, custom_groups: nextList });
+    toast.toast({
+      title: isZh ? (exists ? "群组已更新" : "新群组磁贴已创建") : (exists ? "Group Tile Updated" : "Custom Group Tile Created"),
+      description: `${grp.name} (${grp.member_keys.length} ${isZh ? "个分区 · 自动同步至 HomeKit & Alexa" : "zones · auto-syncs to Homebridge/Siri/Alexa"})`,
+    });
+  };
+
+  const handleDeleteCustomGroup = async (groupId: string) => {
+    const prevList = dashHouseOrg.custom_groups || [];
+    const target = prevList.find((x) => x.id === groupId);
+    const nextList = prevList.filter((x) => x.id !== groupId);
+    if (inspectedGroupKey === `group:custom:${groupId}`) setInspectedGroupKey(null);
+    await persistDashHouseOrg({ ...dashHouseOrg, custom_groups: nextList });
+    toast.toast({
+      title: isZh ? "自定义群组已移除" : "Custom Group Removed",
+      description: target?.name || groupId,
+    });
+  };
+
+  const copyStateToTargetGroup = (
+    targetGroupKey: string,
+    sourceSnapshot: {
+      sourceLabel: string;
+      isOn: boolean;
+      level: number;
+      isRgb: boolean;
+      kelvin: number;
+      h: number;
+      s: number;
+    }
+  ) => {
+    const target = allDashboardGroups.find((g) => g.key === targetGroupKey);
+    if (!target || !target.members.length) return;
+
+    if (!sourceSnapshot.isOn) {
+      applyGroupTileCommand(target.key, target.members, { state: "OFF" }, { state: "OFF" });
+    } else if (sourceSnapshot.isRgb) {
+      const lvl = Math.max(1, Math.min(100, Math.round(sourceSnapshot.level || 80)));
+      const rgba = hsvaToRgba({ h: sourceSnapshot.h, s: sourceSnapshot.s, v: 100, a: 1 });
+      applyGroupTileCommand(
+        target.key,
+        target.members,
+        { state: "ON", level: lvl, color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+        { state: "ON", level: lvl, color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+        { h: sourceSnapshot.h, s: sourceSnapshot.s }
+      );
+    } else {
+      const lvl = Math.max(1, Math.min(100, Math.round(sourceSnapshot.level || 80)));
+      const kv = typeof sourceSnapshot.kelvin === "number" ? sourceSnapshot.kelvin : 50;
+      applyGroupTileCommand(
+        target.key,
+        target.members,
+        { state: "ON", level: lvl, kelvin: kv },
+        { state: "ON", level: lvl, kelvin: kv, color_mode: "color_temp" as any }
+      );
+    }
+
+    toast.toast({
+      title: isZh ? `已同步应用至「${target.titleZh}」` : `Applied to "${target.titleEn}"`,
+      description: isZh
+        ? `已将「${sourceSnapshot.sourceLabel}」的亮度与光色复制至 ${target.members.length} 个分区`
+        : `Copied "${sourceSnapshot.sourceLabel}" state & brightness across ${target.members.length} zones`,
+    });
+  };
+
+  const renderGroupInspectorCard = (grp: DashboardGroupDescriptor) => {
+    const consensus = evaluateGroupConsensus(
+      grp.members,
+      computeLivingAura,
+      groupActivationStamp[grp.key] || null
+    );
+    const isUni = consensus.status === "unified_on";
+    const anyOn = consensus.onCount > 0;
+    const gSupportsColor = grp.members.some((l) => {
+      const rs = (stacksByZone[makeZoneKey(l.device)] || [])
+        .map((e) => catalogBySku.get(e.sku.toUpperCase()))
+        .filter(Boolean) as EnrichedCatalogFixture[];
+      return getEffectiveCaps(l, rs).color;
+    });
+    const gSupportsCct = grp.members.some((l) => {
+      const rs = (stacksByZone[makeZoneKey(l.device)] || [])
+        .map((e) => catalogBySku.get(e.sku.toUpperCase()))
+        .filter(Boolean) as EnrichedCatalogFixture[];
+      return getEffectiveCaps(l, rs).colorTemp;
+    });
+
+    const synthAura = {
+      isOn: anyOn,
+      level: consensus.level || 80,
+      hsv: { h: consensus.h, s: consensus.s },
+      isRgb: consensus.isRgb,
+      cct: kelvinToRgbAndLabel(consensus.kelvin),
+      rgb: consensus.rgb,
+      solidCss: `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})`,
+      surfaceAlpha: "0.18",
+      glowAlpha: "0.35",
+      statusSummary: "",
+    };
+    const grpSw = describeLiveLightSwatch(synthAura);
+    const otherGroupTargets = allDashboardGroups
+      .filter((g) => g.key !== grp.key)
+      .map((g) => ({ groupKey: g.key, label: isZh ? g.titleZh : g.titleEn }));
+
+    const inspectorStyle: React.CSSProperties = isUni
+      ? {
+          backgroundImage: `radial-gradient(135% 120% at 0% 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.22) 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.04) 68%, transparent 100%)`,
+          borderColor: `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.62)`,
+          boxShadow: `0 8px 24px -6px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.38)`,
+        }
+      : {};
+
+    return (
+      <div
+        style={inspectorStyle}
+        className="rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden transition-all duration-200"
+      >
+        <div style={{ height: "5px", background: isUni ? `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})` : "#94a3b8" }} />
+        <div className="p-4 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                {isZh ? "群组总控精调面板 · Siri & Alexa 灯名同步" : "Group Studio Inspector · Siri & Alexa Light"}
+              </div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+                {isZh ? grp.titleZh : grp.titleEn}
+              </h2>
+              <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0 border border-black/15"
+                  style={{ backgroundColor: isUni ? `rgb(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b})` : "#94a3b8" }}
+                />
+                <span>
+                  {isUni
+                    ? isZh
+                      ? `同步一致 · ${consensus.level}%`
+                      : `Synced · ${consensus.level}%`
+                    : consensus.status === "diverged"
+                    ? isZh
+                      ? `状态不一 · ${consensus.onCount}/${consensus.totalCount} 开启`
+                      : `Mixed · ${consensus.onCount}/${consensus.totalCount} On`
+                    : isZh
+                    ? `全部关闭 · 0/${consensus.totalCount}`
+                    : `All Off · 0/${consensus.totalCount}`}
+                </span>
+                <span className="text-slate-400">·</span>
+                <span className="text-[10.5px] text-slate-500">
+                  {grp.members.length} {isZh ? "个成员分区" : "member zones"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Switch
+                checked={isUni || anyOn}
+                onCheckedChange={(checked) =>
+                  applyGroupTileCommand(
+                    grp.key,
+                    grp.members,
+                    { state: checked ? "ON" : "OFF" },
+                    { state: checked ? "ON" : "OFF" }
+                  )
+                }
+              />
+              <button
+                type="button"
+                onClick={() => setInspectedGroupKey(null)}
+                className="p-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                title={isZh ? "关闭面板" : "Close Inspector"}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          {gSupportsColor && gSupportsCct && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/75 dark:bg-slate-900/70 px-2.5 py-1.5">
+              <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                {isZh ? "群组发光模式" : "Group Light Mode"}
+              </span>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-950 p-0.5 gap-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    applyGroupTileCommand(
+                      grp.key,
+                      grp.members,
+                      { state: "ON", kelvin: consensus.kelvin, command: "set_white" },
+                      { state: "ON", kelvin: consensus.kelvin, color_mode: "color_temp" as any }
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
+                    isUni && !consensus.isRgb
+                      ? "bg-amber-500/25 text-amber-950 dark:text-amber-100 border border-amber-500/45 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  ☀ {isZh ? "色温白光" : "White CCT"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const h = consensus.h || 30;
+                    const s = Math.max(25, consensus.s || 80);
+                    const rgba = hsvaToRgba({ h, s, v: 100, a: 1 });
+                    applyGroupTileCommand(
+                      grp.key,
+                      grp.members,
+                      { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+                      { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+                      { h, s }
+                    );
+                  }}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
+                    isUni && consensus.isRgb
+                      ? "bg-fuchsia-500/25 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  🎨 {isZh ? "全彩光" : "RGB + Sat"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <TactilePillTrack
+              compact
+              value={anyOn ? consensus.level : 0}
+              max={100}
+              trackBackground="rgba(148, 163, 184, 0.22)"
+              fillBackground={
+                isUni
+                  ? `linear-gradient(90deg, rgba(${consensus.rgb.r},${consensus.rgb.g},${consensus.rgb.b},0.45), rgba(${consensus.rgb.r},${consensus.rgb.g},${consensus.rgb.b},0.95))`
+                  : "rgba(100, 116, 139, 0.45)"
+              }
+              leftLabel={isZh ? "统一亮度" : "Unified Brightness"}
+              rightLabel={isUni ? `${consensus.level}%` : anyOn ? `${isZh ? "均值" : "Avg"} ${consensus.level}%` : "0%"}
+              onChange={(v) =>
+                applyGroupTileCommand(
+                  grp.key,
+                  grp.members,
+                  { state: v > 0 ? "ON" : "OFF", level: v },
+                  { state: v > 0 ? "ON" : "OFF", level: v }
+                )
+              }
+            />
+
+            {gSupportsColor && (
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+                <div className="w-full flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  <span>{isZh ? "群组 2D 色盘与同步光色" : "Group 2D Wheel & Live Swatch"}</span>
+                  <span className="font-mono text-[10.5px] text-slate-500">
+                    H:{consensus.h}° · S:{consensus.s}%
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-center gap-3">
+                  <div className="shrink-0">
+                    <Wheel
+                      width={142}
+                      height={142}
+                      color={{ h: consensus.h, s: consensus.s, v: 100, a: 1 }}
+                      onChange={(col) => {
+                        const nextH = ((Math.round(col.hsva.h) % 360) + 360) % 360;
+                        const nextS = Math.max(0, Math.min(100, Math.round(col.hsva.s)));
+                        const rgba = hsvaToRgba({ h: nextH, s: nextS, v: 100, a: 1 });
+                        applyGroupTileCommand(
+                          grp.key,
+                          grp.members,
+                          { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+                          { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+                          { h: nextH, s: nextS }
+                        );
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-[104px] rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 flex flex-col items-center text-center shadow-2xs">
+                    <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                      {isZh ? "群组发光状态" : "Group Color"}
+                    </div>
+                    <div
+                      className="w-full h-14 rounded-lg border-2 border-black/10 dark:border-white/15 transition-all duration-150"
+                      style={{
+                        backgroundColor: isUni ? grpSw.fillCss : "#94a3b8",
+                        boxShadow: isUni ? `0 6px 18px -4px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)` : "none",
+                      }}
+                    />
+                    <div className="mt-1.5 font-extrabold text-[11px] leading-tight text-slate-900 dark:text-white truncate max-w-full">
+                      {isUni ? grpSw.name : consensus.status === "diverged" ? (isZh ? "状态不一" : "Mixed State") : (isZh ? "全部关闭" : "All Off")}
+                    </div>
+                    <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                      {isUni ? `${consensus.level}% · ${grpSw.sub}` : `${consensus.onCount}/${consensus.totalCount} On`}
+                    </div>
+                  </div>
+                </div>
+
+                <TactilePillTrack
+                  compact
+                  value={consensus.s}
+                  max={100}
+                  thumbMode="indicator"
+                  trackBackground={`linear-gradient(90deg, #ffffff 0%, hsl(${consensus.h}, 100%, 50%) 100%)`}
+                  leftLabel={isZh ? "饱和度" : "Saturation"}
+                  rightLabel={isUni ? `${consensus.s}%` : isZh ? "统一饱和" : "Unify Sat"}
+                  onChange={(nextS) => {
+                    const rgba = hsvaToRgba({ h: consensus.h, s: nextS, v: 100, a: 1 });
+                    applyGroupTileCommand(
+                      grp.key,
+                      grp.members,
+                      { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
+                      { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
+                      { h: consensus.h, s: nextS }
+                    );
+                  }}
+                />
+              </div>
+            )}
+
+            {gSupportsCct && (
+              <TactilePillTrack
+                compact
+                value={consensus.kelvin}
+                max={100}
+                thumbMode="indicator"
+                trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
+                leftLabel={isZh ? "白光色温" : "White Kelvin"}
+                rightLabel={isUni && !consensus.isRgb ? `${consensus.kelvinLabelK}K` : isZh ? "统一色温" : "Unify CCT"}
+                onChange={(kv) =>
+                  applyGroupTileCommand(
+                    grp.key,
+                    grp.members,
+                    { state: "ON", kelvin: kv },
+                    { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
+                  )
+                }
+              />
+            )}
+          </div>
+
+          <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                {isZh ? "群组同步动态模式 (M1–M9)" : "Group Hardware Effects (M1–M9)"}
+              </span>
+              <div className="inline-flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => applyGroupTileCommand(`${grp.key}:raw`, grp.members, { command: "mode_speed_down" }, {}, undefined, false)}
+                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
+                >
+                  {isZh ? "减速 S-" : "S-"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGroupTileCommand(`${grp.key}:raw`, grp.members, { command: "mode_speed_up" }, {}, undefined, false)}
+                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
+                >
+                  {isZh ? "加速 S+" : "S+"}
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-9 gap-1">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((mNum) => (
+                <button
+                  key={mNum}
+                  type="button"
+                  onClick={() =>
+                    applyGroupTileCommand(`${grp.key}:raw`, grp.members, { state: "ON", mode: mNum }, { state: "ON" }, undefined, false)
+                  }
+                  className="py-1 rounded-md text-[10.5px] font-extrabold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 cursor-pointer"
+                >
+                  M{mNum}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {otherGroupTargets.length > 0 && (
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                {isZh ? "复制到其他群组" : "Copy State to Group"}
+              </span>
+              <select
+                value=""
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  copyStateToTargetGroup(val, {
+                    sourceLabel: isZh ? grp.titleZh : grp.titleEn,
+                    isOn: anyOn,
+                    level: consensus.level || 80,
+                    isRgb: consensus.isRgb,
+                    kelvin: consensus.kelvin,
+                    h: consensus.h,
+                    s: consensus.s,
+                  });
+                }}
+                className="h-7 px-2 rounded-lg border border-indigo-400/50 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200 text-xs font-extrabold cursor-pointer"
+              >
+                <option value="">{isZh ? "应用至 ▾" : "Apply to ▾"}</option>
+                {otherGroupTargets.map((t) => (
+                  <option key={t.groupKey} value={t.groupKey} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                    → {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                {isZh ? `包含分区 (${grp.members.length})` : `Member Zones (${grp.members.length})`}
+              </span>
+              {grp.kind === "custom" && grp.customDef && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCustomGroup(grp.customDef!);
+                    setCustomGroupModalOpen(true);
+                  }}
+                  className="text-[11px] font-extrabold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  {isZh ? "编辑成员..." : "Edit Members..."}
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {grp.members.map((m) => {
+                const ma = computeLivingAura(m);
+                const mzk = makeZoneKey(m.device);
+                return (
+                  <button
+                    key={mzk}
+                    type="button"
+                    onClick={() => setInspectedZoneKey(mzk)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-rose-400 cursor-pointer"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: ma.isOn ? ma.solidCss : "#94a3b8" }}
+                    />
+                    <span>{m.device.alias}</span>
+                    <span className="text-[9.5px] text-slate-400">{ma.isOn ? `${ma.level}%` : "Off"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const areaFilteredLights = studioAreaId === "all"
     ? lights
     : lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === studioAreaId);
@@ -1599,6 +2198,19 @@ export function SmartLightingStudio() {
             </Button>
 
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEditingCustomGroup(null);
+                setCustomGroupModalOpen(true);
+              }}
+              title={isZh ? "创建自定义多分区联动总控磁贴（同时导出为 Siri / Alexa 灯光）" : "Create a custom multi-zone Group Tile (also exposed as a Light to Siri & Alexa)"}
+              className="h-7 px-2.5 text-xs gap-1 border-indigo-300 dark:border-indigo-800 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 font-bold cursor-pointer"
+            >
+              <Layers size={12} />
+              {isZh ? "+ 新建群组" : "+ Group"}
+            </Button>
+            <Button
               size="sm"
               onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
               className="h-7 px-2.5 text-xs gap-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white font-bold"
@@ -1697,52 +2309,89 @@ export function SmartLightingStudio() {
               gap: "12px",
             }}
           >
-            {areaFilteredLights.length >= 2 && (() => {
-              const gKey = `group:${studioAreaId}`;
+            {visibleDashboardGroups.map((grp) => {
+              const gKey = grp.key;
               const gMode: TrackMode = groupTrackMode[gKey] || "bri";
               const consensus = evaluateGroupConsensus(
-                areaFilteredLights,
+                grp.members,
                 computeLivingAura,
                 groupActivationStamp[gKey] || null
               );
-              const gSupportsColor = areaFilteredLights.some((l) => {
+              const gSupportsColor = grp.members.some((l) => {
                 const rs = (stacksByZone[makeZoneKey(l.device)] || [])
                   .map((e) => catalogBySku.get(e.sku.toUpperCase()))
                   .filter(Boolean) as EnrichedCatalogFixture[];
                 return getEffectiveCaps(l, rs).color;
               });
-              const gSupportsCct = areaFilteredLights.some((l) => {
+              const gSupportsCct = grp.members.some((l) => {
                 const rs = (stacksByZone[makeZoneKey(l.device)] || [])
                   .map((e) => catalogBySku.get(e.sku.toUpperCase()))
                   .filter(Boolean) as EnrichedCatalogFixture[];
                 return getEffectiveCaps(l, rs).colorTemp;
               });
-              const areaTitle = activeDashArea ? localizeAreaName(activeDashArea, isZh) : "";
+              const subsetApplyTargets =
+                grp.kind !== "all"
+                  ? allDashboardGroups
+                      .filter((other) => other.key !== grp.key)
+                      .map((other) => ({ groupKey: other.key, label: isZh ? other.titleZh : other.titleEn }))
+                  : [];
+
               return (
                 <ConsensusGroupMasterTile
                   key={gKey}
                   groupKey={gKey}
-                  titleEn={studioAreaId === "all" ? "All Lights" : `${areaTitle} Lights`}
-                  titleZh={studioAreaId === "all" ? "全屋所有灯光" : `${areaTitle}总控`}
+                  badgeEn={grp.badgeEn}
+                  badgeZh={grp.badgeZh}
+                  titleEn={grp.titleEn}
+                  titleZh={grp.titleZh}
                   subtitleEn={
                     consensus.status === "unified_on"
-                      ? `Unified control across all ${areaFilteredLights.length} zones`
-                      : `Controls ${areaFilteredLights.length} zones · greys out when any zone diverges`
+                      ? `Unified across all ${grp.members.length} zones`
+                      : `Controls ${grp.members.length} zones · click for wheel & modes`
                   }
                   subtitleZh={
                     consensus.status === "unified_on"
-                      ? `全组 ${areaFilteredLights.length} 个分区处于同步状态`
-                      : `联动 ${areaFilteredLights.length} 个分区 · 任一成员单独变化自动灰显`
+                      ? `全组 ${grp.members.length} 个分区同步一致`
+                      : `联动 ${grp.members.length} 个分区 · 点击打开色盘精调`
                   }
                   isZh={isZh}
-                  members={areaFilteredLights}
+                  isInspected={inspectedGroupKey === gKey}
+                  onInspectToggle={() => {
+                    setInspectedZoneKey(null);
+                    setInspectedGroupKey((prev) => (prev === gKey ? null : gKey));
+                  }}
+                  isCustom={grp.kind === "custom"}
+                  onEditCustomGroup={
+                    grp.customDef
+                      ? () => {
+                          setEditingCustomGroup(grp.customDef!);
+                          setCustomGroupModalOpen(true);
+                        }
+                      : undefined
+                  }
+                  onDeleteCustomGroup={
+                    grp.customDef ? () => handleDeleteCustomGroup(grp.customDef!.id) : undefined
+                  }
+                  applyTargets={subsetApplyTargets}
+                  onApplyToGroup={(targetKey) =>
+                    copyStateToTargetGroup(targetKey, {
+                      sourceLabel: isZh ? grp.titleZh : grp.titleEn,
+                      isOn: consensus.onCount > 0,
+                      level: consensus.level || 80,
+                      isRgb: consensus.isRgb,
+                      kelvin: consensus.kelvin,
+                      h: consensus.h,
+                      s: consensus.s,
+                    })
+                  }
+                  members={grp.members}
                   consensus={consensus}
                   supportsColor={gSupportsColor}
                   supportsCct={gSupportsCct}
                   trackMode={gMode}
                   onTrackModeChange={(m) => setGroupTrackMode((p) => ({ ...p, [gKey]: m }))}
                   onApplyGroupCommand={(patch, opt, hsvOvr) =>
-                    applyGroupTileCommand(gKey, areaFilteredLights, patch, opt, hsvOvr)
+                    applyGroupTileCommand(gKey, grp.members, patch, opt, hsvOvr)
                   }
                   presets={HUB_BUILT_IN_PRESETS}
                   renderSliderTrack={({ trackMode: tm, consensus: cs }) => {
@@ -1760,7 +2409,7 @@ export function SmartLightingStudio() {
                           onChange={(kv) =>
                             applyGroupTileCommand(
                               gKey,
-                              areaFilteredLights,
+                              grp.members,
                               { state: "ON", kelvin: kv },
                               { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
                             )
@@ -1782,7 +2431,7 @@ export function SmartLightingStudio() {
                             const rgba = hsvaToRgba({ h: nextH, s: cs.s || 85, v: 100, a: 1 });
                             applyGroupTileCommand(
                               gKey,
-                              areaFilteredLights,
+                              grp.members,
                               { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
                               { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
                               { h: nextH, s: cs.s || 85 }
@@ -1805,7 +2454,7 @@ export function SmartLightingStudio() {
                             const rgba = hsvaToRgba({ h: cs.h, s: nextS, v: 100, a: 1 });
                             applyGroupTileCommand(
                               gKey,
-                              areaFilteredLights,
+                              grp.members,
                               { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b } },
                               { state: "ON", color: { r: rgba.r, g: rgba.g, b: rgba.b }, color_mode: "rgb" as any },
                               { h: cs.h, s: nextS }
@@ -1836,7 +2485,7 @@ export function SmartLightingStudio() {
                         onChange={(v) =>
                           applyGroupTileCommand(
                             gKey,
-                            areaFilteredLights,
+                            grp.members,
                             { state: v > 0 ? "ON" : "OFF", level: v },
                             { state: v > 0 ? "ON" : "OFF", level: v }
                           )
@@ -1846,7 +2495,7 @@ export function SmartLightingStudio() {
                   }}
                 />
               );
-            })()}
+            })}
             {areaFilteredLights.map((light) => {
               const zKey = makeZoneKey(light.device);
               const isInspected = inspectedZoneKey === zKey;
@@ -2245,6 +2894,35 @@ export function SmartLightingStudio() {
                     >
                       +{isZh ? "预设" : "Preset"}
                     </button>
+
+                    {allDashboardGroups.length > 0 && (
+                      <select
+                        data-no-card-select="1"
+                        value=""
+                        onChange={(e) => {
+                          const targetGrpKey = e.target.value;
+                          if (!targetGrpKey) return;
+                          copyStateToTargetGroup(targetGrpKey, {
+                            sourceLabel: light.device.alias || `Ch${light.device.group_id}`,
+                            isOn: aura.isOn,
+                            level: aura.isOn ? aura.level : 0,
+                            isRgb: aura.isRgb,
+                            kelvin: typeof light.state.kelvin === "number" ? light.state.kelvin : 50,
+                            h: aura.hsv.h,
+                            s: aura.hsv.s,
+                          });
+                        }}
+                        title={isZh ? "将此分区当前亮度与光色应用至指定群组" : "Apply this zone's current light state & brightness to a group"}
+                        className="h-5 px-1.5 rounded-md text-[10px] font-extrabold border border-indigo-400/45 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 cursor-pointer leading-tight"
+                      >
+                        <option value="">{isZh ? "应用至 ▾" : "Apply to ▾"}</option>
+                        {allDashboardGroups.map((g) => (
+                          <option key={g.key} value={g.key} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                            → {isZh ? g.titleZh : g.titleEn}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   {dashSetupMode && (() => {
@@ -2328,20 +3006,28 @@ export function SmartLightingStudio() {
             })}
           </section>
 
-          {/* Desktop Docked Inspector (lg and up) */}
-          {inspectedLight && (
+          {/* Desktop Docked Inspector (lg and up) — Supports BOTH Single Zone & Group Master Tiles! */}
+          {(inspectedLight || inspectedGroup) && (
             <aside className="hidden lg:block lg:sticky lg:top-3">
-              {renderInspectorCard(inspectedLight)}
+              {inspectedLight
+                ? renderInspectorCard(inspectedLight)
+                : inspectedGroup
+                ? renderGroupInspectorCard(inspectedGroup)
+                : null}
             </aside>
           )}
         </div>
       )}
 
       {/* Mobile / Portrait Tablet Slide-Up Inspector Sheet (< lg) */}
-      {inspectedLight && (
+      {(inspectedLight || inspectedGroup) && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
           <div className="w-full max-w-md max-h-[92vh] overflow-y-auto">
-            {renderInspectorCard(inspectedLight)}
+            {inspectedLight
+              ? renderInspectorCard(inspectedLight)
+              : inspectedGroup
+              ? renderGroupInspectorCard(inspectedGroup)
+              : null}
           </div>
         </div>
       )}
@@ -2558,7 +3244,14 @@ export function SmartLightingStudio() {
           hubUrl: `http://${hubHost}`,
           syncZoneNamesFromHub: true,
           exposeLights: true,
+          exposeGroups: true,
           exposeRemotes: true,
+          groups: allDashboardGroups.map((g) => ({
+            id: g.key,
+            name: g.titleEn,
+            kind: g.kind,
+            members: g.members.map((m) => m.device.alias),
+          })),
           zones: lights.map((l) => {
             const zk = `${l.device.device_id}:${l.device.group_id}`;
             const zp = dashHouseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
@@ -2629,6 +3322,22 @@ export function SmartLightingStudio() {
           </div>
         );
       })()}
+
+      {/* Custom Multi-Zone Group Tile Builder Modal */}
+      <CustomGroupBuilderModal
+        open={customGroupModalOpen}
+        onOpenChange={(o) => {
+          setCustomGroupModalOpen(o);
+          if (!o) setEditingCustomGroup(null);
+        }}
+        isZh={isZh}
+        lights={lights}
+        areas={dashHouseOrg.areas}
+        zoneAreaByProfileKey={zoneAreaByProfileKey}
+        editGroup={editingCustomGroup}
+        onSaveGroup={handleSaveCustomGroup}
+        onDeleteGroup={handleDeleteCustomGroup}
+      />
 
       {/* Guided Add / Edit Zone Wizard Modal */}
       <GuidedZoneWizardModal

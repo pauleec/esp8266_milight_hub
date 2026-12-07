@@ -11,6 +11,7 @@ import {
   Plus,
   Power,
   Search,
+  Sliders,
   Sparkles,
   Sun,
   Trash2,
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { ENRICHED_24GHZ_CATALOG, EnrichedCatalogFixture } from "./offline-catalog-thumbs";
 import {
+  CustomZoneGroupDef,
   HouseAreaDef,
   ReceiverLedMode,
   localizeAreaName,
@@ -916,9 +918,12 @@ export function evaluateGroupConsensus(
     }
   }
 
-  // Also check if activated through UI Group Tile and zero member signatures changed
-  let stampIntact = false;
-  if (activatedStamp?.active) {
+  // Strict Consensus: ONLY report `unified_on` ("Synced") when ALL member zones genuinely match
+  // brightness (±3%) AND color/CCT mode, AND have not drifted since UI activation!
+  let stampIntact = true;
+  if (activatedStamp && !activatedStamp.active) {
+    stampIntact = false;
+  } else if (activatedStamp?.active) {
     stampIntact = auras.every(({ light, aura }) => {
       const zk = `${light.device.device_type}:${light.device.device_id}:${light.device.group_id}`;
       const curSig = `${aura.isOn ? 1 : 0}|${aura.level}|${aura.isRgb ? "rgb" : "cct"}|${light.state.kelvin ?? 50}|${aura.hsv.h}|${aura.hsv.s}`;
@@ -926,7 +931,7 @@ export function evaluateGroupConsensus(
     });
   }
 
-  if (!allMatchNaturally && !stampIntact) {
+  if (!allMatchNaturally || (activatedStamp !== null && !stampIntact)) {
     const avgLvl = Math.round(auras.reduce((s, x) => s + x.aura.level, 0) / totalCount);
     return {
       status: "diverged",
@@ -962,11 +967,20 @@ export function evaluateGroupConsensus(
 
 export function ConsensusGroupMasterTile(props: {
   groupKey: string;
+  badgeEn?: string;
+  badgeZh?: string;
   titleEn: string;
   titleZh: string;
   subtitleEn: string;
   subtitleZh: string;
   isZh: boolean;
+  isInspected?: boolean;
+  onInspectToggle?: () => void;
+  isCustom?: boolean;
+  onEditCustomGroup?: () => void;
+  onDeleteCustomGroup?: () => void;
+  applyTargets?: Array<{ groupKey: string; label: string }>;
+  onApplyToGroup?: (targetGroupKey: string) => void;
   members: GatewayItem[];
   consensus: GroupConsensusSnapshot;
   supportsColor: boolean;
@@ -996,11 +1010,20 @@ export function ConsensusGroupMasterTile(props: {
   }>;
 }) {
   const {
+    badgeEn,
+    badgeZh,
     titleEn,
     titleZh,
     subtitleEn,
     subtitleZh,
     isZh,
+    isInspected,
+    onInspectToggle,
+    isCustom,
+    onEditCustomGroup,
+    onDeleteCustomGroup,
+    applyTargets,
+    onApplyToGroup,
     members,
     consensus,
     supportsColor,
@@ -1012,7 +1035,7 @@ export function ConsensusGroupMasterTile(props: {
     presets,
   } = props;
 
-  if (members.length < 2) return null;
+  if (members.length < 1) return null;
 
   const isUnified = consensus.status === "unified_on";
   const isDiverged = consensus.status === "diverged";
@@ -1021,15 +1044,26 @@ export function ConsensusGroupMasterTile(props: {
   const cardStyle: React.CSSProperties = isUnified
     ? {
         backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.22) 0%, rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.04) 70%, transparent 100%)`,
-        borderColor: `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
+        borderColor: isInspected
+          ? "#e11d48"
+          : `rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.65)`,
         boxShadow: `0 4px 18px -5px rgba(${consensus.rgb.r}, ${consensus.rgb.g}, ${consensus.rgb.b}, 0.42)`,
       }
-    : {};
+    : {
+        borderColor: isInspected ? "#e11d48" : undefined,
+      };
 
   return (
     <article
       style={cardStyle}
-      className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-200 ${
+      onClick={(e) => {
+        const el = e.target as HTMLElement;
+        if (el.closest('button, [role="switch"], input, select, a, [data-no-card-select="1"]')) return;
+        onInspectToggle?.();
+      }}
+      className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-200 cursor-pointer ${
+        isInspected ? "ring-2 ring-rose-500/45 " : "hover:border-slate-300 dark:hover:border-slate-700 "
+      }${
         isUnified
           ? "bg-white dark:bg-slate-900"
           : isDiverged
@@ -1037,10 +1071,12 @@ export function ConsensusGroupMasterTile(props: {
           : "bg-slate-50/90 dark:bg-slate-900/55 border-slate-200/90 dark:border-slate-800"
       }`}
     >
-      {/* Row 1: Group Icon + Consensus Status Swatch + Master Switch */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
+          <button
+            type="button"
+            onClick={() => onInspectToggle?.()}
+            title={isZh ? "打开群组精调面板" : "Open Group Studio Inspector"}
             style={
               isUnified
                 ? {
@@ -1050,7 +1086,7 @@ export function ConsensusGroupMasterTile(props: {
                   }
                 : undefined
             }
-            className={`relative w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 transition ${
+            className={`relative w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 transition cursor-pointer ${
               isUnified
                 ? "bg-white dark:bg-slate-800"
                 : "bg-slate-200/75 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-500"
@@ -1065,15 +1101,19 @@ export function ConsensusGroupMasterTile(props: {
             <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[9px] font-extrabold leading-tight">
               {consensus.totalCount}
             </span>
-          </div>
+          </button>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-[13.5px] leading-tight text-slate-900 dark:text-slate-50 truncate">
+              <button
+                type="button"
+                onClick={() => onInspectToggle?.()}
+                className="text-left font-extrabold text-[13.5px] leading-tight text-slate-900 dark:text-slate-50 hover:text-rose-600 transition truncate cursor-pointer"
+              >
                 {isZh ? titleZh : titleEn}
-              </span>
+              </button>
               <span className="px-1.5 py-0.2 rounded bg-slate-900/90 dark:bg-slate-100 text-white dark:text-slate-900 text-[9px] font-extrabold uppercase tracking-wider shrink-0">
-                {isZh ? "群组总控" : "Group"}
+                {isZh ? badgeZh || "群组" : badgeEn || "Group"}
               </span>
             </div>
 
@@ -1099,21 +1139,19 @@ export function ConsensusGroupMasterTile(props: {
                   </span>
                 </>
               ) : isDiverged ? (
-                <>
-                  <span
-                    title={
-                      isZh
-                        ? "组内某成员灯光状态已被单独改变；操作此卡片可重新同步全组"
-                        : "One or more member zones changed independently; tap a preset or drag slider to unify"
-                    }
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
-                  >
-                    <span className="w-3 h-3 rounded-[3px] bg-gradient-to-br from-slate-400 to-slate-500 shrink-0" />
-                    <span className="text-[10px] font-extrabold leading-none">
-                      {isZh ? `状态不一 · ${consensus.onCount}/${consensus.totalCount} 开启` : `Mixed · ${consensus.onCount}/${consensus.totalCount} On`}
-                    </span>
+                <span
+                  title={
+                    isZh
+                      ? "组内成员亮度或颜色不一致；拖动滑条或点选预设即可统一同步全组"
+                      : "Member zones have different brightness or color states; drag slider or tap a preset to unify"
+                  }
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                >
+                  <span className="w-3 h-3 rounded-[3px] bg-gradient-to-br from-slate-400 to-slate-500 shrink-0" />
+                  <span className="text-[10px] font-extrabold leading-none">
+                    {isZh ? `状态不一 · ${consensus.onCount}/${consensus.totalCount} 开启` : `Mixed · ${consensus.onCount}/${consensus.totalCount} On`}
                   </span>
-                </>
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 text-slate-500 text-[10px] font-extrabold">
                   {isZh ? `全部关闭 · 0/${consensus.totalCount}` : `All Off · 0/${consensus.totalCount}`}
@@ -1127,7 +1165,29 @@ export function ConsensusGroupMasterTile(props: {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          {isCustom && onEditCustomGroup && (
+            <button
+              type="button"
+              onClick={onEditCustomGroup}
+              title={isZh ? "编辑此自定义群组成员" : "Edit group name & member zones"}
+              className="p-1 rounded-md border bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-400 cursor-pointer transition"
+            >
+              <Pencil size={12} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onInspectToggle?.()}
+            title={isZh ? "打开群组色盘与动态模式精调面板" : "Open Group Wheel, Kelvin & Modes Inspector"}
+            className={`p-1 rounded-md border cursor-pointer transition ${
+              isInspected
+                ? "bg-rose-600 border-rose-600 text-white"
+                : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400"
+            }`}
+          >
+            <Sliders size={13} />
+          </button>
           <Switch
             checked={isUnified || anyOn}
             onCheckedChange={(checked) =>
@@ -1140,7 +1200,6 @@ export function ConsensusGroupMasterTile(props: {
         </div>
       </div>
 
-      {/* Row 2: Unified Group Bri / CCT / Hue / Sat Controls */}
       <div className="space-y-1">
         <div className="inline-flex rounded-md bg-slate-200/75 dark:bg-slate-800 p-0.5 gap-0.5">
           <button
@@ -1152,7 +1211,7 @@ export function ConsensusGroupMasterTile(props: {
                 : "text-slate-600 dark:text-slate-400"
             }`}
           >
-            {isZh ? "群组亮度" : "Bri"}
+            {isZh ? "亮度" : "Bri"}
           </button>
           {supportsCct && (
             <button
@@ -1198,7 +1257,6 @@ export function ConsensusGroupMasterTile(props: {
         {renderSliderTrack({ trackMode, consensus })}
       </div>
 
-      {/* Row 3: 1-Tap Unifying Scene Presets */}
       <div className="flex flex-wrap items-center gap-1 pt-0.5">
         {presets
           .filter((p) => (!p.needsColor || supportsColor) && (!p.needsCct || supportsCct))
@@ -1219,7 +1277,244 @@ export function ConsensusGroupMasterTile(props: {
               {isZh ? preset.nameZh : preset.nameEn}
             </button>
           ))}
+
+        {applyTargets && applyTargets.length > 0 && onApplyToGroup && (
+          <select
+            data-no-card-select="1"
+            value=""
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val) onApplyToGroup(val);
+            }}
+            title={isZh ? "将此群组当前光色与亮度同步至其他群组" : "Copy this group's live state & brightness to another group"}
+            className="h-5 px-1.5 rounded-md text-[10px] font-extrabold border border-indigo-400/50 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 cursor-pointer"
+          >
+            <option value="">{isZh ? "应用至 ▾" : "Apply to ▾"}</option>
+            {applyTargets.map((t) => (
+              <option key={t.groupKey} value={t.groupKey} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                → {t.label}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {isCustom && onDeleteCustomGroup && (
+          <button
+            type="button"
+            onClick={onDeleteCustomGroup}
+            title={isZh ? "删除此自定义群组磁贴（不会删除成员分区）" : "Delete custom group tile (keeps member zones intact)"}
+            className="ml-auto p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+          >
+            <Trash2 size={11} />
+          </button>
+        )}
       </div>
     </article>
+  );
+}
+
+export function CustomGroupBuilderModal(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  isZh: boolean;
+  lights: GatewayItem[];
+  areas: HouseAreaDef[];
+  zoneAreaByProfileKey: Record<string, string>;
+  editGroup: CustomZoneGroupDef | null;
+  onSaveGroup: (group: CustomZoneGroupDef) => Promise<void>;
+  onDeleteGroup?: (groupId: string) => Promise<void>;
+}) {
+  const {
+    open,
+    onOpenChange,
+    isZh,
+    lights,
+    areas,
+    zoneAreaByProfileKey,
+    editGroup,
+    onSaveGroup,
+    onDeleteGroup,
+  } = props;
+
+  const [name, setName] = useState("");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setErr("");
+    if (editGroup) {
+      setName(editGroup.name);
+      setSelectedKeys(editGroup.member_keys || []);
+    } else {
+      setName("");
+      setSelectedKeys([]);
+    }
+  }, [open, editGroup]);
+
+  const toggleMember = (zk: string) => {
+    setSelectedKeys((prev) => (prev.includes(zk) ? prev.filter((k) => k !== zk) : [...prev, zk]));
+  };
+
+  const selectAreaMembers = (areaId: string) => {
+    const matching = lights
+      .filter((l) => (zoneAreaByProfileKey[`${l.device.device_id}:${l.device.group_id}`] || "") === areaId)
+      .map((l) => `${l.device.device_type}:${l.device.device_id}:${l.device.group_id}`);
+    setSelectedKeys((prev) => Array.from(new Set([...prev, ...matching])));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setErr(isZh ? "请输入群组名称（如：楼下灯光 / 晚间氛围灯）" : "Please enter a group name (e.g. Downstairs Lights).");
+      return;
+    }
+    if (selectedKeys.length < 2) {
+      setErr(isZh ? "请至少勾选 2 个成员灯光分区。" : "Please select at least 2 member zones for a group tile.");
+      return;
+    }
+    await onSaveGroup({
+      id: editGroup?.id || `grp_${Date.now().toString(36)}`,
+      name: trimmed,
+      member_keys: selectedKeys,
+    });
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base font-extrabold">
+            <Layers size={18} className="text-indigo-600 shrink-0" />
+            {editGroup
+              ? isZh
+                ? `编辑群组磁贴：${editGroup.name}`
+                : `Edit Group Tile — ${editGroup.name}`
+              : isZh
+              ? "新建自定义群组总控磁贴（同步至 HomeKit 与 Alexa）"
+              : "Create Custom Group Tile (Exposed to Siri & Alexa)"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 pt-1">
+          <div className="space-y-1">
+            <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+              {isZh ? "群组名称（同时作为 Siri / Alexa 语音灯名）" : "Group Name (Also Exposed as Light Name in Siri & Alexa)"}
+            </label>
+            <Input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={isZh ? "例如：楼下灯光 / 门厅与庭院" : "e.g. Downstairs Lights, Front & Garden"}
+              className="h-9 text-sm font-semibold"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between flex-wrap gap-1">
+              <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                {isZh
+                  ? `勾选成员分区（已选 ${selectedKeys.length}/${lights.length}）`
+                  : `Select Member Zones (${selectedKeys.length}/${lights.length} selected)`}
+              </label>
+              <div className="flex items-center gap-1 flex-wrap">
+                {areas.map((ar) => (
+                  <button
+                    key={ar.id}
+                    type="button"
+                    onClick={() => selectAreaMembers(ar.id)}
+                    className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:border-indigo-400 cursor-pointer"
+                  >
+                    + {localizeAreaName(ar, isZh)}
+                  </button>
+                ))}
+                {selectedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedKeys([])}
+                    className="px-2 py-0.5 rounded-full text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    {isZh ? "清空" : "Clear"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+              {lights.map((l) => {
+                const zk = `${l.device.device_type}:${l.device.device_id}:${l.device.group_id}`;
+                const checked = selectedKeys.includes(zk);
+                const arId = zoneAreaByProfileKey[`${l.device.device_id}:${l.device.group_id}`] || "";
+                const arObj = areas.find((a) => a.id === arId);
+                return (
+                  <label
+                    key={zk}
+                    className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                      checked
+                        ? "border-indigo-500 bg-indigo-500/10 text-indigo-950 dark:text-indigo-100"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleMember(zk)}
+                      className="rounded accent-indigo-600"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-extrabold">{l.device.alias}</div>
+                      <div className="text-[10px] text-slate-500 truncate">
+                        {arObj ? `${localizeAreaName(arObj, isZh)} · ` : ""}
+                        {l.device.device_type.toUpperCase()} Ch{l.device.group_id}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {err && (
+            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {err}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {editGroup && onDeleteGroup ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => {
+                  await onDeleteGroup(editGroup.id);
+                  onOpenChange(false);
+                }}
+                className="text-rose-600 border-rose-300 hover:bg-rose-50 font-bold gap-1 cursor-pointer"
+              >
+                <Trash2 size={13} />
+                {isZh ? "删除群组" : "Delete Group"}
+              </Button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
+                {isZh ? "取消" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold gap-1.5 cursor-pointer"
+              >
+                <Check size={14} />
+                {editGroup ? (isZh ? "保存群组" : "Save Group") : (isZh ? "创建群组磁贴" : "Create Group Tile")}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

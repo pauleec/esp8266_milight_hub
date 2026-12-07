@@ -59,8 +59,15 @@ export interface SharedFixtureStackItem {
   qty: number;
 }
 
+export interface CustomZoneGroupDef {
+  id: string;
+  name: string;
+  member_keys: string[]; // format: `${device_type}:${device_id}:${group_id}`
+}
+
 export interface HouseOrgConfig {
   areas: HouseAreaDef[];
+  custom_groups?: CustomZoneGroupDef[];
   remote_areas: Record<string, string>;
   remote_area_list?: Record<string, string[]>;
   zone_profiles: Record<string, ZoneReceiverProfile>;
@@ -291,7 +298,8 @@ export function normalizeHouseOrg(
   }
 
   const remote_area_list: Record<string, string[]> = rawOrg?.remote_area_list && typeof rawOrg.remote_area_list === 'object' ? { ...rawOrg.remote_area_list } : {};
-  return { areas, remote_areas, remote_area_list, zone_profiles, zone_stacks };
+  const custom_groups: CustomZoneGroupDef[] = Array.isArray(rawOrg?.custom_groups) ? rawOrg.custom_groups : [];
+  return { areas, custom_groups, remote_areas, remote_area_list, zone_profiles, zone_stacks };
 }
 
 export function computeZoneLivingAura(rawState: any, isZh: boolean) {
