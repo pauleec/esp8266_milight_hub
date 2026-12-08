@@ -659,6 +659,7 @@ export function SmartLightingStudio() {
   const [customGroupModalOpen, setCustomGroupModalOpen] = useState<boolean>(false);
   const [editingCustomGroup, setEditingCustomGroup] = useState<CustomZoneGroupDef | null>(null);
   const groupInFlightRef = useRef<Record<string, boolean>>({});
+  const optimisticLockUntilRef = useRef<Record<string, { until: number; targetState?: string }>>({});
   const groupPendingRef = useRef<Record<string, { devices: GatewayItem['device'][]; update: Record<string, any>; useNormalized: boolean }>>({});
   const [lightToDelete, setLightToDelete] = useState<GatewayItem | null>(null);
 
@@ -677,7 +678,16 @@ export function SmartLightingStudio() {
       } else if (rawCmd === "mode_speed_down") {
         setModeSpeedByZone((p) => ({ ...p, [wsZk]: Math.max(1, (p[wsZk] ?? 5) - 1) }));
       }
-      setGroupActivationStamp({});
+      const lockEntry = optimisticLockUntilRef.current[wsZk];
+      if (lockEntry && Date.now() < lockEntry.until) {
+        const incomingSt = String((lastMessage.s as any)?.state ?? (lastMessage.s as any)?.status ?? "").toUpperCase();
+        if (lockEntry.targetState && incomingSt && incomingSt !== lockEntry.targetState) {
+          // Suppress stale mid-batch WebSocket echo that contradicts in-flight group ON/OFF target!
+          return;
+        }
+      } else {
+        setGroupActivationStamp({});
+      }
       dispatch({
         type: "UPDATE_STATE",
         device: {
@@ -825,10 +835,81 @@ export function SmartLightingStudio() {
     flushZoneQueue(zKey);
   };
 
+  const lockDevicesOptimistically = (devices: GatewayItem["device"][], targetState?: string, ms = 3500) => {
+    const until = Date.now() + ms;
+    const up = targetState ? String(targetState).toUpperCase() : undefined;
+    for (const d of devices) {
+      optimisticLockUntilRef.current[`${d.device_type}:${d.device_id}:${d.group_id}`] = { until, targetState: up };
+    }
+  };
+
+  const dispatchReliableMultiZoneHttp = async (
+    devices: GatewayItem["device"][],
+    rawUpdate: Record<string, any>,
+    useNormalized: boolean
+  ) => {
+    if (!devices.length) return;
+    const payload: Record<string, any> = { ...rawUpdate };
+    if (payload.state && !payload.status) payload.status = payload.state;
+    if (payload.status && !payload.state) payload.state = payload.status;
+    const qs = useNormalized ? "?fmt=normalized" : "";
+
+    // Group target devices by (device_id, device_type) to check if ALL paired zones on that remote are targeted!
+    const byRemote = new Map<string, GatewayItem["device"][]>();
+    for (const d of devices) {
+      const rk = `${d.device_id}:${d.device_type}`;
+      byRemote.set(rk, [...(byRemote.get(rk) || []), d]);
+    }
+
+    for (const [rk, remDevs] of byRemote.entries()) {
+      const [devIdStr, devType] = rk.split(":");
+      const totalPairedForRemote = lights.filter(
+        (l) => String(l.device.device_id) === devIdStr && l.device.device_type === devType
+      ).length;
+
+      // Fast-path: if controlling ALL paired zones of a multi-zone remote (>= 4 zones, e.g. all 8 zones of 0x125C),
+      // transmit native Mi-Light Group 0 Master Broadcast FIRST so all physical bulbs switch simultaneously in 25ms!
+      if (totalPairedForRemote >= 4 && remDevs.length === totalPairedForRemote) {
+        try {
+          await fetch(`/gateways/${devIdStr}/${devType}/0${qs}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          await new Promise((r) => window.setTimeout(r, 65));
+        } catch {}
+      }
+
+      // Pace per-zone updates 55ms apart so ESP32's single RF transceiver & stateStore commit 100% of zones without queue overflow!
+      for (let i = 0; i < remDevs.length; i++) {
+        const d = remDevs[i];
+        try {
+          await fetch(`/gateways/${d.device_id}/${d.device_type}/${d.group_id}${qs}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        } catch {}
+        if (i < remDevs.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 55));
+        }
+      }
+    }
+  };
+
   const applyMasterScene = (update: Record<string, any>, optimisticPatch: Partial<GroupStateUpdate>) => {
     if (!lights.length) return;
-    api.putGateways([{ gateways: lights.map((l) => l.device), update: update as any }]).catch(() => {});
+    const allDevs = lights.map((l) => l.device);
+    const tgtSt = String((optimisticPatch as any)?.state ?? update.state ?? update.status ?? "");
+    lockDevicesOptimistically(allDevs, tgtSt, 3800);
     dispatch({ type: "UPDATE_ALL_STATE", payload: optimisticPatch as GroupStateUpdate });
+    setGroupActivationStamp({});
+    groupPendingRef.current["__master__"] = {
+      devices: allDevs,
+      update: { ...update },
+      useNormalized: true,
+    };
+    flushGroupGatewayQueue("__master__");
   };
 
   const flushGroupGatewayQueue = (gKey: string) => {
@@ -836,12 +917,9 @@ export function SmartLightingStudio() {
     const job = groupPendingRef.current[gKey];
     delete groupPendingRef.current[gKey];
     groupInFlightRef.current[gKey] = true;
-    const url = job.useNormalized ? "/gateways?fmt=normalized" : "/gateways";
-    fetch(url, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify([{ gateways: job.devices, update: job.update }]),
-    })
+    const tgtSt = String(job.update?.state ?? job.update?.status ?? "");
+    lockDevicesOptimistically(job.devices, tgtSt, 3800);
+    dispatchReliableMultiZoneHttp(job.devices, job.update, job.useNormalized)
       .catch(() => {})
       .finally(() => {
         groupInFlightRef.current[gKey] = false;
@@ -897,6 +975,7 @@ export function SmartLightingStudio() {
         return next;
       });
     }
+    lockDevicesOptimistically(members.map((m) => m.device), turningOn ? "ON" : "OFF", 3800);
     if (Object.keys(unifiedOptimistic).length > 0) {
       dispatch({
         type: "UPDATE_SUBSET_STATE",

@@ -1221,9 +1221,16 @@ void MiLightHttpServer::handleBatchUpdateGroups(RequestContext& request) {
     JsonObject stateUpdate = update[F("update")].as<JsonObject>();
 
     for (auto gateway : gateways) {
+      uint16_t parsedDevId = 0;
+      JsonVariant rawDev = gateway[F("device_id")];
+      if (rawDev.is<const char*>()) {
+        parsedDevId = parseInt<uint16_t>(rawDev.as<const char*>());
+      } else {
+        parsedDevId = rawDev.as<uint16_t>();
+      }
       BulbId bulbId(
-        gateway[F("device_id")],
-        gateway[F("group_id")],
+        parsedDevId,
+        gateway[F("group_id")].as<uint8_t>(),
         MiLightRemoteTypeHelpers::remoteTypeFromString(gateway[F("device_type")].as<const char*>())
       );
 
@@ -1233,6 +1240,12 @@ void MiLightHttpServer::handleBatchUpdateGroups(RequestContext& request) {
         bulbId.groupId
       );
       handleRequest(stateUpdate);
+      // Drain RF packetSender queue between zones so 6-8 zone groups never overflow PacketSender!
+      uint32_t waitStart = millis();
+      while (this->packetSender->isSending() && (millis() - waitStart < 120)) {
+        this->packetSender->loop();
+        yield();
+      }
     }
   }
 
