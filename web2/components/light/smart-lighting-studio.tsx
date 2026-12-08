@@ -203,6 +203,89 @@ function parseNumericSpec(str?: string): number {
   return m ? parseFloat(m[1]) : 0;
 }
 
+// === MLRS_POLAR_HUESAT_COIN_START ===
+export function PolarHueSatCoin({
+  hue,
+  sat,
+  isRgb,
+  disabled,
+  onChange,
+}: {
+  hue: number;
+  sat: number;
+  isRgb: boolean;
+  disabled?: boolean;
+  onChange: (nextH: number, nextS: number) => void;
+}) {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const draggingRef = React.useRef(false);
+  const effS = isRgb ? Math.max(0, Math.min(100, sat)) : 0;
+  const rad = (((hue || 0) - 90) * Math.PI) / 180;
+  const rNorm = (effS / 100) * 0.43;
+  const dotLeft = `${(50 + Math.cos(rad) * rNorm * 100).toFixed(1)}%`;
+  const dotTop = `${(50 + Math.sin(rad) * rNorm * 100).toFixed(1)}%`;
+
+  const pick = (clientX: number, clientY: number) => {
+    const el = ref.current;
+    if (!el || disabled) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const maxR = Math.max(1, rect.width / 2 - 2);
+    const nextS = Math.max(0, Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100)));
+    let nextH = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90);
+    nextH = ((nextH % 360) + 360) % 360;
+    onChange(nextH, nextS);
+  };
+
+  return (
+    <div
+      ref={ref}
+      data-no-card-select="1"
+      title="2D Hue (angle) + Saturation (center = pure white 0%, rim = vivid 100% RGB)"
+      onPointerDown={(e) => {
+        if (disabled) return;
+        e.stopPropagation();
+        e.preventDefault();
+        draggingRef.current = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (!draggingRef.current) return;
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (!draggingRef.current) return;
+        draggingRef.current = false;
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerCancel={() => { draggingRef.current = false; }}
+      style={{
+        width: 48,
+        height: 48,
+        background:
+          "radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.88) 17%, rgba(255,255,255,0.38) 46%, rgba(255,255,255,0) 72%), conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
+      }}
+      className={`relative rounded-full shrink-0 border border-slate-300 dark:border-slate-600 shadow-inner select-none touch-none ${
+        disabled ? "opacity-35 cursor-not-allowed" : "cursor-crosshair"
+      }`}
+    >
+      <span
+        style={{
+          left: dotLeft,
+          top: dotTop,
+          backgroundColor: effS < 12 ? "#ffffff" : `hsl(${hue || 0}, ${Math.max(40, effS)}%, 52%)`,
+        }}
+        className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-slate-900/60 pointer-events-none"
+      />
+    </div>
+  );
+}
+// === MLRS_POLAR_HUESAT_COIN_END ===
+
 function kelvinToRgbAndLabel(kelvinPct?: number): {
   k: number;
   r: number;
@@ -2565,8 +2648,8 @@ export function SmartLightingStudio() {
                           max={100}
                           thumbMode="indicator"
                           trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
-                          leftLabel="6500K"
-                          rightLabel={isUni ? `${cs.kelvinLabelK}K` : isZh ? "统一色温" : "Unify CCT"}
+                          leftLabel={isZh ? "色温" : "CCT"}
+                          rightLabel={isUni && !cs.isRgb ? `${cs.kelvinLabelK}K` : `${cs.kelvinLabelK}K`}
                           onChange={(kv) =>
                             applyGroupTileCommand(
                               gKey,
@@ -2900,62 +2983,28 @@ export function SmartLightingStudio() {
                     </div>
                   </div>
 
-                  {/* Row 2: Compact 4-Dimension Selector + Tactile Pill Bar */}
-                  <div className="space-y-1">
-                    <div className="inline-flex rounded-md bg-slate-200/75 dark:bg-slate-800 p-0.5 gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setTrackModeByZone((p) => ({ ...p, [zKey]: "bri" }))}
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
-                          trackMode === "bri"
-                            ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
-                            : "text-slate-600 dark:text-slate-400"
-                        }`}
-                      >
-                        {isZh ? "亮度" : "Bri"}
-                      </button>
-                      {caps.colorTemp && (
-                        <button
-                          type="button"
-                          onClick={() => setTrackModeByZone((p) => ({ ...p, [zKey]: "cct" }))}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
-                            trackMode === "cct"
-                              ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs"
-                              : "text-slate-600 dark:text-slate-400"
-                          }`}
-                        >
-                          {isZh ? "色温" : "CCT"}
-                        </button>
-                      )}
-                      {caps.color && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setTrackModeByZone((p) => ({ ...p, [zKey]: "hue" }))}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
-                              trackMode === "hue"
-                                ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs"
-                                : "text-slate-600 dark:text-slate-400"
-                            }`}
-                          >
-                            {isZh ? "色相" : "Hue"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setTrackModeByZone((p) => ({ ...p, [zKey]: "sat" }))}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
-                              trackMode === "sat"
-                                ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-2xs"
-                                : "text-slate-600 dark:text-slate-400"
-                            }`}
-                          >
-                            {isZh ? "饱和" : "Sat"}
-                          </button>
-                        </>
-                      )}
-                    </div>
-
-                    {trackMode === "bri" && (
+                  {/* Row 2: Coin-Sized 2D Polar Hue/Saturation Wheel + Dual Individual Brightness & CCT Sliders */}
+                  <div className="flex items-center gap-2.5 py-0.5" data-no-card-select="1">
+                    {caps.color && (
+                      <PolarHueSatCoin
+                        hue={aura.hsv.h}
+                        sat={aura.hsv.s}
+                        isRgb={aura.isRgb}
+                        onChange={(nextH, nextS) => {
+                          if (nextS < 13 && caps.colorTemp) {
+                            const kv = typeof light.state.kelvin === "number" ? light.state.kelvin : 50;
+                            sendZoneCommand(
+                              light,
+                              { state: "ON", kelvin: kv, command: "set_white" },
+                              { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
+                            );
+                          } else {
+                            updateZoneHueSat(light, nextH, Math.max(15, nextS));
+                          }
+                        }}
+                      />
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1.5">
                       <TactilePillTrack
                         compact
                         value={aura.isOn ? aura.level : 0}
@@ -2978,52 +3027,25 @@ export function SmartLightingStudio() {
                           )
                         }
                       />
-                    )}
-
-                    {trackMode === "cct" && (
-                      <TactilePillTrack
-                        compact
-                        value={light.state.kelvin ?? 50}
-                        max={100}
-                        thumbMode="indicator"
-                        trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
-                        leftLabel="6500K"
-                        rightLabel={`${aura.cct.k}K`}
-                        onChange={(kv) =>
-                          sendZoneCommand(
-                            light,
-                            { state: "ON", kelvin: kv },
-                            { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
-                          )
-                        }
-                      />
-                    )}
-
-                    {trackMode === "hue" && (
-                      <TactilePillTrack
-                        compact
-                        value={aura.hsv.h}
-                        max={360}
-                        thumbMode="indicator"
-                        trackBackground="linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)"
-                        leftLabel={isZh ? "光谱色相" : "Hue"}
-                        rightLabel={`${aura.hsv.h}°`}
-                        onChange={(nextH) => updateZoneHueSat(light, nextH, aura.hsv.s)}
-                      />
-                    )}
-
-                    {trackMode === "sat" && (
-                      <TactilePillTrack
-                        compact
-                        value={aura.hsv.s}
-                        max={100}
-                        thumbMode="indicator"
-                        trackBackground={`linear-gradient(90deg, #ffffff 0%, hsl(${aura.hsv.h}, 100%, 50%) 100%)`}
-                        leftLabel={isZh ? "色彩饱和" : "Sat"}
-                        rightLabel={`${aura.hsv.s}%`}
-                        onChange={(nextS) => updateZoneHueSat(light, aura.hsv.h, nextS)}
-                      />
-                    )}
+                      {caps.colorTemp && (
+                        <TactilePillTrack
+                          compact
+                          value={light.state.kelvin ?? 50}
+                          max={100}
+                          thumbMode="indicator"
+                          trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
+                          leftLabel={isZh ? "色温" : "CCT"}
+                          rightLabel={`${aura.cct.k}K`}
+                          onChange={(kv) =>
+                            sendZoneCommand(
+                              light,
+                              { state: "ON", kelvin: kv, command: "set_white" },
+                              { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                   </div>
 
                   {/* Row 3: All Scene Pills Shown Directly on Tile (flex-wrap, ZERO horizontal scrollbar!) */}

@@ -116,6 +116,12 @@ void RemoteRegistry::writeRemoteToJson(const RegisteredRemote& r, JsonObject& ob
   writeSurfaceJson(r.briBar, bb);
 }
 
+#if defined(ESP32)
+static constexpr size_t REMOTES_JSON_DOC_CAP = 32768;
+#else
+static constexpr size_t REMOTES_JSON_DOC_CAP = 12288;
+#endif
+
 RemoteRegistry& RemoteRegistry::instance() {
   static RemoteRegistry inst;
   return inst;
@@ -304,7 +310,38 @@ void RemoteRegistry::load() {
   remotes.clear();
   loaded = true;
 
-  if (!ProjectFS.exists("/remotes.json")) {
+  auto tryLoadFromFile = [&](const char* path) -> bool {
+    if (!ProjectFS.exists(path)) return false;
+    File f = ProjectFS.open(path, "r");
+    if (!f || f.size() < 2) {
+      if (f) f.close();
+      return false;
+    }
+    DynamicJsonDocument doc(REMOTES_JSON_DOC_CAP);
+    DeserializationError err = deserializeJson(doc, f);
+    f.close();
+    if (err || !doc.is<JsonArray>()) return false;
+    remotes.clear();
+    for (JsonObject obj : doc.as<JsonArray>()) {
+      RegisteredRemote r;
+      parseRemoteFromJson(obj, r);
+      if (r.deviceId != 0) {
+        remotes.push_back(r);
+      }
+    }
+    return !remotes.empty();
+  };
+
+  if (tryLoadFromFile("/remotes.json")) {
+    return;
+  }
+  // Automatic failover recovery from last atomic backup if /remotes.json was truncated or overflowed
+  if (tryLoadFromFile("/remotes.bak")) {
+    save();
+    return;
+  }
+  // If neither exists at all (fresh factory flash), seed default Main 8-Zone Remote
+  if (!ProjectFS.exists("/remotes.json") && !ProjectFS.exists("/remotes.bak")) {
     RegisteredRemote defRem;
     defRem.deviceId = 0x125C;
     defRem.remoteType = "fut089";
@@ -315,36 +352,33 @@ void RemoteRegistry::load() {
     defRem.active = true;
     remotes.push_back(defRem);
     save();
-    return;
-  }
-
-  File f = ProjectFS.open("/remotes.json", "r");
-  if (!f) return;
-
-  DynamicJsonDocument doc(8192);
-  DeserializationError err = deserializeJson(doc, f);
-  f.close();
-  if (err || !doc.is<JsonArray>()) return;
-
-  for (JsonObject obj : doc.as<JsonArray>()) {
-    RegisteredRemote r;
-    parseRemoteFromJson(obj, r);
-    if (r.deviceId != 0) {
-      remotes.push_back(r);
-    }
   }
 }
 
 void RemoteRegistry::save() {
-  DynamicJsonDocument doc(8192);
+  DynamicJsonDocument doc(REMOTES_JSON_DOC_CAP);
   JsonArray arr = doc.to<JsonArray>();
   serializeRemotes(arr);
 
-  File f = ProjectFS.open("/remotes.json", "w");
-  if (f) {
-    serializeJson(doc, f);
-    f.close();
+  // Never clobber working flash storage if ArduinoJson pool overflowed!
+  if (doc.overflowed()) {
+    return;
   }
+
+  File tmp = ProjectFS.open("/remotes.tmp", "w");
+  if (!tmp) return;
+  size_t written = serializeJson(doc, tmp);
+  tmp.close();
+  if (written < 2) {
+    ProjectFS.remove("/remotes.tmp");
+    return;
+  }
+
+  if (ProjectFS.exists("/remotes.json")) {
+    ProjectFS.remove("/remotes.bak");
+    ProjectFS.rename("/remotes.json", "/remotes.bak");
+  }
+  ProjectFS.rename("/remotes.tmp", "/remotes.json");
   publishDiscovery();
 }
 

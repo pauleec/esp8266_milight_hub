@@ -984,6 +984,104 @@ export function evaluateGroupConsensus(
   };
 }
 
+// === MLRS_GROUP_POLAR_COIN_START ===
+function GroupPolarHueSatCoin({
+  hue,
+  sat,
+  isRgb,
+  onChange,
+}: {
+  hue: number;
+  sat: number;
+  isRgb: boolean;
+  onChange: (nextH: number, nextS: number) => void;
+}) {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const draggingRef = React.useRef(false);
+  const effS = isRgb ? Math.max(0, Math.min(100, sat)) : 0;
+  const rad = (((hue || 0) - 90) * Math.PI) / 180;
+  const rNorm = (effS / 100) * 0.43;
+  const dotLeft = `${(50 + Math.cos(rad) * rNorm * 100).toFixed(1)}%`;
+  const dotTop = `${(50 + Math.sin(rad) * rNorm * 100).toFixed(1)}%`;
+
+  const pick = (clientX: number, clientY: number) => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const maxR = Math.max(1, rect.width / 2 - 2);
+    const nextS = Math.max(0, Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100)));
+    let nextH = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90);
+    nextH = ((nextH % 360) + 360) % 360;
+    onChange(nextH, nextS);
+  };
+
+  return (
+    <div
+      ref={ref}
+      data-no-card-select="1"
+      title="Group 2D Hue (angle) + Saturation (center = pure white 0%, rim = vivid 100% RGB)"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        draggingRef.current = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (!draggingRef.current) return;
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (!draggingRef.current) return;
+        draggingRef.current = false;
+        pick(e.clientX, e.clientY);
+      }}
+      onPointerCancel={() => { draggingRef.current = false; }}
+      style={{
+        width: 48,
+        height: 48,
+        background:
+          "radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.88) 17%, rgba(255,255,255,0.38) 46%, rgba(255,255,255,0) 72%), conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
+      }}
+      className="relative rounded-full shrink-0 border border-slate-300 dark:border-slate-600 shadow-inner select-none touch-none cursor-crosshair"
+    >
+      <span
+        style={{
+          left: dotLeft,
+          top: dotTop,
+          backgroundColor: effS < 12 ? "#ffffff" : `hsl(${hue || 0}, ${Math.max(40, effS)}%, 52%)`,
+        }}
+        className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-slate-900/60 pointer-events-none"
+      />
+    </div>
+  );
+}
+
+function groupHsvToRgb(h: number, s: number): { r: number; g: number; b: number } {
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const c = sat;
+  const hh = (((h % 360) + 360) % 360) / 60;
+  const x = c * (1 - Math.abs((hh % 2) - 1));
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (hh < 1) [r1, g1, b1] = [c, x, 0];
+  else if (hh < 2) [r1, g1, b1] = [x, c, 0];
+  else if (hh < 3) [r1, g1, b1] = [0, c, x];
+  else if (hh < 4) [r1, g1, b1] = [0, x, c];
+  else if (hh < 5) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  const m = 1 - c;
+  return {
+    r: Math.round((r1 + m) * 255),
+    g: Math.round((g1 + m) * 255),
+    b: Math.round((b1 + m) * 255),
+  };
+}
+// === MLRS_GROUP_POLAR_COIN_END ===
+
 export function ConsensusGroupMasterTile(props: {
   groupKey: string;
   titleEn: string;
@@ -1323,62 +1421,36 @@ export function ConsensusGroupMasterTile(props: {
         </div>
       </div>
 
-      {/* Row 2: Unified Group Bri / CCT / Hue / Sat Controls */}
-      <div className="space-y-1">
-        <div className="inline-flex rounded-md bg-slate-200/80 dark:bg-slate-800 p-0.5 gap-0.5">
-          <button
-            type="button"
-            onClick={() => onTrackModeChange("bri")}
-            className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold cursor-pointer transition ${
-              trackMode === "bri"
-                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
-                : "text-slate-600 dark:text-slate-400"
-            }`}
-          >
-            {isZh ? "亮度" : "Bri"}
-          </button>
-          {supportsCct && (
-            <button
-              type="button"
-              onClick={() => onTrackModeChange("cct")}
-              className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold cursor-pointer transition ${
-                trackMode === "cct"
-                  ? "bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs"
-                  : "text-slate-600 dark:text-slate-400"
-              }`}
-            >
-              {isZh ? "色温" : "CCT"}
-            </button>
-          )}
-          {supportsColor && (
-            <>
-              <button
-                type="button"
-                onClick={() => onTrackModeChange("hue")}
-                className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold cursor-pointer transition ${
-                  trackMode === "hue"
-                    ? "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                {isZh ? "色相" : "Hue"}
-              </button>
-              <button
-                type="button"
-                onClick={() => onTrackModeChange("sat")}
-                className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold cursor-pointer transition ${
-                  trackMode === "sat"
-                    ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                {isZh ? "饱和" : "Sat"}
-              </button>
-            </>
-          )}
+      {/* Row 2: Unified Group 2D Polar Hue/Saturation Coin + Dual Individual Bri & CCT Sliders */}
+      <div className="flex items-center gap-2.5 py-0.5" data-no-card-select="1">
+        {supportsColor && (
+          <GroupPolarHueSatCoin
+            hue={consensus.h}
+            sat={consensus.s}
+            isRgb={anyOn && consensus.isRgb}
+            onChange={(nextH, nextS) => {
+              if (nextS < 13 && supportsCct) {
+                const kv = typeof consensus.kelvin === "number" ? consensus.kelvin : 50;
+                onApplyGroupCommand(
+                  { state: "ON", kelvin: kv, command: "set_white" },
+                  { state: "ON", kelvin: kv, color_mode: "color_temp", bulb_mode: "white" }
+                );
+              } else {
+                const effS = Math.max(15, nextS);
+                const rgb = groupHsvToRgb(nextH, effS);
+                onApplyGroupCommand(
+                  { state: "ON", color: rgb },
+                  { state: "ON", color: rgb, color_mode: "rgb", bulb_mode: "color" },
+                  { h: nextH, s: effS }
+                );
+              }
+            }}
+          />
+        )}
+        <div className="flex-1 min-w-0 space-y-1.5">
+          {renderSliderTrack({ trackMode: "bri", consensus })}
+          {supportsCct && renderSliderTrack({ trackMode: "cct", consensus })}
         </div>
-
-        {renderSliderTrack({ trackMode, consensus })}
       </div>
 
       {/* Row 3: 1-Tap Scene Presets + Subset `Apply to ▾` Dropdown */}

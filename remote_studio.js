@@ -252,7 +252,7 @@
     observeTarget,
     dictionaries: DICTS
   };
-})(typeof window !== "undefined" ? window : globalThis, {"en":{"meta":{"language":"English","code":"en","direction":"ltr","note":"Master English UI strings for Mi-Light / MiBOXER Remote & Panel Studio. Code comments and identifiers remain in English."},"exact":{"Mi-Light Visual Remote & Panel Studio":"Mi-Light Visual Remote & Panel Studio","1:1 finger-aligned reticles & peelable capacitive stencils (":"1:1 finger-aligned reticles & peelable capacitive stencils (","🟢 Physical RF":"🟢 Physical RF","🟠 Virtual UI":"🟠 Virtual UI","Live Dispatch":"Live Dispatch","🧩 Sample Remotes & Stencils":"🧩 Sample Remotes & Stencils","🪄 Recommend Remote":"🪄 Recommend Remote","🎨 Stencil Studio":"🎨 Stencil Studio","🔄 Sync Remotes":"🔄 Sync Remotes","⏳ Syncing Hub…":"⏳ Syncing Hub…","Hub #/remotes ↗":"Hub #/remotes ↗","🏠 3D Twin ↗":"🏠 3D Twin ↗","Loading registered remotes...":"Loading registered remotes...","🧭 What would you like to do today?":"🧭 What would you like to do today?","👋 What would you like to do today?":"👋 What would you like to do today?","(Bare Build Walkthrough, Templates, Device Mapping, POD Export)":"(Bare Build Walkthrough, Templates, Device Mapping, POD Export)","Pick a guided workflow below to jump straight in:":"Pick a guided workflow below to jump straight in:","Show 6 Workflows ▾":"Show 6 Workflows ▾","Hide Options ▴":"Hide Options ▴","Browse Sample Remotes & Stencils":"Browse Sample Remotes & Stencils","Recommend Remote for My Devices":"Recommend Remote for My Devices","Build Remote from Bare Glass":"Build Remote from Bare Glass","Map Buttons & Sliders to Devices":"Map Buttons & Sliders to Devices","Guided Studio Showcase":"Guided Studio Showcase","1:1 Print Sheet & Luminous POD":"1:1 Print Sheet & Luminous POD","Live 2.4 GHz RF vs Virtual Screen Reticles":"Live 2.4 GHz RF vs Virtual Screen Reticles","Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.":"Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.","Real-World Peel-Back Custom Stencils":"Real-World Peel-Back Custom Stencils","Visual Button & Gesture Mapper (Zero YAML Required)":"Visual Button & Gesture Mapper (Zero YAML Required)","Physical Finger Position Calibration":"Physical Finger Position Calibration","1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON":"1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON","Fullscreen Capacitive Stencil Studio":"Fullscreen Capacitive Stencil Studio","Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.":"Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.","Open Stencil Studio":"Open Stencil Studio","◀ Prev":"◀ Prev","Next ▶":"Next ▶","Pulse Live Demo":"Pulse Live Demo","✕ Hide":"✕ Hide","Test 2x Double Tap":"Test 2x Double Tap","Highlight Calibration":"Highlight Calibration","Download 1:1 SVG":"Download 1:1 SVG","1. Remotes & Stencils":"1. Remotes & Stencils","🧩 All Samples":"🧩 All Samples","All":"All","My Hub":"My Hub","✨ Samples":"✨ Samples","Capacitive Panel":"Capacitive Panel","Handheld RF":"Handheld RF","Idle — press remote or drag faceplate":"Idle — press remote or drag faceplate","Hardware Faceplate":"Hardware Faceplate","Click or drag wheel, sliders, or stencil pads":"Click or drag wheel, sliders, or stencil pads","🟠 Ready":"🟠 Ready","🟢 RF Touch":"🟢 RF Touch","🟠 Virtual Click":"🟠 Virtual Click","🟢 Paired Overlay":"🟢 Paired Overlay","⇄ Bare":"⇄ Bare","📱 Phone QR & Live 3D":"📱 Phone QR & Live 3D","🌙 Fullscreen + Glow":"🌙 Fullscreen + Glow","📡 Bare Factory Hardware":"📡 Bare Factory Hardware","🩹 Peel Back Stencil":"🩹 Peel Back Stencil","Peel back custom stencil to see original remote underneath":"Peel back custom stencil to see original remote underneath","Click corner to peel back stencil":"Click corner to peel back stencil","Click corner to peel back custom stencil":"Click corner to peel back custom stencil","🎯 1. Button Mapper":"🎯 1. Button Mapper","🔗 2. Hardware Link & Calibrate":"🔗 2. Hardware Link & Calibrate","🖨️ 3. Stencil & 1:1 Print / POD":"🖨️ 3. Stencil & 1:1 Print / POD","📄 4. YAML":"📄 4. YAML","Click any pad, zone, or wheel slice on the center faceplate to select it.":"Click any pad, zone, or wheel slice on the center faceplate to select it.","Step A — Choose Gesture & Click ▶ Test to Simulate Live":"Step A — Choose Gesture & Click ▶ Test to Simulate Live","👆 Single Tap (1x)":"👆 Single Tap (1x)","👆 Single Tap (1×)":"👆 Single Tap (1×)","Instant press":"Instant press","✌️ Double Tap (2x)":"✌️ Double Tap (2x)","✌️ Double Tap (2×)":"✌️ Double Tap (2×)","Quick 2-press":"Quick 2-press","🤟 Triple Tap (3x)":"🤟 Triple Tap (3x)","🤟 Triple Tap (3×)":"🤟 Triple Tap (3×)","3-press scene":"3-press scene","⏱️ Long Hold":"⏱️ Long Hold","Hold ~0.7s":"Hold ~0.7s","▶ Test":"▶ Test","Step B — Target Home Assistant Device & Action":"Step B — Target Home Assistant Device & Action","💡 Lights":"💡 Lights","🌀 Fans":"🌀 Fans","❄️ Climate":"❄️ Climate","🪟 Covers":"🪟 Covers","🔌 Switches":"🔌 Switches","🎬 Scenes":"🎬 Scenes","▶ Test Device":"▶ Test Device","🔄 Toggle":"🔄 Toggle","🟢 Turn ON":"🟢 Turn ON","⚫ Turn OFF":"⚫ Turn OFF","⬆️ Open":"⬆️ Open","⬇️ Close":"⬇️ Close","Toggle":"Toggle","Turn On":"Turn On","Turn Off":"Turn Off","Open Cover":"Open Cover","Close Cover":"Close Cover","Optional automation label (auto-named if blank)":"Optional automation label (auto-named if blank)","✨ Save Mapping to HA":"✨ Save Mapping to HA","💾 Save Mapping to HA":"💾 Save Mapping to HA","🔗 Two-Way Physical Panel & Custom Stencil Pairing":"🔗 Two-Way Physical Panel & Custom Stencil Pairing","Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.":"Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.","🎯 Physical Capacitive Wheel & Slider Calibration":"🎯 Physical Capacitive Wheel & Slider Calibration","Open Custom View →":"Open Custom View →","Unlink":"Unlink","+ New Stencil":"+ New Stencil","Link & Open":"Link & Open","Reset":"Reset","12 o'clock (Top)":"12 o'clock (Top)","3 o'clock (Right)":"3 o'clock (Right)","Left / Bottom End:":"Left / Bottom End:","Right / Top End:":"Right / Top End:","Lock Left End →":"Lock Left End →","Save Right End ✓":"Save Right End ✓","Finish":"Finish","Cancel":"Cancel","🖨️ Stencil Designer & 1:1 Millimeter Print / POD":"🖨️ Stencil Designer & 1:1 Millimeter Print / POD","Design full custom stencils or export calibrated 1:1 vector decals.":"Design full custom stencils or export calibrated 1:1 vector decals.","🎨 Launch Fullscreen Stencil Studio":"🎨 Launch Fullscreen Stencil Studio","🎨 Edit Stencil":"🎨 Edit Stencil","Overlay & Accessibility Theme":"Overlay & Accessibility Theme","Standard Overlay":"Standard Overlay","High-Contrast Labels":"High-Contrast Labels","Large-Print / Accessibility":"Large-Print / Accessibility","Print / Sticker Material":"Print / Sticker Material","Peelable / Repositionable Matte Vinyl":"Peelable / Repositionable Matte Vinyl","Permanent Matte Vinyl":"Permanent Matte Vinyl","Laminated PET Decal":"Laminated PET Decal","Die-Cut Stencil":"Die-Cut Stencil","Quick Badge Target":"Quick Badge Target","Quick Badge Icon & Text":"Quick Badge Icon & Text","None":"None","Set":"Set","⬇ Download 1:1 SVG":"⬇ Download 1:1 SVG","⬇ Download 1:1 Stencil Cut SVG":"⬇ Download 1:1 Stencil Cut SVG","🖨️ Print Sheet (10mm Ruler)":"🖨️ Print Sheet (10mm Ruler)","📦 Download POD JSON":"📦 Download POD JSON","📋 Copy POD JSON":"📋 Copy POD JSON","10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)":"10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)","Optional Home Assistant Automation YAML (updates live from Tab 1):":"Optional Home Assistant Automation YAML (updates live from Tab 1):","📋 Copy YAML":"📋 Copy YAML","📡 Fire Virtual Event":"📡 Fire Virtual Event","🧩 Sample Remotes & Custom Stencil Lab":"🧩 Sample Remotes & Custom Stencil Lab","Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.":"Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.","✕ Close":"✕ Close","Close":"Close","Sliders":"Sliders","Zones":"Zones","starter":"starter","Factory Base Hardware":"Factory Base Hardware","1 Starter Layout":"1 Starter Layout","✏️ Design Preview":"✏️ Design Preview","🧪 Test Sample Interactive":"🧪 Test Sample Interactive","🎨 Customise & Save for POD":"🎨 Customise & Save for POD","Selected on Stage":"Selected on Stage","🧪 Test on Stage":"🧪 Test on Stage","🧪 Test":"🧪 Test","✏️ Customise & Save":"✏️ Customise & Save","⚖️ Side-by-Side Compare":"⚖️ Side-by-Side Compare","🎨 Stencil Overlay":"🎨 Stencil Overlay","+ 1:1 Stencil":"+ 1:1 Stencil","Sample stencil template":"Sample stencil template","Default pad and zone layout ready for custom 1:1 mm stencil design":"Default pad and zone layout ready for custom 1:1 mm stencil design","Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.":"Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.","1. Design Stencil":"1. Design Stencil","2. Interactive Test":"2. Interactive Test","✨ Glow All":"✨ Glow All","🎛️ Gestures & Segments":"🎛️ Gestures & Segments","Custom Remote Name:":"Custom Remote Name:","Custom Remote Name":"Custom Remote Name","🧩 Sample":"🧩 Sample","🛠️ Work in Progress":"🛠️ Work in Progress","✅ In Production / Configured":"✅ In Production / Configured","Map/Relay to Already Configured Remote:":"Map/Relay to Already Configured Remote:","Direct (No Relay)":"Direct (No Relay)","🧼 Bare Panel":"🧼 Bare Panel","Templates:":"Templates:","Expand All":"Expand All","Collapse":"Collapse","1. Segment Wheels & Bars (Buttons or Sliders)":"1. Segment Wheels & Bars (Buttons or Sliders)","2. Surface Theme & Print Palette":"2. Surface Theme & Print Palette","Theme Preset":"Theme Preset","Glass":"Glass","Keycap Fill":"Keycap Fill","Cut/Border":"Cut/Border","Icon/Text Ink":"Icon/Text Ink","Default Pad Style":"Default Pad Style","Filled Keycap":"Filled Keycap","Crisp Dark Badge (Best on Graphics)":"Crisp Dark Badge (Best on Graphics)","Crisp Dark Badge (High Contrast)":"Crisp Dark Badge (High Contrast)","Solid White Badge (High Contrast)":"Solid White Badge (High Contrast)","Crisp Stencil Outline":"Crisp Stencil Outline","Crisp Outline":"Crisp Outline","Frameless Icon + Label":"Frameless Icon + Label","Icon + Label Only":"Icon + Label Only","Mask / Blank Unused Slot":"Mask / Blank Unused Slot","Background Colour":"Background Colour","Boundary Line Colour":"Boundary Line Colour","🖼️ Custom Background Graphic":"🖼️ Custom Background Graphic","🎨 Or pick a Built-In Accessible / Showcase Artwork…":"🎨 Or pick a Built-In Accessible / Showcase Artwork…","Fit Mode":"Fit Mode","Cover (Fill Glass)":"Cover (Fill Glass)","Contain (Whole Image)":"Contain (Whole Image)","Stretch 1:1":"Stretch 1:1","Panel Header Title":"Panel Header Title","Default Stencil Font":"Default Stencil Font","Luminous Glow Ink":"Luminous Glow Ink","✨ Glow Everything":"✨ Glow Everything","✕ Clear Glow":"✕ Clear Glow","🌙 Test in Dark":"🌙 Test in Dark","Outer Boundary":"Outer Boundary","Header / Title":"Header / Title","All Buttons, Wheel & Sliders":"All Buttons, Wheel & Sliders","Pure Monochrome / B&W Ink":"Pure Monochrome / B&W Ink","Show Unused / Unconfigured Buttons":"Show Unused / Unconfigured Buttons","Show Status LED Pinhole":"Show Status LED Pinhole","📱 Mobile Fullscreen Test QR":"📱 Mobile Fullscreen Test QR","Continuous Touch Surface Selected":"Continuous Touch Surface Selected","⚡ Split as Variable Sliders":"⚡ Split as Variable Sliders","Split as Tap/Hold Buttons":"Split as Tap/Hold Buttons","Slot Function & Touch Behaviour":"Slot Function & Touch Behaviour","🔘 Tap":"🔘 Tap","🔀 Toggle":"🔀 Toggle","🔢 Step Cycle":"🔢 Step Cycle","🎚️ X–Y% Slider":"🎚️ X–Y% Slider","Main Label (Line 1)":"Main Label (Line 1)","Sub-Label (Line 2)":"Sub-Label (Line 2)","Label & Icon Colour":"Label & Icon Colour","Icon Placement":"Icon Placement","⬅️ Left of Text":"⬅️ Left of Text","➡️ Right of Text":"➡️ Right of Text","⬆️ Above Text":"⬆️ Above Text","⬇️ Below Text":"⬇️ Below Text","🔤 Text Only (No Icon)":"🔤 Text Only (No Icon)","Slot Font":"Slot Font","Panel Default":"Panel Default","Size %":"Size %","Right / Far-End Secondary Icon (Dual Mode)":"Right / Far-End Secondary Icon (Dual Mode)","Slot Visibility / Style":"Slot Visibility / Style","Button Icon Library":"Button Icon Library","Print 1:1 Stencil Sheet":"Print 1:1 Stencil Sheet","Download POD Spec JSON":"Download POD Spec JSON","Save as New Copy":"Save as New Copy","📝 Save WIP Draft":"📝 Save WIP Draft","🚀 Publish & QR Code":"🚀 Publish & QR Code","✅ Save":"✅ Save","🧭 Guided Smart Remote Selector & Auto-Builder":"🧭 Guided Smart Remote Selector & Auto-Builder","Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!":"Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!","Step 1 — What is this remote for?":"Step 1 — What is this remote for?","🏠 Specific Room":"🏠 Specific Room","⚡ Functional Group":"⚡ Functional Group","🎛️ Custom Mix":"🎛️ Custom Mix","Step 2 — How will this remote be placed & used?":"Step 2 — How will this remote be placed & used?","🖼️ Wall Panel":"🖼️ Wall Panel","Entryway glass + POD stencil":"Entryway glass + POD stencil","🛋️ Sofa / Bedside":"🛋️ Sofa / Bedside","Handheld or rotary puck":"Handheld or rotary puck","📱 Phone QR Kiosk":"📱 Phone QR Kiosk","Zero-hardware Wi-Fi remote":"Zero-hardware Wi-Fi remote","Pick a preset above or tick controls on the left to build your tailored remote!":"Pick a preset above or tick controls on the left to build your tailored remote!","Clear":"Clear","Wall Mounting":"Wall Mounting","Sofa / Bedside Ergonomics":"Sofa / Bedside Ergonomics","Fullscreen Phone QR":"Fullscreen Phone QR","📱 Publish & Scan QR":"📱 Publish & Scan QR","📂 My Work-In-Progress & Published Remotes":"📂 My Work-In-Progress & Published Remotes","Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.":"Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.","Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.":"Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.","✅ Ready for Phone / Tablet / Browser Fullscreen":"✅ Ready for Phone / Tablet / Browser Fullscreen","Direct Web Remote Link:":"Direct Web Remote Link:","📋 Copy":"📋 Copy","📱 Launch Fullscreen Web Remote Now":"📱 Launch Fullscreen Web Remote Now","✏️ Continue Editing":"✏️ Continue Editing","🚀 Publish":"🚀 Publish","📱 Open Remote":"📱 Open Remote","🔗 QR Code":"🔗 QR Code","Delete":"Delete","🎯 2. 3D Sandbox Mapper":"🎯 2. 3D Sandbox Mapper","⚡ 3. Real-World Mapper":"⚡ 3. Real-World Mapper","🏠 4. 3D Smart Home":"🏠 4. 3D Smart Home","⚙️ 5. Connection Settings":"⚙️ 5. Connection Settings","🔄 Sync Hub Remotes":"🔄 Sync Hub Remotes","↔ Standard Width":"↔ Standard Width","↔ Wide Width":"↔ Wide Width","1. Registered Remotes":"1. Registered Remotes","Loading configured remotes...":"Loading configured remotes...","Listening to Dual-Radio Hub...":"Listening to Dual-Radio Hub...","Remote Faceplate":"Remote Faceplate","Select a remote on the left":"Select a remote on the left","READY":"READY","Click any button, slice, or press physical remote...":"Click any button, slice, or press physical remote...","🔗 1. Link & Zone Route":"🔗 1. Link & Zone Route","🎛️ 2. Gestures & Segments":"🎛️ 2. Gestures & Segments","🖨️ 3. Stencil & 1:1 POD":"🖨️ 3. Stencil & 1:1 POD","← Back to Plugin Settings":"← Back to Plugin Settings","MiBoxer 3D Smart Home Showcase":"MiBoxer 3D Smart Home Showcase","Live RF + Virtual Sandbox":"Live RF + Virtual Sandbox","🧭 Guided Remote Builder":"🧭 Guided Remote Builder","🧩 Sample Catalog":"🧩 Sample Catalog","🔇 Voice Guide: OFF":"🔇 Voice Guide: OFF","🔊 Voice Guide: ON":"🔊 Voice Guide: ON","🌙 Dark":"🌙 Dark","☀️ Light":"☀️ Light","🏡 Overview":"🏡 Overview","🛋️ Rooms":"🛋️ Rooms","🚗 Garage & Mini":"🚗 Garage & Mini","🌿 Garden & Gate":"🌿 Garden & Gate","☀ Day":"☀ Day","🌅 Sunset":"🌅 Sunset","🌙 Night":"🌙 Night","🎵 Beat Chase":"🎵 Beat Chase","Use This Tab Instead":"Use This Tab Instead","3D Smart Home Is Already Open":"3D Smart Home Is Already Open","Close Duplicate Tab":"Close Duplicate Tab","🎛️ Try Remote":"🎛️ Try Remote","🧭 + Build":"🧭 + Build","📱 Phone QR":"📱 Phone QR","Ready — Drag any curved slider or tap any button!":"Ready — Drag any curved slider or tap any button!","▶ Demo It":"▶ Demo It","← Prev":"← Prev","Next Tip →":"Next Tip →","10 Stateful Smart Home Targets":"10 Stateful Smart Home Targets","↺ Reset House":"↺ Reset House","Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!":"Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!"},"patterns":[],"fragments":[]},"zh-CN":{"meta":{"language":"简体中文 (Simplified Chinese)","code":"zh-CN","direction":"ltr","note":"Mainland Mandarin localization using standard Shenzhen smart-home & MiBOXER hardware terminology."},"exact":{"Mi-Light Visual Remote & Panel Studio":"Mi-Light / MiBOXER 可视化遥控与面板定制工坊","1:1 finger-aligned reticles & peelable capacitive stencils (":"1:1 触控精准对齐标线与可粘贴电容面板贴膜（","🟢 Physical RF":"🟢 实体 2.4G 射频","🟠 Virtual UI":"🟠 虚拟界面操控","Live Dispatch":"实时指令下发","🧩 Sample Remotes & Stencils":"🧩 遥控器与贴膜样板库","🪄 Recommend Remote":"🪄 智能选型向导","🎨 Stencil Studio":"🎨 面板贴膜设计器","🔄 Sync Remotes":"🔄 同步遥控器","⏳ Syncing Hub…":"⏳ 正在同步网关…","Hub #/remotes ↗":"射频网关后台 ↗","🏠 3D Twin ↗":"🏠 3D 数字孪生 ↗","Loading registered remotes...":"正在加载已注册的遥控器...","🧭 What would you like to do today?":"🧭 今天您想体验哪项功能？","👋 What would you like to do today?":"👋 今天您想体验哪项功能？","(Bare Build Walkthrough, Templates, Device Mapping, POD Export)":"（空白面板定制、样板库、设备映射、1:1 印刷导出）","Pick a guided workflow below to jump straight in:":"选择下方任一向导工作流快速开始：","Show 6 Workflows ▾":"展开 6 项工作流 ▾","Hide Options ▴":"收起选项 ▴","Browse Sample Remotes & Stencils":"浏览原厂遥控器与定制贴膜样板","Recommend Remote for My Devices":"根据房间设备智能推荐遥控器","Build Remote from Bare Glass":"从空白玻璃面板从零设计","Map Buttons & Sliders to Devices":"将按键与滑块映射至智能设备","Guided Studio Showcase":"交互式功能导览演示","1:1 Print Sheet & Luminous POD":"1:1 打印校准页与夜光按需印刷 (POD)","Live 2.4 GHz RF vs Virtual Screen Reticles":"2.4 GHz 实体射频与虚拟触控实时对比","Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.":"触摸实体 MiBOXER 面板显示绿色光标 (RF)，屏幕点击/滑动显示橙色光标 (UI)，1:1 还原手指轨迹。","Real-World Peel-Back Custom Stencils":"1:1 定制贴膜掀角透视对比","Visual Button & Gesture Mapper (Zero YAML Required)":"可视化按键与多击手势映射（零 YAML 代码）","Physical Finger Position Calibration":"实体电容色环与滑块手指位置校准","1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON":"1:1 毫米级矢量 SVG、10mm 标尺打印与 POD 导出","Fullscreen Capacitive Stencil Studio":"全屏电容面板贴膜设计工坊","Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.":"自定义多分区房间图标、隐藏闲置按键，并配置 1–6 档循环与长按功能。","Open Stencil Studio":"打开贴膜设计器","◀ Prev":"◀ 上一步","Next ▶":"下一步 ▶","Pulse Live Demo":"演示实时触控","✕ Hide":"✕ 隐藏导览","Test 2x Double Tap":"测试 2x 双击","Highlight Calibration":"高亮校准面板","Download 1:1 SVG":"下载 1:1 SVG","1. Remotes & Stencils":"1. 遥控器与定制面板","🧩 All Samples":"🧩 全部样板","All":"全部","My Hub":"我的网关","✨ Samples":"✨ 精选样板","Capacitive Panel":"电容触控面板","Handheld RF":"手持射频遥控","Idle — press remote or drag faceplate":"待机中 — 请按实体遥控器或点击面板","Hardware Faceplate":"硬件面板交互舞台","Click or drag wheel, sliders, or stencil pads":"点击或拖动色环、滑块或定制按键","🟠 Ready":"🟠 就绪","🟢 RF Touch":"🟢 实体射频触控","🟠 Virtual Click":"🟠 虚拟屏幕点击","🟢 Paired Overlay":"🟢 已绑定贴膜","⇄ Bare":"⇄ 原厂面板","📱 Phone QR & Live 3D":"📱 手机二维码与 3D","🌙 Fullscreen + Glow":"🌙 全屏与夜光预览","📡 Bare Factory Hardware":"📡 查看原厂硬件","🩹 Peel Back Stencil":"🩹 掀开贴膜对比","Peel back custom stencil to see original remote underneath":"掀开定制贴膜一角，透视底部原厂遥控器","Click corner to peel back stencil":"点击边角掀开贴膜","Click corner to peel back custom stencil":"点击边角掀开定制贴膜","🎯 1. Button Mapper":"🎯 1. 按键与滑块映射","🔗 2. Hardware Link & Calibrate":"🔗 2. 实体配对与校准","🖨️ 3. Stencil & 1:1 Print / POD":"🖨️ 3. 面板设计与 1:1 打印","📄 4. YAML":"📄 4. YAML 配置","Click any pad, zone, or wheel slice on the center faceplate to select it.":"请点击中间面板上的任意按键、分区或色环分段进行选择。","Step A — Choose Gesture & Click ▶ Test to Simulate Live":"步骤 A — 选择触控手势并点击 ▶ 测试实时模拟","👆 Single Tap (1x)":"👆 单击 (1x)","👆 Single Tap (1×)":"👆 单击 (1×)","Instant press":"单次轻触立即触发","✌️ Double Tap (2x)":"✌️ 双击 (2x)","✌️ Double Tap (2×)":"✌️ 双击 (2×)","Quick 2-press":"快速连按两次","🤟 Triple Tap (3x)":"🤟 三连击 (3x)","🤟 Triple Tap (3×)":"🤟 三连击 (3×)","3-press scene":"连按三次触发场景","⏱️ Long Hold":"⏱️ 长按 (Hold)","Hold ~0.7s":"按住约 0.7 秒","▶ Test":"▶ 测试","Step B — Target Home Assistant Device & Action":"步骤 B — 选择目标 Home Assistant 设备与动作","💡 Lights":"💡 灯光","🌀 Fans":"🌀 风扇","❄️ Climate":"❄️ 空调/温控","🪟 Covers":"🪟 窗帘/车库门","🔌 Switches":"🔌 开关/插座","🎬 Scenes":"🎬 场景","▶ Test Device":"▶ 测试设备","🔄 Toggle":"🔄 切换开关","🟢 Turn ON":"🟢 开启","⚫ Turn OFF":"⚫ 关闭","⬆️ Open":"⬆️ 打开/升起","⬇️ Close":"⬇️ 关闭/降下","Toggle":"切换开关","Turn On":"开启","Turn Off":"关闭","Open Cover":"打开窗帘/门","Close Cover":"关闭窗帘/门","Optional automation label (auto-named if blank)":"可选自动化名称（留空则自动命名）","✨ Save Mapping to HA":"✨ 保存映射至 HA","💾 Save Mapping to HA":"💾 保存映射至 HA","🔗 Two-Way Physical Panel & Custom Stencil Pairing":"🔗 实体触控面板与定制贴膜双向绑定","Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.":"将定制贴膜与对应的原厂实体面板专属绑定，使 2.4 GHz 实体触摸同步驱动定制贴膜与掀角视图。","🎯 Physical Capacitive Wheel & Slider Calibration":"🎯 实体电容色环与滑块校准","Open Custom View →":"打开定制视图 →","Unlink":"解除绑定","+ New Stencil":"+ 新建贴膜","Link & Open":"绑定并打开","Reset":"重置","12 o'clock (Top)":"12 点钟方向（顶部）","3 o'clock (Right)":"3 点钟方向（右侧）","Left / Bottom End:":"左端 / 底端：","Right / Top End:":"右端 / 顶端：","Lock Left End →":"锁定左端 →","Save Right End ✓":"保存右端 ✓","Finish":"完成","Cancel":"取消","🖨️ Stencil Designer & 1:1 Millimeter Print / POD":"🖨️ 面板贴膜设计器与 1:1 毫米级按需印刷 (POD)","Design full custom stencils or export calibrated 1:1 vector decals.":"自由设计全定制面板贴膜，或导出精准校准的 1:1 毫米级矢量贴纸文件。","🎨 Launch Fullscreen Stencil Studio":"🎨 启动全屏面板贴膜设计器","🎨 Edit Stencil":"🎨 编辑贴膜","Overlay & Accessibility Theme":"面板贴膜与无障碍大字主题","Standard Overlay":"标准面板贴膜","High-Contrast Labels":"高对比度标识","Large-Print / Accessibility":"大字号 / 适老化无障碍模式","Print / Sticker Material":"贴膜 / 贴纸印刷材质","Peelable / Repositionable Matte Vinyl":"可反复揭贴哑光背胶膜","Permanent Matte Vinyl":"永久型哑光背胶膜","Laminated PET Decal":"覆膜耐磨 PET 面板贴","Die-Cut Stencil":"模切镂空面板贴膜","Quick Badge Target":"快捷角标目标键位","Quick Badge Icon & Text":"快捷图标与文字","None":"无","Set":"应用","⬇ Download 1:1 SVG":"⬇ 下载 1:1 SVG","⬇ Download 1:1 Stencil Cut SVG":"⬇ 下载 1:1 模切刀线 SVG","🖨️ Print Sheet (10mm Ruler)":"🖨️ 打印校准页（含 10mm 标尺）","📦 Download POD JSON":"📦 下载 POD 订单 JSON","📋 Copy POD JSON":"📋 复制 POD JSON","10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)":"10 mm × 10 mm 比例校验方框（裁切前请用直尺核对）","Optional Home Assistant Automation YAML (updates live from Tab 1):":"可选 Home Assistant 自动化 YAML（随标签页 1 实时更新）：","📋 Copy YAML":"📋 复制 YAML","📡 Fire Virtual Event":"📡 发送虚拟触发事件","🧩 Sample Remotes & Custom Stencil Lab":"🧩 原厂遥控器与 1:1 定制贴膜样板实验室","Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.":"在左侧选择任意 MiBOXER 原厂基础遥控器，直观对比原厂硬件外观与配套 1:1 毫米级定制面板贴膜。","✕ Close":"✕ 关闭","Close":"关闭","Sliders":"带滑块/旋钮","Zones":"多分区","starter":"基础模板","Factory Base Hardware":"原厂基础硬件","1 Starter Layout":"1 款基础布局模板","✏️ Design Preview":"✏️ 设计预览模式","🧪 Test Sample Interactive":"🧪 交互式样板测试","🎨 Customise & Save for POD":"🎨 深度定制并保存 (POD)","Selected on Stage":"当前舞台展示中","🧪 Test on Stage":"🧪 在舞台测试交互","🧪 Test":"🧪 测试","✏️ Customise & Save":"✏️ 定制并保存","⚖️ Side-by-Side Compare":"⚖️ 原厂与定制并排对比","🎨 Stencil Overlay":"🎨 仅看定制贴膜","+ 1:1 Stencil":"+ 1:1 定制贴膜","Sample stencil template":"定制面板贴膜样板","Default pad and zone layout ready for custom 1:1 mm stencil design":"默认触控键位与分区布局，可直接用于 1:1 毫米级面板定制","Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.":"点击按键、滑动触控条，或在右侧切换“原厂硬件 / 定制贴膜”对比视图。","1. Design Stencil":"1. 面板贴膜设计","2. Interactive Test":"2. 实时交互测试","✨ Glow All":"✨ 全部夜光","🎛️ Gestures & Segments":"🎛️ 手势与分段","Custom Remote Name:":"定制遥控器名称：","Custom Remote Name":"定制遥控器名称","🧩 Sample":"🧩 样板","🛠️ Work in Progress":"🛠️ 设计草稿","✅ In Production / Configured":"✅ 已投用 / 已配置","Map/Relay to Already Configured Remote:":"映射/转发至已配置的实体遥控器：","Direct (No Relay)":"直连（不转发）","🧼 Bare Panel":"🧼 清空为空白面板","Templates:":"快速模板：","Expand All":"全部展开","Collapse":"全部折叠","1. Segment Wheels & Bars (Buttons or Sliders)":"1. 触控环与滑块分段设置（按键或滑块）","2. Surface Theme & Print Palette":"2. 面板材质主题与印刷配色","Theme Preset":"面板配色预设","Glass":"玻璃底色","Keycap Fill":"按键填充","Cut/Border":"刀线/边框","Icon/Text Ink":"图标/文字油墨","Default Pad Style":"默认按键样式","Filled Keycap":"实心按键块","Crisp Dark Badge (Best on Graphics)":"深色高清徽章（适合图案背景）","Crisp Dark Badge (High Contrast)":"深色高清徽章（高对比度）","Solid White Badge (High Contrast)":"纯白高对比度徽章","Crisp Stencil Outline":"精细线框轮廓","Crisp Outline":"精细线框","Frameless Icon + Label":"无边框图标 + 文字","Icon + Label Only":"仅图标 + 文字","Mask / Blank Unused Slot":"遮蔽 / 留白未用按键","Background Colour":"背景颜色","Boundary Line Colour":"边框线颜色","🖼️ Custom Background Graphic":"🖼️ 自定义背景图案","🎨 Or pick a Built-In Accessible / Showcase Artwork…":"🎨 或选择内置精选 / 无障碍艺术底图…","Fit Mode":"底图适配方式","Cover (Fill Glass)":"铺满整块玻璃 (Cover)","Contain (Whole Image)":"完整显示图片 (Contain)","Stretch 1:1":"1:1 拉伸","Panel Header Title":"面板顶部标题","Default Stencil Font":"默认面板字体","Luminous Glow Ink":"锶铝酸盐夜光油墨 (Glow)","✨ Glow Everything":"✨ 全面板开启夜光","✕ Clear Glow":"✕ 清除夜光","🌙 Test in Dark":"🌙 暗室夜光预览","Outer Boundary":"外框轮廓线","Header / Title":"顶部标题","All Buttons, Wheel & Sliders":"所有按键、色环与滑块","Pure Monochrome / B&W Ink":"纯黑白单色印刷模式","Show Unused / Unconfigured Buttons":"显示未配置的闲置按键","Show Status LED Pinhole":"保留状态指示灯透光孔","📱 Mobile Fullscreen Test QR":"📱 手机全屏测试二维码","Continuous Touch Surface Selected":"已选中连续触控区域","⚡ Split as Variable Sliders":"⚡ 拆分为多段无级滑块","Split as Tap/Hold Buttons":"拆分为独立点按/长按按键","Slot Function & Touch Behaviour":"键位功能与触控行为","🔘 Tap":"🔘 点按","🔀 Toggle":"🔀 开关切换","🔢 Step Cycle":"🔢 多档循环","🎚️ X–Y% Slider":"🎚️ X–Y% 区间滑块","Main Label (Line 1)":"主标签（第 1 行）","Sub-Label (Line 2)":"副标签（第 2 行）","Label & Icon Colour":"文字与图标颜色","Icon Placement":"图标排版位置","⬅️ Left of Text":"⬅️ 文字左侧","➡️ Right of Text":"➡️ 文字右侧","⬆️ Above Text":"⬆️ 文字上方","⬇️ Below Text":"⬇️ 文字下方","🔤 Text Only (No Icon)":"🔤 仅文字（无图标）","Slot Font":"键位字体","Panel Default":"跟随面板默认","Size %":"字号缩放 %","Right / Far-End Secondary Icon (Dual Mode)":"右端 / 远端副图标（双图标模式）","Slot Visibility / Style":"键位显示样式","Button Icon Library":"智能家居图标库","Print 1:1 Stencil Sheet":"打印 1:1 面板校准页","Download POD Spec JSON":"下载 POD 生产规格 JSON","Save as New Copy":"另存为新副本","📝 Save WIP Draft":"📝 保存草稿","🚀 Publish & QR Code":"🚀 发布并生成二维码","✅ Save":"✅ 保存","🧭 Guided Smart Remote Selector & Auto-Builder":"🧭 智能遥控器选型与自动生成向导","Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!":"选择受控设备与安装场景 — 系统将自动匹配最佳 MiBOXER 原厂型号并生成专属贴膜与手机二维码！","Step 1 — What is this remote for?":"第 1 步 — 此遥控器用于控制什么？","🏠 Specific Room":"🏠 单个房间","⚡ Functional Group":"⚡ 功能设备组","🎛️ Custom Mix":"🎛️ 自由组合","Step 2 — How will this remote be placed & used?":"第 2 步 — 遥控器如何安装与使用？","🖼️ Wall Panel":"🖼️ 墙面触控面板","Entryway glass + POD stencil":"入户钢化玻璃 + 1:1 定制贴膜","🛋️ Sofa / Bedside":"🛋️ 沙发 / 床头随手控","Handheld or rotary puck":"手持遥控器或智能旋钮","📱 Phone QR Kiosk":"📱 手机扫码全屏控","Zero-hardware Wi-Fi remote":"零硬件局域网网页遥控","Pick a preset above or tick controls on the left to build your tailored remote!":"请在上方选择场景预设或在左侧勾选受控设备，立即生成定制遥控方案！","Clear":"清空","Wall Mounting":"墙面暗盒/磁吸安装","Sofa / Bedside Ergonomics":"客厅沙发 / 床头手持","Fullscreen Phone QR":"手机扫码全屏遥控","📱 Publish & Scan QR":"📱 发布并扫码使用","📂 My Work-In-Progress & Published Remotes":"📂 我的草稿箱与已发布网页遥控器","Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.":"继续编辑已保存的面板设计草稿，或一键生成局域网手机/平板全屏控制二维码！","Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.":"使用局域网内的手机、平板或墙面中控屏扫描二维码，即可全屏打开此定制遥控器（100% 本地运行）。","✅ Ready for Phone / Tablet / Browser Fullscreen":"✅ 已就绪：支持手机 / 平板 / 浏览器全屏遥控","Direct Web Remote Link:":"局域网直连网址：","📋 Copy":"📋 复制","📱 Launch Fullscreen Web Remote Now":"📱 立即全屏打开网页遥控器","✏️ Continue Editing":"✏️ 继续编辑","🚀 Publish":"🚀 发布","📱 Open Remote":"📱 打开遥控","🔗 QR Code":"🔗 二维码","Delete":"删除","🎯 2. 3D Sandbox Mapper":"🎯 2. 3D 沙盒映射器","⚡ 3. Real-World Mapper":"⚡ 3. 实体设备映射","🏠 4. 3D Smart Home":"🏠 4. 3D 智慧家庭","⚙️ 5. Connection Settings":"⚙️ 5. 连接与网关设置","🔄 Sync Hub Remotes":"🔄 同步网关遥控器","↔ Standard Width":"↔ 标准宽度","↔ Wide Width":"↔ 宽屏模式","1. Registered Remotes":"1. 已注册遥控器","Loading configured remotes...":"正在加载已配置的遥控器...","Listening to Dual-Radio Hub...":"正在监听双射频网关实时信号...","Remote Faceplate":"遥控器面板","Select a remote on the left":"请在左侧选择一个遥控器","READY":"就绪","Click any button, slice, or press physical remote...":"点击任意按键、分段，或按下实体遥控器...","🔗 1. Link & Zone Route":"🔗 1. 绑定与分区路由","🎛️ 2. Gestures & Segments":"🎛️ 2. 手势与分段","🖨️ 3. Stencil & 1:1 POD":"🖨️ 3. 贴膜与 1:1 印刷","← Back to Plugin Settings":"← 返回插件设置","MiBoxer 3D Smart Home Showcase":"MiBOXER 3D 全屋智能数字孪生演示厅","Live RF + Virtual Sandbox":"2.4G 实时射频 + 虚拟交互沙盒","🧭 Guided Remote Builder":"🧭 智能遥控选型向导","🧩 Sample Catalog":"🧩 原厂与贴膜样板库","🔇 Voice Guide: OFF":"🔇 语音导览：关","🔊 Voice Guide: ON":"🔊 语音导览：开","🌙 Dark":"🌙 深色","☀️ Light":"☀️ 浅色","🏡 Overview":"🏡 全屋总览","🛋️ Rooms":"🛋️ 室内房间","🚗 Garage & Mini":"🚗 车库与爱车","🌿 Garden & Gate":"🌿 庭院与大门","☀ Day":"☀ 日间模式","🌅 Sunset":"🌅 日落氛围","🌙 Night":"🌙 夜间模式","🎵 Beat Chase":"🎵 音乐律动","Use This Tab Instead":"在此标签页接管显示","3D Smart Home Is Already Open":"3D 智慧家庭已在其他标签页打开","Close Duplicate Tab":"关闭重复标签页","🎛️ Try Remote":"🎛️ 试用遥控","🧭 + Build":"🧭 + 定制","📱 Phone QR":"📱 手机扫码","Ready — Drag any curved slider or tap any button!":"就绪 — 请拖动任意弧形滑块或点击按键！","▶ Demo It":"▶ 自动演示","← Prev":"← 上一条","Next Tip →":"下一条 →","10 Stateful Smart Home Targets":"10 个实时状态同步的全屋智能设备","↺ Reset House":"↺ 重置全屋状态","Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!":"拖动旋转视角 • 滚轮缩放 • 可直接点击 3D 设备或遥控器按键！"},"patterns":[["^(?:\\uD83E\\uDDED\\s*)?GUIDED PATH\\s+(\\d+)\\s+OF\\s+(\\d+)$","🧭 功能导览 第 $1 / $2 步"],["^Synced\\s+(\\d+)\\s+remote\\(s\\)\\s+via\\s+([^\\u2014-]+)[\\u2014-]\\s*drag faceplate or click\\s*(.*)$","已通过 $2 同步 $1 个遥控器 — 可直接操作面板或点击“🎯 实体手指位置校准”！"],["^\\u21B3\\s*Linked Overlay\\s*(?:\\u2192|->)\\s*(.+)$","↳ 已绑定定制贴膜 → $1"],["^\\u21B3\\s*Stencil for\\s+(.+)$","↳ 适配 $1 的贴膜"],["^(?:\\uD83D\\uDCE1\\s*)?Base Hardware\\s*\\((\\d+)\\s+Linked Stencils?\\)$","📡 原厂硬件（已关联 $1 款贴膜）"],["^Trigger event:\\s*(.+)$","触发事件：$1"],["^Peel Back\\s+(.+)\\s+\\((\\d+%)\\)$","掀开 $1 贴膜 ($2)"],["^Peel Back Stencil\\s*\\((\\d+%)\\)$","掀开贴膜 ($1)"],["^Tip\\s+(\\d+)\\s+of\\s+(\\d+)$","演示提示 $1 / $2"],["^1\\. Factory Base Remotes \\((\\d+)\\)$","1. MiBOXER 原厂基础遥控器 ($1)"],["^1\\. Base Remotes \\((\\d+)\\)$","1. 原厂基础遥控器 ($1)"],["^(\\d+) stencils?$","$1 款贴膜"],["^(\\d+) Linked Stencil Samples?$","已关联 $1 款定制贴膜样板"],["^2\\. Custom Stencil Samples Linked to ([A-Za-z0-9_-]+) \\((\\d+)\\)$","2. 适配 $1 的 1:1 定制面板贴膜样板 ($2)"],["^Click a sample card to compare it side-by-side against the factory\\s*([A-Za-z0-9_-]+)\\s*below$","点击任意样板卡片，在下方舞台与原厂 $1 硬件进行 1:1 并排对比"],["^Fits Base: (.+)$","适配原厂型号：$1"],["^🏭 Factory Base \\((.+)\\)$","🏭 仅看原厂硬件 ($1)"],["^Factory Base: (.+)$","原厂硬件：$1"],["^Interactive Stencil: (.+)$","交互式定制贴膜：$1"],["^Unskinned Factory Hardware — (.+)$","未贴膜原厂硬件 — $1"],["^3\\. Interactive Sample Stage \\((Interactive Test Active|Template Preview)\\) — (.+)$","3. 交互式样板测试舞台（$1）— $2"],["^Capacitive Panel Facia & Stencil Studio — (.+)$","电容触控面板与 1:1 贴膜设计工坊 — $1"],["^(\\d+) × (\\d+) mm Glass Stencil • Segment sliders into multi-function device pads & standardised room icons$","$1 × $2 mm 钢化玻璃面板贴膜 • 支持将滑块/色环分段为多设备按键与标准房间图标"],["^3\\. Selected Slot:$","3. 当前选中触控位："],["^📝 Work-In-Progress Drafts \\((\\d+)\\)$","📝 设计草稿箱 ($1)"],["^🚀 Published Live Web Remotes \\((\\d+)\\)$","🚀 已发布的局域网网页遥控器 ($1)"],["^🚀 Published Live Web Remote — (.+)$","🚀 已发布网页遥控器 — $1"],["^Step 3 — Controls Included \\((\\d+)\\)$","第 3 步 — 已包含的受控功能 ($1)"],["^Step 4 — Tailored Remote Recommendations for \"(.+)\"$","第 4 步 — “$1” 专属遥控器推荐方案"],["^✅ Synced \\((\\d+)\\)!$","✅ 已同步 ($1)！"],["^💡 Interactive Tour \\((\\d+)\\)$","💡 交互式导览 ($1)"],["^Pop Out Fullscreen 3D \\(:(\\d+)\\) ↗$","弹出全屏 3D 数字孪生 (:$1) ↗"],["^(?:\\uD83C\\uDF9B\\uFE0F?\\s*)?1\\. Remotes \\((.*)\\)$","🎛️ 1. 遥控器 ($1)"],["^Switched to (.+)$","已切换至 $1"],["^Selected \"(.+)\" for (.+)$","已为 $2 选择“$1”"],["^Testing \"(.+)\" — tap buttons, cycle steps, or scrub sliders\\.$","正在测试“$1” — 可点击按键、循环档位或拖动滑块。"],["^Inspected slot \"(.+)\" on (.+) — click \"Customise & Save for POD\" to edit & save\\.$","已查看 $2 的“$1”键位 — 点击“深度定制并保存 (POD)”可编辑保存。"]],"fragments":[["Calibrate Physical Finger Position!","校准实体手指触控位置！"],["Interactive Test Active","实时交互测试中"],["Template Preview","模板静态预览"],["Sliders & Segments","滑块与分段触控"],["Zone Keys","分区按键"],["Tap / Toggle / Step","点按 / 开关 / 多档循环"],["Capabilities:","硬件触控能力："],["All custom stencils below fit 1:1 over the physical","下方所有定制贴膜均 1:1 精准贴合实体"],["hardware shown on the left.","左侧所示的原厂硬件。"],["Main 8-Zone Remote","主控 8 分区遥控器"],["8-Zone RGB+CCT Handheld","8 分区 RGB+CCT 手持遥控"],["Wall Panel","墙面触控面板"],["Smart Panel (White)","智能触控面板（白色）"],["Smart Panel (Black)","智能触控面板（黑色）"],["Panel (White)","触控面板（白色）"],["Panel (Black)","触控面板（黑色）"],["4-Bar Panel","四联条形面板"],["US Panel (RGB+CCT)","美规面板 (RGB+CCT)"],["US Panel (CCT)","美规面板 (色温)"],["US Panel (Dimmer)","美规面板 (调光)"],["Italian Panel","意规三模块面板"],["(White/Lime)","（白/青柠色）"],["(White)","（白色）"],["(Black)","（黑色）"],["Matte Black","哑光黑"],["RGB+CCT LED Knob","RGB+CCT 智能旋钮面板"],["6-Zone+Scenes","6分区+场景遥控器"],["1:1 Scale","1:1 真实比例"],["[Showcase]","[示范]"],["[Sample]","[样板]"],["[Virtual]","[虚拟]"],["Whole-Home Smart Dial","全屋智能旋钮"],["Accessible Care & Easy-Living Dial","适老化无障碍大图标旋钮"],["Dual-Petal Sunflower Whole-Home Ring","向日葵双层花瓣全屋控制环"],["Z1 Living Curtains","Z1 客厅电动窗帘"],["Z2 Study Blinds & Window","Z2 书房百叶帘与窗户"],["Z3 Bedroom Split AC","Z3 卧室分体空调"],["Z4 Lounge Ceiling Fan","Z4 客厅吊扇"],["Z5 Hall Hydronic Radiator","Z5 门厅暖气片"],["Z6 Garage Sectional Door","Z6 车库卷帘门"],["Z7 Front Sliding Gate","Z7 庭院平移大门"],["Z8 Garden Lawn Sprinklers","Z8 花园草坪喷灌"],["Driveway Bollard Lights","车道庭院柱灯"],["Zone ","分区 "]]}});
+})(typeof window !== "undefined" ? window : globalThis, {"en":{"meta":{"language":"English","code":"en","direction":"ltr","note":"Master English UI strings for Mi-Light / MiBOXER Remote & Panel Studio. Code comments and identifiers remain in English."},"exact":{"Mi-Light Visual Remote & Panel Studio":"Mi-Light Visual Remote & Panel Studio","1:1 finger-aligned reticles & peelable capacitive stencils (":"1:1 finger-aligned reticles & peelable capacitive stencils (","🟢 Physical RF":"🟢 Physical RF","🟠 Virtual UI":"🟠 Virtual UI","Live Dispatch":"Live Dispatch","🧩 Sample Remotes & Stencils":"🧩 Sample Remotes & Stencils","🪄 Recommend Remote":"🪄 Recommend Remote","🩺 Remote Doctor":"🩺 Remote Doctor","REMOTE DOCTOR":"REMOTE DOCTOR","🎨 Stencil Studio":"🎨 Stencil Studio","🔄 Sync Remotes":"🔄 Sync Remotes","⏳ Syncing Hub…":"⏳ Syncing Hub…","Hub #/remotes ↗":"Hub #/remotes ↗","🏠 3D Twin ↗":"🏠 3D Twin ↗","Loading registered remotes...":"Loading registered remotes...","🧭 What would you like to do today?":"🧭 What would you like to do today?","👋 What would you like to do today?":"👋 What would you like to do today?","(Bare Build Walkthrough, Templates, Device Mapping, POD Export)":"(Bare Build Walkthrough, Templates, Device Mapping, POD Export)","Pick a guided workflow below to jump straight in:":"Pick a guided workflow below to jump straight in:","Show 6 Workflows ▾":"Show 6 Workflows ▾","Hide Options ▴":"Hide Options ▴","Browse Sample Remotes & Stencils":"Browse Sample Remotes & Stencils","Recommend Remote for My Devices":"Recommend Remote for My Devices","Build Remote from Bare Glass":"Build Remote from Bare Glass","Map Buttons & Sliders to Devices":"Map Buttons & Sliders to Devices","Guided Studio Showcase":"Guided Studio Showcase","1:1 Print Sheet & Luminous POD":"1:1 Print Sheet & Luminous POD","Live 2.4 GHz RF vs Virtual Screen Reticles":"Live 2.4 GHz RF vs Virtual Screen Reticles","Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.":"Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.","Real-World Peel-Back Custom Stencils":"Real-World Peel-Back Custom Stencils","Visual Button & Gesture Mapper (Zero YAML Required)":"Visual Button & Gesture Mapper (Zero YAML Required)","Physical Finger Position Calibration":"Physical Finger Position Calibration","1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON":"1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON","Fullscreen Capacitive Stencil Studio":"Fullscreen Capacitive Stencil Studio","Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.":"Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.","Open Stencil Studio":"Open Stencil Studio","◀ Prev":"◀ Prev","Next ▶":"Next ▶","Pulse Live Demo":"Pulse Live Demo","✕ Hide":"✕ Hide","Test 2x Double Tap":"Test 2x Double Tap","Highlight Calibration":"Highlight Calibration","Download 1:1 SVG":"Download 1:1 SVG","1. Remotes & Stencils":"1. Remotes & Stencils","🧩 All Samples":"🧩 All Samples","All":"All","My Hub":"My Hub","✨ Samples":"✨ Samples","Capacitive Panel":"Capacitive Panel","Handheld RF":"Handheld RF","Idle — press remote or drag faceplate":"Idle — press remote or drag faceplate","Hardware Faceplate":"Hardware Faceplate","Click or drag wheel, sliders, or stencil pads":"Click or drag wheel, sliders, or stencil pads","🟠 Ready":"🟠 Ready","🟢 RF Touch":"🟢 RF Touch","🟠 Virtual Click":"🟠 Virtual Click","🟢 Paired Overlay":"🟢 Paired Overlay","⇄ Bare":"⇄ Bare","📱 Phone QR & Live 3D":"📱 Phone QR & Live 3D","🌙 Fullscreen + Glow":"🌙 Fullscreen + Glow","📡 Bare Factory Hardware":"📡 Bare Factory Hardware","🩹 Peel Back Stencil":"🩹 Peel Back Stencil","Peel back custom stencil to see original remote underneath":"Peel back custom stencil to see original remote underneath","Click corner to peel back stencil":"Click corner to peel back stencil","Click corner to peel back custom stencil":"Click corner to peel back custom stencil","🎯 1. Button Mapper":"🎯 1. Button Mapper","🔗 2. Hardware Link & Calibrate":"🔗 2. Hardware Link & Calibrate","🖨️ 3. Stencil & 1:1 Print / POD":"🖨️ 3. Stencil & 1:1 Print / POD","📄 4. YAML":"📄 4. YAML","Click any pad, zone, or wheel slice on the center faceplate to select it.":"Click any pad, zone, or wheel slice on the center faceplate to select it.","Step A — Choose Gesture & Click ▶ Test to Simulate Live":"Step A — Choose Gesture & Click ▶ Test to Simulate Live","👆 Single Tap (1x)":"👆 Single Tap (1x)","👆 Single Tap (1×)":"👆 Single Tap (1×)","Instant press":"Instant press","✌️ Double Tap (2x)":"✌️ Double Tap (2x)","✌️ Double Tap (2×)":"✌️ Double Tap (2×)","Quick 2-press":"Quick 2-press","🤟 Triple Tap (3x)":"🤟 Triple Tap (3x)","🤟 Triple Tap (3×)":"🤟 Triple Tap (3×)","3-press scene":"3-press scene","⏱️ Long Hold":"⏱️ Long Hold","Hold ~0.7s":"Hold ~0.7s","▶ Test":"▶ Test","Step B — Target Home Assistant Device & Action":"Step B — Target Home Assistant Device & Action","💡 Lights":"💡 Lights","🌀 Fans":"🌀 Fans","❄️ Climate":"❄️ Climate","🪟 Covers":"🪟 Covers","🔌 Switches":"🔌 Switches","🎬 Scenes":"🎬 Scenes","▶ Test Device":"▶ Test Device","🔄 Toggle":"🔄 Toggle","🟢 Turn ON":"🟢 Turn ON","⚫ Turn OFF":"⚫ Turn OFF","⬆️ Open":"⬆️ Open","⬇️ Close":"⬇️ Close","Toggle":"Toggle","Turn On":"Turn On","Turn Off":"Turn Off","Open Cover":"Open Cover","Close Cover":"Close Cover","Optional automation label (auto-named if blank)":"Optional automation label (auto-named if blank)","✨ Save Mapping to HA":"✨ Save Mapping to HA","💾 Save Mapping to HA":"💾 Save Mapping to HA","🔗 Two-Way Physical Panel & Custom Stencil Pairing":"🔗 Two-Way Physical Panel & Custom Stencil Pairing","Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.":"Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.","🎯 Physical Capacitive Wheel & Slider Calibration":"🎯 Physical Capacitive Wheel & Slider Calibration","Open Custom View →":"Open Custom View →","Unlink":"Unlink","+ New Stencil":"+ New Stencil","Link & Open":"Link & Open","Reset":"Reset","12 o'clock (Top)":"12 o'clock (Top)","3 o'clock (Right)":"3 o'clock (Right)","Left / Bottom End:":"Left / Bottom End:","Right / Top End:":"Right / Top End:","Lock Left End →":"Lock Left End →","Save Right End ✓":"Save Right End ✓","Finish":"Finish","Cancel":"Cancel","🖨️ Stencil Designer & 1:1 Millimeter Print / POD":"🖨️ Stencil Designer & 1:1 Millimeter Print / POD","Design full custom stencils or export calibrated 1:1 vector decals.":"Design full custom stencils or export calibrated 1:1 vector decals.","🎨 Launch Fullscreen Stencil Studio":"🎨 Launch Fullscreen Stencil Studio","🎨 Edit Stencil":"🎨 Edit Stencil","Overlay & Accessibility Theme":"Overlay & Accessibility Theme","Standard Overlay":"Standard Overlay","High-Contrast Labels":"High-Contrast Labels","Large-Print / Accessibility":"Large-Print / Accessibility","Print / Sticker Material":"Print / Sticker Material","Peelable / Repositionable Matte Vinyl":"Peelable / Repositionable Matte Vinyl","Permanent Matte Vinyl":"Permanent Matte Vinyl","Laminated PET Decal":"Laminated PET Decal","Die-Cut Stencil":"Die-Cut Stencil","Quick Badge Target":"Quick Badge Target","Quick Badge Icon & Text":"Quick Badge Icon & Text","None":"None","Set":"Set","⬇ Download 1:1 SVG":"⬇ Download 1:1 SVG","⬇ Download 1:1 Stencil Cut SVG":"⬇ Download 1:1 Stencil Cut SVG","🖨️ Print Sheet (10mm Ruler)":"🖨️ Print Sheet (10mm Ruler)","📦 Download POD JSON":"📦 Download POD JSON","📋 Copy POD JSON":"📋 Copy POD JSON","10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)":"10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)","Optional Home Assistant Automation YAML (updates live from Tab 1):":"Optional Home Assistant Automation YAML (updates live from Tab 1):","📋 Copy YAML":"📋 Copy YAML","📡 Fire Virtual Event":"📡 Fire Virtual Event","🧩 Sample Remotes & Custom Stencil Lab":"🧩 Sample Remotes & Custom Stencil Lab","Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.":"Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.","✕ Close":"✕ Close","Close":"Close","Sliders":"Sliders","Zones":"Zones","starter":"starter","Factory Base Hardware":"Factory Base Hardware","1 Starter Layout":"1 Starter Layout","✏️ Design Preview":"✏️ Design Preview","🧪 Test Sample Interactive":"🧪 Test Sample Interactive","🎨 Customise & Save for POD":"🎨 Customise & Save for POD","Selected on Stage":"Selected on Stage","🧪 Test on Stage":"🧪 Test on Stage","🧪 Test":"🧪 Test","✏️ Customise & Save":"✏️ Customise & Save","⚖️ Side-by-Side Compare":"⚖️ Side-by-Side Compare","🎨 Stencil Overlay":"🎨 Stencil Overlay","+ 1:1 Stencil":"+ 1:1 Stencil","Sample stencil template":"Sample stencil template","Default pad and zone layout ready for custom 1:1 mm stencil design":"Default pad and zone layout ready for custom 1:1 mm stencil design","Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.":"Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.","1. Design Stencil":"1. Design Stencil","2. Interactive Test":"2. Interactive Test","✨ Glow All":"✨ Glow All","🎛️ Gestures & Segments":"🎛️ Gestures & Segments","Custom Remote Name:":"Custom Remote Name:","Custom Remote Name":"Custom Remote Name","🧩 Sample":"🧩 Sample","🛠️ Work in Progress":"🛠️ Work in Progress","✅ In Production / Configured":"✅ In Production / Configured","Map/Relay to Already Configured Remote:":"Map/Relay to Already Configured Remote:","Direct (No Relay)":"Direct (No Relay)","🧼 Bare Panel":"🧼 Bare Panel","Templates:":"Templates:","Expand All":"Expand All","Collapse":"Collapse","1. Segment Wheels & Bars (Buttons or Sliders)":"1. Segment Wheels & Bars (Buttons or Sliders)","2. Surface Theme & Print Palette":"2. Surface Theme & Print Palette","Theme Preset":"Theme Preset","Glass":"Glass","Keycap Fill":"Keycap Fill","Cut/Border":"Cut/Border","Icon/Text Ink":"Icon/Text Ink","Default Pad Style":"Default Pad Style","Filled Keycap":"Filled Keycap","Crisp Dark Badge (Best on Graphics)":"Crisp Dark Badge (Best on Graphics)","Crisp Dark Badge (High Contrast)":"Crisp Dark Badge (High Contrast)","Solid White Badge (High Contrast)":"Solid White Badge (High Contrast)","Crisp Stencil Outline":"Crisp Stencil Outline","Crisp Outline":"Crisp Outline","Frameless Icon + Label":"Frameless Icon + Label","Icon + Label Only":"Icon + Label Only","Mask / Blank Unused Slot":"Mask / Blank Unused Slot","Background Colour":"Background Colour","Boundary Line Colour":"Boundary Line Colour","🖼️ Custom Background Graphic":"🖼️ Custom Background Graphic","🎨 Or pick a Built-In Accessible / Showcase Artwork…":"🎨 Or pick a Built-In Accessible / Showcase Artwork…","Fit Mode":"Fit Mode","Cover (Fill Glass)":"Cover (Fill Glass)","Contain (Whole Image)":"Contain (Whole Image)","Stretch 1:1":"Stretch 1:1","Panel Header Title":"Panel Header Title","Default Stencil Font":"Default Stencil Font","Luminous Glow Ink":"Luminous Glow Ink","✨ Glow Everything":"✨ Glow Everything","✕ Clear Glow":"✕ Clear Glow","🌙 Test in Dark":"🌙 Test in Dark","Outer Boundary":"Outer Boundary","Header / Title":"Header / Title","All Buttons, Wheel & Sliders":"All Buttons, Wheel & Sliders","Pure Monochrome / B&W Ink":"Pure Monochrome / B&W Ink","Show Unused / Unconfigured Buttons":"Show Unused / Unconfigured Buttons","Show Status LED Pinhole":"Show Status LED Pinhole","📱 Mobile Fullscreen Test QR":"📱 Mobile Fullscreen Test QR","Continuous Touch Surface Selected":"Continuous Touch Surface Selected","⚡ Split as Variable Sliders":"⚡ Split as Variable Sliders","Split as Tap/Hold Buttons":"Split as Tap/Hold Buttons","Slot Function & Touch Behaviour":"Slot Function & Touch Behaviour","🔘 Tap":"🔘 Tap","🔀 Toggle":"🔀 Toggle","🔢 Step Cycle":"🔢 Step Cycle","🎚️ X–Y% Slider":"🎚️ X–Y% Slider","Main Label (Line 1)":"Main Label (Line 1)","Sub-Label (Line 2)":"Sub-Label (Line 2)","Label & Icon Colour":"Label & Icon Colour","Icon Placement":"Icon Placement","⬅️ Left of Text":"⬅️ Left of Text","➡️ Right of Text":"➡️ Right of Text","⬆️ Above Text":"⬆️ Above Text","⬇️ Below Text":"⬇️ Below Text","🔤 Text Only (No Icon)":"🔤 Text Only (No Icon)","Slot Font":"Slot Font","Panel Default":"Panel Default","Size %":"Size %","Right / Far-End Secondary Icon (Dual Mode)":"Right / Far-End Secondary Icon (Dual Mode)","Slot Visibility / Style":"Slot Visibility / Style","Button Icon Library":"Button Icon Library","Print 1:1 Stencil Sheet":"Print 1:1 Stencil Sheet","Download POD Spec JSON":"Download POD Spec JSON","Save as New Copy":"Save as New Copy","📝 Save WIP Draft":"📝 Save WIP Draft","🚀 Publish & QR Code":"🚀 Publish & QR Code","✅ Save":"✅ Save","🧭 Guided Smart Remote Selector & Auto-Builder":"🧭 Guided Smart Remote Selector & Auto-Builder","Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!":"Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!","Step 1 — What is this remote for?":"Step 1 — What is this remote for?","🏠 Specific Room":"🏠 Specific Room","⚡ Functional Group":"⚡ Functional Group","🎛️ Custom Mix":"🎛️ Custom Mix","Step 2 — How will this remote be placed & used?":"Step 2 — How will this remote be placed & used?","🖼️ Wall Panel":"🖼️ Wall Panel","Entryway glass + POD stencil":"Entryway glass + POD stencil","🛋️ Sofa / Bedside":"🛋️ Sofa / Bedside","Handheld or rotary puck":"Handheld or rotary puck","📱 Phone QR Kiosk":"📱 Phone QR Kiosk","Zero-hardware Wi-Fi remote":"Zero-hardware Wi-Fi remote","Pick a preset above or tick controls on the left to build your tailored remote!":"Pick a preset above or tick controls on the left to build your tailored remote!","Clear":"Clear","Wall Mounting":"Wall Mounting","Sofa / Bedside Ergonomics":"Sofa / Bedside Ergonomics","Fullscreen Phone QR":"Fullscreen Phone QR","📱 Publish & Scan QR":"📱 Publish & Scan QR","📂 My Work-In-Progress & Published Remotes":"📂 My Work-In-Progress & Published Remotes","Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.":"Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.","Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.":"Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.","✅ Ready for Phone / Tablet / Browser Fullscreen":"✅ Ready for Phone / Tablet / Browser Fullscreen","Direct Web Remote Link:":"Direct Web Remote Link:","📋 Copy":"📋 Copy","📱 Launch Fullscreen Web Remote Now":"📱 Launch Fullscreen Web Remote Now","✏️ Continue Editing":"✏️ Continue Editing","🚀 Publish":"🚀 Publish","📱 Open Remote":"📱 Open Remote","🔗 QR Code":"🔗 QR Code","Delete":"Delete","🎯 2. 3D Sandbox Mapper":"🎯 2. 3D Sandbox Mapper","⚡ 3. Real-World Mapper":"⚡ 3. Real-World Mapper","🏠 4. 3D Smart Home":"🏠 4. 3D Smart Home","⚙️ 5. Connection Settings":"⚙️ 5. Connection Settings","🔄 Sync Hub Remotes":"🔄 Sync Hub Remotes","↔ Standard Width":"↔ Standard Width","↔ Wide Width":"↔ Wide Width","1. Registered Remotes":"1. Registered Remotes","Loading configured remotes...":"Loading configured remotes...","Listening to Dual-Radio Hub...":"Listening to Dual-Radio Hub...","Remote Faceplate":"Remote Faceplate","Select a remote on the left":"Select a remote on the left","READY":"READY","Click any button, slice, or press physical remote...":"Click any button, slice, or press physical remote...","🔗 1. Link & Zone Route":"🔗 1. Link & Zone Route","🎛️ 2. Gestures & Segments":"🎛️ 2. Gestures & Segments","🖨️ 3. Stencil & 1:1 POD":"🖨️ 3. Stencil & 1:1 POD","← Back to Plugin Settings":"← Back to Plugin Settings","MiBoxer 3D Smart Home Showcase":"MiBoxer 3D Smart Home Showcase","Live RF + Virtual Sandbox":"Live RF + Virtual Sandbox","🧭 Guided Remote Builder":"🧭 Guided Remote Builder","🧩 Sample Catalog":"🧩 Sample Catalog","🔇 Voice Guide: OFF":"🔇 Voice Guide: OFF","🔊 Voice Guide: ON":"🔊 Voice Guide: ON","🌙 Dark":"🌙 Dark","☀️ Light":"☀️ Light","🏡 Overview":"🏡 Overview","🛋️ Rooms":"🛋️ Rooms","🚗 Garage & Mini":"🚗 Garage & Mini","🌿 Garden & Gate":"🌿 Garden & Gate","☀ Day":"☀ Day","🌅 Sunset":"🌅 Sunset","🌙 Night":"🌙 Night","🎵 Beat Chase":"🎵 Beat Chase","Use This Tab Instead":"Use This Tab Instead","3D Smart Home Is Already Open":"3D Smart Home Is Already Open","Close Duplicate Tab":"Close Duplicate Tab","🎛️ Try Remote":"🎛️ Try Remote","🧭 + Build":"🧭 + Build","📱 Phone QR":"📱 Phone QR","Ready — Drag any curved slider or tap any button!":"Ready — Drag any curved slider or tap any button!","▶ Demo It":"▶ Demo It","← Prev":"← Prev","Next Tip →":"Next Tip →","10 Stateful Smart Home Targets":"10 Stateful Smart Home Targets","↺ Reset House":"↺ Reset House","Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!":"Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!"},"patterns":[],"fragments":[]},"zh-CN":{"meta":{"language":"简体中文 (Simplified Chinese)","code":"zh-CN","direction":"ltr","note":"Mainland Mandarin localization using standard Shenzhen smart-home & MiBOXER hardware terminology."},"exact":{"Mi-Light Visual Remote & Panel Studio":"Mi-Light / MiBOXER 可视化遥控与面板定制工坊","1:1 finger-aligned reticles & peelable capacitive stencils (":"1:1 触控精准对齐标线与可粘贴电容面板贴膜（","🟢 Physical RF":"🟢 实体 2.4G 射频","🟠 Virtual UI":"🟠 虚拟界面操控","Live Dispatch":"实时指令下发","🧩 Sample Remotes & Stencils":"🧩 遥控器与贴膜样板库","🪄 Recommend Remote":"🪄 智能选型向导","🩺 Remote Doctor":"🩺 遥控器诊断","REMOTE DOCTOR":"遥控器诊断","🎨 Stencil Studio":"🎨 面板贴膜设计器","🔄 Sync Remotes":"🔄 同步遥控器","⏳ Syncing Hub…":"⏳ 正在同步网关…","Hub #/remotes ↗":"射频网关后台 ↗","🏠 3D Twin ↗":"🏠 3D 数字孪生 ↗","Loading registered remotes...":"正在加载已注册的遥控器...","🧭 What would you like to do today?":"🧭 今天您想体验哪项功能？","👋 What would you like to do today?":"👋 今天您想体验哪项功能？","(Bare Build Walkthrough, Templates, Device Mapping, POD Export)":"（空白面板定制、样板库、设备映射、1:1 印刷导出）","Pick a guided workflow below to jump straight in:":"选择下方任一向导工作流快速开始：","Show 6 Workflows ▾":"展开 6 项工作流 ▾","Hide Options ▴":"收起选项 ▴","Browse Sample Remotes & Stencils":"浏览原厂遥控器与定制贴膜样板","Recommend Remote for My Devices":"根据房间设备智能推荐遥控器","Build Remote from Bare Glass":"从空白玻璃面板从零设计","Map Buttons & Sliders to Devices":"将按键与滑块映射至智能设备","Guided Studio Showcase":"交互式功能导览演示","1:1 Print Sheet & Luminous POD":"1:1 打印校准页与夜光按需印刷 (POD)","Live 2.4 GHz RF vs Virtual Screen Reticles":"2.4 GHz 实体射频与虚拟触控实时对比","Physical MiBoxer wall-panel touches glow Green (RF) while screen clicks/drags glow Amber (UI) with 1:1 finger tracking.":"触摸实体 MiBOXER 面板显示绿色光标 (RF)，屏幕点击/滑动显示橙色光标 (UI)，1:1 还原手指轨迹。","Real-World Peel-Back Custom Stencils":"1:1 定制贴膜掀角透视对比","Visual Button & Gesture Mapper (Zero YAML Required)":"可视化按键与多击手势映射（零 YAML 代码）","Physical Finger Position Calibration":"实体电容色环与滑块手指位置校准","1:1 Millimeter SVG, 10 mm Ruler Print & POD JSON":"1:1 毫米级矢量 SVG、10mm 标尺打印与 POD 导出","Fullscreen Capacitive Stencil Studio":"全屏电容面板贴膜设计工坊","Design custom multi-zone room icons, mask unused buttons, and configure Step-Cycle (1 to 6) + Long-Hold pads.":"自定义多分区房间图标、隐藏闲置按键，并配置 1–6 档循环与长按功能。","Open Stencil Studio":"打开贴膜设计器","◀ Prev":"◀ 上一步","Next ▶":"下一步 ▶","Pulse Live Demo":"演示实时触控","✕ Hide":"✕ 隐藏导览","Test 2x Double Tap":"测试 2x 双击","Highlight Calibration":"高亮校准面板","Download 1:1 SVG":"下载 1:1 SVG","1. Remotes & Stencils":"1. 遥控器与定制面板","🧩 All Samples":"🧩 全部样板","All":"全部","My Hub":"我的网关","✨ Samples":"✨ 精选样板","Capacitive Panel":"电容触控面板","Handheld RF":"手持射频遥控","Idle — press remote or drag faceplate":"待机中 — 请按实体遥控器或点击面板","Hardware Faceplate":"硬件面板交互舞台","Click or drag wheel, sliders, or stencil pads":"点击或拖动色环、滑块或定制按键","🟠 Ready":"🟠 就绪","🟢 RF Touch":"🟢 实体射频触控","🟠 Virtual Click":"🟠 虚拟屏幕点击","🟢 Paired Overlay":"🟢 已绑定贴膜","⇄ Bare":"⇄ 原厂面板","📱 Phone QR & Live 3D":"📱 手机二维码与 3D","🌙 Fullscreen + Glow":"🌙 全屏与夜光预览","📡 Bare Factory Hardware":"📡 查看原厂硬件","🩹 Peel Back Stencil":"🩹 掀开贴膜对比","Peel back custom stencil to see original remote underneath":"掀开定制贴膜一角，透视底部原厂遥控器","Click corner to peel back stencil":"点击边角掀开贴膜","Click corner to peel back custom stencil":"点击边角掀开定制贴膜","🎯 1. Button Mapper":"🎯 1. 按键与滑块映射","🔗 2. Hardware Link & Calibrate":"🔗 2. 实体配对与校准","🖨️ 3. Stencil & 1:1 Print / POD":"🖨️ 3. 面板设计与 1:1 打印","📄 4. YAML":"📄 4. YAML 配置","Click any pad, zone, or wheel slice on the center faceplate to select it.":"请点击中间面板上的任意按键、分区或色环分段进行选择。","Step A — Choose Gesture & Click ▶ Test to Simulate Live":"步骤 A — 选择触控手势并点击 ▶ 测试实时模拟","👆 Single Tap (1x)":"👆 单击 (1x)","👆 Single Tap (1×)":"👆 单击 (1×)","Instant press":"单次轻触立即触发","✌️ Double Tap (2x)":"✌️ 双击 (2x)","✌️ Double Tap (2×)":"✌️ 双击 (2×)","Quick 2-press":"快速连按两次","🤟 Triple Tap (3x)":"🤟 三连击 (3x)","🤟 Triple Tap (3×)":"🤟 三连击 (3×)","3-press scene":"连按三次触发场景","⏱️ Long Hold":"⏱️ 长按 (Hold)","Hold ~0.7s":"按住约 0.7 秒","▶ Test":"▶ 测试","Step B — Target Home Assistant Device & Action":"步骤 B — 选择目标 Home Assistant 设备与动作","💡 Lights":"💡 灯光","🌀 Fans":"🌀 风扇","❄️ Climate":"❄️ 空调/温控","🪟 Covers":"🪟 窗帘/车库门","🔌 Switches":"🔌 开关/插座","🎬 Scenes":"🎬 场景","▶ Test Device":"▶ 测试设备","🔄 Toggle":"🔄 切换开关","🟢 Turn ON":"🟢 开启","⚫ Turn OFF":"⚫ 关闭","⬆️ Open":"⬆️ 打开/升起","⬇️ Close":"⬇️ 关闭/降下","Toggle":"切换开关","Turn On":"开启","Turn Off":"关闭","Open Cover":"打开窗帘/门","Close Cover":"关闭窗帘/门","Optional automation label (auto-named if blank)":"可选自动化名称（留空则自动命名）","✨ Save Mapping to HA":"✨ 保存映射至 HA","💾 Save Mapping to HA":"💾 保存映射至 HA","🔗 Two-Way Physical Panel & Custom Stencil Pairing":"🔗 实体触控面板与定制贴膜双向绑定","Pair a custom stencil exclusively with its matching base hardware shell so physical 2.4 GHz touches animate your custom stencil & peel-back view.":"将定制贴膜与对应的原厂实体面板专属绑定，使 2.4 GHz 实体触摸同步驱动定制贴膜与掀角视图。","🎯 Physical Capacitive Wheel & Slider Calibration":"🎯 实体电容色环与滑块校准","Open Custom View →":"打开定制视图 →","Unlink":"解除绑定","+ New Stencil":"+ 新建贴膜","Link & Open":"绑定并打开","Reset":"重置","12 o'clock (Top)":"12 点钟方向（顶部）","3 o'clock (Right)":"3 点钟方向（右侧）","Left / Bottom End:":"左端 / 底端：","Right / Top End:":"右端 / 顶端：","Lock Left End →":"锁定左端 →","Save Right End ✓":"保存右端 ✓","Finish":"完成","Cancel":"取消","🖨️ Stencil Designer & 1:1 Millimeter Print / POD":"🖨️ 面板贴膜设计器与 1:1 毫米级按需印刷 (POD)","Design full custom stencils or export calibrated 1:1 vector decals.":"自由设计全定制面板贴膜，或导出精准校准的 1:1 毫米级矢量贴纸文件。","🎨 Launch Fullscreen Stencil Studio":"🎨 启动全屏面板贴膜设计器","🎨 Edit Stencil":"🎨 编辑贴膜","Overlay & Accessibility Theme":"面板贴膜与无障碍大字主题","Standard Overlay":"标准面板贴膜","High-Contrast Labels":"高对比度标识","Large-Print / Accessibility":"大字号 / 适老化无障碍模式","Print / Sticker Material":"贴膜 / 贴纸印刷材质","Peelable / Repositionable Matte Vinyl":"可反复揭贴哑光背胶膜","Permanent Matte Vinyl":"永久型哑光背胶膜","Laminated PET Decal":"覆膜耐磨 PET 面板贴","Die-Cut Stencil":"模切镂空面板贴膜","Quick Badge Target":"快捷角标目标键位","Quick Badge Icon & Text":"快捷图标与文字","None":"无","Set":"应用","⬇ Download 1:1 SVG":"⬇ 下载 1:1 SVG","⬇ Download 1:1 Stencil Cut SVG":"⬇ 下载 1:1 模切刀线 SVG","🖨️ Print Sheet (10mm Ruler)":"🖨️ 打印校准页（含 10mm 标尺）","📦 Download POD JSON":"📦 下载 POD 订单 JSON","📋 Copy POD JSON":"📋 复制 POD JSON","10 mm × 10 mm Scale Check Box (Measure with ruler before cutting)":"10 mm × 10 mm 比例校验方框（裁切前请用直尺核对）","Optional Home Assistant Automation YAML (updates live from Tab 1):":"可选 Home Assistant 自动化 YAML（随标签页 1 实时更新）：","📋 Copy YAML":"📋 复制 YAML","📡 Fire Virtual Event":"📡 发送虚拟触发事件","🧩 Sample Remotes & Custom Stencil Lab":"🧩 原厂遥控器与 1:1 定制贴膜样板实验室","Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.":"在左侧选择任意 MiBOXER 原厂基础遥控器，直观对比原厂硬件外观与配套 1:1 毫米级定制面板贴膜。","✕ Close":"✕ 关闭","Close":"关闭","Sliders":"带滑块/旋钮","Zones":"多分区","starter":"基础模板","Factory Base Hardware":"原厂基础硬件","1 Starter Layout":"1 款基础布局模板","✏️ Design Preview":"✏️ 设计预览模式","🧪 Test Sample Interactive":"🧪 交互式样板测试","🎨 Customise & Save for POD":"🎨 深度定制并保存 (POD)","Selected on Stage":"当前舞台展示中","🧪 Test on Stage":"🧪 在舞台测试交互","🧪 Test":"🧪 测试","✏️ Customise & Save":"✏️ 定制并保存","⚖️ Side-by-Side Compare":"⚖️ 原厂与定制并排对比","🎨 Stencil Overlay":"🎨 仅看定制贴膜","+ 1:1 Stencil":"+ 1:1 定制贴膜","Sample stencil template":"定制面板贴膜样板","Default pad and zone layout ready for custom 1:1 mm stencil design":"默认触控键位与分区布局，可直接用于 1:1 毫米级面板定制","Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.":"点击按键、滑动触控条，或在右侧切换“原厂硬件 / 定制贴膜”对比视图。","1. Design Stencil":"1. 面板贴膜设计","2. Interactive Test":"2. 实时交互测试","✨ Glow All":"✨ 全部夜光","🎛️ Gestures & Segments":"🎛️ 手势与分段","Custom Remote Name:":"定制遥控器名称：","Custom Remote Name":"定制遥控器名称","🧩 Sample":"🧩 样板","🛠️ Work in Progress":"🛠️ 设计草稿","✅ In Production / Configured":"✅ 已投用 / 已配置","Map/Relay to Already Configured Remote:":"映射/转发至已配置的实体遥控器：","Direct (No Relay)":"直连（不转发）","🧼 Bare Panel":"🧼 清空为空白面板","Templates:":"快速模板：","Expand All":"全部展开","Collapse":"全部折叠","1. Segment Wheels & Bars (Buttons or Sliders)":"1. 触控环与滑块分段设置（按键或滑块）","2. Surface Theme & Print Palette":"2. 面板材质主题与印刷配色","Theme Preset":"面板配色预设","Glass":"玻璃底色","Keycap Fill":"按键填充","Cut/Border":"刀线/边框","Icon/Text Ink":"图标/文字油墨","Default Pad Style":"默认按键样式","Filled Keycap":"实心按键块","Crisp Dark Badge (Best on Graphics)":"深色高清徽章（适合图案背景）","Crisp Dark Badge (High Contrast)":"深色高清徽章（高对比度）","Solid White Badge (High Contrast)":"纯白高对比度徽章","Crisp Stencil Outline":"精细线框轮廓","Crisp Outline":"精细线框","Frameless Icon + Label":"无边框图标 + 文字","Icon + Label Only":"仅图标 + 文字","Mask / Blank Unused Slot":"遮蔽 / 留白未用按键","Background Colour":"背景颜色","Boundary Line Colour":"边框线颜色","🖼️ Custom Background Graphic":"🖼️ 自定义背景图案","🎨 Or pick a Built-In Accessible / Showcase Artwork…":"🎨 或选择内置精选 / 无障碍艺术底图…","Fit Mode":"底图适配方式","Cover (Fill Glass)":"铺满整块玻璃 (Cover)","Contain (Whole Image)":"完整显示图片 (Contain)","Stretch 1:1":"1:1 拉伸","Panel Header Title":"面板顶部标题","Default Stencil Font":"默认面板字体","Luminous Glow Ink":"锶铝酸盐夜光油墨 (Glow)","✨ Glow Everything":"✨ 全面板开启夜光","✕ Clear Glow":"✕ 清除夜光","🌙 Test in Dark":"🌙 暗室夜光预览","Outer Boundary":"外框轮廓线","Header / Title":"顶部标题","All Buttons, Wheel & Sliders":"所有按键、色环与滑块","Pure Monochrome / B&W Ink":"纯黑白单色印刷模式","Show Unused / Unconfigured Buttons":"显示未配置的闲置按键","Show Status LED Pinhole":"保留状态指示灯透光孔","📱 Mobile Fullscreen Test QR":"📱 手机全屏测试二维码","Continuous Touch Surface Selected":"已选中连续触控区域","⚡ Split as Variable Sliders":"⚡ 拆分为多段无级滑块","Split as Tap/Hold Buttons":"拆分为独立点按/长按按键","Slot Function & Touch Behaviour":"键位功能与触控行为","🔘 Tap":"🔘 点按","🔀 Toggle":"🔀 开关切换","🔢 Step Cycle":"🔢 多档循环","🎚️ X–Y% Slider":"🎚️ X–Y% 区间滑块","Main Label (Line 1)":"主标签（第 1 行）","Sub-Label (Line 2)":"副标签（第 2 行）","Label & Icon Colour":"文字与图标颜色","Icon Placement":"图标排版位置","⬅️ Left of Text":"⬅️ 文字左侧","➡️ Right of Text":"➡️ 文字右侧","⬆️ Above Text":"⬆️ 文字上方","⬇️ Below Text":"⬇️ 文字下方","🔤 Text Only (No Icon)":"🔤 仅文字（无图标）","Slot Font":"键位字体","Panel Default":"跟随面板默认","Size %":"字号缩放 %","Right / Far-End Secondary Icon (Dual Mode)":"右端 / 远端副图标（双图标模式）","Slot Visibility / Style":"键位显示样式","Button Icon Library":"智能家居图标库","Print 1:1 Stencil Sheet":"打印 1:1 面板校准页","Download POD Spec JSON":"下载 POD 生产规格 JSON","Save as New Copy":"另存为新副本","📝 Save WIP Draft":"📝 保存草稿","🚀 Publish & QR Code":"🚀 发布并生成二维码","✅ Save":"✅ 保存","🧭 Guided Smart Remote Selector & Auto-Builder":"🧭 智能遥控器选型与自动生成向导","Tell us what the remote controls and where it lives — we size the sliders/buttons, pick the best template & generate a live QR or wall stencil!":"选择受控设备与安装场景 — 系统将自动匹配最佳 MiBOXER 原厂型号并生成专属贴膜与手机二维码！","Step 1 — What is this remote for?":"第 1 步 — 此遥控器用于控制什么？","🏠 Specific Room":"🏠 单个房间","⚡ Functional Group":"⚡ 功能设备组","🎛️ Custom Mix":"🎛️ 自由组合","Step 2 — How will this remote be placed & used?":"第 2 步 — 遥控器如何安装与使用？","🖼️ Wall Panel":"🖼️ 墙面触控面板","Entryway glass + POD stencil":"入户钢化玻璃 + 1:1 定制贴膜","🛋️ Sofa / Bedside":"🛋️ 沙发 / 床头随手控","Handheld or rotary puck":"手持遥控器或智能旋钮","📱 Phone QR Kiosk":"📱 手机扫码全屏控","Zero-hardware Wi-Fi remote":"零硬件局域网网页遥控","Pick a preset above or tick controls on the left to build your tailored remote!":"请在上方选择场景预设或在左侧勾选受控设备，立即生成定制遥控方案！","Clear":"清空","Wall Mounting":"墙面暗盒/磁吸安装","Sofa / Bedside Ergonomics":"客厅沙发 / 床头手持","Fullscreen Phone QR":"手机扫码全屏遥控","📱 Publish & Scan QR":"📱 发布并扫码使用","📂 My Work-In-Progress & Published Remotes":"📂 我的草稿箱与已发布网页遥控器","Pick up any saved stencil draft to finish and perfect it, or publish & open its QR code for phones and tablets.":"继续编辑已保存的面板设计草稿，或一键生成局域网手机/平板全屏控制二维码！","Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.":"使用局域网内的手机、平板或墙面中控屏扫描二维码，即可全屏打开此定制遥控器（100% 本地运行）。","✅ Ready for Phone / Tablet / Browser Fullscreen":"✅ 已就绪：支持手机 / 平板 / 浏览器全屏遥控","Direct Web Remote Link:":"局域网直连网址：","📋 Copy":"📋 复制","📱 Launch Fullscreen Web Remote Now":"📱 立即全屏打开网页遥控器","✏️ Continue Editing":"✏️ 继续编辑","🚀 Publish":"🚀 发布","📱 Open Remote":"📱 打开遥控","🔗 QR Code":"🔗 二维码","Delete":"删除","🎯 2. 3D Sandbox Mapper":"🎯 2. 3D 沙盒映射器","⚡ 3. Real-World Mapper":"⚡ 3. 实体设备映射","🏠 4. 3D Smart Home":"🏠 4. 3D 智慧家庭","⚙️ 5. Connection Settings":"⚙️ 5. 连接与网关设置","🔄 Sync Hub Remotes":"🔄 同步网关遥控器","↔ Standard Width":"↔ 标准宽度","↔ Wide Width":"↔ 宽屏模式","1. Registered Remotes":"1. 已注册遥控器","Loading configured remotes...":"正在加载已配置的遥控器...","Listening to Dual-Radio Hub...":"正在监听双射频网关实时信号...","Remote Faceplate":"遥控器面板","Select a remote on the left":"请在左侧选择一个遥控器","READY":"就绪","Click any button, slice, or press physical remote...":"点击任意按键、分段，或按下实体遥控器...","🔗 1. Link & Zone Route":"🔗 1. 绑定与分区路由","🎛️ 2. Gestures & Segments":"🎛️ 2. 手势与分段","🖨️ 3. Stencil & 1:1 POD":"🖨️ 3. 贴膜与 1:1 印刷","← Back to Plugin Settings":"← 返回插件设置","MiBoxer 3D Smart Home Showcase":"MiBOXER 3D 全屋智能数字孪生演示厅","Live RF + Virtual Sandbox":"2.4G 实时射频 + 虚拟交互沙盒","🧭 Guided Remote Builder":"🧭 智能遥控选型向导","🧩 Sample Catalog":"🧩 原厂与贴膜样板库","🔇 Voice Guide: OFF":"🔇 语音导览：关","🔊 Voice Guide: ON":"🔊 语音导览：开","🌙 Dark":"🌙 深色","☀️ Light":"☀️ 浅色","🏡 Overview":"🏡 全屋总览","🛋️ Rooms":"🛋️ 室内房间","🚗 Garage & Mini":"🚗 车库与爱车","🌿 Garden & Gate":"🌿 庭院与大门","☀ Day":"☀ 日间模式","🌅 Sunset":"🌅 日落氛围","🌙 Night":"🌙 夜间模式","🎵 Beat Chase":"🎵 音乐律动","Use This Tab Instead":"在此标签页接管显示","3D Smart Home Is Already Open":"3D 智慧家庭已在其他标签页打开","Close Duplicate Tab":"关闭重复标签页","🎛️ Try Remote":"🎛️ 试用遥控","🧭 + Build":"🧭 + 定制","📱 Phone QR":"📱 手机扫码","Ready — Drag any curved slider or tap any button!":"就绪 — 请拖动任意弧形滑块或点击按键！","▶ Demo It":"▶ 自动演示","← Prev":"← 上一条","Next Tip →":"下一条 →","10 Stateful Smart Home Targets":"10 个实时状态同步的全屋智能设备","↺ Reset House":"↺ 重置全屋状态","Drag to Orbit • Scroll to Zoom • Click any 3D Device or Remote Button!":"拖动旋转视角 • 滚轮缩放 • 可直接点击 3D 设备或遥控器按键！"},"patterns":[["^(?:\\uD83E\\uDDED\\s*)?GUIDED PATH\\s+(\\d+)\\s+OF\\s+(\\d+)$","🧭 功能导览 第 $1 / $2 步"],["^Synced\\s+(\\d+)\\s+remote\\(s\\)\\s+via\\s+([^\\u2014-]+)[\\u2014-]\\s*drag faceplate or click\\s*(.*)$","已通过 $2 同步 $1 个遥控器 — 可直接操作面板或点击“🎯 实体手指位置校准”！"],["^\\u21B3\\s*Linked Overlay\\s*(?:\\u2192|->)\\s*(.+)$","↳ 已绑定定制贴膜 → $1"],["^\\u21B3\\s*Stencil for\\s+(.+)$","↳ 适配 $1 的贴膜"],["^(?:\\uD83D\\uDCE1\\s*)?Base Hardware\\s*\\((\\d+)\\s+Linked Stencils?\\)$","📡 原厂硬件（已关联 $1 款贴膜）"],["^Trigger event:\\s*(.+)$","触发事件：$1"],["^Peel Back\\s+(.+)\\s+\\((\\d+%)\\)$","掀开 $1 贴膜 ($2)"],["^Peel Back Stencil\\s*\\((\\d+%)\\)$","掀开贴膜 ($1)"],["^Tip\\s+(\\d+)\\s+of\\s+(\\d+)$","演示提示 $1 / $2"],["^1\\. Factory Base Remotes \\((\\d+)\\)$","1. MiBOXER 原厂基础遥控器 ($1)"],["^1\\. Base Remotes \\((\\d+)\\)$","1. 原厂基础遥控器 ($1)"],["^(\\d+) stencils?$","$1 款贴膜"],["^(\\d+) Linked Stencil Samples?$","已关联 $1 款定制贴膜样板"],["^2\\. Custom Stencil Samples Linked to ([A-Za-z0-9_-]+) \\((\\d+)\\)$","2. 适配 $1 的 1:1 定制面板贴膜样板 ($2)"],["^Click a sample card to compare it side-by-side against the factory\\s*([A-Za-z0-9_-]+)\\s*below$","点击任意样板卡片，在下方舞台与原厂 $1 硬件进行 1:1 并排对比"],["^Fits Base: (.+)$","适配原厂型号：$1"],["^🏭 Factory Base \\((.+)\\)$","🏭 仅看原厂硬件 ($1)"],["^Factory Base: (.+)$","原厂硬件：$1"],["^Interactive Stencil: (.+)$","交互式定制贴膜：$1"],["^Unskinned Factory Hardware — (.+)$","未贴膜原厂硬件 — $1"],["^3\\. Interactive Sample Stage \\((Interactive Test Active|Template Preview)\\) — (.+)$","3. 交互式样板测试舞台（$1）— $2"],["^Capacitive Panel Facia & Stencil Studio — (.+)$","电容触控面板与 1:1 贴膜设计工坊 — $1"],["^(\\d+) × (\\d+) mm Glass Stencil • Segment sliders into multi-function device pads & standardised room icons$","$1 × $2 mm 钢化玻璃面板贴膜 • 支持将滑块/色环分段为多设备按键与标准房间图标"],["^3\\. Selected Slot:$","3. 当前选中触控位："],["^📝 Work-In-Progress Drafts \\((\\d+)\\)$","📝 设计草稿箱 ($1)"],["^🚀 Published Live Web Remotes \\((\\d+)\\)$","🚀 已发布的局域网网页遥控器 ($1)"],["^🚀 Published Live Web Remote — (.+)$","🚀 已发布网页遥控器 — $1"],["^Step 3 — Controls Included \\((\\d+)\\)$","第 3 步 — 已包含的受控功能 ($1)"],["^Step 4 — Tailored Remote Recommendations for \"(.+)\"$","第 4 步 — “$1” 专属遥控器推荐方案"],["^✅ Synced \\((\\d+)\\)!$","✅ 已同步 ($1)！"],["^💡 Interactive Tour \\((\\d+)\\)$","💡 交互式导览 ($1)"],["^Pop Out Fullscreen 3D \\(:(\\d+)\\) ↗$","弹出全屏 3D 数字孪生 (:$1) ↗"],["^(?:\\uD83C\\uDF9B\\uFE0F?\\s*)?1\\. Remotes \\((.*)\\)$","🎛️ 1. 遥控器 ($1)"],["^Switched to (.+)$","已切换至 $1"],["^Selected \"(.+)\" for (.+)$","已为 $2 选择“$1”"],["^Testing \"(.+)\" — tap buttons, cycle steps, or scrub sliders\\.$","正在测试“$1” — 可点击按键、循环档位或拖动滑块。"],["^Inspected slot \"(.+)\" on (.+) — click \"Customise & Save for POD\" to edit & save\\.$","已查看 $2 的“$1”键位 — 点击“深度定制并保存 (POD)”可编辑保存。"]],"fragments":[["Calibrate Physical Finger Position!","校准实体手指触控位置！"],["Interactive Test Active","实时交互测试中"],["Template Preview","模板静态预览"],["Sliders & Segments","滑块与分段触控"],["Zone Keys","分区按键"],["Tap / Toggle / Step","点按 / 开关 / 多档循环"],["Capabilities:","硬件触控能力："],["All custom stencils below fit 1:1 over the physical","下方所有定制贴膜均 1:1 精准贴合实体"],["hardware shown on the left.","左侧所示的原厂硬件。"],["Main 8-Zone Remote","主控 8 分区遥控器"],["8-Zone RGB+CCT Handheld","8 分区 RGB+CCT 手持遥控"],["Wall Panel","墙面触控面板"],["Smart Panel (White)","智能触控面板（白色）"],["Smart Panel (Black)","智能触控面板（黑色）"],["Panel (White)","触控面板（白色）"],["Panel (Black)","触控面板（黑色）"],["4-Bar Panel","四联条形面板"],["US Panel (RGB+CCT)","美规面板 (RGB+CCT)"],["US Panel (CCT)","美规面板 (色温)"],["US Panel (Dimmer)","美规面板 (调光)"],["Italian Panel","意规三模块面板"],["(White/Lime)","（白/青柠色）"],["(White)","（白色）"],["(Black)","（黑色）"],["Matte Black","哑光黑"],["RGB+CCT LED Knob","RGB+CCT 智能旋钮面板"],["6-Zone+Scenes","6分区+场景遥控器"],["1:1 Scale","1:1 真实比例"],["[Showcase]","[示范]"],["[Sample]","[样板]"],["[Virtual]","[虚拟]"],["Whole-Home Smart Dial","全屋智能旋钮"],["Accessible Care & Easy-Living Dial","适老化无障碍大图标旋钮"],["Dual-Petal Sunflower Whole-Home Ring","向日葵双层花瓣全屋控制环"],["Z1 Living Curtains","Z1 客厅电动窗帘"],["Z2 Study Blinds & Window","Z2 书房百叶帘与窗户"],["Z3 Bedroom Split AC","Z3 卧室分体空调"],["Z4 Lounge Ceiling Fan","Z4 客厅吊扇"],["Z5 Hall Hydronic Radiator","Z5 门厅暖气片"],["Z6 Garage Sectional Door","Z6 车库卷帘门"],["Z7 Front Sliding Gate","Z7 庭院平移大门"],["Z8 Garden Lawn Sprinklers","Z8 花园草坪喷灌"],["Driveway Bollard Lights","车道庭院柱灯"],["Zone ","分区 "]]}});
 // [MLRS_NLS_I18N_END]
 
   // --- Live RF Press Glow, 3-Stage Lifecycle & Map/Relay to Already Configured Remote ---
@@ -605,7 +605,7 @@
         --mlrs-hover: #f1f5f9; --mlrs-ring: #0284c7;
         position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(2px);
         display: flex; align-items: center; justify-content: center; padding: 14px;
-        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--mlrs-fg);
+        font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, var(--mdc-typography-font-family, Roboto, Noto, system-ui, -apple-system, sans-serif))); color: var(--mlrs-fg);
       }
       .mlrs-modal-backdrop.mlrs-dark {
         --mlrs-bg: #09090b; --mlrs-fg: #f8fafc; --mlrs-muted: #18181b; --mlrs-muted-fg: #a1a1aa;
@@ -6394,3 +6394,1441 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 })(typeof window !== 'undefined' ? window : globalThis);
 
 })();
+
+/* === MLRS_REMOTE_DOCTOR_WIZARD_START === */
+;(function(globalScope) {
+  'use strict';
+
+  const DOC_I18N = {
+    en: {
+      btnLabel: '🩺 Remote Doctor',
+      title: '🩺 Interactive Remote Pairing Cockpit & Plumbing Doctor',
+      subtitle: 'Use ↑/↓ keys (or swipe up/down) to roll through source remotes • Press physical buttons or click faceplates to watch live target translation.',
+      tabPairs: '🎛️ 1. Live Dual-Stage Pairing Explorer',
+      tabWizard: '🧭 2. Sniff, Unlink & Relink Wizard',
+      refresh: '🔄 Refresh',
+      clearAll: '🚨 Safe Reset All Pairings',
+      spawnVirt: '➕ New Virtual B8 Base',
+      srcStageTitle: 'SOURCE REMOTE (↑ / ↓ OR SWIPE)',
+      tgtStageTitle: 'MAPPED TARGET / STENCIL (← / →)',
+      physBadge: '🟢 Physical 2.4GHz RF',
+      virtBadge: '🟠 Virtual Base',
+      unlinkBtn: '⚡ Unlink Target',
+      cleanLoopBtn: '🧹 Clean Self-Loop',
+      relinkBtn: '🧭 Pair / Relink This Remote →',
+      close: '✕ Close',
+      idleHud: '👆 Press any button on your physical remote — or click/drag either faceplate above — to trace live button & device translation!'
+    },
+    'zh-CN': {
+      btnLabel: '🩺 遥控器诊断向导',
+      title: '🩺 交互式双舞台配对驾驶舱与链路诊断向导',
+      subtitle: '使用 ↑/↓ 方向键（或上下滑动）切换底层遥控器 • 按下实体按键或点击面板即可实时查看目标映射与设备动作。',
+      tabPairs: '🎛️ 1. 双舞台实时配对透视',
+      tabWizard: '🧭 2. 按键嗅探与重配向导',
+      refresh: '🔄 刷新',
+      clearAll: '🚨 安全备份并清空配对',
+      spawnVirt: '➕ 新建虚拟 B8 底座',
+      srcStageTitle: '底层信号源遥控器（↑ / ↓ 或上下滑动切换）',
+      tgtStageTitle: '已映射目标遥控 / 定制贴膜（← / → 切换）',
+      physBadge: '🟢 实体 2.4GHz 射频',
+      virtBadge: '🟠 虚拟底座',
+      unlinkBtn: '⚡ 解除此绑定',
+      cleanLoopBtn: '🧹 清理自环绑定',
+      relinkBtn: '🧭 重新配对此遥控器 →',
+      close: '✕ 关闭',
+      idleHud: '👆 请按下实体遥控器任意按键，或用鼠标/手指点击上方任一面板，实时追踪按键映射与受控设备动作！'
+    }
+  };
+
+  function getLang() {
+    try {
+      const l = localStorage.getItem('mlrs_ui_lang_v1') || localStorage.getItem('mlrs_lang') || 'en';
+      return String(l).toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+    } catch (_) { return 'en'; }
+  }
+  function tr(k) {
+    const l = getLang();
+    return (DOC_I18N[l] && DOC_I18N[l][k]) || DOC_I18N.en[k] || k;
+  }
+
+  function normHex(h) {
+    if (h === undefined || h === null || h === '') return '';
+    if (typeof h === 'number' && h > 0) return '0x' + h.toString(16).toUpperCase().padStart(4, '0');
+    const s = String(h).trim();
+    if (!s) return '';
+    if (/^0x[0-9a-fA-F]+$/i.test(s)) return '0x' + s.slice(2).toUpperCase().padStart(4, '0');
+    if (/^\d+$/.test(s)) {
+      const n = parseInt(s, 10);
+      return n > 0 ? ('0x' + n.toString(16).toUpperCase().padStart(4, '0')) : '';
+    }
+    if (/^[0-9a-fA-F]{4}$/.test(s)) return '0x' + s.toUpperCase();
+    return s.toUpperCase().startsWith('0X') ? ('0x' + s.slice(2).toUpperCase()) : s;
+  }
+
+  function hexToInt(h) {
+    const nh = normHex(h);
+    return /^0x[0-9A-F]{4}$/i.test(nh) ? parseInt(nh.slice(2), 16) : 0;
+  }
+
+  // Resolve exact MiBoxerCatalog model ID so FUT089 renders FUT089, FUT092 renders FUT092, K6 renders K6, B8 renders B8!
+  function resolveCatalogModelId(rem, metaObj) {
+    const Cat = globalScope.MiBoxerCatalog;
+    const rawVm = String((rem && (rem.visual_model || rem.model)) || (metaObj && metaObj.base_model) || '').trim();
+    const up = rawVm.toUpperCase();
+    if (Cat && Array.isArray(Cat.MODELS)) {
+      const exact = Cat.MODELS.find(m => String(m.id).toUpperCase() === up);
+      if (exact) return exact.id;
+      if (up.startsWith('CUST_')) {
+        const rest = up.slice(5);
+        const byPrefix = Cat.MODELS
+          .slice()
+          .sort((a, b) => b.id.length - a.id.length)
+          .find(m => rest.startsWith(String(m.id).toUpperCase().replace('-', '_')) || rest.startsWith(String(m.base || m.id).toUpperCase()));
+        if (byPrefix) return byPrefix.id;
+      }
+    }
+    const proto = String((rem && (rem.remote_type || rem.type)) || 'fut089').toLowerCase();
+    const nz = Number((rem && (rem.num_zones || rem.zones)) || 8);
+    if (up.includes('FUT089')) return 'FUT089';
+    if (up.includes('FUT092') || up.includes('FUT096')) return 'FUT092';
+    if (up.includes('K6')) return 'K6';
+    if (up.includes('K1')) return 'K1';
+    if (up.includes('B4') || up.includes('T4')) return 'B4';
+    if (up.includes('B0')) return 'B0';
+    if (up.includes('B8')) return 'B8';
+    if (proto === 'rgb_cct' && nz === 1) return 'B0';
+    if (proto === 'rgb_cct' && nz <= 4) return 'FUT092';
+    return nz >= 8 ? 'FUT089' : 'B4';
+  }
+
+  function isCustomStencilRemote(rem, metaObj) {
+    const vm = String((rem && (rem.visual_model || rem.model)) || '').toUpperCase();
+    if (vm.startsWith('CUST_')) return true;
+    const m = metaObj || {};
+    if (m.linked_hex_id || m.linked_device_id) return true;
+    return false;
+  }
+
+  function createDoctorTransport(opts) {
+    const o = opts || {};
+    const hasHbUi = typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function';
+    const findHass = () => {
+      if (o.hass) return o.hass;
+      if (window.hass) return window.hass;
+      const el = document.querySelector('milight-remote-studio-panel') || document.querySelector('home-assistant');
+      return (el && (el._hass || el.hass)) || null;
+    };
+
+    async function callBackend(op, payload) {
+      const hass = findHass();
+      if (hasHbUi) return await window.homebridge.request('/plumbing-doctor', Object.assign({ op }, payload || {}));
+      if (hass && typeof hass.callApi === 'function') {
+        const res = await hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', Object.assign({ op }, payload || {}));
+        if (op === 'snapshot' && hass.states) res.haStates = hass.states;
+        return res;
+      }
+      const isTwinServer = String(location.port) === '8588' || location.pathname.includes('twin');
+      if (isTwinServer) {
+        const r = await fetch('/api/plumbing_doctor', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ op }, payload || {}))
+        });
+        return await r.json();
+      }
+      return await directHubOp(o.hubUrl || '', op, payload || {});
+    }
+
+    async function directHubOp(baseUrl, op, payload) {
+      const base = String(baseUrl || '').replace(/\/+$/, '');
+      const jget = async (p) => (await fetch(base + p, { cache: 'no-store' })).json();
+      const jsend = async (p, method, body) => {
+        const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const t = await r.text();
+        try { return JSON.parse(t); } catch (_) { return { ok: r.ok }; }
+      };
+      if (op === 'snapshot') {
+        const [remotes, studio_meta, settings, about, last_seen] = await Promise.all([
+          jget('/api/remotes').catch(() => []),
+          jget('/api/remotes/studio_meta').catch(() => ({})),
+          jget('/settings').catch(() => ({})),
+          jget('/about').catch(() => ({})),
+          jget('/api/remotes/last_seen').catch(() => ({}))
+        ]);
+        return { surface: 'esp32_hub', smartHomeAvailable: false, remotes, studio_meta, settings, about, last_seen, routing: null };
+      }
+      if (op === 'sniff') {
+        const [about, last_seen] = await Promise.all([jget('/about').catch(() => ({})), jget('/api/remotes/last_seen').catch(() => ({}))]);
+        return { about, last_seen };
+      }
+      if (op === 'save_remote') return await jsend('/api/remotes', 'POST', payload.remote);
+      if (op === 'save_meta') return await jsend('/api/remotes/studio_meta', 'POST', payload.meta);
+      if (op === 'save_settings') return await jsend('/settings', 'PUT', payload.settings);
+      if (op === 'virtual_send') return await jsend('/api/remotes/virtual_send', 'POST', payload.cmd);
+      return { error: 'Unsupported op ' + op };
+    }
+
+    return {
+      findHass,
+      snapshot: () => callBackend('snapshot'),
+      sniff: () => callBackend('sniff'),
+      saveRemote: (remote) => callBackend('save_remote', { remote }),
+      saveMeta: (meta) => callBackend('save_meta', { meta }),
+      saveSettings: (settings) => callBackend('save_settings', { settings }),
+      saveRouting: (routing) => callBackend('save_routing', { routing }),
+      virtualSend: (cmd) => callBackend('virtual_send', { cmd })
+    };
+  }
+
+  function ensureStyles() {
+    let st = document.getElementById('mlrs-remote-doctor-css');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'mlrs-remote-doctor-css';
+      document.head.appendChild(st);
+    }
+    st.textContent = `
+      .mlrs-doc-backdrop, .mlrs-doc-backdrop button, .mlrs-doc-backdrop input, .mlrs-doc-backdrop select { font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, var(--mdc-typography-font-family, Roboto, Noto, system-ui, -apple-system, sans-serif))); }
+      
+      
+      .mlrs-doc-zgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; overflow-y: auto; max-height: 315px; padding-right: 2px; }
+      .mlrs-doc-live-ztile {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 7px 9px; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #ffffff;
+        cursor: pointer; text-align: left; transition: all .14s;
+      }
+      .mlrs-doc-live-ztile:hover { border-color: #0284c7; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(2,132,199,0.12); }
+      .mlrs-doc-live-ztile.is-on { border-color: rgba(245, 158, 11, 0.55); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.14); }
+      .mlrs-doc-zswatch { width: 22px; height: 22px; border-radius: 7px; border: 1px solid rgba(15,23,42,0.18); flex-shrink: 0; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#0f172a; }
+
+      /* [MLRS_DOC_100PCT_FIT_V2] Fit 100% zoom desktop screens without clipping bottom controls! */
+      .mlrs-doc-modal { max-height: 95vh !important; display: flex !important; flex-direction: column !important; }
+      .mlrs-doc-hdr { padding: 10px 16px !important; flex-shrink: 0 !important; }
+      .mlrs-doc-tabs { padding: 6px 16px !important; flex-shrink: 0 !important; }
+      .mlrs-doc-body { padding: 10px 14px !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; display: flex !important; flex-direction: column !important; gap: 8px !important; }
+      .mlrs-dual-cockpit { min-height: 0 !important; flex: 1 1 auto !important; grid-template-columns: 66px minmax(260px, 1fr) 132px minmax(320px, 1.2fr) !important; }
+      .mlrs-stage-col { padding: 10px 12px !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; min-height: 0 !important; overflow: hidden !important; }
+      .mlrs-stage-svg-box, .mlrs-stage-col svg { max-height: 252px !important; width: auto !important; }
+      .mlrs-vdot { width: 52px !important; height: 60px !important; padding: 2px !important; }
+
+      .mlrs-doc-backdrop { position:fixed; inset:0; z-index:2147483000; background:rgba(15,23,42,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:12px; font-family:var(--ha-font-family-body, var(--paper-font-body1_-_font-family, var(--mdc-typography-font-family, Roboto, Noto, system-ui, -apple-system, sans-serif))); }
+      .mlrs-doc-modal { background:#ffffff; color:#0f172a; width:min(1260px, 98vw); height:min(880px, 95vh); border-radius:20px; box-shadow:0 28px 80px rgba(0,0,0,0.48); display:flex; flex-direction:column; overflow:hidden; border:1px solid #cbd5e1; outline:none; }
+      .mlrs-doc-hdr { padding:13px 20px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+      .mlrs-doc-tabs { display:flex; gap:8px; padding:9px 20px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; align-items:center; flex-wrap:wrap; }
+      .mlrs-doc-tab { padding:7px 15px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:800; font-size:12.5px; cursor:pointer; }
+      .mlrs-doc-tab.active { background:#0284c7; color:#fff; border-color:#0284c7; box-shadow:0 3px 10px rgba(2,132,199,0.28); }
+      .mlrs-doc-body { padding:14px 18px; overflow-y:auto; flex:1; background:#f8fafc; display:flex; flex-direction:column; gap:12px; }
+      .mlrs-dual-cockpit { display:grid; grid-template-columns: 68px minmax(280px, 1fr) 138px minmax(310px, 1.15fr); gap:0; min-height:540px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; overflow:hidden; }
+      @media (max-width: 980px) { .mlrs-dual-cockpit { grid-template-columns:1fr; min-height:auto; } }
+      .mlrs-vrail { background:#f1f5f9; border-right:1px solid #e2e8f0; color:#0f172a; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:8px 4px; user-select:none; }
+      .mlrs-vdot { width:54px; height:68px; border-radius:10px; background:#ffffff; border:1.5px solid #cbd5e1; color:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:3px 2px; gap:1px; font-size:9px; font-weight:700; cursor:pointer; transition:all .14s; box-shadow:0 1px 2px rgba(15,23,42,0.06); overflow:hidden; }
+      .mlrs-vdot.active { background:#eff6ff; border:2px solid #0284c7; color:#0369a1; box-shadow:0 0 0 3px rgba(2,132,199,0.18); transform:scale(1.03); }
+      .mlrs-stage-pane { background:#ffffff; border:1.5px solid #cbd5e1; border-radius:18px; padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 4px 14px rgba(15,23,42,0.05); position:relative; }
+      .mlrs-stage-pane.tgt-hw { border-color:#0ea5e9; background:linear-gradient(180deg,#f0f9ff 0%,#ffffff 26%); }
+      .mlrs-stage-pane.tgt-stencil { border-color:#8b5cf6; background:linear-gradient(180deg,#f5f3ff 0%,#ffffff 26%); }
+      .mlrs-svg-host { flex:1; min-height:320px; max-height:430px; display:flex; align-items:center; justify-content:center; padding:6px; overflow:visible; }
+      .mlrs-svg-host svg { max-height:395px !important; width:auto !important; max-width:100% !important; filter:drop-shadow(0 10px 20px rgba(15,23,42,0.14)); }
+      .mlrs-bridge-col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:8px; background:#f1f5f9; border:1px dashed #94a3b8; border-radius:16px; }
+      .mlrs-hud-bar { background:linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; border-radius:14px; padding:11px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border:1px solid #334155; }
+      .mlrs-chip-list { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; max-height:78px; overflow-y:auto; }
+      .mlrs-map-chip { padding:4px 9px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; font-weight:700; color:#1e293b; cursor:pointer; transition:all .12s; }
+      .mlrs-map-chip:hover, .mlrs-map-chip.hot { background:#0284c7; color:#fff; border-color:#0284c7; }
+      .mlrs-btn { padding:7px 12px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-weight:700; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+      .mlrs-btn:hover { background:#f1f5f9; }
+      .mlrs-btn.primary { background:#0284c7; color:#fff; border-color:#0284c7; }
+      .mlrs-btn.danger { background:#fee2e2; color:#b91c1c; border-color:#fca5a5; }
+      .mlrs-btn.emerald { background:#059669; color:#fff; border-color:#059669; }
+      .mlrs-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; }
+      .mlrs-step-box { background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:15px; margin-bottom:12px; }
+      @keyframes mlrsPipePulse { 0% { transform:scale(1); color:#0284c7; } 50% { transform:scale(1.18); color:#10b981; } 100% { transform:scale(1); color:#0284c7; } }
+      .mlrs-pipe-hot { animation:mlrsPipePulse 0.55s ease; }
+    `;
+  }
+
+  // Extract friendly zone/group names from _house_org & group_id_aliases
+  function buildHouseZoneDirectory(meta, settings) {
+    const dir = {}; // key: "<devInt>:<zone>" -> friendly label
+    const house = (meta && meta._house_org) || {};
+    const areasById = {};
+    (house.areas || []).forEach(a => { if (a && a.id) areasById[a.id] = a.name || a.id; });
+    const profiles = house.zone_profiles || {};
+    Object.entries(profiles).forEach(([k, v]) => {
+      const areaName = v && v.area_id ? areasById[v.area_id] : '';
+      const zNum = k.split(':')[1] || '';
+      dir[k] = v.name || (areaName ? `${areaName} Zone ${zNum}` : `Light Zone ${zNum}`);
+    });
+    (house.custom_groups || []).forEach(cg => {
+      (cg.member_keys || []).forEach(mk => {
+        const parts = String(mk).split(':'); // fut089:4700:5
+        if (parts.length === 3) {
+          const k = `${parts[1]}:${parts[2]}`;
+          dir[k] = dir[k] ? `${cg.name} (${dir[k]})` : cg.name;
+        }
+      });
+    });
+    const aliases = (settings && settings.group_id_aliases) || {};
+    Object.entries(aliases).forEach(([aliasName, arr]) => {
+      if (Array.isArray(arr) && arr.length >= 3) {
+        dir[`${arr[1]}:${arr[2]}`] = aliasName;
+      }
+    });
+    return dir;
+  }
+
+  function buildPlumbingGraph(snap) {
+    const remotes = Array.isArray(snap.remotes) ? snap.remotes : (snap.remotes && snap.remotes.remotes) || [];
+    const meta = (snap.studio_meta && snap.studio_meta.studio_meta) ? snap.studio_meta.studio_meta : (snap.studio_meta || {});
+    const settings = snap.settings || {};
+    const bridges = Array.isArray(settings.zone_bridges) ? settings.zone_bridges : [];
+    const routing = snap.routing || {};
+    const rfRelays = Array.isArray(routing.rfRelays) ? routing.rfRelays : [];
+    const realRules = Array.isArray(routing.realRules) ? routing.realRules : [];
+    const sandboxBindings = Array.isArray(routing.sandboxBindings) ? routing.sandboxBindings : [];
+    const zoneDir = buildHouseZoneDirectory(meta, settings);
+
+    const byHex = new Map();
+    remotes.forEach(r => {
+      const hx = normHex(r.hex_id || r.hex || r.device_id || r.id);
+      if (!hx || hx.startsWith('0xS')) return; // ignore pure UI sample presets
+      const m = meta[hx] || meta[hx.toLowerCase()] || {};
+      const catModel = resolveCatalogModelId(r, m);
+      byHex.set(hx, Object.assign({}, r, {
+        hex_norm: hx,
+        dev_int: hexToInt(hx),
+        cat_model: catModel,
+        facia_eff: r.facia || m.facia || null,
+        tz_eff: r.touch_zones || m.touch_zones || null,
+        cal_eff: r.calibration || m.calibration || null
+      }));
+    });
+
+    const underlying = [];
+    const stencils = [];
+    byHex.forEach((r) => {
+      const m = meta[r.hex_norm] || meta[r.hex_norm.toLowerCase()] || {};
+      if (isCustomStencilRemote(r, m)) stencils.push({ rem: r, meta: m });
+      else underlying.push({ rem: r, meta: m });
+    });
+
+    const pairs = underlying.map(({ rem, meta: m }) => {
+      const hx = rem.hex_norm;
+      const devId = rem.dev_int;
+      const targets = [];
+      const whiteFilters = bridges.filter(b => Number(b.source_device_id) === devId && Number(b.target_device_id) === devId && b.white_mode && b.white_mode !== 'off');
+      const selfLoops = bridges.filter(b => Number(b.source_device_id) === devId && Number(b.target_device_id) === devId && (!b.white_mode || b.white_mode === 'off'));
+      const inboundSources = [...new Set(bridges.filter(b => Number(b.target_device_id) === devId && Number(b.source_device_id) !== devId).map(b => normHex(b.source_device_id)).filter(Boolean))];
+
+      // 1. Real Hardware zone_bridges (excluding self-loops!)
+      const validBridges = bridges.filter(b => Number(b.source_device_id) === devId && Number(b.target_device_id) !== devId);
+      const bridgeTargets = [...new Set(validBridges.map(b => normHex(b.target_device_id)).filter(Boolean))];
+      bridgeTargets.forEach(tgtHex => {
+        const tgtRem = byHex.get(tgtHex) || { hex_norm: tgtHex, hex_id: tgtHex, cat_model: 'FUT089', visual_model: 'FUT089', num_zones: 8, name: `Zone Master ${tgtHex}` };
+        const zPairs = validBridges.filter(b => normHex(b.target_device_id) === tgtHex);
+        const mode = (rem.active === false) ? 'LIVE (Hardware Offline-Safe)' : 'BOTH (Hardware RF + Smart Home MQTT)';
+        const mappings = zPairs.filter(b => Number(b.source_group) > 0).map(b => {
+          const zk = `${hexToInt(tgtHex)}:${b.target_group}`;
+          return {
+            zone: Number(b.source_group),
+            action: 'on',
+            targetZone: Number(b.target_group),
+            label: `Z${b.source_group} → ${tgtHex} Z${b.target_group}` + (zoneDir[zk] ? ` (${zoneDir[zk]})` : '')
+          };
+        });
+        targets.push({
+          kind: 'hw_bridge',
+          badge: '💡 Native ESP32 Hardware RF Relay',
+          targetHex: tgtHex,
+          title: `${tgtRem.name || tgtHex} (${tgtHex})`,
+          subtitle: `${zPairs.length} bridged groups • ${mode}`,
+          rem: tgtRem,
+          facia: tgtRem.facia_eff,
+          zoneMap: Object.fromEntries(zPairs.map(b => [Number(b.source_group), Number(b.target_group)])),
+          mappings
+        });
+      });
+
+      // 2. Smart Home MQTT Relays
+      rfRelays.filter(rl => rl.enabled !== false && normHex(rl.fromHex) === hx && normHex(rl.toHex) !== hx).forEach(rl => {
+        const tgtHex = normHex(rl.toHex);
+        if (!targets.some(t => t.kind === 'hw_bridge' && t.targetHex === tgtHex)) {
+          const tgtRem = byHex.get(tgtHex) || { hex_norm: tgtHex, cat_model: 'FUT089', num_zones: 8 };
+          targets.push({
+            kind: 'mqtt_relay',
+            badge: '📡 Smart Home MQTT Relay',
+            targetHex: tgtHex,
+            title: `${tgtRem.name || tgtHex} (${tgtHex})`,
+            subtitle: `MQTT Passthrough (${rl.toProto || 'fut089'})`,
+            rem: tgtRem,
+            facia: tgtRem.facia_eff,
+            zoneMap: {},
+            mappings: [1,2,3,4].map(z => ({ zone: z, action: 'on', targetZone: z, label: `Z${z} → ${tgtHex} Z${z}` }))
+          });
+        }
+      });
+
+      // 3. Mounted Custom Stencils (linked_hex_id)
+      stencils.forEach(st => {
+        if (normHex(st.meta.linked_hex_id || st.meta.linked_device_id) === hx) {
+          const pads = (st.rem.facia_eff && st.rem.facia_eff.pads) || (st.meta.facia && st.meta.facia.pads) || {};
+          const mappings = Object.entries(pads)
+            .filter(([, cfg]) => cfg && cfg.label && cfg.style !== 'mask')
+            .map(([slotKey, cfg]) => ({
+              zone: Number((slotKey.match(/zone_(\d+)/) || [])[1] || 1),
+              action: slotKey.replace(/^btn_/, ''),
+              padKey: slotKey,
+              label: `${slotKey}: ${cfg.label}${cfg.subLabel ? ' (' + cfg.subLabel + ')' : ''}`
+            }));
+          targets.push({
+            kind: 'mounted_stencil',
+            badge: '🎨 Mounted 1:1 Custom Stencil Overlay',
+            stencilHex: st.rem.hex_norm,
+            targetHex: st.rem.hex_norm,
+            title: `${st.rem.name || st.rem.hex_norm}`,
+            subtitle: `Custom Stencil (${st.rem.hex_norm}) mounted over ${hx}`,
+            rem: st.rem,
+            facia: st.rem.facia_eff || st.meta.facia,
+            mappings
+          });
+        }
+      });
+
+      // 4. Direct Facia attached directly onto this remote
+      if (m && m.facia && m.facia.enabled) {
+        const pads = m.facia.pads || {};
+        const mappings = Object.entries(pads)
+          .filter(([, cfg]) => cfg && cfg.label)
+          .map(([slotKey, cfg]) => ({
+            zone: Number((slotKey.match(/zone_(\d+)/) || [])[1] || 1),
+            action: slotKey.replace(/^btn_/, ''),
+            padKey: slotKey,
+            label: `${slotKey}: ${cfg.label}`
+          }));
+        targets.push({
+          kind: 'direct_facia',
+          badge: '🎨 Direct Stencil Facia on Remote',
+          stencilHex: hx,
+          targetHex: hx,
+          title: m.facia.panelTitle || `${rem.name} Stencil`,
+          subtitle: `Overlay attached directly to ${hx}`,
+          rem: rem,
+          facia: m.facia,
+          mappings
+        });
+      }
+
+      // 5. Homebridge Real-World HAP Device Rules (e.g. 0x6AA6 -> Patio Blind!)
+      const myRules = realRules.filter(rl => rl.enabled !== false && normHex(rl.remote_hex || rl.remoteHex) === hx);
+      if (myRules.length > 0) {
+        targets.push({
+          kind: 'sh_rules',
+          badge: '🏠 Real-World HomeKit / Smart Home Rules',
+          targetHex: hx,
+          title: `${myRules.length} Configured Smart Home Device Action(s)`,
+          subtitle: 'Press or scrub buttons on the remote to preview exact device translation!',
+          rem: rem, // Render interactive faceplate on right too so mapped zone buttons highlight!
+          facia: rem.facia_eff,
+          rules: myRules,
+          mappings: myRules.map(rl => ({
+            zone: Number(rl.zone || 1),
+            action: String(rl.control || 'on'),
+            rule: rl,
+            label: `Z${rl.zone} ${rl.control} → ${(rl.hapTarget && rl.hapTarget.name) || rl.name || 'Smart Device'} (${rl.hapOperation || 'trigger'})`
+          }))
+        });
+      }
+
+      // 6. Home Assistant Automations targeting this remote's event entities (milight_<hex>_zone_<z>)
+      if (snap.haStates) {
+        const hxLow = hx.toLowerCase();
+        const haAutos = Object.values(snap.haStates).filter(stObj =>
+          stObj && String(stObj.entity_id || '').startsWith('automation.') &&
+          (String(stObj.entity_id).toLowerCase().includes(hxLow) || String((stObj.attributes && stObj.attributes.friendly_name) || '').toLowerCase().includes(hxLow))
+        );
+        if (haAutos.length > 0) {
+          targets.push({
+            kind: 'ha_automations',
+            badge: '🏡 Home Assistant Automations',
+            targetHex: hx,
+            title: `${haAutos.length} Home Assistant Automation(s)`,
+            subtitle: 'Bound to event.milight_' + hxLow + '_zone_*',
+            rem: rem,
+            facia: rem.facia_eff,
+            mappings: haAutos.map(a => ({
+              zone: Number(((a.entity_id.match(/_zone_(\d+)/) || a.attributes.friendly_name.match(/Z(\d+)/) || [])[1]) || 1),
+              action: 'on',
+              label: (a.attributes && a.attributes.friendly_name) || a.entity_id
+            }))
+          });
+        }
+      }
+
+      const isVirt = Boolean(rem.is_virtual || m.is_virtual || hx.startsWith('0x4B'));
+      return { rem, meta: m, isVirt, targets, selfLoops };
+    });
+
+    return { pairs, stencils, byHex, meta, settings, routing, zoneDir, sandboxBindings };
+  }
+
+  // Translate any button/slider press on srcPair into a rich human-readable action summary + target pulse!
+  function describeAndRelayPress(graph, srcPair, tgtItem, action, zone, val, isRf) {
+    const hx = srcPair.rem.hex_norm;
+    const z = (zone !== undefined && zone !== null) ? Number(zone) : 1;
+    const act = String(action || 'on').toLowerCase();
+    const valStr = (val !== undefined && val !== null && val !== -1) ? ` (${val})` : '';
+    const originTag = isRf ? '🟢 Physical 2.4GHz RF' : '🟠 Interactive Faceplate';
+    let summary = `${originTag}: ${srcPair.rem.name || hx} [${hx}] • Zone ${z} ${act.toUpperCase()}${valStr}`;
+    let targetPulse = { action: act, zone: z, val };
+
+    if (tgtItem) {
+      if (tgtItem.kind === 'hw_bridge' || tgtItem.kind === 'mqtt_relay') {
+        const tz = (tgtItem.zoneMap && tgtItem.zoneMap[z]) ? tgtItem.zoneMap[z] : z;
+        const zk = `${hexToInt(tgtItem.targetHex)}:${tz}`;
+        const roomName = graph.zoneDir[zk] || `Light Zone ${tz}`;
+        summary += `  ══▶  💡 Relays to ${tgtItem.targetHex} Zone ${tz} (${roomName})`;
+        targetPulse = { action: act, zone: tz, val };
+      } else if (tgtItem.kind === 'mounted_stencil' || tgtItem.kind === 'direct_facia') {
+        let pAct = act, pVal = val;
+        const tzCfg = (tgtItem.rem && tgtItem.rem.tz_eff) || srcPair.rem.tz_eff;
+        if (tzCfg && globalScope.MiLightRemoteStudio && globalScope.MiLightRemoteStudio.resolvePhysicalToCustomAction) {
+          const conv = globalScope.MiLightRemoteStudio.resolvePhysicalToCustomAction(act, val ?? -1, z, tzCfg, srcPair.rem.cal_eff);
+          if (conv && conv.converted) { pAct = conv.action; pVal = conv.value; }
+        }
+        const pads = (tgtItem.facia && tgtItem.facia.pads) || {};
+        const padInfo = pads[pAct] || pads['btn_' + pAct] || pads[`zone_${z}`];
+        const padDesc = padInfo && padInfo.label ? `"${padInfo.label}${padInfo.subLabel ? ' · ' + padInfo.subLabel : ''}"` : pAct.toUpperCase();
+        summary += `  ══▶  🎨 Triggers Stencil Slot ${padDesc}`;
+        targetPulse = { action: pAct, zone: z, val: pVal };
+      } else if (tgtItem.kind === 'sh_rules' && Array.isArray(tgtItem.rules)) {
+        const hitRule = tgtItem.rules.find(rl => Number(rl.zone) === z && (rl.control === act || (act === 'kelvin' && rl.control === 'color_temp')))
+          || tgtItem.rules.find(rl => Number(rl.zone) === z);
+        if (hitRule) {
+          const devName = (hitRule.hapTarget && hitRule.hapTarget.name) || hitRule.name || 'HomeKit Device';
+          summary += `  ══▶  🏠 Drives HomeKit "${devName}" (${hitRule.hapOperation || hitRule.control}${valStr})`;
+        } else {
+          summary += `  ══▶  (No rule bound to Zone ${z} ${act})`;
+        }
+      } else if (tgtItem.kind === 'ha_automations') {
+        const m = (tgtItem.mappings || []).find(x => x.zone === z) || (tgtItem.mappings || [])[0];
+        if (m) summary += `  ══▶  🏡 Fires HA Automation: "${m.label}"`;
+      }
+    } else {
+      // Direct zone lights check (e.g. 0x125C Master Bulb Controller!)
+      const zk = `${srcPair.rem.dev_int}:${z}`;
+      if (graph.zoneDir[zk]) {
+        summary += `  ══▶  💡 Directly Controls Paired Bulbs: ${graph.zoneDir[zk]}`;
+      } else {
+        summary += `  ══▶  Stand-alone (No active bridge or smart home rule on Z${z})`;
+      }
+    }
+    return { summary, targetPulse };
+  }
+
+  async function openRemoteDoctorWizard(options) {
+    ensureStyles();
+    const opts = options || {};
+    const transport = createDoctorTransport(opts);
+
+    const old = document.getElementById('mlrs-remote-doctor-overlay');
+    if (old) old.remove();
+
+    const state = {
+      tab: opts.initialTab || 'pairs',
+      snap: null,
+      graph: null,
+      srcIdx: 0,
+      tgtIdx: 0,
+      activeZone: 1,
+      liveDispatch: false,
+      hudText: tr('idleHud'),
+      hudIsRf: false,
+      selectedHex: normHex(opts.initialHex || ''),
+      sniffing: false,
+      livePollTimer: null,
+      lastSeenSeq: -1,
+      baselineR2: '',
+      lastSniffEvent: null,
+      role: 'live',
+      targetMasterHex: '0x125C',
+      selectedStencilHex: '',
+      pipelineStatus: { rx: null, route: null, tx: null },
+      srcStageCtrl: null,
+      tgtStageCtrl: null,
+      busy: false,
+      toast: ''
+    };
+
+    const overlay = document.createElement('div');
+    overlay.id = 'mlrs-remote-doctor-overlay';
+    overlay.className = 'mlrs-doc-backdrop';
+    document.body.appendChild(overlay);
+
+    function cleanupTimers() {
+      if (state.livePollTimer) { clearInterval(state.livePollTimer); state.livePollTimer = null; }
+      window.removeEventListener('keydown', onKeyNav, true);
+    }
+
+    function closeWizard() {
+      cleanupTimers();
+      overlay.remove();
+      if (typeof opts.onClose === 'function') opts.onClose();
+    }
+
+    function stepSource(delta) {
+      if (!state.graph || !state.graph.pairs.length) return;
+      const len = state.graph.pairs.length;
+      state.srcIdx = (state.srcIdx + delta + len) % len;
+      state.tgtIdx = 0;
+      state.selectedHex = state.graph.pairs[state.srcIdx].rem.hex_norm;
+      render();
+    }
+
+    function stepTarget(delta) {
+      if (!state.graph || !state.graph.pairs.length) return;
+      const pair = state.graph.pairs[state.srcIdx];
+      if (!pair || pair.targets.length <= 1) return;
+      const len = pair.targets.length;
+      state.tgtIdx = (state.tgtIdx + delta + len) % len;
+      render();
+    }
+
+    function onKeyNav(ev) {
+      if (!document.getElementById('mlrs-remote-doctor-overlay')) return;
+      const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+      if (state.tab !== 'pairs') return;
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); stepSource(-1); }
+      else if (ev.key === 'ArrowDown') { ev.preventDefault(); stepSource(1); }
+      else if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepTarget(-1); }
+      else if (ev.key === 'ArrowRight') { ev.preventDefault(); stepTarget(1); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); closeWizard(); }
+    }
+    window.addEventListener('keydown', onKeyNav, true);
+
+    // Continuous 380ms background RF sniffer so ANY physical button press animates the active faceplates live!
+    state.livePollTimer = setInterval(async () => {
+      if (!state.graph) return;
+      try {
+        const res = await transport.sniff();
+        const ls = res.last_seen || {};
+        const seq = Number(ls.seq || 0);
+        if (state.lastSeenSeq === -1) {
+          state.lastSeenSeq = seq;
+          return;
+        }
+        if (seq > 0 && seq !== state.lastSeenSeq) {
+          state.lastSeenSeq = seq;
+          const detHex = normHex(ls.hex_id || ls.device_id);
+          const detZone = ls.group_id !== undefined ? Number(ls.group_id) : 1;
+          const detAct = String(ls.action || 'on').toLowerCase();
+          const detVal = ls.value;
+          const isRf = String(ls.source || 'rf') !== 'virtual';
+
+          if (detHex) {
+            state.lastSniffEvent = { hex: detHex, proto: ls.remote_type || 'fut089', zone: detZone, cmd: detAct };
+            state.pipelineStatus.rx = `✓ Sniffed ${detHex} Z${detZone} ${detAct.toUpperCase()}`;
+            // Auto-scroll left roller to the pressed physical remote if on Pairs tab!
+            const hitIdx = state.graph.pairs.findIndex(p => p.rem.hex_norm === detHex);
+            if (hitIdx >= 0 && state.tab === 'pairs' && hitIdx !== state.srcIdx) {
+              state.srcIdx = hitIdx;
+              state.tgtIdx = 0;
+              state.selectedHex = detHex;
+              render();
+            } else if (state.tab === 'wizard' && state.sniffing) {
+              state.selectedHex = detHex;
+              render();
+            }
+            handleInteractiveOrRfTrigger(detAct, detZone, detVal, isRf);
+          }
+        }
+      } catch (_) {}
+    }, 380);
+
+    function handleInteractiveOrRfTrigger(action, zone, val, isRf) {
+      if (!state.graph || !state.graph.pairs.length) return;
+      const pair = state.graph.pairs[state.srcIdx];
+      if (!pair) return;
+      const tgt = pair.targets[state.tgtIdx] || null;
+      const z = (zone !== undefined && zone !== null) ? Number(zone) : state.activeZone;
+      state.activeZone = z;
+
+      const { summary, targetPulse } = describeAndRelayPress(state.graph, pair, tgt, action, z, val, isRf);
+      state.hudText = summary;
+      state.hudIsRf = Boolean(isRf);
+
+      const hudEl = overlay.querySelector('#docLiveHudText');
+      if (hudEl) {
+        hudEl.textContent = summary;
+        hudEl.style.color = isRf ? '#34d399' : '#fbbf24';
+      }
+      const pipeArrow = overlay.querySelector('#docBridgeArrow');
+      if (pipeArrow) {
+        pipeArrow.classList.remove('mlrs-pipe-hot');
+        void pipeArrow.offsetWidth;
+        pipeArrow.classList.add('mlrs-pipe-hot');
+      }
+
+      // Pulse Left Source Stage (when triggered by RF or mapping chip)
+      if (state.srcStageCtrl && typeof state.srcStageCtrl.pulseAction === 'function') {
+        try {
+          state.srcStageCtrl.setActiveZone(z);
+          if (isRf) state.srcStageCtrl.pulseAction(action, z, true, val);
+        } catch (_) {}
+      }
+      // Pulse Right Target Stage synchronously!
+      if (state.tgtStageCtrl && typeof state.tgtStageCtrl.pulseAction === 'function') {
+        try {
+          state.tgtStageCtrl.setActiveZone(targetPulse.zone);
+          state.tgtStageCtrl.pulseAction(targetPulse.action, targetPulse.zone, Boolean(isRf), targetPulse.val);
+        } catch (_) {}
+      }
+
+      // Optional live RF/Smart-Home test dispatch when user clicks faceplate with "Live Test Dispatch" ticked
+      if (!isRf && state.liveDispatch) {
+        const dispatchHex = (tgt && (tgt.kind === 'hw_bridge' || tgt.kind === 'mqtt_relay')) ? tgt.targetHex : pair.rem.hex_norm;
+        const dispatchRem = state.graph.byHex.get(dispatchHex) || pair.rem;
+        transport.virtualSend({
+          hex: dispatchHex,
+          device_id: hexToInt(dispatchHex),
+          zone: targetPulse.zone,
+          group_id: targetPulse.zone,
+          remote_type: dispatchRem.remote_type || dispatchRem.type || 'fut089',
+          action: action,
+          value: val
+        }).catch(() => {});
+      }
+    }
+
+    async function loadSnapshot(msg) {
+      state.busy = true;
+      if (msg) state.toast = msg;
+      render();
+      try {
+        state.snap = await transport.snapshot();
+        state.graph = buildPlumbingGraph(state.snap);
+        if (state.selectedHex) {
+          const idx = state.graph.pairs.findIndex(p => p.rem.hex_norm === state.selectedHex);
+          if (idx >= 0) state.srcIdx = idx;
+        }
+        if (state.srcIdx >= state.graph.pairs.length) state.srcIdx = 0;
+        if (state.graph.pairs[state.srcIdx]) {
+          state.selectedHex = state.graph.pairs[state.srcIdx].rem.hex_norm;
+        }
+      } catch (e) {
+        state.toast = 'Error loading state: ' + (e && e.message ? e.message : String(e));
+      }
+      state.busy = false;
+      render();
+    }
+
+    async function cleanSelfLoop(srcHex) {
+      const devId = hexToInt(srcHex);
+      const s = Object.assign({}, state.graph.settings);
+      s.zone_bridges = (s.zone_bridges || []).filter(b => !(Number(b.source_device_id) === devId && Number(b.target_device_id) === devId && (!b.white_mode || b.white_mode === 'off')));
+      await transport.saveSettings(s);
+      await loadSnapshot(`Removed redundant self-loop bridge on ${srcHex}`);
+    }
+
+    async function unlinkTarget(srcHex, tgt) {
+      if (!state.graph || !tgt) return;
+      const devId = hexToInt(srcHex);
+      state.busy = true; render();
+      try {
+        if (tgt.kind === 'hw_bridge') {
+          const s = Object.assign({}, state.graph.settings);
+          s.zone_bridges = (s.zone_bridges || []).filter(b => !(Number(b.source_device_id) === devId && normHex(b.target_device_id) === tgt.targetHex));
+          await transport.saveSettings(s);
+          const r = Object.assign({}, state.graph.byHex.get(srcHex));
+          ['hex_norm','dev_int','cat_model','facia_eff','tz_eff','cal_eff'].forEach(k => delete r[k]);
+          r.active = true;
+          await transport.saveRemote(r);
+        } else if (tgt.kind === 'mqtt_relay' && state.snap.routing) {
+          const rt = Object.assign({}, state.graph.routing);
+          rt.rfRelays = (rt.rfRelays || []).filter(rl => normHex(rl.fromHex) !== srcHex);
+          await transport.saveRouting(rt);
+        } else if (tgt.kind === 'mounted_stencil') {
+          const sm = Object.assign({}, state.graph.meta[tgt.stencilHex] || {}, { hex_id: tgt.stencilHex, linked_device_id: 0, linked_hex_id: '' });
+          await transport.saveMeta(sm);
+        } else if (tgt.kind === 'direct_facia') {
+          const sm = Object.assign({}, state.graph.meta[srcHex] || {}, { hex_id: srcHex, linked_device_id: 0, linked_hex_id: '', facia: { enabled: false, pads: {} } });
+          await transport.saveMeta(sm);
+        } else if (tgt.kind === 'sh_rules' && state.snap.routing) {
+          const rt = Object.assign({}, state.graph.routing);
+          rt.realRules = (rt.realRules || []).filter(rl => normHex(rl.remote_hex || rl.remoteHex) !== srcHex);
+          await transport.saveRouting(rt);
+        }
+        state.tgtIdx = 0;
+        await loadSnapshot(`Unlinked ${tgt.title} from ${srcHex}`);
+      } catch (e) {
+        state.busy = false; state.toast = 'Unlink failed: ' + e.message; render();
+      }
+    }
+
+    async function clearAllPairingsSafeReset() {
+      if (!state.graph) return;
+      if (!confirm('Download a backup JSON and clear ALL remote-to-remote bridges & mounted stencils? (Your 0x125C light bulb pairings & room zones stay 100% intact.)')) return;
+      try {
+        const blob = new Blob([JSON.stringify({ ts: new Date().toISOString(), remotes: state.snap.remotes, studio_meta: state.graph.meta, zone_bridges: state.graph.settings.zone_bridges || [], routing: state.graph.routing }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `milight-plumbing-backup-${Date.now()}.json`; a.click();
+      } catch (_) {}
+      state.busy = true; render();
+      try {
+        await transport.saveSettings(Object.assign({}, state.graph.settings, { zone_bridges: [] }));
+        for (const [k, v] of Object.entries(state.graph.meta)) {
+          if (k.startsWith('_') || !v || typeof v !== 'object') continue;
+          const hx = normHex(k);
+          const rem = state.graph.byHex.get(hx);
+          const isSt = rem ? isCustomStencilRemote(rem, v) : false;
+          if (v.linked_hex_id || v.linked_device_id || (!isSt && v.facia && v.facia.enabled)) {
+            const cl = Object.assign({}, v, { hex_id: hx, linked_device_id: 0, linked_hex_id: '' });
+            if (!isSt && cl.facia) cl.facia = { enabled: false, pads: {} };
+            await transport.saveMeta(cl);
+          }
+        }
+        if (state.snap.routing) await transport.saveRouting(Object.assign({}, state.graph.routing, { rfRelays: [] }));
+        await loadSnapshot('Backed up & cleared all remote-to-remote pairings!');
+      } catch (e) {
+        state.busy = false; state.toast = 'Reset error: ' + e.message; render();
+      }
+    }
+
+    async function spawnVirtualB8Base() {
+      if (!state.graph) return;
+      let cand = 0x4B80;
+      while (state.graph.byHex.has(normHex(cand))) cand++;
+      const nh = normHex(cand);
+      await transport.saveRemote({
+        device_id: cand, hex_id: nh, hex: nh, remote_type: 'fut089', type: 'fut089',
+        visual_model: 'B8', model: 'B8', name: `Virtual B8 Base (${nh})`,
+        topic_prefix: `milight/actions/virt_b8_${nh.slice(2).toLowerCase()}`,
+        num_zones: 8, zones: 8, active: true, is_virtual: true,
+        gestures: { short: true, long: true, double: true, triple: false, window_ms: 360 }
+      });
+      await transport.saveMeta({ hex_id: nh, device_id: cand, is_virtual: true, managed_by: 'smarthome', facia: { enabled: false, pads: {} } });
+      state.selectedHex = nh;
+      await loadSnapshot(`Created Virtual B8 Base ${nh}`);
+    }
+
+    async function applyCleanRelink() {
+      const srcHex = state.selectedHex;
+      const srcRem = state.graph && state.graph.byHex.get(srcHex);
+      if (!srcRem) return;
+      state.busy = true; render();
+      try {
+        const srcId = hexToInt(srcHex);
+        const tgtHex = normHex(state.targetMasterHex || '0x125C');
+        const tgtId = hexToInt(tgtHex);
+        const tgtRem = state.graph.byHex.get(tgtHex);
+        const s = Object.assign({}, state.graph.settings);
+        let nb = (s.zone_bridges || []).filter(b => Number(b.source_device_id) !== srcId && Number(b.source_device_id) !== Number(b.target_device_id));
+
+        if ((state.role === 'live' || state.role === 'both') && srcId !== tgtId && tgtId > 0) {
+          const mz = Number(srcRem.num_zones || srcRem.zones) || 8;
+          const tmz = (tgtRem && Number(tgtRem.num_zones || tgtRem.zones)) || mz;
+          const tt = (tgtRem && (tgtRem.remote_type || tgtRem.type)) || srcRem.remote_type || 'fut089';
+          for (let z = 0; z <= mz; z++) {
+            nb.push({
+              source_device_id: srcId,
+              source_type: srcRem.remote_type || srcRem.type || 'fut089',
+              source_group: z,
+              target_device_id: tgtId,
+              target_type: tt,
+              target_group: z === 0 ? 0 : Math.min(z, tmz),
+              white_mode: 'pure_white_v2'
+            });
+          }
+        }
+        s.zone_bridges = nb;
+        await transport.saveSettings(s);
+
+        const rClean = Object.assign({}, srcRem);
+        ['hex_norm','dev_int','cat_model','facia_eff','tz_eff','cal_eff'].forEach(k => delete rClean[k]);
+        rClean.active = (state.role !== 'live');
+        await transport.saveRemote(rClean);
+
+        if (state.role === 'live') {
+          for (const st of state.graph.stencils) {
+            if (normHex(st.meta.linked_hex_id || st.meta.linked_device_id) === srcHex) {
+              await transport.saveMeta(Object.assign({}, st.meta, { hex_id: st.rem.hex_norm, linked_device_id: 0, linked_hex_id: '' }));
+            }
+          }
+        } else if (state.selectedStencilHex) {
+          const stObj = state.graph.stencils.find(x => x.rem.hex_norm === state.selectedStencilHex);
+          if (stObj) {
+            await transport.saveMeta(Object.assign({}, stObj.meta, { hex_id: stObj.rem.hex_norm, linked_device_id: srcId, linked_hex_id: srcHex }));
+          }
+        }
+        if (state.snap.routing) {
+          const rt = Object.assign({}, state.graph.routing);
+          rt.rfRelays = (rt.rfRelays || []).filter(rl => normHex(rl.fromHex) !== srcHex);
+          await transport.saveRouting(rt);
+        }
+        state.tab = 'pairs';
+        await loadSnapshot(`Saved clean ${state.role.toUpperCase()} pairing on ${srcHex}!`);
+      } catch (e) {
+        state.busy = false; state.toast = 'Relink error: ' + e.message; render();
+      }
+    }
+
+    function mountFullInteractiveRemote(hostEl, remObj, faciaOverride, uidPrefix, onUserPress) {
+      hostEl.innerHTML = '';
+      const studio = globalScope.MiLightRemoteStudio;
+      if (!studio || typeof studio.mountInteractiveStage !== 'function') return null;
+      const stageDiv = document.createElement('div');
+      stageDiv.className = 'mlrs-svg-host';
+      hostEl.appendChild(stageDiv);
+
+      const handleCb = (a0, a1, a2, a3) => {
+        if (!onUserPress) return;
+        if (a0 && typeof a0 === 'object') {
+          onUserPress(a0.action || a0.act || 'on', a0.zone !== undefined ? a0.zone : a0.group_id, a0.value !== undefined ? a0.value : a0.val);
+        } else {
+          // mountInteractiveStage calls onAction(action, value, zone, meta) or (action, zone, value)
+          // Distinguish zone (0..8) vs value
+          let act = String(a0 || 'on'), z = state.activeZone, val = undefined;
+          if (typeof a2 === 'number' && a2 >= 0 && a2 <= 16) { val = a1; z = a2; }
+          else if (typeof a1 === 'number' && a1 >= 0 && a1 <= 8 && a2 === undefined) { z = a1; }
+          else { val = a1; if (typeof a2 === 'number') z = a2; }
+          onUserPress(act, z, val);
+        }
+      };
+
+      const ctrl = studio.mountInteractiveStage(stageDiv, {
+        model: remObj.cat_model || resolveCatalogModelId(remObj, null),
+        uid: `${uidPrefix}_${remObj.hex_norm}`,
+        size: 'large',
+        hexId: remObj.hex_norm,
+        facia: (faciaOverride && faciaOverride.enabled) ? faciaOverride : null,
+        touchZones: remObj.tz_eff || undefined,
+        calibration: remObj.cal_eff || undefined,
+        activeZone: state.activeZone,
+        onAction: handleCb,
+        onCommand: handleCb,
+        onEvent: handleCb
+      });
+
+      // Fallback direct SVG hit observer in case a model's hit zone doesn't fire onAction
+      stageDiv.addEventListener('pointerdown', (ev) => {
+        const hit = ev.target && ev.target.closest && ev.target.closest('.mbx-hit, .mbx-seg-hit, [data-act], [data-pad-key]');
+        if (!hit || !onUserPress) return;
+        const zAttr = hit.getAttribute('data-zone');
+        const actAttr = hit.getAttribute('data-seg-act') || hit.getAttribute('data-act') || hit.getAttribute('data-pad-key') || '';
+        if (zAttr !== null && !actAttr) {
+          state.activeZone = Number(zAttr);
+          if (ctrl && ctrl.setActiveZone) ctrl.setActiveZone(state.activeZone);
+        } else if (actAttr) {
+          const z = zAttr !== null ? Number(zAttr) : state.activeZone;
+          setTimeout(() => onUserPress(actAttr.replace(/^btn_/, ''), z, undefined), 10);
+        }
+      });
+
+      return ctrl;
+    }
+
+    function attachSwipeNavigation(el, onSwipeVertical, onSwipeHorizontal) {
+      let sx = 0, sy = 0, tracking = false;
+      el.addEventListener('pointerdown', (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('svg, button, select, input')) return;
+        sx = ev.clientX; sy = ev.clientY; tracking = true;
+      });
+      el.addEventListener('pointerup', (ev) => {
+        if (!tracking) return;
+        tracking = false;
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (onSwipeVertical && Math.abs(dy) > 38 && Math.abs(dy) > Math.abs(dx)) {
+          onSwipeVertical(dy < 0 ? 1 : -1);
+        } else if (onSwipeHorizontal && Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy)) {
+          onSwipeHorizontal(dx < 0 ? 1 : -1);
+        }
+      });
+    }
+
+    function render() {
+      const g = state.graph;
+      const surfaceBadge = state.snap
+        ? (state.snap.surface === 'homeassistant' ? 'Home Assistant Studio'
+          : state.snap.surface === 'homebridge' ? 'Homebridge Studio' : 'ESP32 Standalone Hub')
+        : 'Connecting…';
+
+      overlay.innerHTML = `
+        <div class="mlrs-doc-modal" tabindex="0" onclick="event.stopPropagation()">
+          <div class="mlrs-doc-hdr">
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span style="font-size:18.5px;font-weight:900;">${tr('title')}</span>
+                <span class="mlrs-pill" style="background:#0284c7;color:#fff;">${surfaceBadge}</span>
+              </div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">${tr('subtitle')}</div>
+            </div>
+            <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;background:#1e293b;padding:6px 10px;border-radius:9px;border:1px solid #475569;cursor:pointer;">
+                <input type="checkbox" id="docLiveDispatchChk" ${state.liveDispatch ? 'checked' : ''}/> 📡 Transmit RF on Click
+              </label>
+              <button type="button" class="mlrs-btn" id="docSpawnVirtBtn">${tr('spawnVirt')}</button>
+              <button type="button" class="mlrs-btn danger" id="docClearAllBtn">${tr('clearAll')}</button>
+              <button type="button" class="mlrs-btn" id="docCloseBtn">${tr('close')}</button>
+            </div>
+          </div>
+
+          <div class="mlrs-doc-tabs">
+            <button type="button" class="mlrs-doc-tab ${state.tab === 'pairs' ? 'active' : ''}" id="docTabPairs">${tr('tabPairs')} ${g ? `(${state.srcIdx + 1} / ${g.pairs.length})` : ''}</button>
+            <button type="button" class="mlrs-doc-tab ${state.tab === 'wizard' ? 'active' : ''}" id="docTabWizard">${tr('tabWizard')}</button>
+            ${state.toast ? `<span style="font-size:12px;font-weight:800;color:#0369a1;background:#e0f2fe;padding:4px 10px;border-radius:999px;">ℹ️ ${state.toast}</span>` : ''}
+            <button type="button" class="mlrs-btn" id="docRefreshBtn" style="margin-left:auto;">${tr('refresh')}</button>
+          </div>
+
+          <div class="mlrs-doc-body" id="docBodyContainer"></div>
+        </div>
+      `;
+
+      overlay.onclick = closeWizard;
+      overlay.querySelector('#docCloseBtn').onclick = closeWizard;
+      overlay.querySelector('#docRefreshBtn').onclick = () => loadSnapshot();
+      overlay.querySelector('#docClearAllBtn').onclick = clearAllPairingsSafeReset;
+      overlay.querySelector('#docSpawnVirtBtn').onclick = spawnVirtualB8Base;
+      overlay.querySelector('#docLiveDispatchChk').onchange = (e) => { state.liveDispatch = e.target.checked; };
+      overlay.querySelector('#docTabPairs').onclick = () => { state.tab = 'pairs'; render(); };
+      overlay.querySelector('#docTabWizard').onclick = () => { state.tab = 'wizard'; render(); };
+
+      const body = overlay.querySelector('#docBodyContainer');
+      if (!g || !g.pairs.length) {
+        body.innerHTML = `<div style="padding:48px;text-align:center;color:#64748b;font-weight:700;">${state.busy ? 'Loading remotes from Hub…' : 'No remotes found.'}</div>`;
+        return;
+      }
+
+      if (state.tab === 'pairs') renderDualCockpitTab(body, g);
+      else renderWizardTab(body, g);
+    }
+
+    function renderDualCockpitTab(body, g) {
+      const pair = g.pairs[state.srcIdx] || g.pairs[0];
+      const hx = pair.rem.hex_norm;
+      const tgtCount = pair.targets.length;
+      if (state.tgtIdx >= tgtCount) state.tgtIdx = 0;
+      const activeTgt = tgtCount > 0 ? pair.targets[state.tgtIdx] : null;
+
+      const cockpit = document.createElement('div');
+      cockpit.className = 'mlrs-dual-cockpit';
+
+      // 1. Vertical Roller Rail (↑ / ↓, Wheel, Dots)
+      const vrail = document.createElement('div');
+      vrail.className = 'mlrs-vrail';
+      vrail.title = 'Use Up/Down Arrow keys or scroll wheel to switch source remote';
+      vrail.innerHTML = `
+        <button type="button" class="mlrs-btn" id="docPrevSrcBtn" style="padding:5px 8px;font-weight:900;" title="Previous Remote (↑)">▲</button>
+        <div style="display:flex;flex-direction:column;gap:7px;align-items:center;margin:6px 0;" id="docVRailDots"></div>
+        <button type="button" class="mlrs-btn" id="docNextSrcBtn" style="padding:5px 8px;font-weight:900;" title="Next Remote (↓)">▼</button>
+      `;
+      const dotsWrap = vrail.querySelector('#docVRailDots');
+      g.pairs.forEach((p, idx) => {
+        const d = document.createElement('div');
+        d.className = 'mlrs-vdot ' + (idx === state.srcIdx ? 'active' : '');
+        d.innerHTML = `<div class="js-mini-rem" style="width:36px;height:46px;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;"></div><span style="font-size:8.5px;line-height:1;font-weight:700;white-space:nowrap;">${p.rem.cat_model.slice(0,6)}</span>`;
+        try {
+          const C = window.MiBoxerCatalog;
+          const renderFn = C && (C.renderModelSvg || C.renderStudioSvg || C.renderSvg);
+          if (typeof renderFn === 'function') {
+            const baseMod = (C.MODELS || []).find(m => m.id === p.rem.cat_model && !m.isCustom)
+              || (C.MODELS || []).find(m => m.id === p.rem.cat_model)
+              || (C.MODELS || [])[0];
+            if (baseMod) {
+              const modForThumb = (p.rem.facia_eff && p.rem.facia_eff.enabled !== false)
+                ? Object.assign({}, baseMod, { isCustom: true, facia: p.rem.facia_eff, touchZones: p.rem.tz_eff || baseMod.touchZones })
+                : Object.assign({}, baseMod, { isCustom: false, facia: undefined });
+              const rawSvg = renderFn.call(C, baseMod, { size: 'thumb', activeZone: 1, uid: 'docrail_' + idx, facia: (p.rem.facia_eff && p.rem.facia_eff.enabled !== false) ? p.rem.facia_eff : null, touchZones: p.rem.tz_eff || null });
+              let miniNode = null;
+              if (typeof rawSvg === 'string') {
+                const tpl = document.createElement('template');
+                tpl.innerHTML = rawSvg.trim();
+                miniNode = tpl.content.firstElementChild;
+              } else if (rawSvg instanceof Element) {
+                miniNode = rawSvg;
+              }
+              if (miniNode) {
+                miniNode.style.width = '100%';
+                miniNode.style.height = '100%';
+                miniNode.style.maxWidth = '38px';
+                miniNode.style.maxHeight = '50px';
+                miniNode.style.display = 'block';
+                d.querySelector('.js-mini-rem').appendChild(miniNode);
+              }
+            }
+          }
+        } catch (_) {}
+        d.title = `${p.rem.name || p.rem.hex_norm} (${p.rem.hex_norm})`;
+        d.onclick = () => { state.srcIdx = idx; state.tgtIdx = 0; state.selectedHex = p.rem.hex_norm; render(); };
+        dotsWrap.appendChild(d);
+      });
+      vrail.addEventListener('wheel', (ev) => {
+        ev.preventDefault();
+        stepSource(ev.deltaY > 0 ? 1 : -1);
+      }, { passive: false });
+
+      // 2. Left Full-Size Source Remote Stage
+      const srcPane = document.createElement('div');
+      srcPane.className = 'mlrs-stage-pane';
+      srcPane.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+          <div>
+            <div style="font-size:10.5px;font-weight:900;color:#64748b;letter-spacing:.05em;">${tr('srcStageTitle')} • ${state.srcIdx + 1} OF ${g.pairs.length}</div>
+            <div style="font-size:16px;font-weight:900;margin-top:2px;">${pair.rem.name || hx}</div>
+            <div style="font-family:monospace;font-size:12.5px;color:#0284c7;font-weight:800;">
+              ${hx} • Hardware: ${pair.rem.cat_model} • ${pair.rem.num_zones || pair.rem.zones || 8} Zones (${pair.rem.remote_type || 'fut089'})
+            </div>
+          </div>
+          <span class="mlrs-pill" style="background:${pair.isVirt ? '#fef3c7;color:#b45309' : '#dcfce7;color:#15803d'};">
+            ${pair.isVirt ? tr('virtBadge') : tr('physBadge')}
+          </span>
+        </div>
+        <div id="docSrcSvgMount"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e2e8f0;padding-top:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="mlrs-btn" id="docSrcUp2">▲ Prev (↑)</button>
+            <button type="button" class="mlrs-btn" id="docSrcDn2">▼ Next (↓)</button>
+          </div>
+          <button type="button" class="mlrs-btn primary" id="docJumpWizBtn">${tr('relinkBtn')}</button>
+        </div>
+      `;
+
+      // 3. Center Animated Signal Bridge
+      const bridgeCol = document.createElement('div');
+      bridgeCol.className = 'mlrs-bridge-col';
+      bridgeCol.innerHTML = `
+        <div class="mlrs-pill" style="background:${tgtCount ? '#dcfce7;color:#166534' : '#e2e8f0;color:#475569'};">
+          ${tgtCount ? `${tgtCount} Active Target${tgtCount > 1 ? 's' : ''}` : 'Direct / Unlinked'}
+        </div>
+        <div id="docBridgeArrow" style="font-size:30px;font-weight:900;color:${tgtCount ? '#0284c7' : '#94a3b8'};letter-spacing:-2px;">════▶</div>
+        <div style="font-size:11.5px;color:#475569;font-weight:700;line-height:1.35;">
+          ${activeTgt ? activeTgt.badge : (hx === '0x125C' ? '⭐ Master Bulb Controller' : 'Stand-alone Mode')}
+        </div>
+        ${pair.selfLoops && pair.selfLoops.length ? `
+          <div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:10px;padding:7px;font-size:11px;color:#92400e;font-weight:700;">
+            ⚠️ Self-loop (${hx}→${hx}) found
+            <button type="button" class="mlrs-btn danger" id="docCleanLoopBtn" style="margin-top:5px;width:100%;justify-content:center;">${tr('cleanLoopBtn')}</button>
+          </div>
+        ` : ''}
+      `;
+
+      // 4. Right Full-Size Interactive Target / Stencil Stage
+      const tgtPane = document.createElement('div');
+      const tgtCls = activeTgt ? ((activeTgt.kind === 'hw_bridge' || activeTgt.kind === 'mqtt_relay') ? 'tgt-hw' : 'tgt-stencil') : '';
+      tgtPane.className = 'mlrs-stage-pane ' + tgtCls;
+
+      if (activeTgt) {
+        tgtPane.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+            <div>
+              <div style="font-size:10.5px;font-weight:900;color:#64748b;letter-spacing:.05em;">
+                ${tr('tgtStageTitle')} ${tgtCount > 1 ? `• TARGET ${state.tgtIdx + 1} OF ${tgtCount}` : ''}
+              </div>
+              <div style="font-size:16px;font-weight:900;margin-top:2px;">${activeTgt.title}</div>
+              <div style="font-size:12px;color:#475569;font-weight:700;">${activeTgt.subtitle}</div>
+            </div>
+            <span class="mlrs-pill" style="background:#e0f2fe;color:#0369a1;">${activeTgt.badge}</span>
+          </div>
+          <div id="docTgtSvgMount"></div>
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#64748b;">MAPPED CONTROLS (CLICK ANY CHIP OR BUTTON TO ANIMATE BOTH SIDES):</div>
+            <div class="mlrs-chip-list" id="docMappedChips"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e2e8f0;padding-top:8px;margin-top:8px;">
+              <div style="display:flex;gap:5px;">
+                ${tgtCount > 1 ? `<button type="button" class="mlrs-btn" id="docPrevTgtBtn">◀ Prev (←)</button><button type="button" class="mlrs-btn" id="docNextTgtBtn">Next (→) ▶</button>` : `<span style="font-size:11.5px;color:#64748b;font-weight:700;">1:1 Synchronized Faceplate</span>`}
+              </div>
+              <button type="button" class="mlrs-btn danger" id="docUnlinkActiveBtn">${tr('unlinkBtn')}</button>
+            </div>
+          </div>
+        `;
+      } else {
+        // Unlinked or Direct Master Bulb Remote (e.g. 0x125C): Show Direct Bulb Zone Map!
+        const directZones = [];
+        const maxZ = Number(pair.rem.num_zones || pair.rem.zones || 8);
+        for (let z = 1; z <= maxZ; z++) {
+          const lbl = g.zoneDir[`${pair.rem.dev_int}:${z}`];
+          if (lbl) directZones.push({ zone: z, label: `Z${z}: ${lbl}` });
+        }
+        tgtPane.innerHTML = `
+          <div style="border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+            <div style="font-size:10.5px;font-weight:900;color:#64748b;">${tr('tgtStageTitle')}</div>
+            <div style="font-size:16px;font-weight:900;margin-top:2px;">
+              ${directZones.length ? '💡 Direct Paired Mi-Light Bulb Zones' : 'Unlinked — Stand-Alone Remote'}
+            </div>
+            <div style="font-size:12px;color:#475569;">
+              ${directZones.length ? `${hx} directly drives ${directZones.length} house light zone(s). Click any zone below or button on the left!` : `No hardware relay, custom stencil, or smart home rule is currently attached to ${hx}.`}
+            </div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:12px;">
+            ${directZones.length ? `
+              <div class="mlrs-doc-zgrid" id="docDirectZonesGrid">
+                ${directZones.map(dz => {
+                  const z = Number(dz.zone);
+                  const gws = (state.snap && Array.isArray(state.snap.gateways)) ? state.snap.gateways : [];
+                  const gw = gws.find(x => x && x.device && Number(x.device.device_id) === Number(pair.rem.dev_int) && Number(x.device.group_id) === z);
+                  const st = (gw && gw.state) || {};
+                  const isOn = String(st.state || '').toUpperCase() === 'ON';
+                  const lvl = typeof st.level === 'number' ? Math.round(st.level) : (isOn ? 100 : 0);
+                  const isRgb = (String(st.color_mode || '').toLowerCase() === 'rgb' || String(st.bulb_mode || '').toLowerCase() === 'color') && st.color;
+                  const swCss = !isOn ? '#cbd5e1' : (isRgb ? `rgb(${st.color.r},${st.color.g},${st.color.b})` : '#fcd34d');
+                  const alias = (gw && gw.device && gw.device.alias) || dz.label.replace(/^Z\d+:\s*/, '');
+                  const areaTxt = dz.label.includes('(') ? dz.label.slice(dz.label.indexOf('(') + 1, dz.label.lastIndexOf(')')) : `Zone ${z}`;
+                  const subLine = isOn ? `${lvl}% · ${isRgb ? 'RGB+Sat' : 'White CCT'}` : 'OFF';
+                  const bgTint = isOn
+                    ? `radial-gradient(130% 130% at 0% 0%, ${isRgb ? `rgba(${st.color.r},${st.color.g},${st.color.b},0.20)` : 'rgba(251,191,36,0.22)'} 0%, #ffffff 78%)`
+                    : '#f8fafc';
+                  return `<div class="mlrs-doc-live-ztile mlrs-map-chip ${isOn ? 'is-on' : ''}" data-dz="${z}" style="background:${bgTint};">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <span class="mlrs-doc-zswatch" style="background:${swCss};color:${isOn && isRgb ? '#fff' : '#0f172a'};text-shadow:${isOn && isRgb ? '0 1px 2px rgba(0,0,0,.45)' : 'none'};${isOn ? 'box-shadow:0 0 8px '+swCss+';' : ''}">Z${z}</span>
+                      <div style="min-width:0;">
+                        <div style="font-size:12px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${alias}</div>
+                        <div style="font-size:10px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${subLine} · ${areaTxt}</div>
+                      </div>
+                    </div>
+                    <span style="padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:600;background:${isOn ? '#0f172a' : '#e2e8f0'};color:${isOn ? '#fff' : '#64748b'};flex-shrink:0;">${isOn ? 'ON' : 'OFF'}</span>
+                  </div>`;
+                }).join('')}
+              </div>
+            ` : `
+              <div style="text-align:center;padding:24px;border:2px dashed #cbd5e1;border-radius:14px;color:#64748b;">
+                <div style="font-size:15px;font-weight:800;margin-bottom:6px;">Ready to Pair ${pair.rem.name || hx}</div>
+                <div style="font-size:12.5px;margin-bottom:14px;">Relay this remote to your 0x125C house lights in hardware, or mount a custom Smart Home stencil onto it.</div>
+                <button type="button" class="mlrs-btn primary" id="docEmptyPairBtn" style="padding:10px 18px;font-size:13px;">🧭 Configure Pairing in Wizard →</button>
+              </div>
+            `}
+          </div>
+          <div style="border-top:1px solid #e2e8f0;padding-top:8px;font-size:11.5px;color:#64748b;font-weight:700;">
+            Tip: Use ↑ / ↓ cursor keys or swipe vertically on the card to inspect the next remote.
+          </div>
+        `;
+      }
+
+      cockpit.appendChild(vrail);
+      cockpit.appendChild(srcPane);
+      cockpit.appendChild(bridgeCol);
+      cockpit.appendChild(tgtPane);
+      body.appendChild(cockpit);
+
+      // Live Action & Translation HUD Strip at bottom
+      const hud = document.createElement('div');
+      hud.className = 'mlrs-hud-bar';
+      hud.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex:1;">
+          <span class="mlrs-pill" style="background:#334155;color:#38bdf8;">LIVE TRANSLATOR</span>
+          <span id="docLiveHudText" style="font-family:monospace;font-size:13px;font-weight:800;color:${state.hudIsRf ? '#34d399' : '#f8fafc'};">${state.hudText}</span>
+        </div>
+        <span style="font-size:11.5px;color:#94a3b8;font-weight:700;">Keys: [↑/↓] Source • [←/→] Target</span>
+      `;
+      body.appendChild(hud);
+
+      // Mount Full-Size Interactive SVGs on Both Stages!
+      state.srcStageCtrl = mountFullInteractiveRemote(
+        srcPane.querySelector('#docSrcSvgMount'),
+        pair.rem,
+        null, // Left side always shows the true underlying physical/base hardware!
+        'doc_src',
+        (act, z, val) => handleInteractiveOrRfTrigger(act, z, val, false)
+      );
+
+      if (activeTgt && activeTgt.rem) {
+        state.tgtStageCtrl = mountFullInteractiveRemote(
+          tgtPane.querySelector('#docTgtSvgMount'),
+          activeTgt.rem,
+          activeTgt.facia || null,
+          'doc_tgt',
+          (act, z, val) => {
+            const hudEl = overlay.querySelector('#docLiveHudText');
+            if (hudEl) {
+              hudEl.style.color = '#c084fc';
+              hudEl.textContent = `🎯 Target Faceplate [${activeTgt.title}] • Zone ${z} ${String(act).toUpperCase()}${val !== undefined ? ' (' + val + ')' : ''} ← Triggered by ${hx}`;
+            }
+            if (state.srcStageCtrl && state.srcStageCtrl.pulseAction) {
+              try { state.srcStageCtrl.pulseAction(act, z, false, val); } catch (_) {}
+            }
+          }
+        );
+
+        const chipsHost = tgtPane.querySelector('#docMappedChips');
+        (activeTgt.mappings || []).forEach(mp => {
+          const ch = document.createElement('span');
+          ch.className = 'mlrs-map-chip';
+          ch.textContent = mp.label;
+          ch.onclick = () => {
+            if (state.srcStageCtrl && state.srcStageCtrl.pulseAction) {
+              state.srcStageCtrl.setActiveZone(mp.zone || 1);
+              state.srcStageCtrl.pulseAction(mp.action || 'on', mp.zone || 1, false, 75);
+            }
+            handleInteractiveOrRfTrigger(mp.action || 'on', mp.zone || 1, 75, false);
+          };
+          chipsHost.appendChild(ch);
+        });
+      } else {
+        state.tgtStageCtrl = null;
+        tgtPane.querySelectorAll('[data-dz]').forEach(el => {
+          el.onclick = () => {
+            const z = Number(el.getAttribute('data-dz'));
+            if (state.srcStageCtrl && state.srcStageCtrl.pulseAction) {
+              state.srcStageCtrl.setActiveZone(z);
+              state.srcStageCtrl.pulseAction('on', z, false);
+            }
+            handleInteractiveOrRfTrigger('on', z, undefined, false);
+          };
+        });
+      }
+
+      // Wire buttons & touch swipe gestures
+      vrail.querySelector('#docPrevSrcBtn').onclick = () => stepSource(-1);
+      vrail.querySelector('#docNextSrcBtn').onclick = () => stepSource(1);
+      srcPane.querySelector('#docSrcUp2').onclick = () => stepSource(-1);
+      srcPane.querySelector('#docSrcDn2').onclick = () => stepSource(1);
+      srcPane.querySelector('#docJumpWizBtn').onclick = () => { state.selectedHex = hx; state.tab = 'wizard'; render(); };
+      attachSwipeNavigation(srcPane, (dir) => stepSource(dir), null);
+      attachSwipeNavigation(tgtPane, null, (dir) => stepTarget(dir));
+
+      const loopBtn = bridgeCol.querySelector('#docCleanLoopBtn');
+      if (loopBtn) loopBtn.onclick = () => cleanSelfLoop(hx);
+      const unBtn = tgtPane.querySelector('#docUnlinkActiveBtn');
+      if (unBtn) unBtn.onclick = () => unlinkTarget(hx, activeTgt);
+      const pTgt = tgtPane.querySelector('#docPrevTgtBtn');
+      if (pTgt) pTgt.onclick = () => stepTarget(-1);
+      const nTgt = tgtPane.querySelector('#docNextTgtBtn');
+      if (nTgt) nTgt.onclick = () => stepTarget(1);
+      const empBtn = tgtPane.querySelector('#docEmptyPairBtn');
+      if (empBtn) empBtn.onclick = () => { state.selectedHex = hx; state.tab = 'wizard'; render(); };
+    }
+
+    function renderWizardTab(body, g) {
+      const selPair = g.pairs.find(p => p.rem.hex_norm === state.selectedHex) || g.pairs[state.srcIdx] || g.pairs[0];
+      const selRem = selPair.rem;
+      const selHex = selRem.hex_norm;
+
+      const optionsHtml = g.pairs.map(p =>
+        `<option value="${p.rem.hex_norm}" ${p.rem.hex_norm === selHex ? 'selected' : ''}>${p.rem.hex_norm} — ${p.rem.name} (${p.rem.cat_model} • ${p.isVirt ? 'Virtual' : p.rem.remote_type})</option>`
+      ).join('');
+
+      const masterOptions = g.pairs
+        .filter(p => p.rem.hex_norm !== selHex)
+        .map(p => `<option value="${p.rem.hex_norm}" ${p.rem.hex_norm === state.targetMasterHex ? 'selected' : ''}>${p.rem.hex_norm} — ${p.rem.name} (${p.rem.num_zones || 8} Zones)</option>`)
+        .join('');
+
+      const stencilOptions = `<option value="">(Optional) Keep Bare / No Mounted Stencil</option>` + g.stencils
+        .map(st => `<option value="${st.rem.hex_norm}" ${st.rem.hex_norm === state.selectedStencilHex ? 'selected' : ''}>${st.rem.hex_norm} — ${st.rem.name}</option>`)
+        .join('');
+
+      body.innerHTML = `
+        <div class="mlrs-step-box">
+          <div style="font-weight:900;font-size:14.5px;margin-bottom:10px;">Step 1 — Press Any Physical Button (Auto-Sniffer Active) or Select Remote</div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="mlrs-btn ${state.sniffing ? 'danger' : 'emerald'}" id="wizSniffBtn">
+              ${state.sniffing ? '⏹ Auto-Jumping on RF Press… (Click to Lock Selection)' : '📡 Auto-Select Remote on Physical Press'}
+            </button>
+            <select id="wizSelectRemote" style="padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;font-weight:700;min-width:300px;">
+              ${optionsHtml}
+            </select>
+            ${state.lastSniffEvent ? `<span class="mlrs-pill" style="background:#dcfce7;color:#166534;font-size:12.5px;padding:6px 12px;">🟢 Last RF: ${state.lastSniffEvent.hex} • ${state.lastSniffEvent.proto} • Z${state.lastSniffEvent.zone} (${state.lastSniffEvent.cmd})</span>` : ''}
+          </div>
+        </div>
+
+        <div class="mlrs-step-box">
+          <div style="font-weight:900;font-size:14.5px;margin-bottom:10px;">Step 2 — Choose Routing Role & Target for ${selHex} (${selRem.name})</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-bottom:12px;">
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'live' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'live' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+              <input type="radio" name="wizRole" value="live" ${state.role === 'live' ? 'checked' : ''}/> �� Hardware RF Lights Only (Offline-Safe C++ zone_bridges)
+            </label>
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'both' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'both' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+              <input type="radio" name="wizRole" value="both" ${state.role === 'both' ? 'checked' : ''}/> ⚡ Both (Hardware RF Lights + Smart Home MQTT)
+            </label>
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'smart' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'smart' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+              <input type="radio" name="wizRole" value="smart" ${state.role === 'smart' ? 'checked' : ''}/> 🏠 Smart Home / Custom Stencil Only (HA / Homebridge)
+            </label>
+          </div>
+
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            ${state.role !== 'smart' ? `
+              <div>
+                <div style="font-size:11.5px;font-weight:800;color:#475569;margin-bottom:4px;">Target Zone Master Lights Remote:</div>
+                <select id="wizTargetMaster" style="padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;font-weight:700;">${masterOptions}</select>
+              </div>
+            ` : ''}
+            ${state.role !== 'live' ? `
+              <div>
+                <div style="font-size:11.5px;font-weight:800;color:#475569;margin-bottom:4px;">Mount Custom Stencil Overlay onto ${selHex}:</div>
+                <select id="wizStencilSelect" style="padding:8px 12px;border-radius:9px;border:1px solid #cbd5e1;font-weight:700;">${stencilOptions}</select>
+              </div>
+            ` : ''}
+            <div style="margin-left:auto;align-self:flex-end;">
+              <button type="button" class="mlrs-btn primary" id="wizApplyLinkBtn" style="padding:10px 18px;font-size:13px;">🔗 Save Clean Link & View in Dual Cockpit →</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      body.querySelector('#wizSniffBtn').onclick = () => { state.sniffing = !state.sniffing; render(); };
+      body.querySelector('#wizSelectRemote').onchange = (e) => {
+        state.selectedHex = e.target.value;
+        const idx = g.pairs.findIndex(p => p.rem.hex_norm === state.selectedHex);
+        if (idx >= 0) state.srcIdx = idx;
+        render();
+      };
+      body.querySelectorAll('input[name="wizRole"]').forEach(r => { r.onchange = () => { state.role = r.value; render(); }; });
+      const tm = body.querySelector('#wizTargetMaster');
+      if (tm) tm.onchange = (e) => { state.targetMasterHex = e.target.value; };
+      const st = body.querySelector('#wizStencilSelect');
+      if (st) st.onchange = (e) => { state.selectedStencilHex = e.target.value; };
+      body.querySelector('#wizApplyLinkBtn').onclick = applyCleanRelink;
+    }
+
+    loadSnapshot();
+  }
+
+  function attachApi() {
+    globalScope.MiLightRemoteStudio = Object.assign(globalScope.MiLightRemoteStudio || {}, {
+      openRemoteDoctorWizard
+    });
+    globalScope.MiBoxerStudio = globalScope.MiLightRemoteStudio;
+    globalScope.openRemoteDoctorWizard = openRemoteDoctorWizard;
+  }
+  attachApi();
+
+  function injectDoctorButtons() {
+    attachApi();
+    const roots = [document];
+    const haPanel = document.querySelector('milight-remote-studio-panel');
+    if (haPanel && haPanel.shadowRoot) roots.push(haPanel.shadowRoot);
+
+    roots.forEach(rootNode => {
+      const existingBtn = rootNode.querySelector('[data-mlrs-doctor-btn="1"], #openRemoteDoctorBtn');
+      if (existingBtn) {
+        existingBtn.textContent = tr('btnLabel');
+        if (!existingBtn._mlrsBound) {
+          existingBtn._mlrsBound = true;
+          existingBtn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openRemoteDoctorWizard(); };
+        }
+        return;
+      }
+      let anchor = rootNode.querySelector('#refreshBtn')
+        || rootNode.querySelector('button[onclick*="syncHubRemotesNow"]')
+        || rootNode.querySelector('#btnGuidedBuilder3d');
+      if (!anchor && rootNode === document) {
+        anchor = Array.from(document.querySelectorAll('button')).find(b => {
+          const t = (b.textContent || '').trim();
+          return t === '+ Add Remote' || t === '+ 添加遥控器' || t.includes('Sync Remotes') || t.includes('Sync Hub Remotes');
+        });
+      }
+      if (!anchor || !anchor.parentElement) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('data-mlrs-doctor-btn', '1');
+      btn.className = anchor.className || '';
+      btn.textContent = tr('btnLabel');
+      btn._mlrsBound = true;
+      btn.style.cssText = 'background:#0f766e;color:#ffffff;border:1px solid #0d9488;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-left:6px;margin-right:6px;';
+      btn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openRemoteDoctorWizard(); };
+      anchor.parentElement.insertBefore(btn, anchor);
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectDoctorButtons);
+    else setTimeout(injectDoctorButtons, 200);
+    setInterval(injectDoctorButtons, 1400);
+    window.addEventListener('mlrs-lang-changed', injectDoctorButtons);
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+/* === MLRS_REMOTE_DOCTOR_WIZARD_END === */
