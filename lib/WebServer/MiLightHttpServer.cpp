@@ -445,33 +445,37 @@ void MiLightHttpServer::handleFirmwareUpload() {
   }
   yield();
 #elif ESP32
+  extern volatile bool g_pauseCore0Radio;
   HTTPUpload &upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
     Serial.printf("Update: %s\n", upload.filename.c_str());
-    #ifdef ESP32
-      extern volatile bool g_pauseCore0Radio;
-      g_pauseCore0Radio = true;
-      delay(25);
-#endif
-      if (!Update.begin(UPDATE_SIZE_UNKNOWN)) { // start with max available size
+    g_pauseCore0Radio = true;
+    wsServer.disconnect();
+    delay(30);
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
       Update.printError(Serial);
+      g_pauseCore0Radio = false;
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-      Update.printError(Serial);
+    if (upload.currentSize > 0) {
+      if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+        Update.printError(Serial);
+      }
     }
+    vTaskDelay(1); // Feed FreeRTOS IDLE watchdog during 1.82 MB flash sector erases
   } else if (upload.status == UPLOAD_FILE_END) {
-    if (Update.end(true)) { // true to set the size to the current progress
-      Serial.println("Update Success: Rebooting...");
-      ESP.restart();
+    if (Update.end(true)) {
+      Serial.println("Update Success: Sending HTTP 200 before reboot...");
+      // Let handleFirmwarePost() send 200 OK + Connection: close, then reboot cleanly!
     } else {
       Update.printError(Serial);
+      g_pauseCore0Radio = false;
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
-    Update.end();
+    Update.abort();
+    g_pauseCore0Radio = false;
     Serial.println("Update was aborted");
   }
-  delay(0);
 #endif
 }
 
