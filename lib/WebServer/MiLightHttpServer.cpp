@@ -1244,12 +1244,19 @@ void MiLightHttpServer::handleBatchUpdateGroups(RequestContext& request) {
         bulbId.groupId
       );
       handleRequest(stateUpdate);
-      // Drain RF packetSender queue between zones so 6-8 zone groups never overflow PacketSender!
-      uint32_t waitStart = millis();
-      while (this->packetSender->isSending() && (millis() - waitStart < 120)) {
-        this->packetSender->loop();
-        yield();
-      }
+      // Let Core 0 RadioCore0 task (or ESP8266 loop) drain PacketSender thread-safely without cross-core SPI/queue corruption!
+      #ifdef ESP32
+        uint32_t waitStart = millis();
+        while (this->packetSender->queueLength() >= 4 && (millis() - waitStart < 180)) {
+          vTaskDelay(pdMS_TO_TICKS(12));
+        }
+      #else
+        uint32_t waitStart = millis();
+        while (this->packetSender->isSending() && (millis() - waitStart < 120)) {
+          this->packetSender->loop();
+          yield();
+        }
+      #endif
     }
   }
 
