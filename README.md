@@ -10,6 +10,21 @@ This project is a replacement for the wifi gateway.
 
 [This guide](http://blog.christophermullins.com/2017/02/11/milight-wifi-gateway-emulator-on-an-esp8266/) on my blog details setting one of these up.
 
+
+<!-- MLRS_SCREENSHOTS_START -->
+## ✨ Web2 Lighting Studio & Remote Doctor Highlights
+
+### 2D Polar Hue/Saturation Coin Tiles + Ambient Aura Cards
+Unified 360° Hue/Saturation coins with dedicated Brightness & CCT sliders across both Light Groups and individual Zones (automatically adapting for RGB-only controllers):
+
+![ESP32 Hub Lighting Studio](docs/screenshots/lighting-studio-2d-coin-tiles.png)
+
+### Interactive Remote Pairing Cockpit & Plumbing Doctor
+Miniature SVG remote roller rail, native ESP32 hardware RF relay visualization (`Wall B8 → Main 8-Zone Remote`), and live button-to-target RF translation:
+
+![Remote Doctor Cockpit](docs/screenshots/remote-doctor-mini-svg-roller.png)
+<!-- MLRS_SCREENSHOTS_END -->
+
 ## Features
 
 * Fully-featured Web UI
