@@ -97,9 +97,16 @@ int HspiNRF24MiLightRadio::begin() {
 
 int HspiNRF24MiLightRadio::configure() {
   _waiting = false;
+  reverseSyncwordOrder = false; // Fixed deterministic PL1167->nRF24 byte order (never invert on brownout!)
   digitalWrite(_cePin, LOW);
-  writeReg(0x00, 0x03);
-  writeReg(0x02, 0x02);
+  writeReg(0x00, 0x03); // PWR_UP + PRIM_RX (no hardware CRC; software PL1167 CRC16)
+  writeReg(0x01, 0x00); // EN_AA = 0 (self-heal if 3.3V brownout reset chip to 0x3F!)
+  writeReg(0x02, 0x02); // EN_RXADDR = Pipe 1
+  writeReg(0x03, (MiLightRadioConfig::SYNCWORD_LENGTH == 5) ? 0x03 : 0x02); // SETUP_AW
+  writeReg(0x04, 0x00); // SETUP_RETR = 0
+  writeReg(0x06, 0x07); // RF_SETUP = 1Mbps, 0dBm LNA_HCURR (self-heal if reset to 2Mbps 0x0E!)
+  writeReg(0x1C, 0x00); // DYNPD = 0
+  writeReg(0x1D, 0x00); // FEATURE = 0
   writeSyncwordReg(0x0B, _config.syncwordBytes, MiLightRadioConfig::SYNCWORD_LENGTH);
   writeReg(0x12, _rxLen);
   writeReg(0x05, 2 + _config.channels[1]);

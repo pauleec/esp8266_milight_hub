@@ -1015,6 +1015,10 @@ void onUpdateEnd() {
   }
 }
 
+#ifdef ESP32
+void scanSecondRadioPins();
+#endif
+
 void applySettings() {
 #ifdef ESP32
   if (g_core0RadioTaskHandle != nullptr) {
@@ -1067,10 +1071,19 @@ void applySettings() {
     const uint8_t ceCandidates[] = { 4, 2, 16, 17, 27, 26, 25, 33, 32, 5 };
     uint8_t dummyFrame[9] = { 0x25, 0x12, 0x5C, 0x01, 0x00, 0x00, 0x00, 0x00, 0xAA };
 
-    int verifiedCe = -1;
-    for (int revOrder = 0; revOrder <= 1 && verifiedCe < 0; revOrder++) {
-      HspiNRF24MiLightRadio::reverseSyncwordOrder = (revOrder == 1);
+    if (!g_radio2Scan.scanned) {
+      scanSecondRadioPins();
+    }
+    RF24PowerLevel savedPa = settings.rf24PowerLevel;
+    settings.rf24PowerLevel = RF24PowerLevel::RF24_LOW;
+    delete radios;
+    radioFactory = MiLightRadioFactory::fromSettings(settings);
+    radios = new RadioSwitchboard(radioFactory, stateStore, settings);
 
+    int verifiedCe = -1;
+    HspiNRF24MiLightRadio::reverseSyncwordOrder = false;
+    for (int attempt = 0; attempt < 2 && verifiedCe < 0; attempt++) {
+      if (attempt == 1) delay(15);
       for (uint8_t candCe : ceCandidates) {
         if (candCe == (uint8_t)g_radio2Scan.csnPin || candCe == settings.cePin || candCe == settings.csnPin || candCe == settings.ledPin) {
           continue;
@@ -1114,6 +1127,14 @@ void applySettings() {
       if ((int)other != g_radio2Scan.cePin) {
         pinMode(other, INPUT);
       }
+    }
+
+    // Restore user's configured TX RF24 power level on Radio 1 after low-power loopback calibration
+    if (settings.rf24PowerLevel != savedPa) {
+      settings.rf24PowerLevel = savedPa;
+      delete radios;
+      radioFactory = MiLightRadioFactory::fromSettings(settings);
+      radios = new RadioSwitchboard(radioFactory, stateStore, settings);
     }
 
     // Reset diagnostic counters after boot calibration burst
@@ -1390,7 +1411,7 @@ void aboutHandler(JsonDocument& json) {
   r2["csn_pin"] = g_radio2Scan.csnPin;
   r2["ce_pin"] = g_radio2Scan.cePin;
   r2["rev_syncword"] = HspiNRF24MiLightRadio::reverseSyncwordOrder;
-  r2["patch_rev"] = "all-proto-v15";
+  r2["patch_rev"] = "all-proto-v16-coldboot-fix";
     r2["last_crc_fail"] = (const char*)HspiNRF24MiLightRadio::lastCrcFailSample;
     r2["raw_fifo_hits"] = HspiNRF24MiLightRadio::rawFifoHits;
   r2["crc_pass"] = HspiNRF24MiLightRadio::crcPassCount;
@@ -1550,12 +1571,8 @@ void setup() {
     delay(1000);
   }
   Settings::load(settings);
-#ifdef ESP32
-  scanSecondRadioPins();
-#endif
-  
   ESPMH_SETUP_WIFI(settings);
-  applySettings();
+  // Radio 1 & Radio 2 (HSPI) init deferred to postConnectSetup() after Wi-Fi current spike settles!
 
   ledStatus = new LEDStatus(settings.ledPin);
   ledStatus->continuous(settings.ledModeWifiConfig);
