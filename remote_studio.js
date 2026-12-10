@@ -1745,7 +1745,7 @@
   function saveWipDraftRecord(entry) {
     const list = loadWipDrafts().filter(d => d && d.id !== entry.id);
     list.unshift(entry);
-    while (list.length > 12) list.pop();
+    while (list.length > 24) list.pop();
     try {
       localStorage.setItem(WIP_STORAGE_KEY, JSON.stringify(list));
       return { ok: true, count: list.length };
@@ -2808,10 +2808,42 @@
     return overlay;
   }
 
+  /* [MLRS_STENCIL_WORKBENCH_V2] */
+  function countConfiguredStencilSlots(bMod, facia, tz, Cat) {
+    let total = 0;
+    const keys = [];
+    const bp = (Cat && Cat.getPanelBlueprint && bMod) ? Cat.getPanelBlueprint(bMod) : { slots: [] };
+    const surfMap = { hue_ring: 'hue_seg_', cct_bar: 'cct_seg_', sat_bar: 'sat_seg_', bri_bar: 'bri_seg_' };
+    Object.entries(surfMap).forEach(([sk, pref]) => {
+      if (tz && tz[sk] && tz[sk].enabled) {
+        const n = Number(tz[sk].segments || 2);
+        for (let i = 1; i <= n; i++) {
+          const pk = pref + i;
+          const p = (facia && facia.pads && facia.pads[pk]) || {};
+          if (p.style !== 'blank') { total++; keys.push(pk); }
+        }
+      }
+    });
+    (bp.slots || []).forEach(sl => {
+      if (sl.surf && tz && tz[sl.surf] && tz[sl.surf].enabled) return;
+      const p = (facia && facia.pads && facia.pads[sl.key]) || {};
+      if (p.style === 'blank') return;
+      total++;
+      keys.push(sl.key);
+    });
+    return { total, keys };
+  }
+
   function openWipDraftsManager(opts) {
     injectStudioStyles();
     const o = opts || {};
     const Cat = root.MiBoxerCatalog;
+    const capModels = (Cat && Array.isArray(Cat.MODELS))
+      ? Cat.MODELS.filter(m => !m.isCustom && (!Cat.isCapacitiveFlatPanel || Cat.isCapacitiveFlatPanel(m)))
+      : [{ id: 'B8', name: 'FUT089 / B8 8-Zone Panel' }, { id: 'B0', name: 'B0 Panel' }, { id: 'B4', name: 'B4 Panel' }];
+
+    let newBaseId = (capModels.find(m => m.id === 'B8') || capModels[0] || { id: 'B8' }).id;
+    let newStencilTitle = '';
 
     const backdrop = document.createElement('div');
     backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
@@ -2819,30 +2851,73 @@
     function renderGallery() {
       const drafts = loadWipDrafts();
       const published = loadPublishedRemotes();
+      const selBaseObj = capModels.find(m => m.id === newBaseId) || capModels[0];
+      const selDims = (Cat && Cat.getPhysicalDims && selBaseObj) ? Cat.getPhysicalDims(selBaseObj) : { width_mm: 86, height_mm: 86 };
+      const selPresets = (Cat && Cat.getSamplePresetsForModel && selBaseObj) ? Cat.getSamplePresetsForModel(selBaseObj) : [];
 
       backdrop.innerHTML = `
-        <div class="mlrs-modal" style="max-width:1360px;height:88vh" onclick="event.stopPropagation()">
+        <div class="mlrs-modal" style="max-width:1380px;height:90vh" onclick="event.stopPropagation()">
           <div class="mlrs-topbar">
             <div>
-              <div style="font-size:16px;font-weight:800">📂 My Work-In-Progress &amp; Published Remotes</div>
-              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Pick up any saved stencil draft to finish and perfect it, or publish &amp; open its QR code for phones and tablets.</div>
+              <div style="font-size:16px;font-weight:800">\u{1F3A8} Stencil Studio Workbench \u2014 New Stencils, WIP Drafts &amp; Test Bench</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Start a new capacitive stencil on any panel, auto-save work in progress safely, and live-test every button &amp; slider before publishing.</div>
             </div>
-            <button type="button" class="mlrs-btn" id="mlrsWipMgrClose">✕ Close</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input type="file" id="mlrsImportWipFile" accept=".json,application/json" style="display:none"/>
+              <button type="button" class="mlrs-btn" id="mlrsImportWipBtn" style="font-weight:700" title="Import a saved .stencil.json draft file">\u2B06\uFE0F Import Stencil JSON</button>
+              <button type="button" class="mlrs-btn" id="mlrsWipOpenSamplesBtn" style="font-weight:700">\u{1F9E9} Browse Sample Catalog</button>
+              <button type="button" class="mlrs-btn" id="mlrsWipMgrClose">\u2715 Close</button>
+            </div>
           </div>
 
           <div style="padding:16px 20px;overflow-y:auto;background:var(--mlrs-muted);flex:1;display:flex;flex-direction:column;gap:18px">
+            <div style="background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:14px;padding:14px 16px;box-shadow:0 4px 14px rgba(2,132,199,0.08)">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                <div>
+                  <div style="font-size:14px;font-weight:800;color:var(--mlrs-fg)">\u2728 Build a New Stencil</div>
+                  <div style="font-size:11.5px;color:var(--mlrs-muted-fg)">1. Pick your physical capacitive glass panel &rarr; 2. Name your stencil &rarr; 3. Start from a template or bare glass (auto-saved as WIP!).</div>
+                </div>
+                <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(2,132,199,0.1);color:#0284c7">
+                  Selected: ${selBaseObj.id} \u2022 ${selDims.width_mm} &times; ${selDims.height_mm} mm (${selPresets.length} starter template${selPresets.length === 1 ? '' : 's'})
+                </span>
+              </div>
+
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+                ${capModels.map(m => {
+                  const dm = (Cat && Cat.getPhysicalDims) ? Cat.getPhysicalDims(m) : { width_mm: 86, height_mm: 86 };
+                  const isSel = m.id === newBaseId;
+                  return `<button type="button" class="mlrs-btn ${isSel ? 'active-tab' : ''}" data-pick-base="${m.id}" style="padding:5px 10px;font-size:11.5px;font-weight:700;${isSel ? 'border-color:#0284c7;background:#0284c7;color:#fff;' : ''}">
+                    <span>${m.id}</span>
+                    <span style="opacity:0.78;font-weight:500;font-size:10.5px;margin-left:3px">${dm.width_mm}&times;${dm.height_mm}</span>
+                  </button>`;
+                }).join('')}
+              </div>
+
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input type="text" class="mlrs-input" id="mlrsNewStencilNameInp" style="width:260px;padding:6px 10px;font-weight:600" placeholder="Stencil Name (e.g. ${selBaseObj.id} Lounge &amp; Blinds)" value="${newStencilTitle.replace(/"/g, '&quot;')}"/>
+                <button type="button" class="mlrs-btn primary" id="mlrsLaunchTplBtn" style="padding:7px 14px;font-weight:800">\u2728 Start from Starter Template</button>
+                <button type="button" class="mlrs-btn" id="mlrsLaunchBareBtn" style="padding:7px 13px;font-weight:700">\u{1F9FC} Start from Bare Glass</button>
+                <button type="button" class="mlrs-btn" id="mlrsLaunchTestBtn" style="padding:7px 13px;font-weight:700;border-color:#7c3aed;color:#7c3aed">\u{1F9EA} Open Template in Test Bench</button>
+              </div>
+            </div>
+
             <div>
-              <div class="mlrs-sec-title" style="font-size:13.5px">📝 Work-In-Progress Drafts (${drafts.length})</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+                <div class="mlrs-sec-title" style="font-size:13.5px;margin:0">\u{1F4DD} Work-In-Progress Stencil Drafts (${drafts.length})</div>
+                <span style="font-size:11px;color:var(--mlrs-muted-fg)">\u{1F7E2} Auto-saved locally while you design \u2022 Safe to test &amp; clone without affecting paired Hub remotes</span>
+              </div>
               ${drafts.length === 0 ? `
-                <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:20px;text-align:center">
-                  No saved WIP drafts yet. Open any remote in <b>Stencil Studio</b> and click <b>📝 Save WIP Draft</b> to save your progress here!
+                <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:22px;text-align:center">
+                  No WIP drafts yet \u2014 pick any panel in <b>\u2728 Build a New Stencil</b> above (or import a <code>.stencil.json</code> file) to start designing!
                 </div>
               ` : `
-                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(275px, 1fr));gap:12px">
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(290px, 1fr));gap:12px">
                   ${drafts.map(d => {
                     const bMod = (Cat && Cat.MODELS)
                       ? (Cat.MODELS.find(m => m.id === d.baseModelId && !m.isCustom) || Cat.MODELS[0])
-                      : { id: d.baseModelId || 'B0', name: d.name };
+                      : { id: d.baseModelId || 'B8', name: d.name };
+                    const slotStats = countConfiguredStencilSlots(bMod, d.facia, d.touchZones, Cat);
+                    const hasGlow = Boolean(d.facia && d.facia.luminous && d.facia.luminous.enabled);
                     const thumbSvg = (Cat && Cat.renderCapacitiveStencilSvg)
                       ? Cat.renderCapacitiveStencilSvg(bMod, {
                           size: 'large',
@@ -2856,18 +2931,24 @@
                       <div style="background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:0 2px 8px rgba(15,23,42,0.05)">
                         <div>
                           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-                            <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.name}</span>
-                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e">WIP</span>
+                            <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(d.name || '').replace(/"/g, '&quot;')}">${d.name}</span>
+                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;flex-shrink:0">WIP \u2022 ${bMod.id}</span>
                           </div>
-                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> • Saved ${d.savedAtShort || 'recently'}</div>
-                          <div style="height:215px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
-                            ${thumbSvg.replace(/<svg /, '<svg style="max-height:198px;width:auto;max-width:100%" ')}
+                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:3px 0 7px;display:flex;justify-content:space-between;gap:6px">
+                            <span>${slotStats.total} active slots${hasGlow ? ' \u2022 \u{1F319} Glow' : ''}</span>
+                            <span>Saved ${d.savedAtShort || 'recently'}</span>
+                          </div>
+                          <div data-wip-cont="${d.id}" title="Click to open in Stencil Designer" style="cursor:pointer;height:210px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
+                            ${thumbSvg.replace(/<svg /, '<svg style="max-height:194px;width:auto;max-width:100%" ')}
                           </div>
                         </div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap">
-                          <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1;justify-content:center;font-size:11.5px">✏️ Continue Editing</button>
-                          <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="justify-content:center;font-size:11.5px;border-color:#059669;color:#059669;font-weight:700" title="Publish and generate QR code">🚀 Publish</button>
-                          <button type="button" class="mlrs-btn danger-outline" data-wip-del="${d.id}" style="padding:5px 8px;font-size:11px" title="Delete draft">🗑️</button>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap">
+                          <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1.2;justify-content:center;font-size:11.5px;padding:5px 8px">\u270F\uFE0F Edit</button>
+                          <button type="button" class="mlrs-btn" data-wip-test="${d.id}" style="flex:1;justify-content:center;font-size:11.5px;padding:5px 8px;border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Open directly in Single-Stencil Interactive Test Bench">\u{1F9EA} Test</button>
+                          <button type="button" class="mlrs-btn" data-wip-dup="${d.id}" style="padding:5px 7px;font-size:11px" title="Duplicate / Fork WIP Draft">\u{1F4CB}</button>
+                          <button type="button" class="mlrs-btn" data-wip-exp="${d.id}" style="padding:5px 7px;font-size:11px" title="Download portable .stencil.json">\u2B07\uFE0F</button>
+                          <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="padding:5px 7px;font-size:11px;border-color:#059669;color:#059669;font-weight:700" title="Publish Web Remote &amp; QR Code">\u{1F680}</button>
+                          <button type="button" class="mlrs-btn danger-outline" data-wip-del="${d.id}" style="padding:5px 7px;font-size:11px" title="Delete draft">\u{1F5D1}\uFE0F</button>
                         </div>
                       </div>`;
                   }).join('')}
@@ -2876,10 +2957,10 @@
             </div>
 
             <div>
-              <div class="mlrs-sec-title" style="font-size:13.5px">🚀 Published Live Web Remotes (${published.length})</div>
+              <div class="mlrs-sec-title" style="font-size:13.5px">\u{1F680} Published Live Web Remotes (${published.length})</div>
               ${published.length === 0 ? `
                 <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:16px;text-align:center;font-size:12px;color:var(--mlrs-muted-fg)">
-                  No published web remotes yet. Finish a stencil in <b>Stencil Studio</b> and click <b>🚀 Publish &amp; QR Code</b> to share it to phones &amp; tablets!
+                  No published web remotes yet. Finish &amp; test a stencil, then click <b>\u{1F680} Publish &amp; QR Code</b> to share it to phones &amp; tablets!
                 </div>
               ` : `
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(275px, 1fr));gap:12px">
@@ -2903,14 +2984,15 @@
                             <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
                             <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#dcfce7;color:#166534">LIVE</span>
                           </div>
-                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> • Published ${p.publishedAtShort || 'live'}</div>
+                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> \u2022 Published ${p.publishedAtShort || 'live'}</div>
                           <div style="height:200px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
                             ${thumbSvg.replace(/<svg /, '<svg style="max-height:185px;width:auto;max-width:100%" ')}
                           </div>
                         </div>
                         <div style="display:flex;gap:6px">
-                          <button type="button" class="mlrs-btn primary" data-pub-open="${p.id}" style="flex:1;justify-content:center;font-size:11.5px">📱 Open Remote</button>
-                          <button type="button" class="mlrs-btn" data-pub-qr="${p.id}" style="justify-content:center;font-size:11.5px">🔗 QR Code</button>
+                          <button type="button" class="mlrs-btn primary" data-pub-open="${p.id}" style="flex:1;justify-content:center;font-size:11.5px">\u{1F4F1} Open Remote</button>
+                          <button type="button" class="mlrs-btn" data-pub-edit="${p.id}" style="justify-content:center;font-size:11.5px" title="Fork into Stencil Designer">\u270F\uFE0F Fork</button>
+                          <button type="button" class="mlrs-btn" data-pub-qr="${p.id}" style="justify-content:center;font-size:11.5px">\u{1F517} QR</button>
                         </div>
                       </div>`;
                   }).join('')}
@@ -2922,6 +3004,68 @@
       `;
 
       backdrop.querySelector('#mlrsWipMgrClose').onclick = () => backdrop.remove();
+      const sampBtn = backdrop.querySelector('#mlrsWipOpenSamplesBtn');
+      if (sampBtn) sampBtn.onclick = () => { backdrop.remove(); openSampleRemotesBrowser(o); };
+
+      const titleInp = backdrop.querySelector('#mlrsNewStencilNameInp');
+      if (titleInp) titleInp.oninput = (e) => { newStencilTitle = e.target.value; };
+
+      backdrop.querySelectorAll('[data-pick-base]').forEach(b => {
+        b.onclick = () => {
+          newBaseId = b.getAttribute('data-pick-base');
+          renderGallery();
+        };
+      });
+
+      const launchNew = (wf, initMode) => {
+        const cleanTitle = (newStencilTitle || '').trim() || `${newBaseId} Custom Stencil`;
+        backdrop.remove();
+        openFaciaDesigner(Object.assign({}, o, {
+          model: newBaseId,
+          hexId: o.hexId || '0x0000',
+          remoteName: cleanTitle,
+          bindRemoteByDefault: false,
+          initialWorkflow: wf,
+          initialMode: initMode || 'edit'
+        }));
+      };
+      backdrop.querySelector('#mlrsLaunchTplBtn').onclick  = () => launchNew('template_edit', 'edit');
+      backdrop.querySelector('#mlrsLaunchBareBtn').onclick = () => launchNew('bare_walkthrough', 'edit');
+      backdrop.querySelector('#mlrsLaunchTestBtn').onclick = () => launchNew('template_edit', 'test');
+
+      const impBtn = backdrop.querySelector('#mlrsImportWipBtn');
+      const impInp = backdrop.querySelector('#mlrsImportWipFile');
+      if (impBtn && impInp) {
+        impBtn.onclick = () => impInp.click();
+        impInp.onchange = (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const j = JSON.parse(String(reader.result || '{}'));
+              const baseId = j.baseModelId || j.base_model || (j.model && j.model.id) || 'B8';
+              const now = new Date();
+              const rec = {
+                id: `WIP_${baseId}_${Date.now().toString(36).toUpperCase()}`,
+                name: j.name || j.remote_name || f.name.replace(/\.(stencil\.)?json$/i, ''),
+                baseModelId: baseId,
+                hexId: j.hexId || '0x0000',
+                facia: j.facia || (j.pod && j.pod.facia) || { v: 2, enabled: true, pads: {} },
+                touchZones: normalizeTouchZones(j.touchZones || j.touch_zones),
+                savedAt: now.toISOString(),
+                savedAtShort: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              };
+              saveWipDraftRecord(rec);
+              renderGallery();
+            } catch (err) {
+              alert('Invalid stencil JSON file: ' + err);
+            }
+          };
+          reader.readAsText(f);
+        };
+      }
+
       backdrop.querySelectorAll('[data-wip-cont]').forEach(btn => {
         btn.onclick = () => {
           const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-cont'));
@@ -2932,8 +3076,50 @@
             hexId: d.hexId || o.hexId || '0x0000',
             remoteName: d.name,
             draftId: d.id,
-            initialWorkflow: 'resume_draft'
+            initialWorkflow: 'resume_draft',
+            initialMode: 'edit'
           }));
+        };
+      });
+      backdrop.querySelectorAll('[data-wip-test]').forEach(btn => {
+        btn.onclick = () => {
+          const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-test'));
+          if (!d) return;
+          backdrop.remove();
+          openFaciaDesigner(Object.assign({}, o, {
+            model: d.baseModelId || 'B0',
+            hexId: d.hexId || o.hexId || '0x0000',
+            remoteName: d.name,
+            draftId: d.id,
+            initialWorkflow: 'resume_draft',
+            initialMode: 'test'
+          }));
+        };
+      });
+      backdrop.querySelectorAll('[data-wip-dup]').forEach(btn => {
+        btn.onclick = () => {
+          const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-dup'));
+          if (!d) return;
+          const now = new Date();
+          saveWipDraftRecord(Object.assign({}, JSON.parse(JSON.stringify(d)), {
+            id: `WIP_${(d.baseModelId || 'B0')}_${Date.now().toString(36).toUpperCase()}`,
+            name: `${d.name} (Copy)`,
+            savedAt: now.toISOString(),
+            savedAtShort: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }));
+          renderGallery();
+        };
+      });
+      backdrop.querySelectorAll('[data-wip-exp]').forEach(btn => {
+        btn.onclick = () => {
+          const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-exp'));
+          if (!d) return;
+          const safe = String(d.name || d.baseModelId || 'stencil').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+          const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${safe}.stencil.json`;
+          document.body.appendChild(a); a.click(); a.remove();
         };
       });
       backdrop.querySelectorAll('[data-wip-pub]').forEach(btn => {
@@ -2943,13 +3129,8 @@
           const now = new Date();
           const pubId = `PUB_${(d.baseModelId || 'B0').toUpperCase()}_${Date.now().toString(36).toUpperCase()}`;
           const rec = {
-            id: pubId,
-            name: d.name,
-            baseModelId: d.baseModelId || 'B0',
-            hexId: d.hexId || '',
-            hubBase: o.hubUrl || '',
-            facia: d.facia,
-            touchZones: d.touchZones,
+            id: pubId, name: d.name, baseModelId: d.baseModelId || 'B0', hexId: d.hexId || '',
+            hubBase: o.hubUrl || '', facia: d.facia, touchZones: d.touchZones,
             publishedAt: now.toISOString(),
             publishedAtShort: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           };
@@ -2969,6 +3150,21 @@
           const pid = btn.getAttribute('data-pub-open');
           backdrop.remove();
           mountPublishedWebRemoteView(pid, o);
+        };
+      });
+      backdrop.querySelectorAll('[data-pub-edit]').forEach(btn => {
+        btn.onclick = () => {
+          const p = loadPublishedRemotes().find(x => x.id === btn.getAttribute('data-pub-edit'));
+          if (!p) return;
+          backdrop.remove();
+          openFaciaDesigner(Object.assign({}, o, {
+            model: p.baseModelId || 'B0',
+            hexId: p.hexId || o.hexId || '0x0000',
+            remoteName: `${p.name} (Fork)`,
+            facia: p.facia,
+            touchZones: p.touchZones,
+            bindRemoteByDefault: false
+          }));
         };
       });
       backdrop.querySelectorAll('[data-pub-qr]').forEach(btn => {
@@ -3021,7 +3217,13 @@
 
     // Available touch surfaces on this specific panel model
     const panelSurfaces = bp.slots.filter(s => Boolean(s.surf));
-    let mode = 'edit';
+    let mode = opts.initialMode === 'test' ? 'test' : 'edit';
+    const testedSlotsMap = new Map();
+    const testLogEntries = [];
+    let testLiveTxEnabled = false;
+    let wipAutoSaveTimer = null;
+    let lastAutoSaveShort = '';
+    let wipHasEdits = false;
     const collapsedSecs = new Set();
     let iconTab = model.zones > 1 ? 'room' : 'device';
     let extIconPack = 'mdi,lucide,tabler,ph';
@@ -3102,6 +3304,48 @@
       }
     }
 
+    function commitWipSnapshotNow(forceCreate) {
+      if (!forceCreate && !wipHasEdits && !currentDraftId) return null;
+      const cleanName = (customModelName || '').trim() || `${baseModel.id} Draft`;
+      const dId = currentDraftId || `WIP_${baseModel.id}_${Date.now().toString(36).toUpperCase()}`;
+      currentDraftId = dId;
+      const now = new Date();
+      const savedAtShort = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const res = saveWipDraftRecord({
+        id: dId,
+        name: cleanName,
+        baseModelId: baseModel.id,
+        hexId,
+        facia: JSON.parse(JSON.stringify(draft)),
+        touchZones: JSON.parse(JSON.stringify(tz)),
+        selectedPadKey,
+        savedAt: now.toISOString(),
+        savedAtShort
+      });
+      if (res && res.ok) {
+        lastAutoSaveShort = savedAtShort;
+        wipHasEdits = false;
+        const badge = backdrop.querySelector('#mlrsAutoSaveBadge');
+        if (badge) {
+          badge.textContent = `\u{1F7E2} WIP Auto-saved ${savedAtShort}`;
+          badge.style.background = '#dcfce7';
+          badge.style.color = '#166534';
+        }
+      }
+      return res;
+    }
+    function scheduleWipAutoSave() {
+      wipHasEdits = true;
+      const badge = backdrop.querySelector('#mlrsAutoSaveBadge');
+      if (badge) {
+        badge.textContent = '\u{1F7E1} Saving WIP\u2026';
+        badge.style.background = '#fef3c7';
+        badge.style.color = '#92400e';
+      }
+      if (wipAutoSaveTimer) clearTimeout(wipAutoSaveTimer);
+      wipAutoSaveTimer = setTimeout(() => commitWipSnapshotNow(true), 1100);
+    }
+
     function renderModal() {
       if (/^(hue|sat|bri|cct)_seg_/.test(selectedPadKey)) {
         const pref = selectedPadKey.split('_')[0];
@@ -3127,7 +3371,7 @@
             <div style="display:flex;gap:10px;align-items:center">
               <div class="mlrs-pill-group" id="mlrsTourStepModeBar">
                 <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit">1. Design Stencil</button>
-                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest">2. Interactive Test (Tap / Scrub)</button>
+                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="${mode === 'test' ? 'background:#7c3aed;border-color:#7c3aed;color:#fff;' : 'border-color:#7c3aed;color:#7c3aed;font-weight:700;'}">2. \u{1F9EA} Test Stencil Bench</button>
               </div>
               <button type="button" class="mlrs-btn ${luminousPreview ? 'active-tab' : ''}" id="mlrsLumPreviewBtn" title="Simulate a dark room at night to preview Strontium Aluminate glow-in-the-dark ink!">
                 <span class="mlrs-lum-swatch"></span> ${luminousPreview ? '☀️ Exit Dark Room' : '🌙 Dark-Room Glow'}
@@ -3141,17 +3385,25 @@
 
           <div class="mlrs-preset-bar" id="mlrsTourStepIdentity" style="justify-content:space-between">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span style="padding:3px 8px;border-radius:5px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border);font-weight:700">
-                ${isEditingExistingCustom ? `Editing Custom Type: ${rawModel.id}` : `Base Hardware: ${baseModel.id} (Read-Only)`}
+              <label style="font-weight:700;font-size:11.5px;margin:0">Panel:</label>
+              <select class="mlrs-select" id="mlrsSwitchBaseHwSel" style="width:auto;padding:3px 8px;font-weight:800;font-size:12px" title="Switch capacitive glass base hardware panel">
+                ${(Cat.MODELS || []).filter(m => !m.isCustom && (!Cat.isCapacitiveFlatPanel || Cat.isCapacitiveFlatPanel(m))).map(m => {
+                  const dm = Cat.getPhysicalDims ? Cat.getPhysicalDims(m) : { width_mm: 86, height_mm: 86 };
+                  return `<option value="${m.id}" ${m.id === baseModel.id ? 'selected' : ''}>${m.id} (${dm.width_mm}\u00D7${dm.height_mm}mm)</option>`;
+                }).join('')}
+              </select>
+              <label style="font-weight:600;margin:0">Stencil Name:</label>
+              <input type="text" class="mlrs-input" id="mlrsCustomModelName" style="width:225px;padding:4px 8px;font-weight:700" value="${customModelName.replace(/"/g, '&quot;')}" placeholder="e.g. Master Suite B8"/>
+              <span id="mlrsAutoSaveBadge" style="padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0284c7'}">
+                ${lastAutoSaveShort ? `\u{1F7E2} WIP Auto-saved ${lastAutoSaveShort}` : '\u{1F4DD} WIP Auto-Save Active'}
               </span>
-              <label style="font-weight:600;margin:0">Custom Remote Name:</label>
-              <input type="text" class="mlrs-input" id="mlrsCustomModelName" style="width:230px;padding:4px 8px" value="${customModelName.replace(/"/g, '&quot;')}" placeholder="e.g. Master Suite B0"/>
-              ${opts.hexId ? `<label style="display:flex;align-items:center;gap:5px;margin-left:6px;cursor:pointer;font-weight:500"><input type="checkbox" id="mlrsBindNowChk" ${bindCurrentRemote ? 'checked' : ''}/> Assign to ${hexId} now</label>` : ''}
+              <button type="button" class="mlrs-btn" id="mlrsOpenWipGalleryTopBtn" style="padding:3px 9px;font-size:11.5px;font-weight:700;border-color:#0284c7;color:#0284c7" title="Open Stencil Workbench &amp; all saved WIP Drafts">\u{1F4C2} WIP Hub (${loadWipDrafts().length})</button>
+              ${opts.hexId && opts.hexId !== '0x0000' ? `<label style="display:flex;align-items:center;gap:5px;margin-left:4px;cursor:pointer;font-weight:500"><input type="checkbox" id="mlrsBindNowChk" ${bindCurrentRemote ? 'checked' : ''}/> Assign to ${hexId}</label>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${(() => {
                 const allWips = loadWipDrafts();
-                const matchingWips = allWips.filter(d => !d.baseModelId || d.baseModelId === baseModel.id);
+                const matchingWips = allWips;
                 if (!matchingWips.length) return '';
                 return `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(2,132,199,0.09);border:1px solid rgba(2,132,199,0.35);padding:2px 6px;border-radius:6px">
                   <select class="mlrs-select" id="mlrsResumeWipSel" style="width:auto;max-width:205px;padding:2px 6px;font-size:11.5px;font-weight:600">
@@ -3743,31 +3995,27 @@
           onSelectPad: (pk) => { selectedPadKey = pk; renderModal(); },
           onZoneChange: (z) => { activeZone = z; },
           onAction: (act, val, z, customMsg, meta) => {
-            const isSliderEv = (meta && meta.gesture === 'slider') || /^(brightness|level|kelvin|color_temp|temperature|saturation|hue)$/i.test(String(act || ''));
-            const padIdEv = (meta && meta.padKey) || selectedPadKey;
-            const hasLocalPlumb = Boolean(draft.pads && draft.pads[padIdEv] && draft.pads[padIdEv].hubPlumb && (draft.pads[padIdEv].hubPlumb.targets || []).length > 0);
-            const linked = hasLocalPlumb || isSlotLinkedToDevice(opts, padIdEv, act, z);
-            if (mode === 'test' && isSliderEv && !linked) {
-              const warnMsg = `⚠️ Slider "${padIdEv}" (${act}=${val}) is not linked to a device yet — map it in the Visual / Real-World Mapper to drive hardware.`;
-              lastTestReadout = warnMsg;
-              const b = backdrop.querySelector('#mlrsTestBanner');
-              if (b) {
-                b.textContent = warnMsg;
-                b.style.borderColor = '#f59e0b';
-                b.style.background = '#fffbeb';
-                b.style.color = '#92400e';
-              }
-              showUnlinkedSliderNotice(backdrop, `<b>${padIdEv}</b> moved to <b>${val}</b> in Test Mode, but has no bound device or entity yet. Save your stencil and link this slider in the Mapper to adjust a real or virtual device.`);
-            } else {
-              lastTestReadout = customMsg ? `🟢 ${customMsg}  →  Hub TX (${act}=${val}, Z${z})` : `🟠 TX → Zone ${z} • ${act}(${val})`;
-              const b = backdrop.querySelector('#mlrsTestBanner');
-              if (b) {
-                b.textContent = lastTestReadout;
-                b.style.borderColor = '';
-                b.style.background = '';
-                b.style.color = '';
-              }
+            const padIdEv = (meta && meta.padKey) || selectedPadKey || String(act || 'slot');
+            const padCfg = (draft.pads && draft.pads[padIdEv]) || {};
+            const friendlySlot = padCfg.label ? `${padCfg.label} (${padIdEv})` : padIdEv;
+            const gestTag = ((meta && meta.gesture) ? String(meta.gesture) : 'tap').toUpperCase();
+            const valFmt = (val !== undefined && val !== null && val !== '') ? String(val) : 'TRIG';
+            testedSlotsMap.set(padIdEv, `${act}=${valFmt}`);
+            const stamp = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const txModeTag = testLiveTxEnabled ? '\u{1F4E1} LIVE TX' : '\u{1F512} SANDBOX';
+            lastTestReadout = `${txModeTag} [${friendlySlot}] \u2022 ${gestTag} \u2192 ${customMsg || (act + '(' + valFmt + ')')} (Zone ${z})`;
+            testLogEntries.unshift({ stamp, slot: friendlySlot, gest: gestTag, summary: customMsg || `${act}=${valFmt} (Z${z})`, live: testLiveTxEnabled });
+            while (testLogEntries.length > 6) testLogEntries.pop();
+
+            const b = backdrop.querySelector('#mlrsTestBanner');
+            if (b) {
+              b.textContent = lastTestReadout;
+              b.style.borderColor = testLiveTxEnabled ? '#059669' : '#7c3aed';
+              b.style.background = testLiveTxEnabled ? '#ecfdf5' : '#f5f3ff';
+              b.style.color = testLiveTxEnabled ? '#065f46' : '#5b21b6';
             }
+            updateSingleTestBenchDom();
+            if (!testLiveTxEnabled) return;
             const pKeyTest = (meta && meta.padKey) || act;
             const livePad = (draft && draft.pads && draft.pads[pKeyTest]) || null;
             const liveHp = livePad && livePad.hubPlumb;
@@ -3822,8 +4070,74 @@
         });
         const b = backdrop.querySelector('#mlrsTestBanner');
         if (b) b.textContent = lastTestReadout;
+        updateSingleTestBenchDom();
         if (typeof refreshTourState === 'function') refreshTourState();
       };
+
+      function updateSingleTestBenchDom() {
+        const hostCol = stageBox && stageBox.parentElement;
+        if (!hostCol) return;
+        let benchEl = backdrop.querySelector('#mlrsSingleTestBench');
+        if (mode !== 'test') {
+          if (benchEl) benchEl.remove();
+          return;
+        }
+        if (!benchEl) {
+          benchEl = document.createElement('div');
+          benchEl.id = 'mlrsSingleTestBench';
+          benchEl.style.cssText = 'margin-top:8px;width:100%;background:var(--mlrs-bg);border:1.5px solid #7c3aed;border-radius:10px;padding:9px 11px;box-shadow:0 3px 10px rgba(124,58,237,0.10);font-size:11.5px;';
+          hostCol.appendChild(benchEl);
+        }
+        const slotStats = countConfiguredStencilSlots(baseModel, draft, tz, Cat);
+        const activeKeys = slotStats.keys;
+        const hitCount = activeKeys.filter(k => testedSlotsMap.has(k)).length;
+        const pct = activeKeys.length ? Math.round((hitCount / activeKeys.length) * 100) : 100;
+
+        benchEl.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <div style="font-weight:800;color:#5b21b6">\u{1F9EA} Single-Stencil Test Bench \u2014 Verified <b>${hitCount} / ${activeKeys.length}</b> Slots (${pct}%)</div>
+            <div style="display:flex;gap:5px;align-items:center">
+              <button type="button" class="mlrs-btn" id="mlrsToggleLiveTxBtn" style="padding:2px 8px;font-size:10.5px;font-weight:800;${testLiveTxEnabled ? 'background:#059669;border-color:#059669;color:#fff;' : 'background:#f5f3ff;border-color:#7c3aed;color:#5b21b6;'}" title="Toggle between isolated dry-run testing and live RF / 3D stage command firing">
+                ${testLiveTxEnabled ? '\u{1F4E1} Live Hardware / 3D TX: ON' : '\u{1F512} Sandbox Dry-Run (Safe)'}
+              </button>
+              <button type="button" class="mlrs-btn" id="mlrsResetTestCovBtn" style="padding:2px 7px;font-size:10.5px">\u21BA Reset</button>
+              <button type="button" class="mlrs-btn" id="mlrsBackToDesignBtn" style="padding:2px 8px;font-size:10.5px;font-weight:700">\u270F\uFE0F Back to Edit</button>
+            </div>
+          </div>
+          <div style="height:5px;background:var(--mlrs-muted);border-radius:999px;overflow:hidden;margin-bottom:7px">
+            <div style="height:100%;width:${pct}%;background:${pct === 100 ? '#059669' : '#7c3aed'};transition:width .18s"></div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;max-height:66px;overflow-y:auto;margin-bottom:6px">
+            ${activeKeys.map(k => {
+              const p = (draft.pads && draft.pads[k]) || {};
+              const lbl = p.label || k;
+              const hit = testedSlotsMap.get(k);
+              return `<span data-jump-edit-slot="${k}" title="Click to edit ${k} (${hit || 'not tested yet'})" style="cursor:pointer;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid ${hit ? '#10b981' : 'var(--mlrs-border)'};background:${hit ? '#ecfdf5' : 'var(--mlrs-muted)'};color:${hit ? '#065f46' : 'var(--mlrs-muted-fg)'}">
+                ${hit ? '\u2705' : '\u26AA'} ${lbl}
+              </span>`;
+            }).join('')}
+          </div>
+          <div style="background:#0f172a;color:#e2e8f0;border-radius:7px;padding:6px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;max-height:74px;overflow-y:auto">
+            ${testLogEntries.length === 0
+              ? '<div style="color:#94a3b8">\u{1F446} Tap buttons, hold 0.6s, or scrub any segmented ring/bar slider above to verify your new stencil!</div>'
+              : testLogEntries.map(e => `<div><span style="color:#64748b">${e.stamp}</span> <span style="color:${e.live ? '#34d399' : '#c084fc'};font-weight:700">[${e.gest}]</span> <b style="color:#f8fafc">${e.slot}</b> &rarr; <span style="color:#38bdf8">${e.summary}</span></div>`).join('')}
+          </div>
+        `;
+
+        const txBtn = benchEl.querySelector('#mlrsToggleLiveTxBtn');
+        if (txBtn) txBtn.onclick = () => { testLiveTxEnabled = !testLiveTxEnabled; updateSingleTestBenchDom(); };
+        const rstBtn = benchEl.querySelector('#mlrsResetTestCovBtn');
+        if (rstBtn) rstBtn.onclick = () => { testedSlotsMap.clear(); testLogEntries.length = 0; updateSingleTestBenchDom(); };
+        const backBtn = benchEl.querySelector('#mlrsBackToDesignBtn');
+        if (backBtn) backBtn.onclick = () => { mode = 'edit'; renderModal(); };
+        benchEl.querySelectorAll('[data-jump-edit-slot]').forEach(sp => {
+          sp.onclick = () => {
+            selectedPadKey = sp.getAttribute('data-jump-edit-slot');
+            mode = 'edit';
+            renderModal();
+          };
+        });
+      }
       refreshStageOnly();
 
       // Mode & Close buttons
@@ -3852,12 +4166,49 @@
           .catch(() => {});
       }
       const cleanClose = () => {
+        if (wipAutoSaveTimer) { clearTimeout(wipAutoSaveTimer); wipAutoSaveTimer = null; }
+        if (wipHasEdits) { commitWipSnapshotNow(true); }
         document.removeEventListener('fullscreenchange', onFsChange);
         if (document.fullscreenElement === backdrop && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
         backdrop.remove();
       };
+
+      if (!backdrop._autoSaveDelegated) {
+        backdrop._autoSaveDelegated = true;
+        const onAnyEdit = (ev) => {
+          const t = ev.target;
+          if (!t || t.id === 'mlrsSwitchBaseHwSel' || t.id === 'mlrsResumeWipSel' || t.id === 'mlrsRepoSearchInp') return;
+          if (mode === 'edit') scheduleWipAutoSave();
+        };
+        backdrop.addEventListener('input', onAnyEdit);
+        backdrop.addEventListener('change', onAnyEdit);
+      }
+
+      const topWipHubBtn = backdrop.querySelector('#mlrsOpenWipGalleryTopBtn');
+      if (topWipHubBtn) {
+        topWipHubBtn.onclick = () => {
+          cleanClose();
+          openWipDraftsManager(opts);
+        };
+      }
+
+      const hwSwitchSel = backdrop.querySelector('#mlrsSwitchBaseHwSel');
+      if (hwSwitchSel) {
+        hwSwitchSel.onchange = (e) => {
+          const nextHw = e.target.value;
+          if (!nextHw || nextHw === baseModel.id) return;
+          cleanClose();
+          openFaciaDesigner(Object.assign({}, opts, {
+            model: nextHw,
+            remoteName: `${nextHw} ${customModelName.replace(new RegExp('^' + baseModel.id + '\\s*', 'i'), '').trim() || 'Stencil'}`.trim(),
+            draftId: null,
+            facia: { v: 2, enabled: true, theme: draft.theme, panelTitle: draft.panelTitle, luminous: draft.luminous, pads: {} },
+            touchZones: null
+          }));
+        };
+      }
       backdrop.querySelector('#mlrsCloseBtn').onclick = cleanClose;
       backdrop.querySelector('#mlrsCancelBtn').onclick = cleanClose;
 
@@ -4027,7 +4378,7 @@
         }
         refreshTourState = tourCtrl ? tourCtrl.refresh : null;
       }
-      backdrop.querySelector('#mlrsCancelBtn').onclick = () => backdrop.remove();
+      backdrop.querySelector('#mlrsCancelBtn').onclick = cleanClose;
 
       const plumbFnEl = backdrop.querySelector('#mlrsHubPlumbFn');
       if (plumbFnEl) {
@@ -4894,6 +5245,18 @@
           const pickId = e.target.value;
           const found = loadWipDrafts().find(d => d.id === pickId);
           if (!found) return;
+          if (found.baseModelId && found.baseModelId !== baseModel.id) {
+            cleanClose();
+            openFaciaDesigner(Object.assign({}, opts, {
+              model: found.baseModelId,
+              hexId: found.hexId || hexId,
+              remoteName: found.name,
+              draftId: found.id,
+              initialWorkflow: 'resume_draft',
+              initialMode: mode
+            }));
+            return;
+          }
           currentDraftId = found.id;
           customModelName = found.name || customModelName;
           tz = normalizeTouchZones(found.touchZones);
@@ -7821,6 +8184,26 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       btn.style.cssText = 'background:#0f766e;color:#ffffff;border:1px solid #0d9488;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-left:6px;margin-right:6px;';
       btn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openRemoteDoctorWizard(); };
       anchor.parentElement.insertBefore(btn, anchor);
+      if (!rootNode.querySelector('[data-mlrs-workbench-btn="1"]')) {
+        const wbBtn = document.createElement('button');
+        wbBtn.type = 'button';
+        wbBtn.setAttribute('data-mlrs-workbench-btn', '1');
+        wbBtn.className = anchor.className || '';
+        const wipN = (globalScope.MiLightRemoteStudio && globalScope.MiLightRemoteStudio.openWipDraftsManager) ? (() => {
+          try { const r = localStorage.getItem('mlrs_facia_wip_drafts_v1'); return r ? JSON.parse(r).length : 0; } catch (_) { return 0; }
+        })() : 0;
+        wbBtn.textContent = getLang() === 'zh-CN'
+          ? `\u{1F3A8} \u8D34\u819C\u5DE5\u4F5C\u53F0${wipN ? ' (' + wipN + ')' : ''}`
+          : `\u{1F3A8} Stencil Workbench${wipN ? ' (' + wipN + ')' : ''}`;
+        wbBtn.style.cssText = 'background:#6d28d9;color:#ffffff;border:1px solid #7c3aed;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-right:6px;';
+        wbBtn.onclick = (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          if (globalScope.MiLightRemoteStudio && globalScope.MiLightRemoteStudio.openWipDraftsManager) {
+            globalScope.MiLightRemoteStudio.openWipDraftsManager({});
+          }
+        };
+        anchor.parentElement.insertBefore(wbBtn, btn);
+      }
     });
   }
 

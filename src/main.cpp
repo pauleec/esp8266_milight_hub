@@ -1065,15 +1065,14 @@ void applySettings() {
   radios = new RadioSwitchboard(radioFactory, stateStore, settings);
 
 #ifdef ESP32
+  if (!g_radio2Scan.scanned) {
+    scanSecondRadioPins();
+  }
   if (g_radio2Scan.csnPin >= 0) {
     // Live Over-The-Air Loopback Calibration using Radio 1 (VSPI) -> Radio 2 (HSPI)!
-    // Tests every safe GPIO & both syncword byte orders until Radio 2 physically receives Radio 1's Mi-Light frame!
+    // Tests every safe GPIO & deterministic syncword byte order until Radio 2 physically receives Radio 1's Mi-Light frame!
     const uint8_t ceCandidates[] = { 4, 2, 16, 17, 27, 26, 25, 33, 32, 5 };
     uint8_t dummyFrame[9] = { 0x25, 0x12, 0x5C, 0x01, 0x00, 0x00, 0x00, 0x00, 0xAA };
-
-    if (!g_radio2Scan.scanned) {
-      scanSecondRadioPins();
-    }
     RF24PowerLevel savedPa = settings.rf24PowerLevel;
     settings.rf24PowerLevel = RF24PowerLevel::RF24_LOW;
     delete radios;
