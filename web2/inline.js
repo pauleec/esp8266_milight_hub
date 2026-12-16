@@ -107,10 +107,11 @@ if (process.env.NODE_ENV === "production") {
     fs.copyFileSync(`dist/build/${file}`, `dist/versions/${version}/${file}`);
   }
 
-  for (const file of fs.readdirSync("dist/compiled")) {
-    if (file.endsWith(".h")) {
-      fs.copyFileSync(`dist/compiled/${file}`, `../dist/${file}`);
-    }
+}
+
+for (const file of fs.readdirSync("dist/compiled")) {
+  if (file.endsWith(".h")) {
+    fs.copyFileSync(`dist/compiled/${file}`, `../dist/${file}`);
   }
 }
 

@@ -190,7 +190,8 @@ function useHubLocale(): StudioLang {
 }
 
 function makeZoneKey(dev: GatewayItem["device"]): string {
-  return `${dev.device_type}:${dev.device_id}:${dev.group_id}`;
+  const normDi = typeof dev.device_id === "string" && /^0x/i.test(dev.device_id) ? parseInt(dev.device_id, 16) : Number(dev.device_id);
+  return `${String(dev.device_type).toLowerCase()}:${normDi}:${Number(dev.group_id)}`;
 }
 
 function formatHexId(id: number): string {
@@ -264,8 +265,8 @@ export function PolarHueSatCoin({
       }}
       onPointerCancel={() => { draggingRef.current = false; }}
       style={{
-        width: 48,
-        height: 48,
+        width: 38,
+        height: 38,
         background:
           "radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.88) 17%, rgba(255,255,255,0.38) 46%, rgba(255,255,255,0) 72%), conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
       }}
@@ -398,7 +399,7 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
       data-no-card-select="1"
       style={{ background: trackBackground, touchAction: "none" }}
       className={`relative ${
-        compact ? "h-9 sm:h-7.5" : "h-10 sm:h-8.5"
+        compact ? "h-7 sm:h-[23px]" : "h-9 sm:h-8"
       } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500`}
     >
       {thumbMode === "fill" ? (
@@ -501,8 +502,20 @@ const HUB_BUILT_IN_PRESETS: BuiltInPreset[] = [
   },
 ];
 
-export function SmartLightingStudio() {
+export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { embeddedCockpit?: boolean; sectionMode?: "zones" | "groups" } = {}) {
   const [studioAreaId, setStudioAreaId] = useState<string>("all");
+  const [leftSectionTab, setLeftSectionTab] = useState<"zones" | "groups">("zones");
+  const [adminMenuOpen, setAdminMenuOpen] = useState<boolean>(false);
+  const [showTechIds, setShowTechIds] = useState<boolean>(() => {
+    try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
+  });
+  useEffect(() => {
+    const syncTech = () => {
+      try { setShowTechIds(localStorage.getItem("mlrs_show_tech_ids_v1") === "1"); } catch {}
+    };
+    window.addEventListener("mlrs-tech-ids-changed", syncTech);
+    return () => window.removeEventListener("mlrs-tech-ids-changed", syncTech);
+  }, []);
   const [rawHouseOrg, setRawHouseOrg] = useState<any>(null);
   const [dashAreaModalOpen, setDashAreaModalOpen] = useState<boolean>(false);
   const [dashEditingAreaId, setDashEditingAreaId] = useState<string | null>(null);
@@ -639,6 +652,7 @@ export function SmartLightingStudio() {
   const [viewMode, setViewMode] = useState<"tiles" | "classic">("tiles");
   const [stacksByZone, setStacksByZone] = useState<Record<string, ZoneFixtureEntry[]>>(loadZoneStacks);
   const [customPresetsByZone, setCustomPresetsByZone] = useState<Record<string, CustomZonePreset[]>>(loadCustomPresets);
+  const [activePresetByZone, setActivePresetByZone] = React.useState<Record<string, string>>({});
   const [trackModeByZone, setTrackModeByZone] = useState<Record<string, TrackMode>>({});
   const [hsvByZone, setHsvByZone] = useState<Record<string, { h: number; s: number }>>({});
   const [modeSpeedByZone, setModeSpeedByZone] = useState<Record<string, number>>({});
@@ -670,7 +684,8 @@ export function SmartLightingStudio() {
 
   useEffect(() => {
     if (lastMessage && lastMessage.t === "packet" && lastMessage.d) {
-      const wsZk = `${lastMessage.d.rt}:${lastMessage.d.di}:${lastMessage.d.gi}`;
+      const normWsDi = typeof lastMessage.d.di === "string" && /^0x/i.test(lastMessage.d.di) ? parseInt(lastMessage.d.di, 16) : Number(lastMessage.d.di);
+      const wsZk = `${String(lastMessage.d.rt).toLowerCase()}:${normWsDi}:${Number(lastMessage.d.gi)}`;
       const rawU: any = (lastMessage as any).u || {};
       const rawCmd = String(rawU.command || "").toLowerCase();
       if (rawCmd === "mode_speed_up") {
@@ -802,6 +817,10 @@ export function SmartLightingStudio() {
     useNormalized = true
   ) => {
     const zKey = makeZoneKey(light.device);
+    const explicitSt = (optimistic as any)?.state ?? patch.state ?? patch.status;
+    if (explicitSt === "ON" || explicitSt === "OFF") {
+      lockDevicesOptimistically([light.device], String(explicitSt), 2600);
+    }
     setGroupActivationStamp({});
     if (optimistic) {
       dispatch({
@@ -839,7 +858,7 @@ export function SmartLightingStudio() {
     const until = Date.now() + ms;
     const up = targetState ? String(targetState).toUpperCase() : undefined;
     for (const d of devices) {
-      optimisticLockUntilRef.current[`${d.device_type}:${d.device_id}:${d.group_id}`] = { until, targetState: up };
+      optimisticLockUntilRef.current[makeZoneKey(d)] = { until, targetState: up };
     }
   };
 
@@ -1476,7 +1495,7 @@ export function SmartLightingStudio() {
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
-                  ☀ {isZh ? "色温白光" : "White CCT"}
+                  ☀ {isZh ? "色温白光" : "CCT"}
                 </button>
                 <button
                   type="button"
@@ -2095,7 +2114,7 @@ export function SmartLightingStudio() {
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
-                  ☀ {isZh ? "色温白光" : "White CCT"}
+                  ☀ {isZh ? "色温白光" : "CCT"}
                 </button>
                 <button
                   type="button"
@@ -2327,6 +2346,27 @@ export function SmartLightingStudio() {
     );
   };
 
+  const inspectedZoneKeyRef = React.useRef<string>("");
+  inspectedZoneKeyRef.current = inspectedZoneKey || "";
+  useEffect(() => { if (sectionMode) setLeftSectionTab(sectionMode); }, [sectionMode]);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("mlrs-hub-area", { detail: studioAreaId }));
+  }, [studioAreaId]);
+  useEffect(() => {
+    const onHubCmd = (e: any) => {
+      const act = String(e?.detail || "");
+      if (act === "add-zone") { setZoneToEdit(null); setAddZoneOpen(true); }
+      else if (act === "add-group") { setEditingCustomGroup(null); setCustomGroupModalOpen(true); }
+      else if (act === "setup-link") { setDashSetupMode((v) => !v); }
+      else if (act === "sync-hb") { setHbSyncModalOpen(true); }
+      else if (act === "catalog") { openCatalog(inspectedZoneKeyRef.current, "append"); }
+      else if (act === "manage-areas") { setDashAreaModalOpen(true); }
+      else if (act === "refresh-all") { window.location.reload(); }
+    };
+    window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+    return () => window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+  }, []);
+
   const activeCustomFilterGrp = studioAreaId.startsWith("custom:")
     ? (dashHouseOrg.custom_groups || []).find((cg) => `custom:${cg.id}` === studioAreaId) || null
     : null;
@@ -2340,23 +2380,75 @@ export function SmartLightingStudio() {
   const ActiveDashWatermark = activeDashArea?.icon ? (AREA_ICON_CATALOG[activeDashArea.icon] || AREA_ICON_CATALOG.home) : null;
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl transition-colors duration-300 w-full px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3 ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
+    <div className={`${embeddedCockpit ? "xl:h-[calc(100vh-88px)] flex flex-col bg-transparent px-1 py-0.5 space-y-2 mlrs-compact-zones " + (showTechIds ? "mlrs-show-tech" : "mlrs-hide-tech") : "px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3"} relative overflow-hidden rounded-2xl transition-colors duration-300 w-full ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
       {ActiveDashWatermark && activeDashTheme && (
         <div className={`pointer-events-none select-none fixed bottom-2 right-4 z-0 ${activeDashTheme.watermarkCls}`}>
           <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
         </div>
       )}
       <HardwareModeStyleTag />
+      {/* [MLRS_MOBILE_NO_HSCROLL_LOCK] */}
+      <style>{`
+        html, body { max-width: 100vw; overflow-x: hidden; }
+        article select, section select, [data-no-card-select="1"] select, select[data-tile-select="1"] {
+          padding-top: 0px !important;
+          padding-bottom: 0px !important;
+          padding-left: 6px !important;
+          padding-right: 18px !important;
+          height: 24px !important;
+          min-height: 24px !important;
+          line-height: 22px !important;
+          font-size: 10.5px !important;
+        }
+      `}</style>
+      {embeddedCockpit && (
+        <style>{`
+          .mlrs-compact-zones article, .mlrs-compact-zones [data-zone-tile] { padding: 10px 12px !important; }
+          .mlrs-compact-zones .space-y-3 { gap: 8px !important; }
+          .mlrs-compact-zones h3 { font-size: 13px !important; line-height: 1.25 !important; }
+          .mlrs-hide-tech .font-mono, .mlrs-hide-tech [title*="0x"], .mlrs-hide-tech [data-tech-spec="1"] { display: none !important; }
+        `}</style>
+      )}
+
       {/* 1. Full-Bleed Responsive Command Header */}
       <header className={`rounded-2xl px-3.5 py-2.5 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">
-              MIBOXER
-            </span>
-            <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-              {isZh ? "智能灯光控制台" : "Lighting Studio"}
-            </h1>
+            {!embeddedCockpit ? (
+              <>
+                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">
+                  MIBOXER
+                </span>
+                <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+                  {isZh ? "智能灯光控制台" : "Lighting Studio"}
+                </h1>
+              </>
+            ) : (
+              <div className="inline-flex items-center rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-900/80 p-0.5 gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLeftSectionTab("zones")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    leftSectionTab === "zones"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  💡 {isZh ? `灯具分区 (${areaFilteredLights.length})` : `Zone Lights (${areaFilteredLights.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftSectionTab("groups")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    leftSectionTab === "groups"
+                      ? "backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border border-indigo-400/50 shadow-2xs"
+                      : "text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+                  }`}
+                >
+                  ✨ {isZh ? `灯光群组 (${visibleDashboardGroups.length})` : `Light Groups (${visibleDashboardGroups.length})`}
+                </button>
+              </div>
+            )}
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
               <span className={`w-1.5 h-1.5 rounded-full ${activeOnCount > 0 ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
               {isZh ? `${activeOnCount}/${lights.length} 开启` : `${activeOnCount}/${lights.length} On`}
@@ -2414,85 +2506,29 @@ export function SmartLightingStudio() {
             )}
           </div>
 
-          <div className="flex sm:hidden items-center gap-1 ml-auto">
-            <button
-              type="button"
-              onClick={() => setDashSetupMode((v) => !v)}
-              className={`h-7 px-2 rounded-lg text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer transition ${
-                dashSetupMode
-                  ? "bg-emerald-600 text-white border-emerald-600"
-                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              <Settings2 size={12} />
-              <span>{isZh ? (dashSetupMode ? "完成" : "配置") : (dashSetupMode ? "Done" : "Setup")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileToolsOpen((v) => !v)}
-              className={`h-7 px-2 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 cursor-pointer transition ${
-                mobileToolsOpen
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white"
-                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              <Sliders size={12} />
-              <span>{isZh ? "更多" : "More"}</span>
-            </button>
-          </div>
-
-          <div className={`${mobileToolsOpen ? "flex w-full pt-1.5 border-t border-slate-200/60 dark:border-slate-800" : "hidden"} sm:flex sm:w-auto sm:pt-0 sm:border-0 flex-wrap items-center gap-1.5`}>
-            <button
-              type="button"
-              onClick={() => setDashSetupMode((v) => !v)}
-              className={`h-7 px-2.5 rounded-lg text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition ${
-                dashSetupMode
-                  ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                  : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400"
-              }`}
-            >
-              <Settings2 size={13} />
-              {isZh ? (dashSetupMode ? "完成配置" : "分区配置 / 对码") : (dashSetupMode ? "Done Setup" : "Setup & Link")}
-            </button>
+          <div className="flex items-center gap-1.5 flex-wrap ml-auto">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setHbSyncModalOpen(true)}
-              title={isZh ? "更新 Mi-Light Studio Hub (HB) 与 Home Assistant 配置" : "Update HB Plugin Configuration & HA Discovery"}
-              className="h-7 px-2.5 text-xs gap-1 border-violet-300 dark:border-violet-800 bg-violet-500/10 hover:bg-violet-500/20 text-violet-800 dark:text-violet-200 font-bold cursor-pointer"
-            >
-              🔄 {isZh ? "更新 HB / HA 配置" : "Update HB Config"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openCatalog(inspectedZoneKey || zoneOptions[0]?.zoneKey || "", "append")}
-              className="h-7 px-2.5 text-xs gap-1 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 font-bold"
-            >
-              <Layers size={13} />
-              {isZh ? `灯具库 (${ENRICHED_24GHZ_CATALOG.length})` : `Catalog (${ENRICHED_24GHZ_CATALOG.length})`}
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
+              style={{ display: embeddedCockpit && leftSectionTab !== "groups" ? "none" : undefined }}
               onClick={() => {
                 setEditingCustomGroup(null);
                 setCustomGroupModalOpen(true);
               }}
               title={isZh ? "创建自定义多分区联动总控磁贴（同时导出为 Siri / Alexa 灯光）" : "Create a custom multi-zone Group Tile (also exposed as a Light to Siri & Alexa)"}
-              className="h-7 px-2.5 text-xs gap-1 border-indigo-300 dark:border-indigo-800 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 font-bold cursor-pointer"
+              className="h-7 px-2.5 text-xs gap-1 border-indigo-300 dark:border-indigo-800 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 font-bold"
             >
               <Layers size={12} />
-              {isZh ? "+ 新建群组" : "+ Group"}
+              {isZh ? "+ 群组" : "+ Group"}
             </Button>
             <Button
               size="sm"
+              style={{ display: embeddedCockpit ? "none" : undefined }}
               onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
               className="h-7 px-2.5 text-xs gap-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white font-bold"
             >
               <Plus size={13} />
-              {isZh ? "新建分区" : "Add Zone"}
+              {isZh ? "+ 分区" : "+ Zone"}
             </Button>
 
             <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100/80 dark:bg-slate-950">
@@ -2517,6 +2553,55 @@ export function SmartLightingStudio() {
                 {isZh ? "列表" : "List"}
               </button>
             </div>
+
+            <div className={embeddedCockpit ? "hidden" : "relative"} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setAdminMenuOpen((v) => !v)}
+                className={`h-7 px-2.5 rounded-lg text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition ${
+                  dashSetupMode || adminMenuOpen
+                    ? "backdrop-blur-sm bg-sky-500/16 text-sky-900 dark:text-sky-100 border-sky-400/55 border-slate-900"
+                    : "bg-white/85 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400"
+                }`}
+              >
+                <Settings2 size={12} />
+                <span>{isZh ? "工具 ▾" : "Tools ▾"}</span>
+              </button>
+              {adminMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 z-50 flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { setDashSetupMode((v) => !v); setAdminMenuOpen(false); }}
+                    className={`h-8 px-2.5 rounded-lg text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      dashSetupMode
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                        : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400"
+                    }`}
+                  >
+                    <Settings2 size={13} />
+                    {isZh ? (dashSetupMode ? "完成配置" : "分区配置 / 对码") : (dashSetupMode ? "Done Setup" : "Setup & Link")}
+                  </button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setAdminMenuOpen(false); setHbSyncModalOpen(true); }}
+                    title={isZh ? "更新 Mi-Light Studio Hub (HB) 与 Home Assistant 配置" : "Update HB Plugin Configuration & HA Discovery"}
+                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-violet-300 dark:border-violet-800 bg-violet-500/10 hover:bg-violet-500/20 text-violet-800 dark:text-violet-200 font-bold"
+                  >
+                    🔄 {isZh ? "更新 HB / HA 配置" : "Update HB Config"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setAdminMenuOpen(false); openCatalog(inspectedZoneKey || zoneOptions[0]?.zoneKey || "", "append"); }}
+                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 font-bold"
+                  >
+                    <Layers size={13} />
+                    {isZh ? `灯具库 (${ENRICHED_24GHZ_CATALOG.length})` : `Catalog (${ENRICHED_24GHZ_CATALOG.length})`}
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -2528,8 +2613,32 @@ export function SmartLightingStudio() {
                 studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
               }`}
             >
-              {isZh ? "全部群组与分区" : "All Groups"} · {formatZoneCountLabel(lights.length, isZh)}
+              💡 {isZh ? "全部区域" : "All Areas"} ({lights.length})
             </button>
+            <div className={`${embeddedCockpit ? "hidden" : "inline-flex"} items-center rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-900/80 p-0.5 gap-0.5 shrink-0`}>
+              <button
+                type="button"
+                onClick={() => setLeftSectionTab("zones")}
+                className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  leftSectionTab === "zones"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                }`}
+              >
+                💡 {isZh ? `灯具分区 (${areaFilteredLights.length})` : `Zone Lights (${areaFilteredLights.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftSectionTab("groups")}
+                className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  leftSectionTab === "groups"
+                    ? "backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border border-indigo-400/50 shadow-2xs"
+                    : "text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+                }`}
+              >
+                ✨ {isZh ? `灯光群组 (${visibleDashboardGroups.length})` : `Light Groups (${visibleDashboardGroups.length})`}
+              </button>
+            </div>
             {dashHouseOrg.areas.map((ar) => {
               const zCnt = lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id).length;
               const active = studioAreaId === ar.id;
@@ -2553,6 +2662,7 @@ export function SmartLightingStudio() {
             <button
               type="button"
               onClick={() => setDashAreaModalOpen(true)}
+              style={{ display: embeddedCockpit ? "none" : undefined }}
               className="px-2 py-1 rounded-lg text-[11px] font-bold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
               {isZh ? "+ 管理群组" : "+ Groups"}
@@ -2561,6 +2671,7 @@ export function SmartLightingStudio() {
         </div>
       </header>
 
+      <div className={embeddedCockpit ? "mlrs-left-scroll-body flex-1 min-h-0 overflow-y-auto pr-1 space-y-3" : "space-y-3"}>
       {/* 2. Adaptive Full-Screen Grid (Scales from 1-col Mobile Portrait -> 2/3-col Landscape/Tablet -> 4-col HD -> 5/6-col 4K!) */}
       {viewMode === "classic" ? (
         <LightList />
@@ -2587,18 +2698,18 @@ export function SmartLightingStudio() {
           >
             <div className="space-y-4 min-w-0">
               {/* SECTION A: DEDICATED LIGHT GROUPS COMMAND DECK (Visually Separated from Individual Zones!) */}
-              {visibleDashboardGroups.length > 0 && (
+              {leftSectionTab === "groups" && (
                 <section className="rounded-2xl border border-indigo-200/75 dark:border-indigo-900/55 bg-gradient-to-br from-indigo-500/[0.05] via-slate-500/[0.02] to-sky-500/[0.04] p-2.5 sm:p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 px-0.5 flex-wrap">
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-indigo-600 text-white shadow-2xs">
+                      <span className="inline-flex items-center justify-center w-5 h-5 rounded-md backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border border-indigo-400/50 shadow-2xs">
                         <Layers size={12} />
                       </span>
                       <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                         {isZh ? "灯光群组总控" : "Light Groups"}
                       </h2>
                       <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        · {visibleDashboardGroups.length} {isZh ? "个群组（同步暴露至 Siri / Alexa）" : "groups · sub-groups synced to Siri & Alexa"}
+                        · {visibleDashboardGroups.length} {isZh ? "个群组 · 多分区同步总控" : "groups · multi-zone master control"}
                       </span>
                     </div>
                     <button
@@ -2824,8 +2935,10 @@ export function SmartLightingStudio() {
               )}
 
               {/* SECTION B: INDIVIDUAL LIGHTING ZONES */}
+              {/* [MLRS_EXCLUSIVE_ZONES_SECTION_GATE] */}
+              {leftSectionTab !== "groups" && (
               <section className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-1">
+                <div style={{ display: leftSectionTab === "groups" ? "none" : undefined }} className="flex items-center justify-between gap-2 px-1">
                   <div className="flex items-center gap-2">
                     <LampCeiling size={14} className="text-rose-600 dark:text-rose-400" />
                     <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
@@ -2840,8 +2953,8 @@ export function SmartLightingStudio() {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 268px), 1fr))",
-                    gap: "12px",
+                    gridTemplateColumns: embeddedCockpit ? "repeat(auto-fill, minmax(min(100%, 216px), 1fr))" : "repeat(auto-fill, minmax(min(100%, 256px), 1fr))",
+                    gap: embeddedCockpit ? "9px" : "12px",
                   }}
                 >
             {areaFilteredLights.map((light) => {
@@ -2916,7 +3029,7 @@ export function SmartLightingStudio() {
                     if (el.closest('button, [role="switch"], input, select, a, [data-no-card-select="1"]')) return;
                     setInspectedZoneKey(zKey);
                   }}
-                  className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition-all duration-150 cursor-pointer ${
+                  className={`rounded-xl border-2 p-2.5 flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer ${
                     isInspected ? "ring-2 ring-rose-500/45 " : "hover:border-slate-300 dark:hover:border-slate-700 "
                   }${
                     aura.isOn
@@ -2940,7 +3053,7 @@ export function SmartLightingStudio() {
                               }
                             : undefined
                         }
-                        className="relative w-10 h-10 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 shrink-0 cursor-pointer transition"
+                        className="relative w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 shrink-0 cursor-pointer transition"
                       >
                         {primaryHw ? (
                           <img
@@ -2967,7 +3080,7 @@ export function SmartLightingStudio() {
                         <button
                           type="button"
                           onClick={() => setInspectedZoneKey(zKey)}
-                          className="text-left font-extrabold text-[14px] leading-snug text-slate-900 dark:text-slate-50 hover:text-rose-600 transition line-clamp-2 break-words block max-w-full cursor-pointer"
+                          className="text-left font-extrabold text-[13px] leading-tight text-slate-900 dark:text-slate-50 hover:text-rose-600 transition line-clamp-2 break-words block max-w-full cursor-pointer"
                         >
                           {light.device.alias}
                         </button>
@@ -3006,7 +3119,30 @@ export function SmartLightingStudio() {
                                       : "bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
                                   }`}
                                 >
-                                  {aura.isRgb ? (isZh ? "全彩光" : "RGB+Sat") : (isZh ? "色温白光" : "White CCT")}
+                                  {aura.isRgb ? (isZh ? "全彩光" : "RGB+Sat") : (isZh ? "色温白光" : "CCT")}
+                                </button>
+                              ) : zProf.mode === "rgbw" ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setInspectedZoneKey(zKey);
+                                    flipZoneColorMode(light, aura);
+                                  }}
+                                  title={
+                                    isZh
+                                      ? "🟢 四路 RGBW 智能模式 (PR5)：点击切换「彩光混白」与「W 纯白通道」（色温指令自动转为纯白）"
+                                      : "🟢 4ch RGBW Smart Mode (PR5): Click to toggle RGB+W Color vs Pure White channel (Kelvin CCT auto-routes to Pure White)"
+                                  }
+                                  className={`px-1.5 py-0.2 rounded text-[9.5px] font-extrabold border cursor-pointer transition shrink-0 ${
+                                    aura.isRgb
+                                      ? "bg-emerald-500/20 text-emerald-950 dark:text-emerald-200 border-emerald-500/50 hover:bg-emerald-500/30"
+                                      : "bg-amber-500/20 text-amber-950 dark:text-amber-200 border-amber-500/50 hover:bg-amber-500/30"
+                                  }`}
+                                >
+                                  {aura.isRgb
+                                    ? (isZh ? "🟢 RGBW · 彩光+W" : "🟢 RGBW · Color+W")
+                                    : (isZh ? "🟢 RGBW · 纯白W" : "🟢 RGBW · Pure W")}
                                 </button>
                               ) : (
                                 <span
@@ -3018,7 +3154,7 @@ export function SmartLightingStudio() {
                                       : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
                                   }`}
                                 >
-                                  {caps.color ? (isZh ? "全彩光" : "RGB+Sat") : caps.colorTemp ? (isZh ? "色温白光" : "White CCT") : (isZh ? "单色调光" : "Dimmer")}
+                                  {caps.color ? (isZh ? "全彩光" : "RGB+Sat") : caps.colorTemp ? (isZh ? "色温白光" : "CCT") : (isZh ? "单色调光" : "Dimmer")}
                                 </span>
                               )}
                             </div>
@@ -3031,7 +3167,7 @@ export function SmartLightingStudio() {
                           }
                           className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 truncate block max-w-full cursor-pointer"
                         >
-                          {hwSummaryLine} · {chText}
+                          {hwSummaryLine} · {chText}{zProf.mode === "rgbw" ? (isZh ? " · 4路RGBW(色温转纯白)" : " · 4ch RGBW (Auto CCT→W)") : ""}
                         </button>
                       </div>
                     </div>
@@ -3083,7 +3219,7 @@ export function SmartLightingStudio() {
                         }}
                       />
                     )}
-                    <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex-1 min-w-0 space-y-1">
                       <TactilePillTrack
                         compact
                         value={aura.isOn ? aura.level : 0}
@@ -3127,62 +3263,77 @@ export function SmartLightingStudio() {
                     </div>
                   </div>
 
-                  {/* Row 3: All Scene Pills Shown Directly on Tile (flex-wrap, ZERO horizontal scrollbar!) */}
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    {availableBuiltIns.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          if (preset.h !== undefined && preset.s !== undefined) {
-                            setHsvByZone((prev) => ({ ...prev, [zKey]: { h: preset.h!, s: preset.s! } }));
+                  {/* Row 3: Compact Single-Line Presets Dropdown + Mode & Group Apply */}
+                  <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5" data-no-card-select="1">
+                    <select
+                      data-no-card-select="1"
+                      data-tile-select="1"
+                      value={activePresetByZone[zKey] || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) {
+                          setActivePresetByZone((prev) => ({ ...prev, [zKey]: "" }));
+                          return;
+                        }
+                        if (val === "__save__") {
+                          handleSaveCustomPreset(light);
+                          return;
+                        }
+                        if (val.startsWith("builtin:")) {
+                          const pid = val.slice(8);
+                          const preset = availableBuiltIns.find((p) => p.id === pid);
+                          if (preset) {
+                            setActivePresetByZone((prev) => ({ ...prev, [zKey]: val }));
+                            if (preset.h !== undefined && preset.s !== undefined) {
+                              setHsvByZone((prev) => ({ ...prev, [zKey]: { h: preset.h!, s: preset.s! } }));
+                            }
+                            sendZoneCommand(light, preset.patch, preset.optimistic);
                           }
-                          sendZoneCommand(light, preset.patch, preset.optimistic);
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400 cursor-pointer transition leading-tight"
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: preset.swatch }}
-                        />
-                        {isZh ? preset.nameZh : preset.nameEn}
-                      </button>
-                    ))}
-
-                    {userPresets.map((up) => {
-                      const upRgb =
-                        up.mode === "rgb"
-                          ? hsvaToRgba({ h: up.h ?? 30, s: up.s ?? 85, v: 100, a: 1 })
-                          : kelvinToRgbAndLabel(up.kelvin);
-                      return (
-                        <button
-                          key={up.id}
-                          type="button"
-                          onClick={() => applyCustomPreset(light, up)}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            removeCustomPreset(zKey, up.id);
-                          }}
-                          title={isZh ? "右键删除此预设" : "Right-click to remove preset"}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 cursor-pointer leading-tight"
-                        >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: `rgb(${upRgb.r},${upRgb.g},${upRgb.b})` }}
-                          />
-                          {up.name}
-                        </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => handleSaveCustomPreset(light)}
-                      title={isZh ? "保存当前灯光状态为快捷预设" : "Save current state as preset"}
-                      className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-400 cursor-pointer leading-tight"
+                          return;
+                        }
+                        if (val.startsWith("user:")) {
+                          const uid = val.slice(5);
+                          const up = userPresets.find((u) => u.id === uid);
+                          if (up) {
+                            setActivePresetByZone((prev) => ({ ...prev, [zKey]: val }));
+                            applyCustomPreset(light, up);
+                          }
+                          return;
+                        }
+                        if (val.startsWith("del:")) {
+                          const delId = val.slice(4);
+                          removeCustomPreset(zKey, delId);
+                          setActivePresetByZone((prev) => (prev[zKey] === `user:${delId}` ? { ...prev, [zKey]: "" } : prev));
+                        }
+                      }}
+                      className="h-6 py-0 px-1.5 rounded-md text-[10.5px] font-extrabold border border-slate-300/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 hover:border-sky-400 cursor-pointer leading-none flex-1 min-w-[88px] max-w-[126px]"
                     >
-                      +{isZh ? "预设" : "Preset"}
-                    </button>
+                      <option value="">{isZh ? "✨ 场景预设 ▾" : "✨ Presets ▾"}</option>
+                      <optgroup label={isZh ? "内置场景" : "Scenes"}>
+                        {availableBuiltIns.map((preset) => (
+                          <option key={preset.id} value={`builtin:${preset.id}`}>
+                            {isZh ? preset.nameZh : preset.nameEn}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {userPresets.length > 0 && (
+                        <optgroup label={isZh ? "自定义预设" : "Saved Presets"}>
+                          {userPresets.map((up) => (
+                            <option key={up.id} value={`user:${up.id}`}>
+                              ★ {up.name}
+                            </option>
+                          ))}
+                          {userPresets.map((up) => (
+                            <option key={`del-${up.id}`} value={`del:${up.id}`}>
+                              ✕ {isZh ? `删除 ${up.name}` : `Remove ${up.name}`}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label={isZh ? "管理" : "Manage"}>
+                        <option value="__save__">＋ {isZh ? "保存当前状态为预设…" : "Save current state…"}</option>
+                      </optgroup>
+                    </select>
 
                     {rawCaps.color && (
                       <TileCompactModeControls
@@ -3212,7 +3363,7 @@ export function SmartLightingStudio() {
                           });
                         }}
                         title={isZh ? "将此分区当前亮度与光色应用至指定群组" : "Apply this zone's current light state & brightness to a group"}
-                        className="h-5 px-1.5 rounded-md text-[10px] font-extrabold border border-indigo-400/45 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 cursor-pointer leading-tight"
+                        className="h-6 py-0 px-1.5 rounded-md text-[10px] font-extrabold border border-indigo-400/45 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 cursor-pointer leading-none"
                       >
                         <option value="">{isZh ? "应用至 ▾" : "Apply to ▾"}</option>
                         {allDashboardGroups.map((g) => (
@@ -3305,6 +3456,7 @@ export function SmartLightingStudio() {
             })}
                 </div>
               </section>
+              )}
             </div>
 
             {/* Desktop / Big-TV Right-Docked Inspector (Fits seamlessly inside the unified Studio Frame!) */}
@@ -3360,6 +3512,7 @@ export function SmartLightingStudio() {
         </DialogContent>
       </Dialog>
 
+      </div>
       {dashAreaModalOpen && (
         <div onClick={() => { setDashEditingAreaId(null); setDashAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-2xl space-y-3 text-xs">

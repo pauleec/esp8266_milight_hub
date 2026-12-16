@@ -33,7 +33,10 @@ using namespace std::placeholders;
 void MiLightHttpServer::begin() {
   server
     .buildHandler("/")
-    .onSimple(HTTP_GET, std::bind(&MiLightHttpServer::handleServe_P, this, index_html_gz, index_html_gz_len, "text/html"));
+    .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
+      server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      this->handleServe_P(index_html_gz, index_html_gz_len, "text/html");
+    });
 
   server
     .buildHandler("/remotes-ui")
@@ -43,7 +46,7 @@ void MiLightHttpServer::begin() {
     .buildHandler("/miboxer_catalog.js")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
       server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Cache-Control", "no-cache");
+      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
       this->handleServe_P(miboxer_catalog_js_gz, miboxer_catalog_js_gz_len, "application/javascript");
     });
 
@@ -51,7 +54,7 @@ void MiLightHttpServer::begin() {
     .buildHandler("/remote-studio.js")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
       server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Cache-Control", "no-cache");
+      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
       this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript");
     });
 
@@ -838,7 +841,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Content-Encoding", "gzip");
-  server.sendHeader("Cache-Control", "no-cache");
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   server.send(200, contentType);
 
   WiFiClient client = server.client();
@@ -1469,18 +1472,20 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
 
   if (bodyVar.is<JsonObject>()) {
     JsonObject body = bodyVar.as<JsonObject>();
-    if (body.containsKey("_house_org")) {
-      if (body["_house_org"].isNull()) {
-        metaRoot.remove("_house_org");
-      } else {
-        metaRoot["_house_org"] = body["_house_org"];
+    size_t metaKeyUpdates = 0;
+    for (JsonPair kv : body) {
+      const char* k = kv.key().c_str();
+      if (k && k[0] == '_') {
+        if (kv.value().isNull()) metaRoot.remove(k);
+        else metaRoot[k] = kv.value();
+        metaKeyUpdates++;
       }
-      if (body.size() == 1) {
-        bool okOrg = saveStudioMetaDoc(metaDoc);
-        server.sendHeader("Access-Control-Allow-Origin", "*");
-        server.send(okOrg ? 200 : 500, APPLICATION_JSON, okOrg ? "{\"success\":true}" : "{\"success\":false}");
-        return;
-      }
+    }
+    if (metaKeyUpdates > 0 && metaKeyUpdates == body.size()) {
+      bool okOrg = saveStudioMetaDoc(metaDoc);
+      server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.send(okOrg ? 200 : 500, APPLICATION_JSON, okOrg ? "{\"success\":true}" : "{\"success\":false}");
+      return;
     }
     const char* singleHex = body["hex_id"] | (body["hex"] | "");
     uint16_t devId = body["device_id"] | 0;
@@ -1696,3 +1701,5 @@ void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
   server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, "{\"success\":true}");
 }
+
+// [MLRS_WEB2_BUILD_STAMP: 1797385699]

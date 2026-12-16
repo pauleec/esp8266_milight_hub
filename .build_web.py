@@ -23,6 +23,9 @@ def is_tool(name):
         return False
 
 def build_web():
+    if os.environ.get("ESPMH_SKIP_WEB_BUILD") == "1":
+        print("[.build_web.py] Using freshly built web2 headers (ESPMH_SKIP_WEB_BUILD=1)")
+        return
     if is_tool("npm"):
         os.chdir("web2")
         print("Attempting to build webpage...")
@@ -73,4 +76,5 @@ def sync_web2_gz_headers():
                 print(f"[.build_web.py] Synced {src_name} ({len(gz)} B gz) -> {dst_hdr}")
 
 build_web()
-sync_web2_gz_headers()
+# [FIXED] inline.js already writes hashed static const char *_filename[] + PROGMEM headers into dist/!
+# sync_web2_gz_headers()

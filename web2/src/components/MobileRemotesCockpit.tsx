@@ -1,0 +1,844 @@
+import * as React from "react";
+import { useI18n } from "@/lib/i18n";
+import { useLightState } from "@/lib/light-state";
+import { useSettings } from "@/lib/settings";
+
+interface RemoteItem {
+  device_id: number;
+  hex_id: string;
+  remote_type: string;
+  visual_model: string;
+  base_model?: string;
+  name: string;
+  topic_prefix: string;
+  num_zones: number;
+  active: boolean;
+  child_lock?: { enabled: boolean; timeout_sec: number; sequence: string; locked?: boolean };
+}
+
+interface GatewayItem {
+  device: { id: number; alias: string; device_id: number; device_type: string; group_id: number };
+  state: {
+    state?: string;
+    status?: string;
+    level?: number;
+    brightness?: number;
+    kelvin?: number;
+    color_temp?: number;
+    hue?: number;
+    saturation?: number;
+    bulb_mode?: string;
+    color_mode?: string;
+    effect?: string;
+    color?: { r: number; g: number; b: number };
+  };
+}
+
+interface Props {
+  onOpenDesktopStudio?: (subView?: string, hexId?: string) => void;
+}
+
+const I18N_MAP = {
+  en: {
+    dualRadio: "Dual-Radio Active",
+    singleRadio: "2.4 GHz Active",
+    workbench: "Full Workbench ↗",
+    remotesHdr: "REMOTES & PANELS",
+    detectAdd: "+ Pair Remote",
+    searchPh: "Filter remotes...",
+    zone1: "Zone",
+    zoneN: "Zones",
+    routingHdr: "OUTPUT ROUTING",
+    liveShort: "💡 RF Lights",
+    virtShort: "🖥️ Virtual",
+    bothShort: "✨ Both",
+    liveDesc: "2.4 GHz RF Relay Only",
+    virtDesc: "MQTT / Smart Home Only",
+    bothDesc: "2.4 GHz RF Lights + Smart Home",
+    quickHdr: "QUICK TOOLS",
+    gestures: "Gestures",
+    stencils: "Stencils",
+    lockOn: "Locked",
+    lockOff: "Child Lock",
+    pair3Tap: "Pair Bulbs",
+    zonesHdr: "LIGHTING ZONES",
+    allOn: "All On",
+    allOff: "All Off",
+    candleWarm: "Candle",
+    warmWhite: "Warm",
+    neutralWhite: "Neutral",
+    coolDay: "Daylight",
+    rgbColor: "RGB",
+    nightMode: "Night",
+    standby: "Off",
+    snifferOn: "Sniffer",
+    dropped: "dropped",
+    emptyRemotes: "No remotes paired yet. Tap + Pair Remote to detect a 2.4 GHz remote.",
+    on: "ON",
+    off: "OFF",
+    zPrefix: "Z",
+  },
+  zh: {
+    dualRadio: "双射频在线",
+    singleRadio: "2.4 GHz 在线",
+    workbench: "完整工作台 ↗",
+    remotesHdr: "遥控器与面板",
+    detectAdd: "+ 配对遥控",
+    searchPh: "筛选遥控器...",
+    zone1: "分区",
+    zoneN: "分区",
+    routingHdr: "信号输出路由",
+    liveShort: "💡 仅实体灯",
+    virtShort: "🖥️ 仅联动",
+    bothShort: "✨ 双路同步",
+    liveDesc: "仅 2.4 GHz 硬件射频直发",
+    virtDesc: "仅 MQTT / 智能家居桥接",
+    bothDesc: "实体灯具 + 智能家居双路同步",
+    quickHdr: "快捷工具",
+    gestures: "手势切片",
+    stencils: "1:1 贴膜",
+    lockOn: "童锁已锁",
+    lockOff: "童锁关闭",
+    pair3Tap: "灯具对码",
+    zonesHdr: "灯光分区控制",
+    allOn: "全开",
+    allOff: "全关",
+    candleWarm: "烛光暖白",
+    warmWhite: "温馨暖白",
+    neutralWhite: "自然柔白",
+    coolDay: "冷白日光",
+    rgbColor: "幻彩",
+    nightMode: "夜灯",
+    standby: "已关",
+    snifferOn: "监听",
+    dropped: "丢包",
+    emptyRemotes: "暂未配置遥控器，请点击“+ 配对遥控”。",
+    on: "开启",
+    off: "关闭",
+    zPrefix: "分区",
+  },
+};
+
+function detectDarkDom(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const saved = localStorage.getItem("theme") || localStorage.getItem("vite-ui-theme") || "";
+    if (saved === "dark") return true;
+    if (saved === "light") return false;
+  } catch (_) {}
+  return (
+    document.documentElement.classList.contains("dark") ||
+    Boolean(document.body && document.body.classList.contains("dark"))
+  );
+}
+
+function resolveZoneCrystal(
+  st: GatewayItem["state"] | undefined,
+  optimisticOn: boolean | undefined,
+  optimisticBri: number | undefined,
+  isDark: boolean,
+  L: typeof I18N_MAP.en
+) {
+  const rawOn = st?.state === "ON" || st?.status === "ON";
+  const isOn = optimisticOn !== undefined ? optimisticOn : rawOn;
+  const isNight = isOn && (st?.bulb_mode === "night" || st?.effect === "night_mode");
+
+  if (!isOn) {
+    return {
+      isOn: false,
+      rgb: "148, 163, 184",
+      accentHex: isDark ? "#64748b" : "#94a3b8",
+      modeLabel: L.standby,
+      kelvinText: "",
+      pct: 0,
+      cardStyle: {},
+      pillStyle: {},
+      dotStyle: { backgroundColor: isDark ? "#475569" : "#cbd5e1" },
+    };
+  }
+
+  const rawPct = optimisticBri ?? st?.level ?? (st?.brightness != null ? Math.round((st.brightness / 255) * 100) : 100);
+  const pct = isNight ? 5 : Math.max(1, Math.min(100, Number(rawPct) || 100));
+  const inRgb = st?.color_mode === "rgb" || st?.bulb_mode === "color";
+
+  let rgb = "245, 158, 11";
+  let accentHex = "#f59e0b";
+  let modeLabel = L.warmWhite;
+  let kelvinText = "";
+
+  if (isNight) {
+    rgb = "129, 140, 248";
+    accentHex = "#818cf8";
+    modeLabel = L.nightMode;
+  } else if (inRgb && st?.color && typeof st.color.r === "number") {
+    const { r, g, b } = st.color;
+    rgb = `${r}, ${g}, ${b}`;
+    accentHex = `rgb(${r}, ${g}, ${b})`;
+    modeLabel = L.rgbColor;
+  } else {
+    const mired = st?.color_temp ?? (st?.kelvin != null ? Math.round(370 - (Number(st.kelvin) / 100) * 217) : 260);
+    const approxK = Math.round(1000000 / Math.max(153, Math.min(370, mired)));
+    kelvinText = `${approxK}K`;
+    if (approxK <= 3100) {
+      rgb = "245, 158, 11";
+      accentHex = "#f59e0b";
+      modeLabel = approxK <= 2800 ? L.candleWarm : L.warmWhite;
+    } else if (approxK <= 4700) {
+      rgb = "234, 179, 8";
+      accentHex = "#eab308";
+      modeLabel = L.neutralWhite;
+    } else {
+      rgb = "14, 165, 233";
+      accentHex = "#0ea5e9";
+      modeLabel = L.coolDay;
+    }
+  }
+
+  return {
+    isOn: true,
+    rgb,
+    accentHex,
+    modeLabel,
+    kelvinText,
+    pct,
+    cardStyle: {
+      background: isDark
+        ? `radial-gradient(125% 140% at 0% 0%, rgba(${rgb}, 0.24) 0%, rgba(${rgb}, 0.06) 60%, rgba(15, 23, 42, 0.78) 100%)`
+        : `radial-gradient(125% 140% at 0% 0%, rgba(${rgb}, 0.17) 0%, rgba(${rgb}, 0.04) 60%, rgba(255, 255, 255, 0.92) 100%)`,
+      borderColor: `rgba(${rgb}, ${isDark ? "0.52" : "0.45"})`,
+      boxShadow: `0 4px 14px -4px rgba(${rgb}, ${isDark ? "0.24" : "0.16"})`,
+    },
+    pillStyle: {
+      backgroundColor: `rgba(${rgb}, ${isDark ? "0.22" : "0.16"})`,
+      borderColor: `rgba(${rgb}, 0.55)`,
+      color: isDark ? "#f8fafc" : "#0f172a",
+    },
+    dotStyle: {
+      backgroundColor: accentHex,
+      boxShadow: `0 0 8px rgba(${rgb}, 0.75)`,
+    },
+  };
+}
+
+export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) => {
+  const i18nCtx: any = useI18n?.() || {};
+  const lightCtx: any = useLightState?.() || {};
+  const settingsCtx: any = useSettings?.() || {};
+
+  const liveGateways: GatewayItem[] = React.useMemo(() => {
+    const arr = lightCtx?.lightStates?.data || lightCtx?.lights || lightCtx?.data;
+    return Array.isArray(arr) ? arr : [];
+  }, [lightCtx?.lightStates?.data, lightCtx?.lights, lightCtx?.data]);
+
+  const settings = settingsCtx?.settings || {};
+
+  const readIsZh = React.useCallback(() => {
+    const ctxLang = String(i18nCtx?.lang || i18nCtx?.language || i18nCtx?.locale || "").toLowerCase();
+    if (ctxLang.startsWith("zh")) return true;
+    if (typeof document !== "undefined") {
+      const htmlLang = (document.documentElement.getAttribute("lang") || "").toLowerCase();
+      if (htmlLang.startsWith("zh")) return true;
+    }
+    try {
+      const saved = (localStorage.getItem("mlrs_ui_lang_v1") || localStorage.getItem("milight_studio_lang") || "").toLowerCase();
+      if (saved.startsWith("zh")) return true;
+    } catch (_) {}
+    return false;
+  }, [i18nCtx?.lang, i18nCtx?.language, i18nCtx?.locale]);
+
+  const [isZh, setIsZh] = React.useState<boolean>(readIsZh);
+  const [isDark, setIsDark] = React.useState<boolean>(detectDarkDom);
+  const [catalogLoaded, setCatalogLoaded] = React.useState<boolean>(() =>
+    typeof window !== "undefined" && Boolean((window as any).MiBoxerCatalog?.renderModelSvg)
+  );
+
+  const [about, setAbout] = React.useState<any>({});
+  const [remotes, setRemotes] = React.useState<RemoteItem[]>([]);
+  const [fallbackGateways, setFallbackGateways] = React.useState<GatewayItem[]>([]);
+  const [studioMeta, setStudioMeta] = React.useState<any>({});
+  const [selectedHex, setSelectedHex] = React.useState<string>("");
+  const [search, setSearch] = React.useState<string>("");
+
+  const [optimisticOnMap, setOptimisticOnMap] = React.useState<Record<string, boolean>>({});
+  const [optimisticBriMap, setOptimisticBriMap] = React.useState<Record<string, number>>({});
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    const sync = () => {
+      const d = detectDarkDom();
+      if (document.documentElement.classList.contains("dark") !== d) document.documentElement.classList.toggle("dark", d);
+      if (document.body && document.body.classList.contains("dark") !== d) document.body.classList.toggle("dark", d);
+      setIsDark(d);
+      setIsZh(readIsZh());
+    };
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "lang"] });
+    if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("storage", sync);
+    return () => {
+      obs.disconnect();
+      window.removeEventListener("storage", sync);
+    };
+  }, [readIsZh]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const w = window as any;
+    if (w.MiBoxerCatalog?.renderModelSvg) {
+      setCatalogLoaded(true);
+      return;
+    }
+    const existing = document.querySelector('script[src*="miboxer_catalog.js"]');
+    if (!existing) {
+      const s = document.createElement("script");
+      s.src = "/miboxer_catalog.js";
+      s.async = true;
+      s.onload = () => setCatalogLoaded(Boolean(w.MiBoxerCatalog?.renderModelSvg));
+      document.head.appendChild(s);
+    } else {
+      const t = setInterval(() => {
+        if (w.MiBoxerCatalog?.renderModelSvg) {
+          setCatalogLoaded(true);
+          clearInterval(t);
+        }
+      }, 250);
+      return () => clearInterval(t);
+    }
+  }, []);
+
+  const loadRemotesAndMeta = React.useCallback(async () => {
+    try {
+      const rmRes = await fetch("/api/remotes").then(r => r.ok ? r.json() : []).catch(() => []);
+      const list: RemoteItem[] = Array.isArray(rmRes) ? rmRes : (rmRes?.remotes || []);
+      // Put real physical remotes first so the user lands immediately on their house remotes!
+      const sorted = [...list].sort((a, b) => {
+        const aVirt = Number(a.visual_model?.startsWith("CUST_") || a.name?.includes("[Showcase]"));
+        const bVirt = Number(b.visual_model?.startsWith("CUST_") || b.name?.includes("[Showcase]"));
+        return aVirt - bVirt;
+      });
+      setRemotes(sorted);
+      if (sorted.length > 0) {
+        setSelectedHex(prev => (prev && sorted.some(x => x.hex_id === prev)) ? prev : sorted[0].hex_id);
+      }
+      const [ab, sm] = await Promise.all([
+        fetch("/about").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch("/api/remotes/studio_meta").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+      ]);
+      setAbout(ab || {});
+      setStudioMeta(sm || {});
+      if (liveGateways.length === 0) {
+        const gw = await fetch("/gateways").then(r => r.ok ? r.json() : []).catch(() => []);
+        if (Array.isArray(gw) && gw.length > 0) setFallbackGateways(gw);
+      }
+      await (window as any).MiBoxerCatalog?.syncCustomModelsFromHub?.("");
+    } catch (_) {}
+  }, [liveGateways.length]);
+
+  React.useEffect(() => { loadRemotesAndMeta(); }, [loadRemotesAndMeta]);
+
+  const gateways = liveGateways.length > 0 ? liveGateways : fallbackGateways;
+  const L = isZh ? I18N_MAP.zh : I18N_MAP.en;
+
+  const filtered = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return remotes;
+    return remotes.filter(r =>
+      r.name.toLowerCase().includes(q) ||
+      r.hex_id.toLowerCase().includes(q) ||
+      r.visual_model.toLowerCase().includes(q)
+    );
+  }, [remotes, search]);
+
+  const activeRemote = React.useMemo(
+    () => remotes.find(r => r.hex_id === selectedHex) || filtered[0] || remotes[0] || null,
+    [remotes, filtered, selectedHex]
+  );
+
+  const findGatewayForZone = React.useCallback((rem: RemoteItem, zNum: number): GatewayItem | undefined => {
+    const direct = gateways.find(
+      g => Number(g.device.device_id) === Number(rem.device_id) && Number(g.device.group_id) === zNum
+    );
+    if (direct) return direct;
+    const bridges: any[] = settings?.zone_bridges || [];
+    const zb = bridges.find(
+      b => Number(b.source_device_id) === Number(rem.device_id) && Number(b.source_group) === zNum
+    );
+    if (zb) {
+      return gateways.find(
+        g => Number(g.device.device_id) === Number(zb.target_device_id) && Number(g.device.group_id) === Number(zb.target_group)
+      );
+    }
+    return undefined;
+  }, [gateways, settings?.zone_bridges]);
+
+  const getRoutingMode = (r: RemoteItem | null): "live" | "virtual" | "both" => {
+    if (!r) return "both";
+    const metaMode = studioMeta?.[r.hex_id]?.routing_mode || studioMeta?.[r.hex_id]?.facia?.routing_mode;
+    if (metaMode === "live" || metaMode === "virtual" || metaMode === "both") return metaMode;
+    const bridges: any[] = settings?.zone_bridges || [];
+    const hasBridge = bridges.some(b => Number(b.source_device_id) === Number(r.device_id));
+    if (!r.active && hasBridge) return "live";
+    if (r.active && !hasBridge && r.device_id !== 0x125C) return "virtual";
+    return "both";
+  };
+
+  const setRoutingMode = async (mode: "live" | "virtual" | "both") => {
+    if (!activeRemote) return;
+    const nextActive = mode !== "live";
+    setStudioMeta((prev: any) => ({
+      ...prev,
+      [activeRemote.hex_id]: { ...(prev?.[activeRemote.hex_id] || {}), routing_mode: mode }
+    }));
+    setRemotes(prev => prev.map(x => x.hex_id === activeRemote.hex_id ? { ...x, active: nextActive } : x));
+    await fetch("/api/remotes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...activeRemote, active: nextActive })
+    }).catch(() => {});
+    await fetch("/api/remotes/studio_meta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        hex_id: activeRemote.hex_id,
+        device_id: activeRemote.device_id,
+        facia: { ...(studioMeta?.[activeRemote.hex_id]?.facia || {}), routing_mode: mode }
+      })
+    }).catch(() => {});
+  };
+
+  const toggleChildLock = async () => {
+    if (!activeRemote) return;
+    const nextLocked = !Boolean(activeRemote.child_lock?.locked);
+    setRemotes(prev => prev.map(x =>
+      x.hex_id === activeRemote.hex_id
+        ? { ...x, child_lock: { ...(x.child_lock || { enabled: true, timeout_sec: 300, sequence: "on_off_on" }), locked: nextLocked } }
+        : x
+    ));
+    await fetch("/api/remotes/lock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: activeRemote.device_id, locked: nextLocked })
+    }).catch(() => {});
+  };
+
+  const sendZonePut = async (zoneNum: number, gw: GatewayItem | undefined, payload: Record<string, any>) => {
+    if (!activeRemote) return;
+    const devId = gw ? gw.device.device_id : activeRemote.device_id;
+    const rType = gw ? gw.device.device_type : activeRemote.remote_type;
+    const zKey = `${devId}:${zoneNum}`;
+
+    if (payload.state !== undefined) {
+      setOptimisticOnMap(prev => ({ ...prev, [zKey]: payload.state === "ON" }));
+    }
+    if (typeof payload.level === "number") {
+      setOptimisticBriMap(prev => ({ ...prev, [zKey]: payload.level }));
+      setOptimisticOnMap(prev => ({ ...prev, [zKey]: payload.level > 0 }));
+    }
+
+    try {
+      await fetch(`/gateways/${devId}/${rType}/${zoneNum}?blockOnQueue=true&fmt=normalized`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (typeof lightCtx?.lightStates?.refetch === "function") {
+        setTimeout(() => lightCtx.lightStates.refetch(), 220);
+      }
+    } catch (_) {}
+  };
+
+  const renderCatalogThumb = (r: RemoteItem, maxW = 36, maxH = 42) => {
+    const wCat = typeof window !== "undefined" ? (window as any).MiBoxerCatalog : null;
+    if (catalogLoaded && wCat && typeof wCat.renderModelSvg === "function") {
+      try {
+        const models: any[] = wCat.MODELS || [];
+        let modelArg: any = r.visual_model || "FUT089";
+        const exact = models.find((m: any) => m.id === r.visual_model);
+        if (exact) {
+          modelArg = exact;
+        } else if (r.visual_model?.startsWith("CUST_")) {
+          const baseId = r.base_model || studioMeta?.[r.hex_id]?.base_model || (r.visual_model.includes("B0") ? "B0" : r.visual_model.includes("B4") ? "B4-B" : "B8");
+          const baseM = models.find((m: any) => m.id === baseId) || models[0];
+          const facia = studioMeta?.[r.hex_id]?.facia;
+          if (baseM) modelArg = { ...baseM, id: r.visual_model, baseModel: baseM.id, isCustom: true, facia };
+        } else {
+          const byProto = models.find((m: any) => m.proto === r.remote_type);
+          if (byProto) modelArg = byProto;
+        }
+        const rawSvg = String(wCat.renderModelSvg(modelArg, { scale: 0.22 }) || "");
+        if (rawSvg.includes("<svg")) {
+          const sizedSvg = rawSvg.replace(
+            /<svg\b([^>]*)>/i,
+            (_full, attrs) => {
+              const cleaned = attrs.replace(/\b(?:width|height)="[^"]*"/gi, "");
+              return `<svg ${cleaned} style="max-width:${maxW}px;max-height:${maxH}px;width:auto;height:auto;display:block;">`;
+            }
+          );
+          return <div className="flex items-center justify-center w-full h-full" dangerouslySetInnerHTML={{ __html: sizedSvg }} />;
+        }
+      } catch (_) {}
+    }
+    return <span className="text-[10px] font-mono font-bold opacity-60">{(r.visual_model || "RF").slice(0, 4)}</span>;
+  };
+
+  const curRoute = getRoutingMode(activeRemote);
+  const dualActive = Boolean(about?.radio2?.dual_rx_active);
+  const radioBadge = dualActive ? L.dualRadio : L.singleRadio;
+  const zoneCount = Math.max(1, Math.min(8, Number(activeRemote?.num_zones || 8)));
+
+  // Translucent Crystal Glass Tokens (Daylight & Midnight Dark)
+  const crystalShell = isDark
+    ? "bg-slate-950/75 border-slate-800/90 text-slate-100 backdrop-blur-md"
+    : "bg-white/80 border-slate-200/90 text-slate-900 backdrop-blur-md shadow-xs";
+  const crystalBar = isDark
+    ? "bg-slate-900/75 border-slate-800/90"
+    : "bg-slate-50/85 border-slate-200/80";
+  const crystalCard = isDark
+    ? "bg-slate-900/65 border-slate-800 hover:border-slate-700 text-slate-100"
+    : "bg-white/90 border-slate-200/85 hover:border-slate-300 text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+  const crystalActiveCard = isDark
+    ? "bg-sky-500/14 border-sky-400/60 text-white shadow-[0_0_14px_-3px_rgba(56,189,248,0.28)]"
+    : "bg-sky-500/10 border-sky-400/65 text-slate-950 shadow-[0_2px_10px_-3px_rgba(14,165,233,0.2)]";
+  const crystalActionPill = isDark
+    ? "backdrop-blur-sm bg-sky-500/16 hover:bg-sky-500/25 border-sky-400/45 text-sky-200"
+    : "backdrop-blur-sm bg-sky-500/12 hover:bg-sky-500/20 border-sky-400/50 text-sky-800";
+  const txtMuted = isDark ? "text-slate-400" : "text-slate-500";
+
+  return (
+    <div className={`w-full max-w-full min-w-0 rounded-2xl border overflow-hidden transition-colors ${crystalShell}`}><style>{`html,body{max-width:100vw;overflow-x:hidden;}`}</style>
+      {/* Slim Sub-Status Strip (No duplicate Language/Theme buttons — MainNav right above owns those!) */}
+      <div className={`px-3 py-2 border-b flex items-center justify-between gap-2 ${crystalBar}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+            isDark ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-300" : "bg-emerald-500/10 border-emerald-500/35 text-emerald-800"
+          }`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            {radioBadge}
+          </span>
+          <span className={`text-[10.5px] font-mono truncate hidden xs:inline ${txtMuted}`}>
+            {about?.ip_address || "192.168.7.121"}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenDesktopStudio && onOpenDesktopStudio("pair")}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border cursor-pointer transition ${crystalActionPill}`}
+          >
+            {L.detectAdd}
+          </button>
+          {onOpenDesktopStudio && (
+            <button
+              type="button"
+              onClick={() => onOpenDesktopStudio("studio", activeRemote?.hex_id)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
+                isDark ? "bg-slate-800/80 border-slate-700 text-slate-300" : "bg-white/90 border-slate-300/80 text-slate-700"
+              }`}
+            >
+              {L.workbench}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* PHONE (<640px): HORIZONTAL REMOTE CAROUSEL STRIP SO ZONES & ROUTING STAY ABOVE THE FOLD! */}
+      <div className={`sm:hidden w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 border-b ${crystalBar}`}>
+        <div className="flex items-center justify-between mb-1.5">
+          <span className={`text-[10.5px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
+            {L.remotesHdr} ({remotes.length})
+          </span>
+          <span className={`text-[10.5px] font-mono ${txtMuted}`}>
+            {activeRemote?.hex_id}
+          </span>
+        </div>
+        <div className="w-full max-w-full min-w-0 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" style={{ WebkitOverflowScrolling: "touch" }}>
+          {remotes.map(r => {
+            const sel = activeRemote?.hex_id === r.hex_id;
+            return (
+              <button
+                key={r.hex_id}
+                type="button"
+                onClick={() => setSelectedHex(r.hex_id)}
+                className={`shrink-0 w-[132px] p-2 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
+                  sel ? crystalActiveCard : crystalCard
+                }`}
+              >
+                <div className={`w-8 h-10 rounded-lg flex items-center justify-center shrink-0 p-0.5 border ${
+                  isDark ? "bg-slate-950/80 border-slate-800" : "bg-slate-50 border-slate-200/70"
+                }`}>
+                  {renderCatalogThumb(r, 26, 34)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11.5px] font-extrabold leading-tight truncate">
+                    {r.name.replace(/^\[Showcase\]\s*/i, "")}
+                  </div>
+                  <div className={`text-[10px] font-mono truncate mt-0.5 ${txtMuted}`}>
+                    {Math.max(1, r.num_zones)}Z • {(r.visual_model || r.remote_type).replace(/^CUST_/, "").slice(0, 6)}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* TABLET (640px..960px): 2-COLUMN NANO-BANANA MASTER-DETAIL SPLIT | PHONE: FULL-WIDTH INSPECTOR */}
+      <div className="w-full max-w-full min-w-0 grid grid-cols-1 sm:grid-cols-12">
+        {/* LEFT SIDEBAR (Tablet >= 640px only) */}
+        <div className={`hidden sm:block sm:col-span-5 p-3 border-r ${crystalBar}`}>
+          <div className="flex items-center justify-between mb-2">
+            <span className={`text-[10.5px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
+              {L.remotesHdr} ({remotes.length})
+            </span>
+          </div>
+          <input
+            type="search"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={L.searchPh}
+            className={`w-full px-3 py-1.5 mb-2.5 rounded-xl text-xs border outline-none transition ${
+              isDark
+                ? "bg-slate-950/80 border-slate-800 text-slate-100 placeholder:text-slate-500 focus:border-sky-400"
+                : "bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-sky-500"
+            }`}
+          />
+          <div className="space-y-1.5 max-h-[580px] overflow-y-auto pr-0.5">
+            {filtered.map(r => {
+              const sel = activeRemote?.hex_id === r.hex_id;
+              const rMode = getRoutingMode(r);
+              const rBadge = rMode === "live" ? L.liveShort : rMode === "virtual" ? L.virtShort : L.bothShort;
+              const zCnt = Math.max(1, r.num_zones || 1);
+              return (
+                <button
+                  key={r.hex_id}
+                  type="button"
+                  onClick={() => setSelectedHex(r.hex_id)}
+                  className={`w-full text-left p-2 rounded-xl border cursor-pointer transition flex items-center gap-2.5 ${
+                    sel ? crystalActiveCard : crystalCard
+                  }`}
+                >
+                  <div className={`w-10 h-11 rounded-lg flex items-center justify-center shrink-0 p-1 border ${
+                    isDark ? "bg-slate-950/85 border-slate-800" : "bg-slate-50 border-slate-200/70"
+                  }`}>
+                    {renderCatalogThumb(r, 32, 38)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-extrabold text-xs leading-tight truncate">{r.name}</div>
+                    <div className={`text-[10.5px] truncate mt-0.5 font-mono ${txtMuted}`}>
+                      {r.hex_id} • {(r.visual_model || r.remote_type).toUpperCase()}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold border ${
+                        isDark ? "bg-slate-800/80 border-slate-700 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700"
+                      }`}>
+                        {zCnt} {zCnt === 1 ? L.zone1 : L.zoneN}
+                      </span>
+                      <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-bold border ${
+                        rMode === "both"
+                          ? (isDark ? "border-emerald-500/40 text-emerald-300 bg-emerald-500/12" : "border-emerald-400/50 text-emerald-800 bg-emerald-500/10")
+                          : rMode === "live"
+                            ? (isDark ? "border-amber-500/40 text-amber-300 bg-amber-500/12" : "border-amber-400/50 text-amber-800 bg-amber-500/10")
+                            : (isDark ? "border-violet-500/40 text-violet-300 bg-violet-500/12" : "border-violet-400/50 text-violet-800 bg-violet-500/10")
+                      }`}>
+                        {rBadge}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* RIGHT INSPECTOR: ACTIVE REMOTE HEADER + COMPACT CRYSTAL ROUTING + ZONES (ABOVE THE FOLD!) */}
+        <div className="w-full max-w-full min-w-0 sm:col-span-7 p-3 space-y-3">
+          {activeRemote ? (
+            <>
+              {/* Selected Remote Identity Header */}
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-11 h-12 rounded-xl flex items-center justify-center shrink-0 p-1 border ${
+                    isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-2xs"
+                  }`}>
+                    {renderCatalogThumb(activeRemote, 34, 40)}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate">
+                      {activeRemote.name}
+                    </h2>
+                    <div className={`text-[11px] font-mono mt-0.5 truncate ${txtMuted}`}>
+                      {activeRemote.hex_id} • {activeRemote.remote_type.toUpperCase()} • {zoneCount} {L.zoneN}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick 4-Icon Crystal Pill Strip */}
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    title={L.gestures}
+                    onClick={() => onOpenDesktopStudio && onOpenDesktopStudio("gestures", activeRemote.hex_id)}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${crystalCard}`}
+                  >
+                    👆 <span className="hidden md:inline">{L.gestures}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title={L.stencils}
+                    onClick={() => { window.location.hash = `#/remotes?view=stencils&remote=${activeRemote.hex_id}`; }}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${crystalCard}`}
+                  >
+                    🪄 <span className="hidden md:inline">{L.stencils}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title={activeRemote.child_lock?.locked ? L.lockOn : L.lockOff}
+                    onClick={toggleChildLock}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
+                      activeRemote.child_lock?.locked
+                        ? "bg-amber-500/18 border-amber-400/55 text-amber-800 dark:text-amber-200"
+                        : crystalCard
+                    }`}
+                  >
+                    {activeRemote.child_lock?.locked ? "🔒" : "🔓"}
+                  </button>
+                </div>
+              </div>
+
+              {/* COMPACT 3-SEGMENT CRYSTAL OUTPUT ROUTING BAR (Takes 44px instead of 190px!) */}
+              <div className={`p-2 rounded-xl border ${crystalBar}`}>
+                <div className="flex items-center justify-between mb-1.5 px-0.5">
+                  <span className={`text-[10px] font-extrabold tracking-wider uppercase ${txtMuted}`}>{L.routingHdr}</span>
+                  <span className={`text-[10.5px] font-semibold ${txtMuted}`}>
+                    {curRoute === "live" ? L.liveDesc : curRoute === "virtual" ? L.virtDesc : L.bothDesc}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    ["live", L.liveShort],
+                    ["virtual", L.virtShort],
+                    ["both", L.bothShort],
+                  ] as const).map(([key, label]) => {
+                    const active = curRoute === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setRoutingMode(key)}
+                        className={`py-1.5 px-2 rounded-lg text-[11.5px] font-extrabold border text-center cursor-pointer transition ${
+                          active ? crystalActiveCard : crystalCard
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* LIVE COLOR-CODED CRYSTAL ZONES (1..N) WITH 0ms TOGGLE & TOUCH BRIGHTNESS SCRUBBER */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className={`text-[10.5px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
+                    {L.zonesHdr} (1–{zoneCount})
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {Array.from({ length: zoneCount }, (_, idx) => idx + 1).map(zNum => {
+                    const gw = findGatewayForZone(activeRemote, zNum);
+                    const effDevId = gw ? gw.device.device_id : activeRemote.device_id;
+                    const optKey = `${effDevId}:${zNum}`;
+                    const vis = resolveZoneCrystal(gw?.state, optimisticOnMap[optKey], optimisticBriMap[optKey], isDark, L);
+
+                    return (
+                      <div
+                        key={zNum}
+                        style={{ ...vis.cardStyle, touchAction: "manipulation" }}
+                        className={`px-3 py-2 rounded-xl border transition ${crystalCard}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            onClick={() => sendZonePut(zNum, gw, { state: vis.isOn ? "OFF" : "ON", status: vis.isOn ? "OFF" : "ON" })}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer select-none"
+                          >
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0 transition" style={vis.dotStyle} />
+                            <div className="min-w-0">
+                              <div className="text-[12.5px] font-extrabold leading-tight truncate">
+                                <span className={`font-mono mr-1 ${txtMuted}`}>{L.zPrefix}{zNum}</span>
+                                {gw?.device?.alias || `${L.zone1} ${zNum}`}
+                              </div>
+                              <div className={`text-[10.5px] mt-0.5 truncate ${vis.isOn ? (isDark ? "text-slate-300" : "text-slate-600") : txtMuted}`}>
+                                {vis.isOn
+                                  ? [ `${vis.pct}%`, vis.modeLabel, vis.kelvinText ].filter(Boolean).join(" · ")
+                                  : L.standby}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Crystal Translucent ON/OFF Pill (Never heavy opaque rectangle!) */}
+                          <button
+                            type="button"
+                            onClick={() => sendZonePut(zNum, gw, { state: vis.isOn ? "OFF" : "ON", status: vis.isOn ? "OFF" : "ON" })}
+                            style={vis.isOn ? vis.pillStyle : undefined}
+                            className={`px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 cursor-pointer select-none transition ${
+                              vis.isOn
+                                ? "backdrop-blur-xs shadow-2xs"
+                                : (isDark ? "bg-slate-800/70 border-slate-700 text-slate-400" : "bg-slate-100/90 border-slate-200 text-slate-500")
+                            }`}
+                          >
+                            {vis.isOn ? L.on : L.off}
+                          </button>
+                        </div>
+
+                        {/* Slim Inline Touch Brightness Slider when Zone is ON */}
+                        {vis.isOn && (
+                          <div className="mt-1.5 flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                            <input
+                              type="range"
+                              min={1}
+                              max={100}
+                              value={vis.pct}
+                              onChange={e => {
+                                const v = Number(e.target.value);
+                                setOptimisticBriMap(prev => ({ ...prev, [optKey]: v }));
+                              }}
+                              onPointerUp={e => {
+                                const v = Number((e.currentTarget as HTMLInputElement).value);
+                                sendZonePut(zNum, gw, { state: "ON", status: "ON", level: v });
+                              }}
+                              onTouchEnd={e => {
+                                const v = Number((e.currentTarget as HTMLInputElement).value);
+                                sendZonePut(zNum, gw, { state: "ON", status: "ON", level: v });
+                              }}
+                              style={{ accentColor: vis.accentHex }}
+                              className="w-full h-1.5 rounded-lg cursor-pointer"
+                            />
+                            <span className={`text-[10px] font-mono font-bold w-8 text-right shrink-0 ${txtMuted}`}>
+                              {vis.pct}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className={`p-6 text-center text-xs ${txtMuted}`}>{L.emptyRemotes}</div>
+          )}
+        </div>
+      </div>
+
+      {/* Slim Hardware Telemetry Footer */}
+      <div className={`px-3 py-1.5 border-t text-center text-[10.5px] font-mono ${txtMuted} ${crystalBar}`}>
+        {`${L.snifferOn} CSN=${about?.radio2?.csn_pin ?? 15} CE=${about?.radio2?.ce_pin ?? 16}`}
+        {" • "}
+        {about?.queue_stats?.dropped_packets ?? 0} {L.dropped}
+      </div>
+    </div>
+  );
+};
