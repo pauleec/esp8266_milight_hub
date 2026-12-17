@@ -1,5 +1,6 @@
 import { LanguageSwitcher, useI18n } from "@/lib/i18n";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Link } from "@/components/ui/link";
@@ -14,7 +15,7 @@ function ThemeSwitcher() {
       type="button"
       onClick={toggleTheme}
       aria-label="Toggle theme"
-      className="h-8 w-8 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+      className="h-9 w-9 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
     >
       {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
     </button>
@@ -30,6 +31,8 @@ export function MainNav({
   const isZh = lang === "zh-CN";
   const [hash, setHash] = useState<string>(() => (typeof window !== "undefined" ? window.location.hash || "#/dashboard" : "#/dashboard"));
   const [toolsOpen, setToolsOpen] = useState<boolean>(false);
+  const toolsBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const [toolsAnchor, setToolsAnchor] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
@@ -77,7 +80,7 @@ export function MainNav({
 
   const pillCls = (active: boolean) =>
     cn(
-      "px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap",
+      "min-h-[36px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap",
       active
         ? "bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 shadow-xs border border-sky-300/70 dark:border-sky-700"
         : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -89,7 +92,7 @@ export function MainNav({
         <div className={`flex min-h-12 flex-wrap items-center px-3 py-1 justify-between gap-2.5 rounded-2xl overflow-visible ${CRYSTAL_DOCK_BAR_CLS}`}>
           {/* 1. LEFT: Brand & Tier Badge */}
           <div className="flex items-center gap-2 min-w-0">
-            <Link href="#/dashboard" className="inline-flex items-center gap-2 hover:opacity-90 transition min-w-0">
+            <Link href="#/dashboard" className="min-h-[36px] inline-flex items-center gap-2 hover:opacity-90 transition min-w-0">
               <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white shadow-2xs shrink-0">
                 MIBOXER
               </span>
@@ -134,7 +137,7 @@ export function MainNav({
               onClick={() => setGuideOpen((v) => !v)}
               title={isZh ? "查看整页灯具光晕与遥控卡片颜色图例" : "Toggle page-wide Bulb Aura & Remote Card Color Guide"}
               className={cn(
-                "h-8 px-2.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition",
+                "min-h-[36px] px-3 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
                 guideOpen
                   ? "bg-indigo-600 text-white border-indigo-600"
                   : "bg-white/90 dark:bg-slate-800 border-slate-300/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400"
@@ -152,9 +155,19 @@ export function MainNav({
             <div className="relative overflow-visible" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
-                onClick={() => setToolsOpen((v) => !v)}
+                ref={toolsBtnRef}
+                onClick={() => {
+                  if (!toolsOpen && toolsBtnRef.current) {
+                    const r = toolsBtnRef.current.getBoundingClientRect();
+                    setToolsAnchor({
+                      top: Math.round(r.bottom + 8),
+                      right: Math.max(12, Math.round(window.innerWidth - r.right)),
+                    });
+                  }
+                  setToolsOpen((v) => !v);
+                }}
                 className={cn(
-                  "h-8 px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition",
+                  "min-h-[36px] px-3.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
                   toolsOpen
                     ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900"
                     : "bg-white/90 dark:bg-slate-800 border-slate-300/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400"
@@ -164,64 +177,77 @@ export function MainNav({
                 <span>{isZh ? "工具 ▾" : "Tools ▾"}</span>
               </button>
 
-              {toolsOpen && (
-                <div className="fixed left-3 right-3 top-[108px] sm:absolute sm:top-auto sm:left-auto sm:right-0 sm:mt-2 sm:w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-2 z-[9999] flex flex-col gap-0.5 text-xs">
-                  <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              {toolsOpen && typeof document !== "undefined" && createPortal(
+                <div
+                  className="fixed inset-0 z-[99990]"
+                  onClick={() => setToolsOpen(false)}
+                >
+                  <div className="fixed inset-0 bg-slate-950/25 backdrop-blur-[1.5px] lg:bg-transparent lg:backdrop-blur-none" />
+                  <div
+                    role="menu"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      top: typeof window !== "undefined" && window.innerWidth >= 1024 ? `${toolsAnchor.top}px` : undefined,
+                      right: typeof window !== "undefined" && window.innerWidth >= 1024 ? `${toolsAnchor.right}px` : undefined,
+                    }}
+                    className="fixed inset-x-3 top-[116px] sm:top-16 mx-auto max-w-lg max-h-[min(74dvh,540px)] sm:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain lg:inset-x-auto lg:mx-0 lg:w-72 lg:max-h-[calc(100dvh-5.5rem)] rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl ring-1 ring-black/10 p-2.5 z-[99999] grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col gap-1 text-xs"
+                  >
+                  <div className="sm:col-span-2 px-2.5 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                     {isZh ? "灯具分区与房间配置" : "Zones & Areas Setup"}
                   </div>
-                  <button type="button" onClick={() => fireHubAction("add-zone")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("add-zone")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <Plus size={13} className="text-teal-600" />
                     <span>{isZh ? "新建 / 配对灯具分区" : "Add & Pair Bulb Zone"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("manage-areas")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("manage-areas")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <MapPin size={13} className="text-sky-600" />
                     <span>{isZh ? "管理房间区域 (Areas)" : "Manage Rooms & Areas"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("setup-link")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("setup-link")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>🔗</span>
                     <span>{isZh ? "切换卡片对码模式" : "Toggle Tile Pair/Unpair Mode"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("catalog")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("catalog")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>📚</span>
                     <span>{isZh ? "2.4 GHz 灯具目录 (130)" : "2.4 GHz Fixture Catalog (130)"}</span>
                   </button>
 
-                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
-                  <div className="px-2.5 pt-0.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <div className="sm:col-span-2 my-1 border-t border-slate-200 dark:border-slate-800" />
+                  <div className="sm:col-span-2 px-2.5 pt-0.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                     {isZh ? "遥控与射频工具" : "Remotes & RF Diagnostics"}
                   </div>
-                  <button type="button" onClick={() => fireHubAction("add-remote")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("add-remote")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>📡</span>
                     <span>{isZh ? "配对 / 添加遥控器" : "Pair / Add Remote"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("remote-doctor")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("remote-doctor")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>🩺</span>
                     <span>{isZh ? "遥控器信号诊断" : "Remote Doctor Diagnostics"}</span>
                   </button>
-                  <a href="#/settings?tab=rf" onClick={() => setToolsOpen(false)} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <a href="#/settings?tab=rf" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <Radio size={13} className="text-rose-600" />
                     <span>{isZh ? "2.4 GHz 实时射频抓包" : "Live 2.4 GHz Packet Sniffer"}</span>
                   </a>
 
-                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
-                  <div className="px-2.5 pt-0.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <div className="sm:col-span-2 my-1 border-t border-slate-200 dark:border-slate-800" />
+                  <div className="sm:col-span-2 px-2.5 pt-0.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                     {isZh ? "同步与网关设置" : "Sync & System"}
                   </div>
                   <button
                     type="button"
                     onClick={toggleTechIds}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <span>🔍 {isZh ? "显示 Hex 与通道编码" : "Detailed View (Hex & IDs)"}</span>
                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${showTechIds ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
                       {showTechIds ? (isZh ? "开" : "ON") : (isZh ? "简" : "OFF")}
                     </span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("refresh-all")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <button type="button" onClick={() => fireHubAction("refresh-all")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <RefreshCw size={12.5} />
                     <span>{isZh ? "刷新全部分区与遥控状态" : "Refresh Zones & Remotes"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("sync-hb")} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-violet-700 dark:text-violet-300">
+                  <button type="button" onClick={() => fireHubAction("sync-hb")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-violet-700 dark:text-violet-300">
                     <RefreshCw size={12.5} />
                     <span>{isZh ? "推送配置至 HA / Homebridge" : "Sync Homebridge / HA Discovery"}</span>
                   </button>
@@ -236,16 +262,18 @@ export function MainNav({
                         window.location.hash = "#/settings";
                       }
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
                   >
                     <span>ℹ️</span>
                     <span>{isZh ? "关于与网关运行状态" : "About & Hub Status"}</span>
                   </button>
-                  <a href="#/settings" onClick={() => setToolsOpen(false)} className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <a href="#/settings" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <Settings size={13} />
                     <span>{isZh ? "网关硬件与 MQTT 设置" : "Hub Hardware & MQTT Settings"}</span>
                   </a>
                 </div>
+                </div>,
+                document.body
               )}
             </div>
 

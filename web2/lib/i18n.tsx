@@ -288,8 +288,8 @@ export function LanguageSwitcher() {
         onClick={() => setLang("en")}
         className={
           lang === "en"
-            ? "px-2.5 py-1 bg-sky-600 text-white"
-            : "px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-600 text-white cursor-pointer"
+            : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         }
       >
         {"\uD83C\uDF10 EN"}
@@ -299,8 +299,8 @@ export function LanguageSwitcher() {
         onClick={() => setLang("zh-CN")}
         className={
           lang === "zh-CN"
-            ? "px-2.5 py-1 bg-sky-600 text-white"
-            : "px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-600 text-white cursor-pointer"
+            : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         }
       >
         {"\u7B80\u4F53\u4E2D\u6587"}

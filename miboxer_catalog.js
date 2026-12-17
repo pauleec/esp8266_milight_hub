@@ -43,7 +43,8 @@
     {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
     {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
     {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
-    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'K6 RGB+CCT LED Knob',   sub:'0-330° Rainbow Rotary Display',layout:'k_display', kind:'k6'},
+    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
+    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
     {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
     {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
     {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
@@ -3275,7 +3276,16 @@
   }
 
   // Ready-to-load Smart Showcase Presets per Panel Type!
-  function getSamplePresetsForModel(modelOrId) {
+  function getSamplePresetsForModel(modelOrId, opts) {
+    const reqTier = (opts && opts.tier)
+      ? String(opts.tier)
+      : ((typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-mlrs-tier')) || 'all');
+    const filterTier = (arr) => {
+      if (!reqTier || reqTier === 'all') return arr;
+      if (reqTier === 'lighting') return arr.filter(p => p.tier === 'lighting');
+      if (reqTier === 'smarthome' || reqTier === 'hb' || reqTier === 'ha') return arr.filter(p => p.tier === 'smarthome');
+      return arr;
+    };
     const rawM = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || { id: modelOrId }) : (modelOrId || MODELS[0]);
     const m = resolveBaseModel(rawM) || rawM;
     const isBlk = m.finish === 'black';
@@ -3283,9 +3293,72 @@
 
     // 1. SINGLE-ZONE B0: Showcase whole-room multi-device control on ONE single-zone glass panel!
     if (m.layout === 'b0') {
-      return [
+      return filterTier([
         {
-          id: 'b0_smart_suite',
+          id: 'b0_circadian_lighting', tier: 'lighting',
+          name: 'Circadian & Mood Lighting Suite (6-Kelvin Ring + Scenes)',
+          desc: 'Turns 1-zone B0 into a pure lighting suite controller: 2700K–6500K Kelvin ring, 3 dimmer scenes & bedside reading/night pads',
+          touch_zones: {
+            hue_ring: { enabled: true, segments: 6, offset_deg: -30, zone_mask: 65535, labels: ['2700K','3000K','4000K','5000K','6500K','Amber'] },
+            sat_bar:  { enabled: true, segments: 3, offset_deg: 0,   zone_mask: 65535, labels: ['100%','45%','10%'] },
+            bri_bar:  { enabled: false, segments: 4, offset_deg: 0,  zone_mask: 65535, labels: ['','','',''] },
+            cct_bar:  { enabled: false, segments: 4, offset_deg: 0,  zone_mask: 65535, labels: ['','','',''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'SUITE LIGHTING', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: {
+              hue_seg_1: { icon: 'bulb',      label: '2700K',   sublabel: 'Warm', luminous: true },
+              hue_seg_2: { icon: 'lamp',      label: '3000K',   sublabel: 'Soft' },
+              hue_seg_3: { icon: 'downlight', label: '4000K',   sublabel: 'Natural', luminous: true },
+              hue_seg_4: { icon: 'sun',       label: '5000K',   sublabel: 'Daylight' },
+              hue_seg_5: { icon: 'sparkles',  label: '6500K',   sublabel: 'Task' },
+              hue_seg_6: { icon: 'moon',      label: 'Amber',   sublabel: 'Night', luminous: true },
+              sat_seg_1: { icon: 'sun',       label: 'Bright' },
+              sat_seg_2: { icon: 'lamp',      label: 'Relax' },
+              sat_seg_3: { icon: 'moon',      label: 'Dim 10%' },
+              center_w:  { icon: 'pendant',   label: 'Main W',  sublabel: '4000K' },
+              btn_on:    { icon: 'power',     label: 'Lights On' },
+              btn_r:     { icon: 'lamp',      label: 'Bed L' },
+              btn_g:     { icon: 'lamp',      label: 'Bed R' },
+              btn_b:     { icon: 'strip',     label: 'Cove LED' },
+              btn_off:   { icon: 'moon',      label: 'All Off', sublabel: 'Hold Night' },
+              btn_m:     { icon: 'sparkles',  label: 'Glow' },
+              btn_sdn:   { icon: 'timer',     label: '60m Off' },
+              btn_sup:   { icon: 'downlight', label: 'Reading' }
+            }
+          }
+        },
+        {
+          id: 'b0_minimal_lighting_bw', tier: 'lighting',
+          name: 'Minimalist B&W Room Lighting (4-Zone Ring)',
+          desc: 'High-contrast monochrome lighting stencil for Main, Bedside, Cove Strip & 1% Nightlight',
+          touch_zones: {
+            hue_ring: { enabled: true, segments: 4, offset_deg: -45, zone_mask: 65535, labels: ['Main','Bedside','Cove','Night'] },
+            sat_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] },
+            bri_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] },
+            cct_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] }
+          },
+          facia: {
+            enabled: true, theme: 'ink_bw', monochrome: true, panelTitle: 'ROOM LIGHTS', defaultPadStyle: 'outline', showLedPinhole: true, hideLogo: true,
+            pads: {
+              hue_seg_1: { icon: 'downlight', label: 'Main' },
+              hue_seg_2: { icon: 'lamp',      label: 'Bedside' },
+              hue_seg_3: { icon: 'strip',     label: 'Cove' },
+              hue_seg_4: { icon: 'moon',      label: 'Night 1%' },
+              sat_bar:   { style: 'blank' },
+              btn_r:     { style: 'blank' },
+              btn_g:     { style: 'blank' },
+              btn_b:     { style: 'blank' },
+              btn_sdn:   { style: 'blank' },
+              btn_sup:   { style: 'blank' },
+              btn_on:    { icon: 'sun',       label: 'ON' },
+              btn_off:   { icon: 'moon',      label: 'OFF' },
+              btn_m:     { icon: 'timer',     label: '60s Off' }
+            }
+          }
+        },
+        {
+          id: 'b0_smart_suite', tier: 'smarthome',
           name: 'Smart Room Multi-Device Hub (6-Slice Ring + Step/Hold)',
           desc: 'Turns 1-zone B0 into a 14-function room controller: Fan (1-6/Hold), Blinds, Curtains, AC, Sonos & Lighting',
           touch_zones: {
@@ -3319,7 +3392,7 @@
           }
         },
         {
-          id: 'b0_minimal_bw',
+          id: 'b0_minimal_bw', tier: 'smarthome',
           name: 'Minimalist B&W Accessibility Stencil (4-Device Ring)',
           desc: 'High-contrast black & white stencil with blanked unused RGB keys',
           touch_zones: {
@@ -3347,14 +3420,55 @@
             }
           }
         }
-      ];
+      ]);
     }
 
     // 2. 8-ZONE B8: Standardised 8-Room Icons + Segmented Device Ring / Sliders!
     if (m.layout === 'b8') {
-      return [
+      return filterTier([
         {
-          id: 'b8_petal_zone1_3d_home',
+          id: 'b8_circadian_scenes_8z', tier: 'lighting',
+          name: '8-Room Residence + 6-Kelvin & Dimmer Scenes',
+          desc: 'Zones 1-8 mapped to room lights with 6 circadian Kelvin slices and dual Brightness + Warmth bars',
+          touch_zones: {
+            hue_ring: { enabled: true, segments: 6, offset_deg: -30, zone_mask: 65535, labels: ['2700K','3200K','4000K','5000K','6500K','Night'] },
+            sat_bar:  { enabled: true, segments: 2, offset_deg: 0,   zone_mask: 65535, labels: ['Dimmer','Warmth'] },
+            bri_bar:  { enabled: false, segments: 4, offset_deg: 0,  zone_mask: 65535, labels: ['','','',''] },
+            cct_bar:  { enabled: false, segments: 4, offset_deg: 0,  zone_mask: 65535, labels: ['','','',''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'WHOLE-HOME LIGHTING', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            luminous: { enabled: true, border: true, header: true, slots: false },
+            pads: {
+              hue_seg_1: { icon: 'bulb',       label: '2700K',   sublabel: 'Warm', luminous: true },
+              hue_seg_2: { icon: 'lamp',       label: '3200K',   sublabel: 'Relax' },
+              hue_seg_3: { icon: 'downlight',  label: '4000K',   sublabel: 'Natural', luminous: true },
+              hue_seg_4: { icon: 'sun',        label: '5000K',   sublabel: 'Daylight' },
+              hue_seg_5: { icon: 'sparkles',   label: '6500K',   sublabel: 'Task' },
+              hue_seg_6: { icon: 'moon',       label: 'Night',   sublabel: '1% Glow', luminous: true },
+              sat_seg_1: { icon: 'sun',        iconPos: 'top',   label: 'Dimmer', segmentMode: 'slider', sliderGraphic: 'brightness', sliderMin: 5, sliderMax: 100, sliderPitch: 2.0, sliderArrows: 'chevron', luminous: true },
+              sat_seg_2: { icon: 'bulb',       iconPos: 'top',   label: 'Kelvin', segmentMode: 'slider', sliderGraphic: 'cct', sliderMin: 0, sliderMax: 100, sliderPitch: 2.4, sliderArrows: 'ticks' },
+              center_w:  { icon: 'downlight',  label: 'Pure W' },
+              btn_on:    { icon: 'power',      label: 'ON', luminous: true },
+              btn_off:   { icon: 'moon',       label: 'OFF' },
+              btn_sdn:   { icon: 'lamp',       label: 'Soft' },
+              btn_m:     { icon: 'sparkles',   label: 'Mood' },
+              btn_sup:   { icon: 'sun',        label: 'Bright' },
+              zone_0:    { icon: 'home_all',   label: 'All' },
+              zone_1:    { icon: 'sofa',       label: 'Living' },
+              zone_2:    { icon: 'kitchen',    label: 'Kitchen' },
+              zone_3:    { icon: 'dining',     label: 'Dining' },
+              zone_4:    { icon: 'bed',        label: 'Master' },
+              btn_60s:   { icon: 'timer',      label: '60s Off' },
+              zone_5:    { icon: 'bed_single', label: 'Guest' },
+              zone_6:    { icon: 'desk',       label: 'Study' },
+              zone_7:    { icon: 'bath',       label: 'Bath' },
+              zone_8:    { icon: 'garden',     label: 'Alfresco' }
+            }
+          }
+        },
+        {
+          id: 'b8_petal_zone1_3d_home', tier: 'smarthome',
           name: 'Petal Hybrid: Zone-1 Whole 3D Home (6-Petal Ring + Split Bars)',
           desc: 'Controls every 3D Smart Home device from Zone 1 over the Botanical Petal graphic: Curtains, Blinds, Split AC, Ceiling Fan, Radiator, Sprinklers, Garage, Gate, Lights & Scenes!',
           touch_zones: {
@@ -3398,7 +3512,7 @@
           }
         },
         {
-          id: 'b8_hybrid_arc_and_bar_sliders',
+          id: 'b8_hybrid_arc_and_bar_sliders', tier: 'smarthome',
           name: 'Hybrid Arc + Straight Sliders Showcase (0–100% & 100–0%)',
           desc: 'Showcases centered circular arc labels with top/bottom icons, 2 curved variable sliders (Blinds 100–0%, Fan 0–100%), 2 multi-tap slices, AND 2 straight variable sliders (Dimmer 15–100%, Warmth 0–100%)',
           touch_zones: {
@@ -3439,7 +3553,7 @@
           }
         },
         {
-          id: 'b8_whole_home_devices',
+          id: 'b8_whole_home_devices', tier: 'smarthome',
           name: '8-Room Standardised Icons + 6-Device Segmented Wheel',
           desc: 'Zones 1-8 mapped to standardised rooms; Colour Ring segmented into Fan (1-6), Blinds, Curtains, AC, Sonos & Strip',
           touch_zones: {
@@ -3480,7 +3594,7 @@
           }
         },
         {
-          id: 'b8_rooms_analog',
+          id: 'b8_rooms_analog', tier: 'lighting',
           name: '8-Room Standardised Lighting (Continuous Wheel & Sliders)',
           desc: 'Keeps analog Color Wheel & Dimmer sliders while adding crisp Room Icons to Zones 1-8',
           touch_zones: {
@@ -3506,14 +3620,43 @@
             }
           }
         }
-      ];
+      ]);
     }
 
     // 2b. K-SERIES ROTARY / COMPACT DIALS (K6 / K5 / K1 / FUT087): Whole-Home Smart Hub Templates (Zero Lighting Jargon!)
     if (/^k/i.test(m.id) || m.layout === 'k_display' || m.layout === 'k6' || m.kind === 'k6') {
-      return [
+      return filterTier([
         {
-          id: 'k6_whole_home_hub',
+          id: 'k6_circadian_lighting_dial', tier: 'lighting',
+          name: 'Circadian Kelvin & Dimmer Lighting Dial',
+          desc: 'Pure lighting outer arcs (Dimmer 5–100%, Warm–Cool CCT, Cove Strip, Night 1%) + 7 instant lighting scene buttons',
+          touch_zones: {
+            hue_ring: { enabled: true, segments: 4, offset_deg: -45, zone_mask: 65535, labels: ['Dimmer','Kelvin','Cove','Night'] },
+            sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['',''] },
+            bri_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['',''] },
+            cct_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['',''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, fontFamily: 'geometric', fontScale: 105,
+            panelTitle: 'CIRCADIAN LIGHTING DIAL', defaultPadStyle: 'dark_pill', showLedPinhole: true, hideLogo: true,
+            luminous: { enabled: true, border: true, header: true, slots: false },
+            pads: {
+              hue_seg_1: { style: 'outline', icon: 'moon',      iconEnd: 'sun',  iconPos: 'both', label: 'Dimmer', sublabel: '5→100%', segmentMode: 'slider', sliderGraphic: 'brightness', sliderMin: 5, sliderMax: 100, sliderPitch: 2.0, sliderArrows: 'chevron', luminous: true },
+              hue_seg_2: { style: 'outline', icon: 'bulb',      iconEnd: 'sun',  iconPos: 'both', label: 'Kelvin', sublabel: '2700→6500K', segmentMode: 'slider', sliderGraphic: 'cct', sliderMin: 0, sliderMax: 100, sliderPitch: 2.2, sliderArrows: 'ticks', luminous: true },
+              hue_seg_3: { style: 'outline', icon: 'strip',     iconPos: 'left', label: 'Cove LED', sublabel: 'Accent' },
+              hue_seg_4: { style: 'outline', icon: 'moon',      iconPos: 'left', label: 'Night 1%', sublabel: 'Bedtime', luminous: true },
+              btn_on:    { style: 'dark_pill', icon: 'home_all',  iconPos: 'top', label: 'All On', luminous: true },
+              btn_bri:   { style: 'dark_pill', icon: 'bulb',      iconPos: 'top', label: '2700K' },
+              btn_cct:   { style: 'dark_pill', icon: 'downlight', iconPos: 'top', label: '4000K', luminous: true },
+              btn_pal:   { style: 'dark_pill', icon: 'sun',       iconPos: 'top', label: '6500K' },
+              btn_sat:   { style: 'dark_pill', icon: 'lamp',      iconPos: 'top', label: 'Reading' },
+              btn_m:     { style: 'dark_pill', icon: 'sparkles',  iconPos: 'top', label: 'Mood' },
+              btn_dly:   { style: 'dark_pill', icon: 'timer',     iconPos: 'top', label: '60s Off', luminous: true }
+            }
+          }
+        },
+        {
+          id: 'k6_whole_home_hub', tier: 'smarthome',
           name: 'Whole-Home Smart Dial (Blinds + Fan + Garage + AC + Vacuum + Security)',
           desc: 'Replaces BRI/CCT/SAT with real whole-home controls: 2 Curved Ring Sliders (Blinds 100->0%, Lounge Dimmer 10->100%), 2 Ring Multi-Steps (Ceiling Fan, Split AC), and 7 crisp center buttons (Garage, Gate, Robot Vac, Kettle, Sonos, Alarm & Master)',
           touch_zones: {
@@ -3542,7 +3685,7 @@
           }
         },
         {
-          id: 'k6_accessible_assisted_living',
+          id: 'k6_accessible_assisted_living', tier: 'smarthome',
           name: 'Accessible Care & Easy-Living Dial (Large Icons, Zero Clutter)',
           desc: 'Designed for older or low-vision residents: 4 intuitive outer zones (Daylight, Breeze Fan, Curtains, Night Sleep) + Care Call, Kettle & TV',
           touch_zones: {
@@ -3571,7 +3714,7 @@
           }
         },
         {
-          id: 'k6_sunflower_6_petal',
+          id: 'k6_sunflower_6_petal', tier: 'smarthome',
           name: 'Dual-Petal Sunflower Whole-Home Ring (Aligned Inner + Outer Petals)',
           desc: 'Pairs perfectly with the 6-Petal Sunflower graphic: 6 outer device petals + 6 crisp inner room/appliance badges',
           touch_zones: {
@@ -3601,15 +3744,64 @@
             }
           }
         }
-      ];
+      ]);
     }
 
     // 3. STRIP / MULTI-ZONE PANELS (B1..B4, U1..U3, M4, B5): Standardised Room Rockers + Segmented Multi-Device Bars!
     const topSurf = (m.kind === 'b1' || m.kind === 'u1') ? 'bri_bar' : (m.kind === 'b2' || m.kind === 'u2') ? 'cct_bar' : 'hue_ring';
     const segPref = topSurf === 'bri_bar' ? 'bri_seg_' : topSurf === 'cct_bar' ? 'cct_seg_' : 'hue_seg_';
-    return [
+    return filterTier([
       {
-        id: 'strip_dual_linear_sliders',
+        id: 'strip_dual_dim_cct_lighting', tier: 'lighting',
+        name: 'Dual Straight Sliders: Dimmer (5–100%) + Kelvin CCT',
+        desc: 'Splits the top touch bar into Brightness (5–100%) and Warm-to-Daylight CCT sliders above 4 room light switches',
+        touch_zones: {
+          hue_ring: { enabled: topSurf === 'hue_ring', segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
+          cct_bar:  { enabled: topSurf === 'cct_bar',  segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
+          bri_bar:  { enabled: topSurf === 'bri_bar',  segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
+          sat_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] }
+        },
+        facia: {
+          enabled: true, theme: defTheme, fontFamily: 'sans', fontScale: 105,
+          panelTitle: 'DIMMER + KELVIN CCT', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+          pads: {
+            [segPref + '1']: { icon: 'moon', iconEnd: 'sun', iconPos: 'both', label: 'Dimmer', sublabel: '5→100% Bri', segmentMode: 'slider', sliderGraphic: 'brightness', sliderMin: 5, sliderMax: 100 },
+            [segPref + '2']: { icon: 'bulb', iconEnd: 'sun', iconPos: 'both', label: 'Kelvin', sublabel: '2700→6500K', segmentMode: 'slider', sliderGraphic: 'cct', sliderMin: 0, sliderMax: 100 },
+            zone_0: { icon: 'home_all', label: 'All' },
+            zone_1: { icon: 'sofa',     label: 'Living' },
+            zone_2: { icon: 'kitchen',  label: 'Kitchen' },
+            zone_3: { icon: 'bed',      label: 'Master' },
+            zone_4: { icon: 'garden',   label: 'Alfresco' }
+          }
+        }
+      },
+      {
+        id: 'strip_4scene_lighting', tier: 'lighting',
+        name: '4-Scene Lighting Bar + Room Switches',
+        desc: 'Top touch bar triggers Bright, Relax, Reading & Nightlight presets across 4 standardised room switches',
+        touch_zones: {
+          hue_ring: { enabled: topSurf === 'hue_ring', segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['Bright','Relax','Reading','Night'] },
+          cct_bar:  { enabled: topSurf === 'cct_bar',  segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['Bright','Relax','Reading','Night'] },
+          bri_bar:  { enabled: topSurf === 'bri_bar',  segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['Bright','Relax','Reading','Night'] },
+          sat_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] }
+        },
+        facia: {
+          enabled: true, theme: defTheme, panelTitle: 'LIGHTING SCENES', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+          pads: {
+            [segPref + '1']: { icon: 'sun',       label: 'Bright',  sublabel: '100%', luminous: true },
+            [segPref + '2']: { icon: 'bulb',      label: 'Relax',   sublabel: '2700K' },
+            [segPref + '3']: { icon: 'lamp',      label: 'Reading', sublabel: '4000K' },
+            [segPref + '4']: { icon: 'moon',      label: 'Night',   sublabel: '1% Dim', luminous: true },
+            zone_0: { icon: 'home_all', label: 'All' },
+            zone_1: { icon: 'sofa',     label: 'Living' },
+            zone_2: { icon: 'dining',   label: 'Dining' },
+            zone_3: { icon: 'bed',      label: 'Master' },
+            zone_4: { icon: 'bath',     label: 'Bath' }
+          }
+        }
+      },
+      {
+        id: 'strip_dual_linear_sliders', tier: 'smarthome',
         name: 'Dual Straight Variable Sliders (Sheer 0–100% + Blockout 100–0%)',
         desc: 'Splits the straight top touch bar into two independent variable sliders (0–100% & inverted 100–0%) above 4 room rockers',
         touch_zones: {
@@ -3633,7 +3825,7 @@
         }
       },
       {
-        id: 'strip_rooms_plus_devices',
+        id: 'strip_rooms_plus_devices', tier: 'smarthome',
         name: 'Room Rockers + 4-Device Segmented Bar (Fan/Blinds/AC/Audio)',
         desc: 'Top touch strip becomes 4 multi-function device pads (Tap = Step 1-6, Hold = Toggle); bottom rockers use standardised Room Icons',
         touch_zones: {
@@ -3658,7 +3850,7 @@
         }
       },
       {
-        id: 'strip_bw_print',
+        id: 'strip_bw_print', tier: 'lighting',
         name: 'High-Contrast B&W Room Stencil',
         desc: 'Clean monochrome room rockers and crisp graduated dimmer bar ready for 1:1 laser/vinyl printing',
         touch_zones: {
@@ -3678,7 +3870,7 @@
           }
         }
       }
-    ];
+    ]);
   }
 
   // Stamp all 61 packaged factory MiBoxer models as read-only!

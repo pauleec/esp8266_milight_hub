@@ -4121,7 +4121,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             <Button
               variant="outline"
               size="sm"
-              className="h-7 px-2.5 text-[11px] font-bold"
+              className="min-h-[34px] h-8 px-2.5 text-[11px] font-bold"
               disabled={hubRefreshState === "busy"}
               title={isZh ? "从 ESP32 网关重新同步遥控器、贴膜与分区状态" : "Reload remotes, stencils & paired zone states from ESP32 Hub"}
               onClick={async () => {
@@ -4146,7 +4146,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               <Button
                 variant="outline"
                 size="sm"
-                className={`h-7 px-2.5 text-[11px] font-extrabold ${hubToolsOpen ? "border-teal-600 bg-teal-600/15 text-teal-900 dark:text-teal-100" : ""}`}
+                className={`min-h-[34px] h-8 px-2.5 text-[11px] font-extrabold ${hubToolsOpen ? "border-teal-600 bg-teal-600/15 text-teal-900 dark:text-teal-100" : ""}`}
                 onClick={() => setHubToolsOpen((v) => !v)}
               >
                 🧰 {isZh ? "工具箱 ▾" : "Tools ▾"}
@@ -4272,7 +4272,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             <Button
               size="sm"
               onClick={() => openConfigurator("add")}
-              className="h-7 px-2.5 text-[11.5px] backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs font-extrabold"
+              className="min-h-[34px] h-8 px-3 text-xs whitespace-nowrap backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs font-extrabold"
             >
               {remoteViewMode === "stencils"
                 ? (isZh ? "+ 新建面板贴膜" : "+ Create Stencil Overlay")
@@ -5898,7 +5898,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 <button
                   type="button"
                   onClick={() => setStencilTabFilter("wip")}
-                  className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition border ${
+                  className={`min-h-[34px] inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition border ${
                     stencilTabFilter === "wip"
                       ? "backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border-indigo-500/50 shadow-2xs shadow-2xs"
                       : "bg-white/75 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
@@ -5909,7 +5909,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 <button
                   type="button"
                   onClick={() => setStencilTabFilter("active")}
-                  className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition border ${
+                  className={`min-h-[34px] inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition border ${
                     stencilTabFilter === "active"
                       ? "backdrop-blur-sm bg-teal-500/18 text-teal-900 dark:text-teal-100 border-teal-500/50 shadow-2xs shadow-2xs"
                       : "bg-white/75 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
@@ -5920,7 +5920,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 <button
                   type="button"
                   onClick={() => setStencilTabFilter("all")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition border ${
+                  className={`min-h-[34px] inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition border ${
                     stencilTabFilter === "all"
                       ? "backdrop-blur-sm bg-slate-500/14 text-slate-800 dark:text-slate-100 border border-slate-400/40 dark:bg-white dark:text-slate-950"
                       : "bg-white/60 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-muted-foreground"
@@ -6813,7 +6813,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                       <button
                         type="button"
                         onClick={openStencilDesignerModal}
-                        className="h-7 px-2.5 rounded-lg text-[11px] font-extrabold backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs shadow-2xs cursor-pointer"
+                        className="min-h-[34px] h-8 px-2.5 rounded-lg text-[11px] font-extrabold backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs shadow-2xs cursor-pointer"
                         title={isZh ? (isStencilLayer ? "编辑此面板上的 1:1 贴膜图层" : "在此基础面板之上新建贴膜图层以解锁分区过滤与宏按键") : (isStencilLayer ? "Edit 1:1 Stencil Overlay" : "Add a Stencil Overlay layer on top of this base panel")}
                       >
                         🎨 {isStencilLayer ? (isZh ? "编辑贴膜" : "Edit Stencil") : (isZh ? "+ 叠加贴膜" : "+ Add Stencil")}
@@ -6825,14 +6825,14 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         setKioskClosed(false);
                         setKioskParams({ hexOrId: currentRemote.hex_id, surface: isCustomEntry ? "stencil" : "raw" });
                       }}
-                      className="h-7 px-2.5 rounded-lg text-[11px] font-extrabold border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 cursor-pointer"
+                      className="min-h-[34px] h-8 px-2.5 rounded-lg text-[11px] font-extrabold border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-950 dark:text-sky-100 cursor-pointer"
                     >
                       📱 {isZh ? "全屏触控" : "Full Pad"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setQrPopover({ devId: currentRemote.device_id, surface: isCustomEntry ? "stencil" : "raw" })}
-                      className="h-7 px-2 rounded-lg text-[11px] font-bold border bg-background hover:bg-accent cursor-pointer"
+                      className="min-h-[34px] h-8 px-2 rounded-lg text-[11px] font-bold border bg-background hover:bg-accent cursor-pointer"
                     >
                       QR
                     </button>
@@ -7163,7 +7163,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-7 px-2 text-[11px] font-bold"
+                                      className="min-h-[34px] h-8 px-2 text-[11px] font-bold"
                                       onClick={() => sendDirectFixtureCmd(currentRemote.device_id, currentRemote.remote_type, selZ, { status: "ON" })}
                                     >
                                       ⚡ {isZh ? "开灯" : "Test ON"}
@@ -7171,7 +7171,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-7 px-2 text-[11px] font-bold"
+                                      className="min-h-[34px] h-8 px-2 text-[11px] font-bold"
                                       onClick={() => sendDirectFixtureCmd(currentRemote.device_id, currentRemote.remote_type, selZ, { status: "OFF" })}
                                     >
                                       {isZh ? "关灯" : "Test OFF"}
@@ -7179,7 +7179,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-7 px-2.5 text-[11px] font-extrabold border-teal-600/50 bg-teal-500/10 hover:bg-teal-500/20 text-teal-950 dark:text-teal-200"
+                                      className="min-h-[34px] h-8 px-2.5 text-[11px] font-extrabold border-teal-600/50 bg-teal-500/10 hover:bg-teal-500/20 text-teal-950 dark:text-teal-200"
                                       onClick={() =>
                                         setFixturePickerTarget({
                                           devId: currentRemote.device_id,
@@ -7194,7 +7194,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-7 px-2.5 text-[11px] font-extrabold border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100"
+                                      className="min-h-[34px] h-8 px-2.5 text-[11px] font-extrabold border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100"
                                       onClick={() => openPairModalFor(currentRemote.device_id, selZ, "pair")}
                                     >
                                       🔗 {isZh ? "对码新灯" : "Pair + Bulb"}
@@ -7202,7 +7202,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     <Button
                                       size="sm"
                                       variant="outline"
-                                      className="h-7 px-2 text-[11px] font-extrabold border-rose-500/45 bg-rose-500/10 hover:bg-rose-500/20 text-rose-900 dark:text-rose-200"
+                                      className="min-h-[34px] h-8 px-2 text-[11px] font-extrabold border-rose-500/45 bg-rose-500/10 hover:bg-rose-500/20 text-rose-900 dark:text-rose-200"
                                       onClick={() => openPairModalFor(currentRemote.device_id, selZ, "unpair")}
                                     >
                                       🔓 {isZh ? "清码" : "Unpair"}
@@ -7340,7 +7340,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                             size="sm"
                                             variant="outline"
                                             onClick={() => setSelectedId(rel.device_id)}
-                                            className="h-7 px-2 text-[10.5px] font-extrabold border-teal-600/40 text-teal-800 dark:text-teal-200"
+                                            className="min-h-[34px] h-8 px-2 text-[10.5px] font-extrabold border-teal-600/40 text-teal-800 dark:text-teal-200"
                                           >
                                             {isZh ? "查看" : "Inspect"}
                                           </Button>
@@ -7848,7 +7848,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                               key={z}
                               type="button"
                               onClick={() => setActiveZone(z)}
-                              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                              className={`min-h-[34px] h-8 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
                                 activeZone === z
                                   ? "backdrop-blur-sm bg-slate-500/14 text-slate-800 dark:text-slate-100 border border-slate-400/40 dark:bg-white dark:text-slate-950 border-slate-900 dark:border-white"
                                   : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-accent"
@@ -8184,7 +8184,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                               try { localStorage.setItem("mlrs_pod_checkout_url", e.target.value.trim()); } catch {}
                             }}
                             placeholder="https://you-automate.com/checkout"
-                            className="flex-1 h-7 px-2.5 rounded border bg-background text-xs font-mono"
+                            className="flex-1 min-h-[34px] h-8 px-2.5 rounded border bg-background text-xs font-mono"
                           />
                         </div>
                       </details>
@@ -8445,7 +8445,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             key={z}
                             size="sm"
                             variant={on ? "default" : "outline"}
-                            className="h-7 px-2.5 text-xs"
+                            className="min-h-[34px] h-8 px-2.5 text-xs"
                             onClick={() => updateSurfaceField(activeSurfaceTab, { zone_mask: curSurf.zone_mask ^ bit })}
                           >
                             {z === 0 ? "Z0" : `Z${z}`}
@@ -9262,10 +9262,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                       onChange={(e) => setWizSearch(e.target.value)}
                       className="h-7 text-xs w-36 sm:w-44"
                     />
-                    <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(-1)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-[34px] h-8 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(-1)}>
                       ◀
                     </Button>
-                    <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(1)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-[34px] h-8 px-2.5 text-xs font-extrabold" onClick={() => stepCarousel(1)}>
                       ▶
                     </Button>
                   </div>
@@ -9530,7 +9530,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                       <Button
                         size="sm"
                         variant={done ? "outline" : "default"}
-                        className={`h-7 px-2.5 text-[11px] font-extrabold shrink-0 ${done ? "border-emerald-600 text-emerald-800 dark:text-emerald-200" : "backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs"}`}
+                        className={`min-h-[34px] h-8 px-2.5 text-[11px] font-extrabold shrink-0 ${done ? "border-emerald-600 text-emerald-800 dark:text-emerald-200" : "backdrop-blur-sm bg-teal-500/15 hover:bg-teal-500/25 text-teal-900 dark:text-teal-100 border border-teal-500/45 shadow-2xs"}`}
                         onClick={() => {
                           st.fire();
                           setValidatorChecks((prev) => ({ ...prev, [st.id]: !prev[st.id] }));
