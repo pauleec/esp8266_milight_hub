@@ -4079,7 +4079,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               {sortedDashboardRemotes.length}
             </span>
           </div>
-          <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
+          <span className="text-[11px] text-slate-600 dark:text-slate-300 font-medium hidden sm:inline">
             {isZh ? "点击卡片进入配置" : "Click any remote to configure"}
           </span>
         </div>
@@ -4791,7 +4791,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             return (
               <div
                 key={r.device_id}
-                className={`min-h-[246px] h-auto sm:h-[246px] rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between gap-2 sm:gap-0 shadow-xs overflow-hidden ${role.cardBg} ${
+                className={`min-h-[246px] h-auto rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between gap-2 shadow-xs overflow-hidden ${role.cardBg} ${
                   isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
                 }`}
               >
@@ -4872,7 +4872,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
                       <div className={`text-sm font-bold leading-snug truncate group-hover:underline ${role.titleCls}`} title={r.name}>{r.name}</div>
                       <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                        <span className="text-[10.5px] text-muted-foreground font-mono mr-1">
+                        <span className="text-[10.5px] text-slate-700 dark:text-slate-200 font-mono mr-1">
                           {r.visual_model} · {r.remote_type} · {r.num_zones}Z
                         </span>
                         {houseOrg.areas.map((ar) => {
@@ -4976,7 +4976,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         <button
                           type="button"
                           onClick={() => openExternalSmartHomeStudio(r, undefined, "hb")}
-                          className="rounded border border-violet-500/50 bg-violet-500/15 hover:bg-violet-500/25 text-violet-950 dark:text-violet-100 px-2 py-1 text-[10px] font-extrabold cursor-pointer"
+                          className="rounded border border-blue-500/50 bg-blue-500/15 hover:bg-blue-500/25 text-blue-950 dark:text-blue-100 px-2 py-1 text-[10px] font-extrabold cursor-pointer"
                         >
                           {isZh ? "↗ 💙 HB 工坊" : "↗ 💙 HB Studio"}
                         </button>

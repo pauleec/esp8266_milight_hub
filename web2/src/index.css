@@ -100,20 +100,19 @@ html.theme-evening .miboxer-crystal-wm svg {
   box-shadow: inset 0 2px 1.5px rgba(255, 255, 255, 0.88), var(--lg-3d-elevation);
 }
 html.dark .lg-tile, html.theme-evening .lg-tile {
-  background: rgba(15, 32, 48, 0.66);
+  background: rgba(15, 32, 48, 0.74) !important;
   border-color: rgba(125, 211, 252, 0.30);
   box-shadow: inset 0 1.5px 1px rgba(125, 211, 252, 0.26), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
 }
 
-/* Always-Visible Liquid Meniscus Brightness Fill inside Zone Cards */
+/* Soft Ambient Color Tint inside Zone Cards (meniscus lives cleanly in BRI track) */
 .lg-scrub-fill {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transform-origin: left center;
-  border-right: 1px solid rgba(255, 255, 255, 0.32);
-  box-shadow: inset -6px 0 12px -8px rgba(255, 255, 255, 0.22);
-  transition: transform 140ms var(--ease-spring);
+  border-right: none;
+  box-shadow: none;
+  transition: opacity 160ms var(--ease-spring);
   z-index: 0;
 }
 
@@ -149,6 +148,39 @@ html.dark .lg-btn, html.theme-evening .lg-btn {
   -webkit-backdrop-filter: blur(32px) saturate(210%);
   border-radius: 24px;
   box-shadow: 0 26px 56px -12px rgba(15, 23, 42, 0.40);
+}
+
+/* Wave 8: High-Signifier Spectrum Ring Pill & Compact 2-Column Mobile Bento (340px-640px) */
+.lg-spec-btn {
+  width: 36px; height: 36px; min-width: 36px; min-height: 36px;
+  padding: 0; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+}
+.lg-spec-ring {
+  width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 3px; box-sizing: border-box;
+}
+.lg-spec-btn.spec-rgb .lg-spec-ring { background: conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #ff2d55, #ff3b30); }
+.lg-spec-btn.spec-cct .lg-spec-ring { background: linear-gradient(135deg, #f59e0b 0%, #fef3c7 50%, #38bdf8 100%); }
+.lg-spec-btn.spec-dim .lg-spec-ring { background: linear-gradient(135deg, #94a3b8 0%, #e2e8f0 55%, #38bdf8 100%); }
+.lg-spec-dot { width: 13px; height: 13px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,0.95); box-shadow: 0 1px 3px rgba(15,23,42,0.28); display: block; }
+
+@media (max-width: 640px) {
+  .mlrs-hue-live-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .mlrs-hue-live-grid > article.lg-tile {
+    padding: 8px 9px !important;
+    border-radius: 16px !important;
+    gap: 4px !important;
+    min-height: 86px !important;
+  }
+  .mlrs-hue-live-grid > article.lg-tile .bulb-orb {
+    width: 38px !important; height: 38px !important; min-width: 38px !important; min-height: 38px !important;
+  }
+  .mlrs-hue-live-grid > article.lg-tile .lg-spec-btn {
+    width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important;
+  }
 }
 
 /* Eliminate <34px Touch Warnings Across Mobile & Tablet (0 amber warnings) */

@@ -266,7 +266,7 @@ export function MainNav({
                     className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <span>🔍 {isZh ? "显示 Hex 与通道编码" : "Detailed View (Hex & IDs)"}</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${showTechIds ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${showTechIds ? "bg-emerald-700 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200"}`}>
                       {showTechIds ? (isZh ? "开" : "ON") : (isZh ? "简" : "OFF")}
                     </span>
                   </button>

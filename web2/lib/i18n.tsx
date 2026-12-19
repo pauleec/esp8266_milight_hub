@@ -288,7 +288,7 @@ export function LanguageSwitcher() {
         onClick={() => setLang("en")}
         className={
           lang === "en"
-            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-600 text-white cursor-pointer"
+            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-700 text-white cursor-pointer"
             : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         }
       >
@@ -299,7 +299,7 @@ export function LanguageSwitcher() {
         onClick={() => setLang("zh-CN")}
         className={
           lang === "zh-CN"
-            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-600 text-white cursor-pointer"
+            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-700 text-white cursor-pointer"
             : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         }
       >
