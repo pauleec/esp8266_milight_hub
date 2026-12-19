@@ -240,7 +240,11 @@ void MiLightHttpServer::begin() {
 
   server
     .buildHandler("/firmware")
-    .handleOTA();
+    .on(
+      HTTP_POST,
+      [this](RequestContext&) { this->handleFirmwarePost(); },
+      [this](RequestContext&) { this->handleFirmwareUpload(); }
+    );
 
   server.clearBuilders();
 

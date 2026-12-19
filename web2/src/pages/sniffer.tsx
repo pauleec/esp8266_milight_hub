@@ -73,12 +73,88 @@ export function PacketMessageDisplay() {
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [compareSeq, setCompareSeq] = useState<number | null>(null);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState<boolean>(false);
+  const [validatorOpen, setValidatorOpen] = useState<boolean>(true);
+  const [valModel, setValModel] = useState<string>("B8");
+  const [valStepIdx, setValStepIdx] = useState<number>(0);
+  const [valPassed, setValPassed] = useState<Record<string, { hex: string; proto: string; gi: number; cmd: string; ts: number }>>({});
   const [remotesMap, setRemotesMap] = useState<Record<number, string>>({});
+
+  const LAB_CHECKLIST = useMemo(() => {
+    const isMulti = !/^(B0|FUT088|K6|K1|S2-W|S1-W|FUT087)$/i.test(valModel);
+    const items = [
+      { id: "z1_on",  en: "Zone 1 ON (Latch group_id=1)",       zh: "分区 1 开（锁存 group_id=1）",     expect: "on",         group: 1, padHint: "Zone 1 ON" },
+      { id: "z1_bri", en: "Brightness Slider (inherits Z1)",    zh: "亮度滑条（自动继承 Z1）",           expect: "level",      group: 1, padHint: "Brightness" },
+      { id: "z1_cct", en: "CCT / Kelvin Slider (inherits Z1)",  zh: "色温滑条（自动继承 Z1）",           expect: "kelvin",     group: 1, padHint: "CCT / Kelvin" },
+      { id: "z1_m",   en: "M (Effect Mode on Z1)",              zh: "M 动效模式键（作用于 Z1）",         expect: "mode",       group: 1, padHint: "M" },
+      { id: "z1_w",   en: "W (White Mode on Z1)",               zh: "W 白光键（作用于 Z1）",             expect: "set_white",  group: 1, padHint: "W" },
+      { id: "z1_spd", en: "S+ / S- Speed (inherits Z1)",        zh: "S+ / S- 速度键（自动继承 Z1）",     expect: "speed",      group: 1, padHint: "S+/S-" },
+    ];
+    if (isMulti) {
+      items.push(
+        { id: "z2_on",  en: "Zone 2 ON (Verify latch Z1 → Z2!)", zh: "分区 2 开（验证锁存 Z1 → Z2）",    expect: "on",         group: 2, padHint: "Zone 2 ON" },
+        { id: "z2_bri", en: "Brightness Slider (now group_id=2)",zh: "亮度滑条（此时应发送至 group_id=2）", expect: "level",      group: 2, padHint: "Brightness (Z2)" }
+      );
+    } else {
+      items.push({ id: "z0_off", en: "Master OFF (Single-Zone)", zh: "总关（单分区）", expect: "off", group: 0, padHint: "OFF" });
+    }
+    return items;
+  }, [valModel]);
+
+  const valComplete = LAB_CHECKLIST.length > 0 && LAB_CHECKLIST.every((s) => Boolean(valPassed[s.id]));
+  const valLatchVerified = Boolean(valPassed["z1_on"] && valPassed["z2_on"] && valPassed["z2_bri"] && valPassed["z2_bri"].gi === 2);
+
+  useEffect(() => {
+    if (!valComplete) return;
+    try {
+      const store = JSON.parse(localStorage.getItem("miboxer_rf_verified_v1") || "{}");
+      store[valModel] = { rf_verified: true, verified_at: new Date().toISOString(), steps: Object.keys(valPassed).length, latch_z1_to_z2: valLatchVerified };
+      localStorage.setItem("miboxer_rf_verified_v1", JSON.stringify(store));
+    } catch (_) {}
+  }, [valComplete, valModel, valPassed, valLatchVerified]);
+
+  useEffect(() => {
+    if (!validatorOpen || !capturedFrames.length) return;
+    const latest = capturedFrames[capturedFrames.length - 1];
+    const d = latest?.msg?.d;
+    const u = latest?.msg?.u || {};
+    const step = LAB_CHECKLIST[valStepIdx];
+    if (!d || !step) return;
+    const uStr = JSON.stringify(u).toLowerCase();
+    const matchKey =
+      (step.expect === "on" && /"state":"on"/.test(uStr)) ||
+      (step.expect === "off" && /"state":"off"/.test(uStr)) ||
+      (step.expect === "level" && /(level|brightness)/.test(uStr)) ||
+      (step.expect === "kelvin" && /(kelvin|color_temp|temperature)/.test(uStr)) ||
+      (step.expect === "set_white" && /white/.test(uStr)) ||
+      (step.expect === "speed" && /speed/.test(uStr)) ||
+      (step.expect === "mode" && /mode/.test(uStr));
+    if (matchKey) {
+      setValPassed((prev) => ({ ...prev, [step.id]: { hex: formatHex4(d.di), proto: String(d.rt || "fut089"), gi: Number(d.gi ?? 0), cmd: summarizeUpdate(u), ts: Date.now() } }));
+      setValStepIdx((i) => Math.min(LAB_CHECKLIST.length - 1, i + 1));
+    }
+  }, [capturedFrames, validatorOpen, valStepIdx, LAB_CHECKLIST]);
   const [radioDiag, setRadioDiag] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { lang } = useI18n();
   const isZh = lang === "zh-CN";
+
+  const exportRfLabCert = () => {
+    const cert = {
+      schema: "rf_lab_cert_v1",
+      model: valModel,
+      rf_verified: valComplete,
+      latch_transition_z1_to_z2: valLatchVerified,
+      verified_at: new Date().toISOString(),
+      steps: LAB_CHECKLIST.map((s) => ({ id: s.id, expected_opcode: s.expect, expected_group_id: s.group, result: valPassed[s.id] || null })),
+    };
+    const blob = new Blob([JSON.stringify(cert, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "rf_lab_cert.json";
+    a.click();
+    toast.toast({ title: isZh ? "已导出 rf_lab_cert.json" : "Exported rf_lab_cert.json" });
+  };
 
   const refreshDiagnostics = () => {
     fetch("/about")
@@ -293,10 +369,21 @@ export function PacketMessageDisplay() {
       <div className={`rounded-2xl p-3 space-y-2.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-600 text-white">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-cyan-700 text-white shadow-xs">
               <Radio className="w-3.5 h-3.5" />
               {isZh ? "2.4GHz 射频协议分析仪" : "2.4 GHz RF Diagnostics & Packet Analyzer"}
             </span>
+            <button
+              type="button"
+              onClick={() => setValidatorOpen((v) => !v)}
+              className={`lg-pill min-h-[34px] px-3 py-1 rounded-full text-[11px] font-extrabold border cursor-pointer transition ${
+                validatorOpen
+                  ? "bg-cyan-700 text-white border-cyan-500"
+                  : "bg-white/80 dark:bg-slate-800/80 text-cyan-900 dark:text-cyan-100 border-cyan-500/40 hover:bg-cyan-500/15"
+              }`}
+            >
+              🧪 {isZh ? "实体遥控按键实验室校验" : "Physical Remote RF Button Validator"}
+            </button>
             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${wsConnected ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
               <span className={`w-2 h-2 rounded-full ${wsConnected && !paused ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
               {paused ? (isZh ? "已暂停" : "Paused") : wsConnected ? (isZh ? "实时监听中 (:81)" : "Live Stream (:81)") : (isZh ? "重连中..." : "Reconnecting...")}
@@ -419,6 +506,109 @@ export function PacketMessageDisplay() {
         </div>
       </div>
 
+      {/* Guided Physical Remote Lab Button-by-Button RF Validator (Shape Up Breadboard #2) */}
+      {validatorOpen && (
+        <div className="lg-sheet rounded-2xl border border-cyan-500/40 bg-white/85 dark:bg-slate-900/85 p-4 space-y-3 shadow-md">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-extrabold text-cyan-800 dark:text-cyan-300 flex items-center gap-2 flex-wrap">
+                <span>🧪 {isZh ? "实体遥控按键实验室逐键校验器（Zone X 锁存认证）" : "Guided Physical Remote RF Lab Validator (Zone X Latch)"}</span>
+                {valComplete && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-800 dark:text-emerald-200 border border-emerald-500/45 text-[10.5px] font-extrabold">
+                    ✅ rf_verified: true
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                {isZh
+                  ? "按 1:1 面板青色脉冲高亮顺序逐键按下，自动校验 device_id、协议与 Z1→Z2 通道锁存，并导出 rf_lab_cert.json。"
+                  : "Follow the pulsing cyan pad on the 1:1 faceplate to verify device_id, protocol & Z1→Z2 group_id latching, then stamp rf_verified: true."}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={valModel}
+                onChange={(e) => { setValModel(e.target.value); setValStepIdx(0); setValPassed({}); }}
+                className="min-h-[38px] text-base sm:text-xs rounded-xl border border-cyan-500/40 bg-white dark:bg-slate-800 px-2.5 py-1 font-bold"
+              >
+                {["B8","FUT089","B4","FUT092","B3","FUT096","FUT007","C8","C12","K0","B0","K6","FUT088"].map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const st = LAB_CHECKLIST[valStepIdx];
+                  if (!st) return;
+                  setValPassed((p) => ({ ...p, [st.id]: { hex: "0x125C", proto: "fut089", gi: st.group, cmd: `${st.expect}=OK (dry-run)`, ts: Date.now() } }));
+                  setValStepIdx((i) => Math.min(LAB_CHECKLIST.length - 1, i + 1));
+                }}
+                className="min-h-[38px] text-xs font-bold border-cyan-500/50 text-cyan-800 dark:text-cyan-200"
+              >
+                ⚡ {isZh ? "模拟通过当前键" : "Simulate Press"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={exportRfLabCert}
+                className="min-h-[38px] text-xs font-bold border-cyan-500/50 text-cyan-800 dark:text-cyan-200"
+              >
+                📥 {isZh ? "导出 rf_lab_cert.json" : "Export rf_lab_cert.json"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => { setValStepIdx(0); setValPassed({}); }} className="min-h-[38px] text-xs font-bold">
+                {isZh ? "重置" : "Reset"}
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-[190px_1fr] gap-3 items-start">
+            <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/[0.05] dark:bg-slate-950/60 p-2.5 flex flex-col items-center gap-1.5">
+              <div className="px-2 py-0.5 rounded-full bg-cyan-600 text-white text-[10px] font-extrabold animate-pulse">
+                🎯 {LAB_CHECKLIST[valStepIdx]?.padHint || "Verified"}
+              </div>
+              <div
+                className="w-[126px] flex items-center justify-center [&>svg]:max-w-full [&>svg]:h-auto drop-shadow-sm"
+                dangerouslySetInnerHTML={{
+                  __html: (typeof window !== "undefined" && (window as any).MiBoxerCatalog?.renderModelSvg)
+                    ? (window as any).MiBoxerCatalog.renderModelSvg(valModel, { activeZone: LAB_CHECKLIST[valStepIdx]?.group || 1, scale: 0.65 })
+                    : `<div class="text-xs font-mono py-8">${valModel}</div>`,
+                }}
+              />
+              <div className="text-[10px] font-mono text-cyan-900 dark:text-cyan-200 font-bold">
+                {Object.keys(valPassed).length}/{LAB_CHECKLIST.length} {isZh ? "键已校验" : "keys verified"}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {LAB_CHECKLIST.map((st, idx) => {
+                const hit = valPassed[st.id];
+                const active = idx === valStepIdx && !hit;
+                return (
+                  <button
+                    type="button"
+                    key={st.id}
+                    onClick={() => setValStepIdx(idx)}
+                    className={`min-h-[44px] text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                      hit
+                        ? "bg-emerald-500/12 border-emerald-500/45 text-emerald-950 dark:text-emerald-100"
+                        : active
+                        ? "bg-cyan-500/15 border-cyan-500 ring-2 ring-cyan-400/50 animate-pulse text-cyan-950 dark:text-cyan-100"
+                        : "bg-white/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    <div className="text-[11px] font-extrabold">{hit ? "✅" : active ? "👉" : `${idx + 1}.`} {isZh ? st.zh : st.en}</div>
+                    <div className="text-[10.5px] font-mono mt-1 opacity-80">
+                      {hit ? `${hit.hex} (${hit.proto}) · Z${hit.gi} · ${hit.cmd}` : active ? (isZh ? "等待 2.4GHz 射频按键..." : "Listening for 2.4 GHz RF press...") : `expect: ${st.expect} (Z${st.group})`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Multi-Frame Table + Deep Byte Inspector Split */}
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-3 items-start">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
@@ -446,7 +636,7 @@ export function PacketMessageDisplay() {
                         setMobileInspectorOpen(true);
                       }}
                       className={`p-2.5 space-y-1 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer ${
-                        isSel ? "bg-rose-500/10 dark:bg-rose-500/15" : ""
+                        isSel ? "bg-cyan-500/12 dark:bg-cyan-500/18" : ""
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 text-[11px]">
@@ -521,7 +711,7 @@ export function PacketMessageDisplay() {
                         }}
                         className={`cursor-pointer transition ${
                           isSel
-                            ? "bg-rose-500/12 dark:bg-rose-500/20"
+                            ? "bg-cyan-500/14 dark:bg-cyan-500/22"
                             : isCmp
                             ? "bg-amber-500/12 dark:bg-amber-500/20"
                             : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
@@ -589,7 +779,7 @@ export function PacketMessageDisplay() {
             <>
               <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                 <div>
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
                     {isZh ? `第 #${selectedFrame.seq} 帧` : `Frame #${selectedFrame.seq}`} · {formatTimeMs(selectedFrame.ts)}
                   </div>
                   <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">

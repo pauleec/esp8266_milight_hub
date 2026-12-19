@@ -786,6 +786,36 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
     [lights, inspectedZoneKey]
   );
 
+  // Wave 7A (T09): Smooth Fade Transition duration (Instant / 1s / 3s / 10s) wired to POST /transitions
+  const [fadeDurationSec, setFadeDurationSec] = useState<number>(0);
+  const triggerSmoothFade = async (targetLight: GatewayItem, endLevel: number, durSec: number) => {
+    const startVal = Math.max(0, Math.min(100, Math.round(Number(targetLight.state.level ?? (targetLight.state.state === "ON" ? 80 : 0)))));
+    const endVal = Math.max(0, Math.min(100, Math.round(endLevel)));
+    if (durSec <= 0) {
+      sendZoneCommand(targetLight, { state: endVal > 0 ? "ON" : "OFF", level: endVal }, { state: endVal > 0 ? "ON" : "OFF", level: endVal });
+      return;
+    }
+    try {
+      await fetch("/transitions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          field: "level",
+          start_value: startVal,
+          end_value: endVal,
+          duration: durSec,
+          period: 200,
+          id: targetLight.device.device_id,
+          group_id: targetLight.device.group_id,
+          device_type: targetLight.device.device_type,
+        }),
+      });
+      sendZoneCommand(targetLight, { state: endVal > 0 ? "ON" : "OFF", level: endVal }, { state: endVal > 0 ? "ON" : "OFF", level: endVal });
+    } catch (_) {
+      sendZoneCommand(targetLight, { state: endVal > 0 ? "ON" : "OFF", level: endVal }, { state: endVal > 0 ? "ON" : "OFF", level: endVal });
+    }
+  };
+
   useEffect(() => {
     if (inspectedLight) {
       setAliasDraft(inspectedLight.device.alias);
@@ -1585,13 +1615,38 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
               leftLabel={isZh ? "亮度" : "Brightness"}
               rightLabel={`${aura.isOn ? aura.level : 0}%`}
               onChange={(v) =>
-                sendZoneCommand(
-                  targetLight,
-                  { state: v > 0 ? "ON" : "OFF", level: v },
-                  { state: v > 0 ? "ON" : "OFF", level: v }
-                )
+                triggerSmoothFade(targetLight, v, fadeDurationSec)
               }
             />
+
+            {/* Wave 7A (T09): Smooth Fade Transition Duration Pills wired to /transitions */}
+            <div className="flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-1.5 bg-cyan-500/[0.06] dark:bg-cyan-950/30 border border-cyan-500/25">
+              <span className="text-[10.5px] font-extrabold text-cyan-900 dark:text-cyan-200 whitespace-nowrap">
+                ⏱ {isZh ? "平滑渐变" : "Smooth Fade"}
+              </span>
+              <div className="flex items-center gap-1">
+                {([0, 1, 3, 10] as const).map((sec) => {
+                  const active = fadeDurationSec === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => {
+                        setFadeDurationSec(sec);
+                        if (sec > 0) triggerSmoothFade(targetLight, aura.isOn ? Math.max(15, aura.level) : 85, sec);
+                      }}
+                      className={`min-h-[34px] px-2.5 rounded-full text-[11px] font-extrabold border transition cursor-pointer ${
+                        active
+                          ? "bg-cyan-700 text-white border-cyan-400 shadow-xs"
+                          : "bg-white/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300/70 dark:border-slate-600/70 hover:bg-cyan-500/15"
+                      }`}
+                    >
+                      {sec === 0 ? (isZh ? "即时" : "Instant") : `${sec}s`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {(() => {
               const inspSw = describeLiveLightSwatch(aura);
@@ -2680,11 +2735,11 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
             >
               💡 {isZh ? "全部区域" : "All Areas"} ({lights.length})
             </button>
-            <div className={`${embeddedCockpit ? "hidden" : "inline-flex"} items-center rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-900/80 p-0.5 gap-0.5 shrink-0`}>
+            <div className={`${embeddedCockpit ? "inline-flex md:hidden" : "inline-flex"} items-center rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-900/80 p-0.5 gap-0.5 shrink-0`}>
               <button
                 type="button"
                 onClick={() => setLeftSectionTab("zones")}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
                   leftSectionTab === "zones"
                     ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
@@ -2695,10 +2750,10 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
               <button
                 type="button"
                 onClick={() => setLeftSectionTab("groups")}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
                   leftSectionTab === "groups"
-                    ? "backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border border-indigo-400/50 shadow-2xs"
-                    : "text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
+                    ? "backdrop-blur-sm bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 border border-cyan-500/50 shadow-2xs"
+                    : "text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10"
                 }`}
               >
                 ✨ {isZh ? `灯光群组 (${visibleDashboardGroups.length})` : `Light Groups (${visibleDashboardGroups.length})`}
@@ -2749,8 +2804,8 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         }
         @media (pointer: coarse) {
           select[data-tile-select="1"], select[data-no-card-select="1"] {
-            min-height: 36px !important;
-            font-size: 12px !important;
+            min-height: 38px !important;
+            font-size: 16px !important;
             padding-left: 8px !important;
             padding-right: 22px !important;
           }
@@ -3024,7 +3079,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
               <section className="space-y-2">
                 <div style={{ display: leftSectionTab === "groups" ? "none" : undefined }} className="flex items-center justify-between gap-2 px-1">
                   <div className="flex items-center gap-2">
-                    <LampCeiling size={14} className="text-rose-600 dark:text-rose-400" />
+                    <LampCeiling size={14} className="text-cyan-700 dark:text-cyan-300" />
                     <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                       {isZh ? "独立灯光分区" : "Lighting Zones"}
                     </h2>
@@ -3032,7 +3087,49 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                       · {formatZoneCountLabel(areaFilteredLights.length, isZh)}
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
+                    className="lg-pill min-h-[36px] px-3 py-1 rounded-full text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-md bg-white/80 dark:bg-slate-800/80 text-cyan-900 dark:text-cyan-100 border border-white/85 dark:border-cyan-400/35 hover:bg-cyan-500/15 transition cursor-pointer"
+                    title={isZh ? "新建并配对 2.4 GHz 灯具分区" : "Add & Pair a new 2.4 GHz Mi-Light bulb zone"}
+                  >
+                    <span>{isZh ? "＋ 配对新灯" : "+ Pair Light"}</span>
+                  </button>
                 </div>
+
+                {lights.length === 0 && (
+                  <div className="lg-tile rounded-2xl border border-cyan-500/35 bg-white/80 dark:bg-slate-900/75 p-4 space-y-3">
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                      ✨ {isZh ? "欢迎使用 Mi-Boxer 2.4GHz 空间工坊 — 选择起步方式" : "Welcome to Mi-Boxer Hub — Choose Your Starting Path"}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
+                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 transition cursor-pointer"
+                      >
+                        <div className="text-xs font-extrabold text-cyan-900 dark:text-cyan-200">💡 {isZh ? "1. 配对 2.4G 灯具分区" : "1. Pair 2.4G Bulb Zone"}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "通电 3 秒内点击对码，快速接管灯光" : "Link a Mi-Light bulb in 3 seconds with blink confirmation"}</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { window.location.hash = "#/remotes"; }}
+                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-white/80 dark:bg-slate-800/80 hover:bg-cyan-500/15 transition cursor-pointer"
+                      >
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">📡 {isZh ? "2. 抓包配对实体遥控器" : "2. Sniff Physical Remote"}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "按一下实体按键，自动识别 Hex ID 与型号" : "Press any key on a physical B8/FUT089 to auto-detect ID"}</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { window.location.hash = "#/remotes?view=stencils"; }}
+                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-white/80 dark:bg-slate-800/80 hover:bg-cyan-500/15 transition cursor-pointer"
+                      >
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">✨ {isZh ? "3. 创建虚拟遥控贴膜" : "3. Create Virtual Stencil"}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "无需实体硬件，立即设计并测试专属面板贴膜" : "Design & dry-run a custom panel stencil before hardware arrives"}</div>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div
                   style={{

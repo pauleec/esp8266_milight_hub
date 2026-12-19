@@ -167,6 +167,13 @@ html.dark .lg-btn, html.theme-evening .lg-btn {
     min-width: 44px !important;
   }
 }
+@media (max-width: 767px) {
+  html body input,
+  html body select,
+  html body textarea {
+    font-size: 16px !important;
+  }
+}
 
 code, pre, .font-mono {
   font-family: var(--font-mono) !important;

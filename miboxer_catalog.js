@@ -1,10 +1,10 @@
 /*!
- * Smart Spaces Suite — Mi-Light / MiBoxer Capacitive Stencil Studio & Catalog
+ * Smart Spaces Suite — MiBoxer Capacitive Stencil Studio & Catalog
  * Copyright (C) 2025-2026 Paul Craton (You-Automate)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 ;(function() { /* MBX_CAT_SAFE_IIFE_GUARD */
-// Hardware-Accurate MiBoxer / Mi-Light SVG Catalog (Shared by ESP32 Hub /remotes-ui & Homebridge v2.0)
+// Hardware-Accurate MiBoxer SVG Catalog (Shared by ESP32 Hub /remotes-ui & Homebridge v2.0)
 (function(root){
   const MODELS = [
     // ================= 1. PANEL REMOTES (White & Black Editions) =================
@@ -65,7 +65,7 @@
     {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut020', zones:1, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
     {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'K5 CCT LED Knob',         sub:'100% Display + S1..S4 Knob',  layout:'k_display', kind:'k5'},
     {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut091', zones:4, name:'K0S 4-Zone Knob Panel',   sub:'4-Corner Zone + Center Knob', layout:'k0', zonesMode:true},
-    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'K0 4-Scene Knob Panel',   sub:'4-Corner Scene + Center Knob',layout:'k0', zonesMode:false},
+    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:4, name:'K0 4-Zone/Scene Knob Panel', sub:'4-Corner Zone/Scene + Center Knob',layout:'k0', zonesMode:false},
     {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut020', zones:1, name:'K3 / K3P Wheel Panel',    sub:'Square Ridged Wheel Dimmer',  layout:'k3', square:true},
     {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut020', zones:1, name:'K3S Round Wheel Puck',    sub:'Round Ridged Wheel Dimmer',   layout:'k3', square:false},
     {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
@@ -113,7 +113,7 @@
   // Segmented horizontal bar (used on B1..B4, T1..T4, U1..U3, M4)
   function segBarH(x, y, w, h, n, mode, act){
     const step = w / n, bw = Math.max(1.8, step * 0.62);
-    const rCols = ['#dc2626','#be185d','#9333ea','#6d28d9','#4338ca','#1d4ed8','#0284c7','#0891b2','#0d9488','#16a34a','#65a30d','#ca8a04','#eab308','#f59e0b','#ea580c','#dc2626'];
+    const rCols = ['#dc2626','#be185d','#3730a3','#312e81','#4338ca','#1d4ed8','#0284c7','#0891b2','#0d9488','#16a34a','#65a30d','#ca8a04','#eab308','#f59e0b','#ea580c','#dc2626'];
     let out = `<g class="mbx-hit" data-act="${act}" style="cursor:pointer">`;
     for(let i=0; i<n; i++){
       const t = i / (n - 1);
@@ -721,7 +721,7 @@
         ${keyBox(50, 154, 24, 15, 'M', 'mode', p, {fs:7, rx:2.5})}
         ${keyBox(78, 154, 24, 15, 'S+', 'mode_speed_up', p, {fs:7, rx:2.5})}
         ${zGrid}
-        <text x="62" y="266" text-anchor="middle" fill="${p.txt}" font-size="8.2" font-family="serif" font-weight="700">Mi•Light®</text>
+        <text x="62" y="266" text-anchor="middle" fill="${p.txt}" font-size="8.2" font-family="serif" font-weight="700">MiBoxer®</text>
       </svg>`;
     }
 
@@ -769,7 +769,7 @@
         ${cSplus}${cMode}${cSminus}
         ${blueBriPillV(90, 135, 13, 50)}
         ${zCols}
-        <text x="64" y="250" text-anchor="middle" fill="${p.txt}" font-family="serif" font-size="8.2" font-weight="700">Mi•Light®</text>
+        <text x="64" y="250" text-anchor="middle" fill="${p.txt}" font-family="serif" font-size="8.2" font-weight="700">MiBoxer®</text>
       </svg>`;
     }
 
@@ -867,7 +867,7 @@
       const brandFooter = is94
         ? `<text x="64" y="243" text-anchor="middle" font-size="8" font-weight="800"><tspan fill="#e11d48">Mi</tspan><tspan fill="${p.txt}">BOXER®</tspan></text>
            <text x="64" y="250" text-anchor="middle" fill="${p.mut}" font-size="4.8">Model No.: FUT094</text>`
-        : `<text x="64" y="246" text-anchor="middle" fill="${p.txt}" font-family="serif" font-size="8" font-weight="700">Mi•Light®</text>`;
+        : `<text x="64" y="246" text-anchor="middle" fill="${p.txt}" font-family="serif" font-size="8" font-weight="700">MiBoxer®</text>`;
 
       return `<svg viewBox="0 0 128 268" width="${Math.round(128*sc)}" height="${Math.round(268*sc)}">
         ${sharedDefs(u)}
@@ -987,10 +987,13 @@
         <ellipse cx="60" cy="76" rx="13" ry="26" fill="#14171d" stroke="#3f4654"/>
         <rect class="mbx-hit" data-act="brightness" data-val="85" x="52" y="58" width="16" height="36" rx="6" fill="#272b34" stroke="#475569" style="cursor:pointer"/>
         ${[64,70,76,82,88].map(y=>`<line x1="54" y1="${y}" x2="66" y2="${y}" stroke="#525e73" stroke-width="1"/>`).join('')}
-        <!-- 3 Dual-Button Pills -->
-        ${keyBox(34, 116, 52, 16, 'ON        OFF', 'on', p, {rx:8, fs:6.8})}
-        ${keyBox(34, 138, 52, 16, '1            2', 'zone', p, {zone:1, rx:8, fs:7})}
-        ${keyBox(34, 160, 52, 16, '3            4', 'zone', p, {zone:3, rx:8, fs:7})}
+        <!-- 3 Dual-Button Pills (Interactive ON/OFF + Zones 1..4) -->
+        ${keyBox(34, 116, 25, 16, 'ON', 'on', p, {rx:8, fs:6.8})}
+        ${keyBox(61, 116, 25, 16, 'OFF', 'off', p, {rx:8, fs:6.8})}
+        ${keyBox(34, 138, 25, 16, '1', 'zone', p, {zone:1, rx:8, fs:7})}
+        ${keyBox(61, 138, 25, 16, '2', 'zone', p, {zone:2, rx:8, fs:7})}
+        ${keyBox(34, 160, 25, 16, '3', 'zone', p, {zone:3, rx:8, fs:7})}
+        ${keyBox(61, 160, 25, 16, '4', 'zone', p, {zone:4, rx:8, fs:7})}
         <text x="60" y="246" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER C12</text>
       </svg>`;
     }
@@ -1709,8 +1712,8 @@
     // PRESET 2: SCENIC ENVIRONMENTAL ZONES (Motif-Only Zoom + Custom BG Across All Models!)
     // -------------------------------------------------------------------------
     if (presetId === 'env_zones_auto' || presetId === 'quad_accessible' || presetId === 'b8_banded_rows') {
-      const zonePalette = ['#f59e0b', '#38bdf8', '#1e293b', '#10b981', '#fb7185', '#8b5cf6', '#eab308', '#14b8a6'];
-      const innerPalette = ['#d97706', '#0284c7', '#0f172a', '#059669', '#e11d48', '#6d28d9', '#ca8a04', '#0d9488'];
+      const zonePalette = ['#f59e0b', '#38bdf8', '#1e293b', '#10b981', '#fb7185', '#4338ca', '#eab308', '#14b8a6'];
+      const innerPalette = ['#d97706', '#0284c7', '#0f172a', '#059669', '#e11d48', '#312e81', '#ca8a04', '#0d9488'];
       const baseBg = customBg || '#0f172a';
       let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
       let motif = '';
@@ -2322,7 +2325,7 @@
         brightness:  ['#1e293b', '#475569', '#38bdf8', '#bae6fd', '#fef08a'],
         cct:         ['#f59e0b', '#fbbf24', '#fef9c3', '#bae6fd', '#38bdf8'],
         hue:         ['#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#ec4899'],
-        saturation:  ['#ffffff', '#f8fafc', '#fbcfe8', '#f43f5e', '#a855f7'],
+        saturation:  ['#ffffff', '#f8fafc', '#fbcfe8', '#f43f5e', '#4338ca'],
         temperature: ['#0284c7', '#38bdf8', '#10b981', '#f59e0b', '#ef4444'],
         speed:       ['#0f172a', '#0369a1', '#0ea5e9', '#22d3ee', '#67e8f9'],
         height:      ['#334155', '#475569', '#64748b', '#94a3b8', '#e2e8f0'],
@@ -2331,7 +2334,7 @@
         beam_pool:   ['#1e1b4b', '#312e81', '#6366f1', '#fde047', '#fef9c3'],
         water_flow:  ['#0c4a6e', '#0369a1', '#0284c7', '#06b6d4', '#67e8f9'],
         timer:       ['#78350f', '#b45309', '#d97706', '#f59e0b', '#fef3c7'],
-        tempo_beat:  ['#3b0764', '#7e22ce', '#d946ef', '#ec4899', '#22d3ee']
+        tempo_beat:  ['#3b0764', '#7e22ce', '#4338ca', '#ec4899', '#22d3ee']
       };
       const baseCols = (stopsMap[kind] || stopsMap.brightness).slice();
       if (inv) baseCols.reverse();
@@ -3281,15 +3284,133 @@
       ? String(opts.tier)
       : ((typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-mlrs-tier')) || 'all');
     const filterTier = (arr) => {
-      if (!reqTier || reqTier === 'all') return arr;
-      if (reqTier === 'lighting') return arr.filter(p => p.tier === 'lighting');
-      if (reqTier === 'smarthome' || reqTier === 'hb' || reqTier === 'ha') return arr.filter(p => p.tier === 'smarthome');
-      return arr;
+      const annotated = (arr || []).map((preset) => {
+        if (!preset || typeof preset !== 'object') return preset;
+        const isMultiZone = Number(m.zones || 1) > 1;
+        if (!isMultiZone) return preset;
+        const clone = Object.assign({}, preset, {
+          zone_scoped: true,
+          rf_latch_scope: 'Zone-Scoped (latches to active Zone X)',
+          rf_latch_warning: 'Physical Mi-Boxer multi-zone RF hardware latches shared sliders/wheel/mode keys to the last-pressed Zone X (group_id=X).'
+        });
+        if (clone.facia && clone.facia.pads) {
+          const nextPads = {};
+          Object.keys(clone.facia.pads).forEach((k) => {
+            const pv = clone.facia.pads[k];
+            const isShared = /^(hue_seg_|sat_seg_|bri_seg_|cct_seg_|bri_bar|cct_bar|sat_bar|center_w|btn_m|btn_sdn|btn_sup|btn_60s)/i.test(k);
+            nextPads[k] = (isShared && pv && typeof pv === 'object')
+              ? Object.assign({}, pv, { zone_scoped: true, scopeNote: 'Zone-Scoped (latches to active Zone X)' })
+              : pv;
+          });
+          clone.facia = Object.assign({}, clone.facia, { pads: nextPads });
+        }
+        return clone;
+      });
+      if (!reqTier || reqTier === 'all') return annotated;
+      if (reqTier === 'lighting') return annotated.filter(p => p.tier === 'lighting');
+      if (reqTier === 'smarthome' || reqTier === 'hb' || reqTier === 'ha') return annotated.filter(p => p.tier === 'smarthome');
+      return annotated;
     };
     const rawM = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || { id: modelOrId }) : (modelOrId || MODELS[0]);
     const m = resolveBaseModel(rawM) || rawM;
     const isBlk = m.finish === 'black';
     const defTheme = isBlk ? 'matte_black' : 'pure_white';
+
+    // 0a. SINGLE-COLOR DIMMER HARDWARE (fut020 / single-channel dimmer: FUT087, C3P, PUSH3, K3, K3S, Y1)
+    if (m.proto === 'fut020' || m.kind === 'dim' || m.kind === 'y1') {
+      const zCount = Number(m.zones || 1);
+      const zonePads = {};
+      if (zCount > 1) {
+        const zNames = ['Living', 'Kitchen', 'Bedroom', 'Patio'];
+        for (let zi = 1; zi <= Math.min(zCount, 4); zi++) zonePads['zone_' + zi] = { icon: 'bulb', label: zNames[zi - 1] };
+      }
+      return filterTier([
+        {
+          id: 'single_dimmer_lighting', tier: 'lighting',
+          name: zCount > 1 ? `${zCount}-Zone Single-Color Dimmer` : 'Single-Color Precision Dimmer (ON/OFF + Brightness)',
+          desc: `Hardware-accurate preset for ${m.id} (${m.proto}): uses only physically present Power & Brightness controls (no RGB/CCT keys).`,
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer'] },
+            cct_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'DIMMER CONTROL', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: Object.assign({
+              btn_on:  { icon: 'sun',  label: 'ON' },
+              btn_off: { icon: 'moon', label: 'OFF' },
+              bri_bar: { icon: 'sun',  label: 'Brightness', sublabel: '1→100%', segmentMode: 'slider', sliderGraphic: 'brightness', sliderMin: 1, sliderMax: 100 }
+            }, zonePads)
+          }
+        },
+        {
+          id: 'single_dimmer_smarthome', tier: 'smarthome',
+          name: 'Smart Level Control (Fan Speed / Blinds Position)',
+          desc: `Maps ${m.id}'s physical Power + Dimmer control directly to a single variable smart device (Ceiling Fan %, Motorized Blinds %, or Lamp).`,
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Level'] },
+            cct_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'SMART LEVEL', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: Object.assign({
+              btn_on:  { icon: 'fan',  label: 'Active' },
+              btn_off: { icon: 'moon', label: 'Off' },
+              bri_bar: { icon: 'fan',  label: 'Speed / Open %', sublabel: '0→100%', segmentMode: 'slider', sliderMin: 0, sliderMax: 100 }
+            }, zonePads)
+          }
+        }
+      ]);
+    }
+
+    // 0b. 1-ZONE CCT-ONLY HARDWARE (K5, K2/K2-B/K2S/K2S-B, K1, S1-W/S1-B, C3)
+    if (Number(m.zones || 1) === 1 && (m.proto === 'fut091' || m.proto === 'cct') && m.layout !== 'b0') {
+      return filterTier([
+        {
+          id: 'single_cct_lighting', tier: 'lighting',
+          name: '1-Zone CCT White Lighting (Brightness + 2700K–6500K)',
+          desc: `Hardware-accurate preset for ${m.id} (1Z CCT): uses only physically present Power, Brightness & Warm-Cool Kelvin keys.`,
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Brightness'] },
+            cct_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['2700K–6500K'] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'CCT LIGHTING', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: {
+              btn_on:  { icon: 'sun',  label: 'ON' },
+              btn_off: { icon: 'moon', label: 'OFF' },
+              bri_bar: { icon: 'sun',  label: 'Dimmer', sublabel: '5→100%', segmentMode: 'slider', sliderGraphic: 'brightness', sliderMin: 5, sliderMax: 100 },
+              cct_bar: { icon: 'bulb', label: 'Kelvin', sublabel: '2700→6500K', segmentMode: 'slider', sliderGraphic: 'cct', sliderMin: 0, sliderMax: 100 }
+            }
+          }
+        },
+        {
+          id: 'single_cct_smarthome', tier: 'smarthome',
+          name: '1-Zone Smart Climate / Fan + Shade Control',
+          desc: `Maps ${m.id}'s physical Brightness & CCT controls cleanly to a 2-axis Smart Home target (e.g., Fan Speed + Lamp Warmth or AC Temp + Fan).`,
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Primary'] },
+            cct_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Secondary'] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: 'SMART CONTROL', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: {
+              btn_on:  { icon: 'power', label: 'ON' },
+              btn_off: { icon: 'moon',  label: 'OFF' },
+              bri_bar: { icon: 'fan',   label: 'Fan / Dim %', sublabel: '0→100%' },
+              cct_bar: { icon: 'ac',    label: 'Temp / Warmth', sublabel: '18→28°C' }
+            }
+          }
+        }
+      ]);
+    }
 
     // 1. SINGLE-ZONE B0: Showcase whole-room multi-device control on ONE single-zone glass panel!
     if (m.layout === 'b0') {
@@ -3623,8 +3744,8 @@
       ]);
     }
 
-    // 2b. K-SERIES ROTARY / COMPACT DIALS (K6 / K5 / K1 / FUT087): Whole-Home Smart Hub Templates (Zero Lighting Jargon!)
-    if (/^k/i.test(m.id) || m.layout === 'k_display' || m.layout === 'k6' || m.kind === 'k6') {
+    // 2b. K6 RGB+CCT ROTARY DISPLAY DIAL ONLY (K6 / K6-B — never K1/K2/K3/K5/K0 CCT/dimmer hardware!)
+    if (m.kind === 'k6' || m.layout === 'k6' || /^K6(-B)?$/i.test(String(m.id || ''))) {
       return filterTier([
         {
           id: 'k6_circadian_lighting_dial', tier: 'lighting',
@@ -3747,14 +3868,45 @@
       ]);
     }
 
-    // 3. STRIP / MULTI-ZONE PANELS (B1..B4, U1..U3, M4, B5): Standardised Room Rockers + Segmented Multi-Device Bars!
+    // 2c. MULTI-ZONE CCT-ONLY NON-STRIP REMOTES (C1, C12, Y2, K0, K0S)
+    if (Number(m.zones || 1) > 1 && (m.proto === 'fut091' || m.proto === 'cct') && !/^(b1|b2|u1|u2)/i.test(String(m.kind || m.id || ''))) {
+      const zc = Math.min(4, Number(m.zones || 4));
+      const zLabels = ['Living', 'Kitchen', 'Master', 'Patio'];
+      const zIcons = ['sofa', 'kitchen', 'bed', 'garden'];
+      const zPads = {
+        btn_on:  { icon: 'power', label: 'ON' },
+        btn_off: { icon: 'moon',  label: 'OFF' },
+        bri_bar: { icon: 'sun',   label: 'Brightness (Zone X)', sublabel: 'Latches to Zone X' },
+        cct_bar: { icon: 'bulb',  label: 'Kelvin (Zone X)',     sublabel: 'Latches to Zone X' }
+      };
+      for (let zi = 1; zi <= zc; zi++) zPads['zone_' + zi] = { icon: zIcons[zi - 1], label: zLabels[zi - 1] };
+      return filterTier([
+        {
+          id: 'multizone_cct_lighting', tier: 'lighting',
+          name: `${zc}-Zone CCT White Lighting (Zone-Scoped Dimmer & Kelvin)`,
+          desc: `Hardware-accurate ${zc}-zone CCT preset for ${m.id}: selecting Zone 1–${zc} latches the shared Brightness & Kelvin controls to that room.`,
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Brightness (Zone X)'] },
+            cct_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Kelvin (Zone X)'] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, panelTitle: `${zc}-ZONE CCT LIGHTING`, defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            pads: zPads
+          }
+        }
+      ]);
+    }
+
+    // 3. STRIP / MULTI-ZONE PANELS (B1..B4, U1..U3, M4, B5): Standardised Room Rockers + Zone-Scoped Shared Bars!
     const topSurf = (m.kind === 'b1' || m.kind === 'u1') ? 'bri_bar' : (m.kind === 'b2' || m.kind === 'u2') ? 'cct_bar' : 'hue_ring';
     const segPref = topSurf === 'bri_bar' ? 'bri_seg_' : topSurf === 'cct_bar' ? 'cct_seg_' : 'hue_seg_';
     return filterTier([
       {
         id: 'strip_dual_dim_cct_lighting', tier: 'lighting',
-        name: 'Dual Straight Sliders: Dimmer (5–100%) + Kelvin CCT',
-        desc: 'Splits the top touch bar into Brightness (5–100%) and Warm-to-Daylight CCT sliders above 4 room light switches',
+        name: 'Zone-Scoped Sliders: Dimmer (5–100%) + Kelvin CCT',
+        desc: 'Zone-Scoped (latches to active Zone X): splits the top touch bar into Brightness & Warm-to-Daylight CCT for whichever Zone 1–4 is latched',
         touch_zones: {
           hue_ring: { enabled: topSurf === 'hue_ring', segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
           cct_bar:  { enabled: topSurf === 'cct_bar',  segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
@@ -4066,6 +4218,38 @@
     }
   }
 
+  function getModelHardwareTruth(modelOrId) {
+    const rawM = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || FACTORY_MODELS[0]) : (modelOrId || FACTORY_MODELS[0]);
+    const m = resolveBaseModel(rawM) || rawM;
+    const zones = Number(m.zones || 1);
+    const proto = String(m.proto || 'fut089');
+    const isMultiZoneLatching = zones > 1;
+    const hasRgb = /rgb|fut089|fut092|fut096|k6/i.test(proto + ' ' + String(m.cat || ''));
+    const hasCct = hasRgb || /cct|fut091/i.test(proto + ' ' + String(m.cat || ''));
+    const sharedControls = ['Brightness'];
+    if (hasCct) sharedControls.push('CCT/Kelvin');
+    if (hasRgb) sharedControls.push('ColorWheel', 'W', 'M', 'S+/S-');
+    return {
+      id: m.id,
+      baseId: m.base || m.id,
+      zones,
+      proto,
+      isMultiZoneLatching,
+      hasRgb,
+      hasCct,
+      latchClass: isMultiZoneLatching ? `${zones}Z Stateful RF Latch (group_id=X)` : '1Z Direct Hardware',
+      sharedControls,
+      rfLatchScope: isMultiZoneLatching ? 'Zone-Scoped (latches to active Zone X)' : 'Single-Zone Direct',
+      warnIfZoneAgnostic: (padKey, isPhysicalRf) => {
+        if (!isMultiZoneLatching || !isPhysicalRf) return null;
+        if (/^(hue_seg_|sat_seg_|bri_seg_|cct_seg_|bri_bar|cct_bar|sat_bar|center_w|btn_m|btn_sdn|btn_sup|btn_60s)/i.test(String(padKey || ''))) {
+          return `Zone-Scoped RF Warning: On physical ${m.id} (${zones}Z), "${padKey}" ALWAYS sends with the last-pressed Zone X (group_id=X). Bind per-Zone X or use a Virtual Remote for zone-agnostic triggers.`;
+        }
+        return null;
+      }
+    };
+  }
+
   root.MiBoxerCatalog = {
     MODELS,
     FACTORY_MODELS,
@@ -4092,6 +4276,7 @@
     getPhysicalDims,
     getPanelBlueprint,
     getSamplePresetsForModel,
+    getModelHardwareTruth,
     renderCapacitiveStencilSvg,
     baseRenderModelSvg: _baseRenderModelSvg,
     renderModelSvg: renderStudioSvg

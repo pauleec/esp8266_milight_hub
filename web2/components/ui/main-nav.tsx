@@ -215,8 +215,12 @@ export function MainNav({
                     {isZh ? "灯具分区与房间配置" : "Zones & Areas Setup"}
                   </div>
                   <button type="button" onClick={() => fireHubAction("add-zone")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
-                    <Plus size={13} className="text-teal-600" />
+                    <Plus size={13} className="text-cyan-600" />
                     <span>{isZh ? "新建 / 配对灯具分区" : "Add & Pair Bulb Zone"}</span>
+                  </button>
+                  <button type="button" onClick={() => fireHubAction("add-group")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                    <span>✨</span>
+                    <span>{isZh ? "+ 新建灯具群组" : "+ New Light Group"}</span>
                   </button>
                   <button type="button" onClick={() => fireHubAction("manage-areas")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <MapPin size={13} className="text-sky-600" />
@@ -246,6 +250,10 @@ export function MainNav({
                   <a href="#/settings?tab=rf" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <Radio size={13} className="text-cyan-600 dark:text-cyan-300" />
                     <span>{isZh ? "2.4 GHz 实时射频抓包" : "Live 2.4 GHz Packet Sniffer"}</span>
+                  </a>
+                  <a href="#/settings?tab=rf&validator=1" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-cyan-800 dark:text-cyan-200">
+                    <span>🧪</span>
+                    <span>{isZh ? "实体遥控按键逐键实验室校验" : "Physical Remote RF Button Validator"}</span>
                   </a>
 
                   <div className="sm:col-span-2 my-1 border-t border-slate-200 dark:border-slate-800" />

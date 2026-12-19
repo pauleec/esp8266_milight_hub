@@ -4048,6 +4048,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           onOpenDesktopStudio={(subView) => {
             if (subView === "stencils") {
               window.location.hash = "#/remotes?view=stencils";
+            } else if (subView === "pair") {
+              setRemoteViewMode("studio");
+              setForceDesktopWorkbench(true);
+              openConfigurator("add");
             } else {
               setRemoteViewMode("studio");
               setForceDesktopWorkbench(true);
@@ -8011,8 +8015,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-xs text-xs">
                     <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
                       <div>
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
-                          {isZh ? "第 4 步 · You-Automate 专属定制与硬件直发" : "Step 4 · Custom Print-on-Demand & Smart Hardware"}
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                          {isZh ? "第 4 步 · 1:1 激光贴膜打印与硬件清单直达" : "Step 4 · Custom Print-on-Demand & Hardware Shopping List"}
                         </div>
                         <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
                           {isZh ? "一键订购激光精裁贴膜、实体墙壁面板与配套灯具" : "Order Your Precision Stencil, Wall Panels & Extra 2.4 GHz Lights"}
@@ -8049,13 +8053,13 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             onClick={() => setPodFinish(k)}
                             className={`rounded-xl border-2 p-2.5 text-left cursor-pointer transition ${
                               podFinish === k
-                                ? "border-rose-500 bg-rose-500/10 text-slate-900 dark:text-white"
+                                ? "border-cyan-600 bg-cyan-500/12 text-slate-900 dark:text-white"
                                 : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
                             }`}
                           >
                             <div className="flex items-center justify-between font-extrabold text-xs">
                               <span>{name}</span>
-                              <span className="text-rose-600 dark:text-rose-400">{price}</span>
+                              <span className="text-cyan-700 dark:text-cyan-300">{price}</span>
                             </div>
                             <div className="text-[10px] text-slate-500 mt-0.5">{desc}</div>
                           </button>
@@ -8069,9 +8073,46 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             <span className="font-bold text-[11px]">🌙 {isZh ? "夜光图标层 (+$6)" : "Glow-in-the-Dark Legends (+$6)"}</span>
                           </label>
                           <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 cursor-pointer bg-slate-50/70 dark:bg-slate-800/50">
-                            <input type="checkbox" checked={podTactile} onChange={(e) => setPodTactile(e.target.checked)} className="rounded accent-violet-600" />
+                            <input type="checkbox" checked={podTactile} onChange={(e) => setPodTactile(e.target.checked)} className="rounded accent-cyan-600" />
                             <span className="font-bold text-[11px]">⠿ {isZh ? "UV 盲操凸点 (+$8)" : "Raised UV Tactile Bumps (+$8)"}</span>
                           </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const manifest = {
+                                schema: "pod_manifest_v1",
+                                model: shellCode,
+                                dims_mm: physDimsMm,
+                                finish: podFinish,
+                                glow_in_dark: podGlow,
+                                uv_tactile: podTactile,
+                                qty: podQty,
+                                hex_id: currentRemote?.hex_id || "",
+                                generated_at: new Date().toISOString(),
+                              };
+                              const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+                              const u = URL.createObjectURL(blob);
+                              const a = document.createElement("a");
+                              a.href = u;
+                              a.download = `pod_manifest_${shellCode}_${currentRemote?.hex_id || "stencil"}.json`;
+                              a.click();
+                              URL.revokeObjectURL(u);
+                            }}
+                            className="lg-pill min-h-[34px] px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-cyan-500/50 bg-cyan-500/12 text-cyan-900 dark:text-cyan-100 cursor-pointer"
+                          >
+                            📄 {isZh ? "导出 POD 清单 JSON" : "Print-On-Demand Manifest"}
+                          </button>
+                          <a
+                            href={`https://go.smartspaces.dev/buy?sku=${encodeURIComponent(shellCode)}&region=AU&store=amazon&fallback=${encodeURIComponent("https://www.amazon.com.au/s?k=MiBoxer+" + shellCode)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="lg-pill min-h-[34px] px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-slate-300 dark:border-cyan-400/35 bg-white/80 dark:bg-slate-800/80 text-slate-800 dark:text-cyan-100 inline-flex items-center gap-1"
+                          >
+                            🛒 {isZh ? "Amazon / AliExpress 硬件清单 ↗" : "+ Hardware Shopping List (Amazon/AliExpress) ↗"}
+                          </a>
                         </div>
 
                         <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1">
@@ -8958,7 +8999,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Input
-                    className="h-8 text-xs w-40 sm:w-48 font-semibold"
+                    className="min-h-[38px] text-base sm:text-xs w-40 sm:w-48 font-semibold"
                     value={wName}
                     onChange={(e) => setWName(e.target.value)}
                     placeholder={isZh ? "开关名称 (如: 客厅面板)" : "Switch Name"}
@@ -8966,21 +9007,71 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <select
                     value={recAreaId}
                     onChange={(e) => setRecAreaId(e.target.value)}
-                    className="h-8 rounded-md border bg-background px-2 text-xs font-semibold"
+                    className="min-h-[38px] rounded-md border bg-background px-2 text-base sm:text-xs font-semibold"
                   >
                     {houseOrg.areas.map((ar) => (
                       <option key={ar.id} value={ar.id}>{ar.name}</option>
                     ))}
                   </select>
                   <Input
-                    className="h-8 text-xs font-mono w-22"
+                    className="min-h-[38px] text-base sm:text-xs font-mono w-24"
                     value={wHex}
                     onChange={(e) => setWHex(e.target.value)}
                     title={pairStep >= 1 ? "Captured from 2.4GHz RF!" : "2.4GHz Hex ID (Press physical remote to auto-fill)"}
                   />
-                  <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} className="h-8 text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} className="min-h-[38px] min-w-[38px] text-xs">
                     ✕
                   </Button>
+                </div>
+              </div>
+
+              {/* Wave 7A: Explicit 2-Card Remote Onboarding Choice (Physical RF Sniff vs. Virtual Stencil-First) + Zone X Latch Guardrail */}
+              <div className="shrink-0 px-3.5 py-2.5 border-b border-cyan-500/25 bg-cyan-500/[0.06] dark:bg-cyan-950/30 space-y-2 text-[11.5px]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPairBypassed(false);
+                      setModalSniffBanner(isZh ? "📡 正在监听 2.4GHz 射频… 请按实体遥控器任意键自动填充 Hex ID。" : "📡 Listening on 2.4 GHz RF… Press any key on your physical remote to auto-fill Hex ID.");
+                    }}
+                    className={`min-h-[44px] text-left px-3 py-2 rounded-xl border transition cursor-pointer ${
+                      !pairBypassed
+                        ? "bg-cyan-700 text-white border-cyan-400 shadow-xs"
+                        : "bg-white/85 dark:bg-slate-900/80 text-slate-900 dark:text-slate-100 border-cyan-500/35 hover:bg-cyan-500/12"
+                    }`}
+                  >
+                    <div className="font-extrabold text-xs">📡 {isZh ? "配对实体 2.4G 遥控器（射频抓包）" : "Pair Physical 2.4G Remote (RF Sniff)"}</div>
+                    <div className={`text-[10.5px] mt-0.5 ${!pairBypassed ? "text-cyan-100" : "text-slate-600 dark:text-slate-300"}`}>
+                      {isZh ? "按一下实体按键自动捕获 Hex ID 与协议" : "Press any real key to auto-capture Hex ID & protocol"}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPairBypassed(true);
+                      const rnd = "0x" + (0x4000 + Math.floor(Math.random() * 0x4FFF)).toString(16).toUpperCase();
+                      setWHex(rnd);
+                      setModalSniffBanner(isZh ? `✨ 虚拟面板外壳 ${rnd} 已就绪（无需实体硬件，可直接设计并测试贴膜）。` : `✨ Virtual Remote Shell ${rnd} ready — design & dry-run stencils without physical hardware yet.`);
+                    }}
+                    className={`min-h-[44px] text-left px-3 py-2 rounded-xl border transition cursor-pointer ${
+                      pairBypassed
+                        ? "bg-cyan-700 text-white border-cyan-400 shadow-xs"
+                        : "bg-white/85 dark:bg-slate-900/80 text-slate-900 dark:text-slate-100 border-cyan-500/35 hover:bg-cyan-500/12"
+                    }`}
+                  >
+                    <div className="font-extrabold text-xs">✨ {isZh ? "创建虚拟遥控器（贴膜优先）" : "Create Virtual Remote (Stencil-First)"}</div>
+                    <div className={`text-[10.5px] mt-0.5 ${pairBypassed ? "text-cyan-100" : "text-slate-600 dark:text-slate-300"}`}>
+                      {isZh ? "零硬件门槛，自动分配虚拟 Hex ID 用于贴膜与 3D 联动" : "No hardware required — allocates virtual Hex ID to design stencils now"}
+                    </div>
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">{modalSniffBanner}</span>
+                  {Number(activeParent?.nativeZones || 1) > 1 && (
+                    <span className="px-2 py-0.5 rounded-full border border-cyan-600/40 bg-white/80 dark:bg-slate-900/80 text-cyan-900 dark:text-cyan-200 font-bold text-[10.5px]">
+                      🔒 {isZh ? `Zone 1–${activeParent?.nativeZones} 硬件通道锁存：共享滑条/色环/M/W/S± 仅作用于当前聚焦分区` : `Zone-Scoped (latches to active Zone X): Shared Bri/CCT/Wheel/M/W/S± apply to active Zone X`}
+                    </span>
+                  )}
                 </div>
               </div>
 
