@@ -341,6 +341,8 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const startPtRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const axisRef = useRef<"none" | "horiz" | "vert">("none");
 
   const calcFromClientX = (clientX: number) => {
     const el = ref.current;
@@ -356,17 +358,42 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
     <div
       ref={ref}
       onPointerDown={(e) => {
-        draggingRef.current = true;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        calcFromClientX(e.clientX);
+        if (e.pointerType === "mouse") {
+          draggingRef.current = true;
+          axisRef.current = "horiz";
+          e.currentTarget.setPointerCapture(e.pointerId);
+          calcFromClientX(e.clientX);
+        } else {
+          // Touch: defer capture until 10px hysteresis confirms |dx| > |dy| (scroll-safe pan-y!)
+          startPtRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+          axisRef.current = "none";
+          draggingRef.current = false;
+        }
       }}
       onPointerMove={(e) => {
-        if (draggingRef.current) calcFromClientX(e.clientX);
+        if (draggingRef.current) {
+          calcFromClientX(e.clientX);
+          return;
+        }
+        const st = startPtRef.current;
+        if (!st || axisRef.current === "vert") return;
+        const dx = e.clientX - st.x;
+        const dy = e.clientY - st.y;
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          axisRef.current = "vert";
+          startPtRef.current = null;
+          return;
+        }
+        axisRef.current = "horiz";
+        draggingRef.current = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        calcFromClientX(e.clientX);
       }}
       onPointerUp={(e) => {
         if (draggingRef.current) {
           draggingRef.current = false;
-          e.currentTarget.releasePointerCapture(e.pointerId);
+          try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
           const el = ref.current;
           if (el) {
             const rect = el.getBoundingClientRect();
@@ -375,7 +402,24 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
             if (onCommitFinal) onCommitFinal(exact);
             else onChange(exact);
           }
+        } else if (startPtRef.current && axisRef.current === "none") {
+          // Clean tap on track sets value without hijacking scroll
+          const el = ref.current;
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            const exact = Math.round(ratio * max);
+            onChange(exact);
+            if (onCommitFinal) onCommitFinal(exact);
+          }
         }
+        startPtRef.current = null;
+        axisRef.current = "none";
+      }}
+      onPointerCancel={() => {
+        draggingRef.current = false;
+        startPtRef.current = null;
+        axisRef.current = "none";
       }}
       tabIndex={0}
       role="slider"
@@ -397,18 +441,19 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
         }
       }}
       data-no-card-select="1"
-      style={{ background: trackBackground, touchAction: "none" }}
+      style={{ background: trackBackground, touchAction: "pan-y" }}
       className={`relative ${
-        compact ? "h-7 sm:h-[23px]" : "h-9 sm:h-8"
-      } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500`}
+        compact ? "h-9 sm:h-[26px]" : "h-11 sm:h-9"
+      } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500`}
     >
       {thumbMode === "fill" ? (
         <div
           style={{
-            width: `${pct}%`,
+            transform: `scaleX(${pct / 100})`,
+            transformOrigin: "left center",
             background: fillBackground || "rgba(251, 191, 36, 0.85)",
           }}
-          className="absolute inset-y-0 left-0 transition-[width] duration-75"
+          className="absolute inset-0 will-change-transform"
         />
       ) : (
         <div
@@ -1502,7 +1547,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   onClick={() => flipZoneColorMode(targetLight, aura, "rgb")}
                   className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
                     aura.isRgb
-                      ? "bg-fuchsia-500/25 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45 shadow-2xs"
+                      ? "bg-cyan-500/22 text-cyan-950 dark:text-cyan-100 border border-cyan-500/45 shadow-2xs"
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -1512,7 +1557,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
             ) : (
               <span className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold border ${
                 effCaps.color
-                  ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/40"
+                  ? "bg-cyan-500/18 text-cyan-950 dark:text-cyan-100 border-cyan-500/40"
                   : effCaps.colorTemp
                   ? "bg-amber-500/20 text-amber-950 dark:text-amber-100 border-amber-500/40"
                   : "bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700"
@@ -2132,7 +2177,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   }}
                   className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ${
                     isUni && consensus.isRgb
-                      ? "bg-fuchsia-500/25 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45 shadow-2xs"
+                      ? "bg-cyan-500/22 text-cyan-950 dark:text-cyan-100 border border-cyan-500/45 shadow-2xs"
                       : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   }`}
                 >
@@ -2410,13 +2455,13 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         `}</style>
       )}
 
-      {/* 1. Full-Bleed Responsive Command Header */}
-      <header className={`rounded-2xl px-3.5 py-2.5 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {/* 1. Full-Bleed Responsive Command Header — Compact single-strip on mobile so Zone Cards start immediately above the fold */}
+      <header className={`rounded-2xl px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap">
             {!embeddedCockpit ? (
               <>
-                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white">
+                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-gradient-to-b from-cyan-600 to-teal-700 text-white">
                   MIBOXER
                 </span>
                 <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
@@ -2586,7 +2631,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     size="sm"
                     onClick={() => { setAdminMenuOpen(false); setHbSyncModalOpen(true); }}
                     title={isZh ? "更新 Mi-Light Studio Hub (HB) 与 Home Assistant 配置" : "Update HB Plugin Configuration & HA Discovery"}
-                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-violet-300 dark:border-violet-800 bg-violet-500/10 hover:bg-violet-500/20 text-violet-800 dark:text-violet-200 font-bold"
+                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-cyan-400/50 dark:border-cyan-700 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-900 dark:text-cyan-200 font-bold"
                   >
                     🔄 {isZh ? "更新 HB / HA 配置" : "Update HB Config"}
                   </Button>
@@ -2594,7 +2639,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     variant="outline"
                     size="sm"
                     onClick={() => { setAdminMenuOpen(false); openCatalog(inspectedZoneKey || zoneOptions[0]?.zoneKey || "", "append"); }}
-                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 font-bold"
+                    className="h-8 px-2.5 text-xs justify-start gap-1.5 border-sky-300 dark:border-sky-800 text-sky-800 dark:text-sky-300 font-bold"
                   >
                     <Layers size={13} />
                     {isZh ? `灯具库 (${ENRICHED_24GHZ_CATALOG.length})` : `Catalog (${ENRICHED_24GHZ_CATALOG.length})`}
@@ -2604,8 +2649,28 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
             </div>
           </div>
         </div>
-        <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="md:mt-2 md:pt-2 md:border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1.5">
           <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full py-0.5">
+            {lights.length > 0 && (
+              <div className="flex md:hidden items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "ON" }, { state: "ON" })}
+                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs whitespace-nowrap font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35 cursor-pointer"
+                >
+                  <Power size={11} />
+                  {isZh ? "全开" : "All On"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "OFF" }, { state: "OFF" })}
+                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs whitespace-nowrap font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-700 cursor-pointer"
+                >
+                  <Power size={11} />
+                  {isZh ? "全关" : "Off"}
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setStudioAreaId("all")}
@@ -3021,13 +3086,23 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                 ? {
                     backgroundImage: `radial-gradient(130% 115% at 0% 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.surfaceAlpha}) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.03) 68%, transparent 100%)`,
                     borderColor: isInspected
-                      ? "#e11d48"
-                      : `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.55)`,
-                    boxShadow: `0 4px 16px -5px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.glowAlpha})`,
+                      ? "#0e7490"
+                      : `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.58)`,
+                    boxShadow: `inset 0 2px 1.5px rgba(255,255,255,0.84), 0 8px 20px -6px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, ${aura.glowAlpha})`,
                   }
                 : {
-                    borderColor: isInspected ? "#e11d48" : undefined,
+                    borderColor: isInspected ? "#0e7490" : undefined,
                   };
+              const meniscusScale = aura.isOn ? Math.max(0.04, (Number(aura.level || 0) / 100)) : 0;
+              const meniscusBg = aura.isOn
+                ? `linear-gradient(90deg, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.08) 0%, rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.24) 100%)`
+                : "transparent";
+              const orbBg = aura.isOn
+                ? `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.95) 0%, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.92) 48%, rgba(${Math.max(0,aura.rgb.r-45)},${Math.max(0,aura.rgb.g-45)},${Math.max(0,aura.rgb.b-35)},0.98) 100%)`
+                : `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.62) 0%, rgba(148,163,184,0.34) 60%, rgba(71,85,105,0.48) 100%)`;
+              const orbGlow = aura.isOn
+                ? `0 0 22px rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.62), inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -3px 6px rgba(15,23,42,0.28)`
+                : `inset 0 2px 2px rgba(255,255,255,0.65), 0 3px 8px rgba(15,23,42,0.16)`;
 
               const chText = isZh ? `通道${light.device.group_id}` : `Ch${light.device.group_id}`;
               const hwSummaryLine =
@@ -3056,16 +3131,23 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                       setInspectedZoneKey(zKey);
                     }
                   }}
-                  className={`rounded-xl border-2 p-2.5 flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer ${
-                    isInspected ? "ring-2 ring-rose-500/45 " : "hover:border-slate-300 dark:hover:border-slate-700 "
+                  className={`relative overflow-hidden lg-tile border p-2.5 flex flex-col justify-between gap-1.5 transition-all duration-150 cursor-pointer ${
+                    isInspected ? "ring-2 ring-cyan-500/50 " : "hover:border-cyan-400/50 "
                   }${
                     aura.isOn
-                      ? "bg-white dark:bg-slate-900"
-                      : "bg-slate-50/90 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800/90"
+                      ? "bg-white/64 dark:bg-slate-900/66"
+                      : "bg-white/40 dark:bg-slate-900/46 border-white/75 dark:border-cyan-400/20"
                   }`}
                 >
+                  {aura.isOn && (
+                    <div
+                      aria-hidden="true"
+                      className="lg-scrub-fill"
+                      style={{ transform: `scaleX(${meniscusScale})`, background: meniscusBg }}
+                    />
+                  )}
                   {/* Row 1: Hue / Apple Home Mobile Grid (<640px: Top Icon+Tune bar, Full-Width Title below) | sm+: Inline Row */}
-                  <div className="grid grid-cols-[1fr_auto] xl:flex xl:items-start xl:justify-between gap-x-2 gap-y-1.5">
+                  <div className="relative z-10 grid grid-cols-[1fr_auto] xl:flex xl:items-start xl:justify-between gap-x-2 gap-y-1.5">
                     <div className="contents xl:flex xl:flex-1 xl:items-center xl:gap-2.5 xl:min-w-0">
                       <button
                         type="button"
@@ -3145,9 +3227,9 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                                     flipZoneColorMode(light, aura);
                                   }}
                                   title={isZh ? "点击切换 色温白光 / 全彩光 模式" : "Click to switch between White CCT & RGB Color+Sat"}
-                                  className={`hidden md:inline-flex items-center min-h-[30px] px-2 py-0.5 rounded-md text-[10.5px] font-extrabold border cursor-pointer transition shrink-0 ${
+                                  className={`hidden md:inline-flex items-center min-h-[36px] px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border cursor-pointer transition shrink-0 lg-pill ${
                                     aura.isRgb
-                                      ? "bg-fuchsia-500/20 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/40 hover:bg-fuchsia-500/30"
+                                      ? "bg-cyan-500/18 text-cyan-950 dark:text-cyan-100 border-cyan-500/45 hover:bg-cyan-500/28"
                                       : "bg-amber-500/20 text-amber-900 dark:text-amber-200 border-amber-500/40 hover:bg-amber-500/30"
                                   }`}
                                 >
@@ -3178,9 +3260,9 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                                 </button>
                               ) : (
                                 <span
-                                  className={`hidden md:inline-flex items-center min-h-[26px] px-2 py-0.5 rounded-md text-[10px] font-extrabold border shrink-0 ${
+                                  className={`hidden md:inline-flex items-center min-h-[30px] px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${
                                     caps.color
-                                      ? "bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-200 border-fuchsia-500/35"
+                                      ? "bg-cyan-500/15 text-cyan-900 dark:text-cyan-200 border-cyan-500/35"
                                       : caps.colorTemp
                                       ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/35"
                                       : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
@@ -3206,34 +3288,42 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                       </div>
                     </div>
 
-                    <div className="order-2 sm:order-none justify-self-end flex items-center gap-1 shrink-0">
+                    <div className="order-2 sm:order-none justify-self-end flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setInspectedZoneKey(isInspected ? null : zKey)}
                         title={isZh ? "打开色盘、动态模式与对码" : "Wheel, Modes & RF Pair"}
-                        className={`min-w-[36px] min-h-[36px] p-2 rounded-xl border inline-flex items-center justify-center cursor-pointer transition ${
+                        className={`min-w-[40px] min-h-[40px] px-2.5 rounded-full border inline-flex items-center justify-center cursor-pointer transition lg-pill ${
                           isInspected
-                            ? "bg-rose-600 border-rose-600 text-white"
-                            : "bg-white/80 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400"
+                            ? "bg-cyan-700 border-cyan-500 text-white"
+                            : "bg-white/80 dark:bg-slate-800/85 border-white/80 dark:border-cyan-400/30 text-slate-700 dark:text-slate-200 hover:border-cyan-400"
                         }`}
                       >
-                        <Sliders size={13} />
+                        <Sliders size={14} />
                       </button>
-                      <div className="hidden sm:inline-flex items-center"><Switch
-                        checked={aura.isOn}
-                        onCheckedChange={(checked) =>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={aura.isOn}
+                        aria-label={aura.isOn ? (isZh ? "关闭灯光" : "Turn Off") : (isZh ? "开启灯光" : "Turn On")}
+                        onClick={(e) => {
+                          e.stopPropagation();
                           sendZoneCommand(
                             light,
-                            { state: checked ? "ON" : "OFF" },
-                            { state: checked ? "ON" : "OFF" }
-                          )
-                        }
-                      /></div>
+                            { state: aura.isOn ? "OFF" : "ON" },
+                            { state: aura.isOn ? "OFF" : "ON" }
+                          );
+                        }}
+                        style={{ background: orbBg, boxShadow: orbGlow }}
+                        className="bulb-orb text-slate-900 shrink-0"
+                      >
+                        <Power size={18} strokeWidth={2.5} className={aura.isOn ? "text-slate-950 drop-shadow-[0_1px_2px_rgba(255,255,255,0.85)]" : "text-slate-600 dark:text-slate-200"} />
+                      </button>
                     </div>
                   </div>
 
                   {/* Row 2: Coin-Sized 2D Polar Hue/Saturation Wheel + Dual Individual Brightness & CCT Sliders */}
-                  <div className="flex items-center gap-2.5 py-0.5" data-no-card-select="1">
+                  <div className="relative z-10 flex items-center gap-2.5 py-0.5" data-no-card-select="1">
                     {caps.color && (
                       <div className="hidden md:block shrink-0"><PolarHueSatCoin
                         hue={aura.hsv.h}

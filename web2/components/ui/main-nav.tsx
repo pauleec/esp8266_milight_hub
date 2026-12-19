@@ -80,38 +80,57 @@ export function MainNav({
 
   const pillCls = (active: boolean) =>
     cn(
-      "min-h-[36px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap",
+      "min-h-[38px] md:min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap",
       active
-        ? "bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 shadow-xs border border-sky-300/70 dark:border-sky-700"
-        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+        ? "bg-white dark:bg-slate-800 text-cyan-800 dark:text-cyan-200 shadow-xs border border-cyan-400/70 dark:border-cyan-500/60"
+        : "text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white"
     );
 
   return (
     <>
-      <header className="w-full py-1.5 relative z-[5000] overflow-visible">
-        <div className={`flex min-h-12 flex-wrap items-center px-3 py-1 justify-between gap-2.5 rounded-2xl overflow-visible ${CRYSTAL_DOCK_BAR_CLS}`}>
-          {/* 1. LEFT: Brand & Tier Badge */}
-          <div className="flex items-center gap-2 min-w-0">
-            <Link href="#/dashboard" className="min-h-[36px] inline-flex items-center gap-2 hover:opacity-90 transition min-w-0">
-              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider bg-rose-600 text-white shadow-2xs shrink-0">
-                MIBOXER
+      <header className="w-full py-1 relative z-[5000] overflow-visible">
+        <div className={`flex min-h-11 flex-nowrap md:flex-wrap items-center px-2.5 sm:px-3 py-1 justify-between gap-2 rounded-2xl overflow-visible ${CRYSTAL_DOCK_BAR_CLS}`}>
+          {/* 1. LEFT: Official MiBOXER® Website Vector Wordmark in Frosted 3D Glass Capsule + Glacier Teal Studio Pill */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <Link href="#/dashboard" className="min-h-[38px] inline-flex items-center gap-1.5 sm:gap-2 hover:opacity-95 transition min-w-0">
+              <span
+                aria-label="MiBOXER"
+                className="inline-flex items-center justify-center px-2.5 h-[34px] rounded-full bg-white/82 dark:bg-slate-900/78 border border-white/85 dark:border-cyan-400/35 lg-pill shrink-0"
+              >
+                <svg viewBox="0 0 136 30" className="h-[19px] w-auto block" role="img" aria-label="MiBOXER®">
+                  {/* Mi (signature crimson #e60012 / dark #ff2e3d) with flat horizontal bar dot over i */}
+                  <path d="M4 23 V7 H8.2 L13 15.6 L17.8 7 H22 V23 H18.4 V12.6 L14.1 20 H11.9 L7.6 12.6 V23 Z" fill="var(--mbx-red, #e60012)" />
+                  <rect x="25.2" y="7" width="5.2" height="2.7" rx="0.5" fill="var(--mbx-red, #e60012)" />
+                  <rect x="26" y="11.4" width="3.6" height="11.6" rx="0.4" fill="var(--mbx-red, #e60012)" />
+                  {/* BO (obsidian charcoal #231815 / dark #f8fafc) */}
+                  <path fillRule="evenodd" d="M34 7 H43.6 C47 7 49 8.7 49 11.4 C49 13.3 47.9 14.5 46.2 14.9 C48.2 15.3 49.5 16.8 49.5 19.1 C49.5 21.6 47.4 23 44 23 H34 Z M37.6 10.1 V13.6 H43.1 C44.6 13.6 45.4 12.9 45.4 11.8 C45.4 10.7 44.6 10.1 43.1 10.1 Z M37.6 16.3 V19.9 H43.5 C45.1 19.9 45.9 19.2 45.9 18.1 C45.9 16.9 45.1 16.3 43.5 16.3 Z" fill="var(--mbx-ink, #231815)" />
+                  <path fillRule="evenodd" d="M61 6.7 C66.2 6.7 69.6 10.1 69.6 15 C69.6 19.9 66.2 23.3 61 23.3 C55.8 23.3 52.4 19.9 52.4 15 C52.4 10.1 55.8 6.7 61 6.7 Z M61 10 C57.9 10 56.1 12 56.1 15 C56.1 18 57.9 20 61 20 C64.1 20 65.9 18 65.9 15 C65.9 12 64.1 10 61 10 Z" fill="var(--mbx-ink, #231815)" />
+                  {/* X: charcoal/white forward-slash (/) crossed by crimson lightning-bolt backslash (\) extending above cap & tapering below baseline */}
+                  <path d="M73.2 23 L84.8 7 H89 L77.4 23 Z" fill="var(--mbx-ink, #231815)" />
+                  <path d="M72.4 3.4 L77.6 3.4 L81.5 12.8 L84.2 11.7 L89.6 27.2 L80.2 16.6 L77.6 17.7 Z" fill="var(--mbx-red, #e60012)" />
+                  {/* ER (angled right cuts + extended sweeping R tail) + ® */}
+                  <path d="M92.5 7 H106.8 L105.4 10.2 H96.1 V13.4 H104.8 L103.5 16.5 H96.1 V19.8 H106.8 L105.4 23 H92.5 Z" fill="var(--mbx-ink, #231815)" />
+                  <path fillRule="evenodd" d="M109.5 7 H119.4 C123.1 7 125.2 8.9 125.2 12.1 C125.2 14.5 123.8 16.2 121.3 16.8 L127.4 23 H122.4 L117.4 17.2 H113.1 V23 H109.5 Z M113.1 10.1 H118.9 C120.7 10.1 121.6 10.9 121.6 12.1 C121.6 13.4 120.7 14.2 118.9 14.2 H113.1 Z" fill="var(--mbx-ink, #231815)" />
+                  <circle cx="131" cy="9.2" r="3.2" fill="none" stroke="var(--mbx-ink, #231815)" strokeWidth="0.9" />
+                  <text x="131" y="11.1" textAnchor="middle" fontSize="5.2" fontWeight="800" fill="var(--mbx-ink, #231815)">R</text>
+                </svg>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-teal-500/12 text-teal-800 dark:text-teal-200 border border-teal-500/30 truncate">
+              <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-cyan-500/12 text-cyan-900 dark:text-cyan-100 border border-cyan-500/35 truncate">
                 💡 {isZh ? "灯光工坊" : "Lighting Studio"}
               </span>
             </Link>
             {customHost && (
-              <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+              <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-white/70 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-cyan-500/25">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 {customHost}
               </span>
             )}
           </div>
 
-          {/* 2. CENTER: Primary Single-Page Navigation (Overview | Light Groups | Remote Setup | Stencil Studio) */}
+          {/* 2. CENTER: Primary Single-Page Navigation (Hidden on <md mobile where Sticky Bottom Thumb Rail owns nav) */}
           <nav
             className={cn(
-              "flex items-center gap-1 p-1 rounded-xl bg-slate-100/95 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800 overflow-x-auto max-w-full",
+              "hidden md:flex items-center gap-1 p-1 rounded-xl bg-white/75 dark:bg-slate-900/80 border border-cyan-500/25 dark:border-cyan-400/20 overflow-x-auto max-w-full",
               className
             )}
             {...props}
@@ -130,26 +149,26 @@ export function MainNav({
             </a>
           </nav>
 
-          {/* 3. RIGHT: Page-Wide Color Guide + Setup & Tools ▾ + Language + Theme + Settings */}
-          <div className="flex items-center gap-1.5 shrink-0 overflow-visible">
+          {/* 3. RIGHT: Color Guide (md+) + Tools ▾ + Language + Theme */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 overflow-visible">
             <button
               type="button"
               onClick={() => setGuideOpen((v) => !v)}
               title={isZh ? "查看整页灯具光晕与遥控卡片颜色图例" : "Toggle page-wide Bulb Aura & Remote Card Color Guide"}
               className={cn(
-                "min-h-[36px] px-3 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
+                "hidden md:inline-flex min-h-[36px] px-3 rounded-full text-xs font-bold border items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
                 guideOpen
-                  ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white/90 dark:bg-slate-800 border-slate-300/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400"
+                  ? "bg-cyan-700 text-white border-cyan-700"
+                  : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-700 dark:text-slate-100 hover:border-cyan-500"
               )}
             >
               <span className="inline-flex items-center gap-0.5">
                 <i className="w-1.5 h-1.5 rounded-full bg-cyan-500 inline-block" />
-                <i className="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block" />
-                <i className="w-1.5 h-1.5 rounded-full bg-fuchsia-500 inline-block" />
+                <i className="w-1.5 h-1.5 rounded-full bg-sky-500 inline-block" />
+                <i className="w-1.5 h-1.5 rounded-full bg-teal-500 inline-block" />
                 <i className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" />
               </span>
-              <span className="hidden sm:inline">{isZh ? "图例" : "Guide"}</span>
+              <span>{isZh ? "图例" : "Guide"}</span>
             </button>
 
             <div className="relative overflow-visible" onClick={(e) => e.stopPropagation()}>
@@ -167,14 +186,14 @@ export function MainNav({
                   setToolsOpen((v) => !v);
                 }}
                 className={cn(
-                  "min-h-[36px] px-3.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
+                  "min-h-[38px] md:min-h-[36px] px-2.5 sm:px-3.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap",
                   toolsOpen
-                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-slate-900"
-                    : "bg-white/90 dark:bg-slate-800 border-slate-300/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400"
+                    ? "bg-cyan-800 text-white border-cyan-800"
+                    : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-800 dark:text-slate-100 hover:border-cyan-500"
                 )}
               >
-                <Wrench size={12.5} className="text-rose-600 dark:text-rose-400" />
-                <span>{isZh ? "工具 ▾" : "Tools ▾"}</span>
+                <Wrench size={12.5} className="text-cyan-700 dark:text-cyan-300" />
+                <span className="hidden sm:inline">{isZh ? "工具 ▾" : "Tools ▾"}</span>
               </button>
 
               {toolsOpen && typeof document !== "undefined" && createPortal(
@@ -225,7 +244,7 @@ export function MainNav({
                     <span>{isZh ? "遥控器信号诊断" : "Remote Doctor Diagnostics"}</span>
                   </button>
                   <a href="#/settings?tab=rf" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
-                    <Radio size={13} className="text-rose-600" />
+                    <Radio size={13} className="text-cyan-600 dark:text-cyan-300" />
                     <span>{isZh ? "2.4 GHz 实时射频抓包" : "Live 2.4 GHz Packet Sniffer"}</span>
                   </a>
 
@@ -247,7 +266,7 @@ export function MainNav({
                     <RefreshCw size={12.5} />
                     <span>{isZh ? "刷新全部分区与遥控状态" : "Refresh Zones & Remotes"}</span>
                   </button>
-                  <button type="button" onClick={() => fireHubAction("sync-hb")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-violet-700 dark:text-violet-300">
+                  <button type="button" onClick={() => fireHubAction("sync-hb")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-cyan-700 dark:text-cyan-300">
                     <RefreshCw size={12.5} />
                     <span>{isZh ? "推送配置至 HA / Homebridge" : "Sync Homebridge / HA Discovery"}</span>
                   </button>
@@ -291,7 +310,7 @@ export function MainNav({
               </div>
               <div className="flex flex-wrap gap-2 text-[11px] text-slate-600 dark:text-slate-300">
                 <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300/60 text-amber-800 dark:text-amber-200 font-bold">CCT (2700K–6500K)</span>
-                <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-300/60 text-rose-800 dark:text-rose-200 font-bold">RGB+Sat Color Aura</span>
+                <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-300/60 text-cyan-800 dark:text-cyan-200 font-bold">RGB+Sat Color Aura</span>
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300/60 text-slate-600 dark:text-slate-300 font-bold">Muted Slate = Powered OFF</span>
               </div>
             </div>
@@ -302,13 +321,71 @@ export function MainNav({
               <div className="flex flex-wrap gap-2 text-[11px]">
                 <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/50 text-amber-900 dark:text-amber-200 font-bold">★ Zone Master / RF Relay</span>
                 <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/50 text-sky-900 dark:text-sky-200 font-bold">📡 Physical RF Remote</span>
-                <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/50 text-indigo-900 dark:text-indigo-200 font-bold">◈ Printed Hardware Stencil</span>
-                <span className="px-2 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-400/50 text-fuchsia-900 dark:text-fuchsia-200 font-bold">⚡ Virtual Smart Panel</span>
+                <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-400/50 text-blue-900 dark:text-blue-200 font-bold">◈ Printed Hardware Stencil</span>
+                <span className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-400/50 text-teal-900 dark:text-teal-200 font-bold">⚡ Virtual Smart Panel</span>
               </div>
             </div>
           </div>
         )}
       </header>
+
+      {/* Mobile Sticky Bottom Thumb Rail (<768px) — Mobbin Google Home / Hue Pattern */}
+      <div
+        role="navigation"
+        aria-label={isZh ? "底部主导航" : "Primary mobile navigation"}
+        className="md:hidden fixed bottom-0 inset-x-0 z-[5000] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-2xl backdrop-saturate-150 bg-white/88 dark:bg-slate-950/90 border-t border-cyan-500/25 dark:border-cyan-400/20 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.18)]"
+      >
+        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+          <a
+            href="#/dashboard"
+            className={cn(
+              "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
+              isOverviewTab
+                ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                : "text-slate-600 dark:text-slate-300"
+            )}
+          >
+            <Lightbulb size={17} />
+            <span>{isZh ? "灯光" : "Lights"}</span>
+          </a>
+          <a
+            href="#/remotes?view=studio"
+            className={cn(
+              "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
+              isRemoteSetupTab
+                ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                : "text-slate-600 dark:text-slate-300"
+            )}
+          >
+            <Sliders size={17} />
+            <span>{isZh ? "遥控" : "Remotes"}</span>
+          </a>
+          <a
+            href="#/remotes?view=stencils"
+            className={cn(
+              "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
+              isStencilsTab
+                ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                : "text-slate-600 dark:text-slate-300"
+            )}
+          >
+            <Palette size={17} />
+            <span>{isZh ? "贴膜" : "Stencils"}</span>
+          </a>
+          <a
+            href="#/settings"
+            className={cn(
+              "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
+              isSettingsTab || isRfTab
+                ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                : "text-slate-600 dark:text-slate-300"
+            )}
+          >
+            <Settings size={17} />
+            <span>{isZh ? "配置" : "Setup"}</span>
+          </a>
+        </div>
+      </div>
     </>
   );
 }

@@ -3544,16 +3544,16 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       return {
         key: 'stencil_virt',
         sortRank: 6,
-        shortLabel: dtx('roleStencilVirt', { shell: baseShell }),
+        shortLabel: isZh ? "定制贴膜" : "Stencil",
         detailLabel: dtx('roleStencilVirtDetail', { shell: baseShell }),
         relationNote: dtx('relStencilVirt', { shell: baseShell, topic: r.topic_prefix }),
-        cardBg: 'bg-fuchsia-500/10 border-fuchsia-500/45 hover:bg-fuchsia-500/15',
-        cardSolidBg: 'bg-fuchsia-50 dark:bg-fuchsia-950 border-fuchsia-500/55',
-        cardSelBg: 'bg-fuchsia-500/22 border-fuchsia-500 ring-1 ring-fuchsia-500/40',
-        pillCls: 'bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45',
-        dotCls: 'bg-fuchsia-500',
-        headerBannerCls: 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-950 dark:text-fuchsia-100',
-        titleCls: 'text-fuchsia-950 dark:text-fuchsia-100',
+        cardBg: 'bg-cyan-500/10 border-cyan-500/45 hover:bg-cyan-500/15',
+        cardSolidBg: 'bg-white dark:bg-slate-900 border-cyan-500/55',
+        cardSelBg: 'bg-cyan-500/20 border-cyan-500 ring-1 ring-cyan-500/40',
+        pillCls: 'bg-cyan-500/18 text-cyan-950 dark:text-cyan-100 border border-cyan-500/45',
+        dotCls: 'bg-cyan-500',
+        headerBannerCls: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-950 dark:text-cyan-100',
+        titleCls: 'text-cyan-950 dark:text-cyan-100',
       };
     }
 
@@ -3564,13 +3564,13 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         shortLabel: dtx('rolePureVirt'),
         detailLabel: dtx('rolePureVirtDetail'),
         relationNote: dtx('relSmartHomeReady'),
-        cardBg: 'bg-violet-500/10 border-violet-500/45 hover:bg-violet-500/15',
-        cardSolidBg: 'bg-violet-50 dark:bg-violet-950 border-violet-500/55',
-        cardSelBg: 'bg-violet-500/22 border-violet-500 ring-1 ring-violet-500/40',
-        pillCls: 'bg-violet-500/20 text-violet-950 dark:text-violet-100 border border-violet-500/45',
-        dotCls: 'bg-violet-500',
-        headerBannerCls: 'bg-violet-500/10 border-violet-500/40 text-violet-950 dark:text-violet-100',
-        titleCls: 'text-violet-950 dark:text-violet-100',
+        cardBg: 'bg-sky-500/10 border-sky-500/45 hover:bg-sky-500/15',
+        cardSolidBg: 'bg-white dark:bg-slate-900 border-sky-500/55',
+        cardSelBg: 'bg-sky-500/20 border-sky-500 ring-1 ring-sky-500/40',
+        pillCls: 'bg-sky-500/18 text-sky-950 dark:text-sky-100 border border-sky-500/45',
+        dotCls: 'bg-sky-500',
+        headerBannerCls: 'bg-sky-500/10 border-sky-500/40 text-sky-950 dark:text-sky-100',
+        titleCls: 'text-sky-950 dark:text-sky-100',
       };
     }
 
@@ -4338,7 +4338,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-extrabold truncate">{titleStr}</span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${isRaw ? "bg-violet-500/30 text-violet-200" : "bg-fuchsia-500/30 text-fuchsia-200"}`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${isRaw ? "bg-violet-500/30 text-violet-200" : "bg-cyan-500/30 text-fuchsia-200"}`}>
                         {isRaw ? dtx("kioskStandardBadge") : dtx("kioskStencilBadge")}
                       </span>
                     </div>
@@ -4351,7 +4351,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             type="button"
                             onClick={() => syncRemoteWorkingMode(kRem.device_id, wm === "white" ? "color" : "white")}
                             className={`font-sans text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
-                              wm === "color" ? "bg-fuchsia-500/30 border-fuchsia-400/50 text-fuchsia-100" : "bg-amber-500/30 border-amber-400/50 text-amber-100"
+                              wm === "color" ? "bg-cyan-500/30 border-fuchsia-400/50 text-fuchsia-100" : "bg-amber-500/30 border-amber-400/50 text-amber-100"
                             }`}
                           >
                             {wm === "color" ? dtx("wmColorBadge") : dtx("wmWhiteBadge")}
@@ -4384,7 +4384,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   </div>
                 </div>
                 <div ref={kioskStageRef} style={{ touchAction: "none" }} className="flex-1 w-full flex items-center justify-center min-h-0 py-2" />
-                <div ref={kioskReadoutElRef} className={`w-full max-w-md rounded-xl border px-3 py-2 text-center text-xs font-mono ${(kRem && remoteWorkModeMap[kRem.device_id] === "color" && hasSharedCctSatSlider(kRem)) ? "border-fuchsia-500/60 bg-fuchsia-950/70 text-fuchsia-100" : "border-slate-800 bg-slate-950/85 text-slate-200"}`}>
+                <div ref={kioskReadoutElRef} className={`w-full max-w-md rounded-xl border px-3 py-2 text-center text-xs font-mono ${(kRem && remoteWorkModeMap[kRem.device_id] === "color" && hasSharedCctSatSlider(kRem)) ? "border-cyan-500/60 bg-fuchsia-950/70 text-fuchsia-100" : "border-slate-800 bg-slate-950/85 text-slate-200"}`}>
                   {dtx("kioskReady")}
                 </div>
               </>
@@ -4452,7 +4452,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 border border-emerald-500/45"><span className="h-2 w-2 rounded-full bg-emerald-500" />{dtx("kmPhysRelay")}</span>
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-indigo-500/20 text-indigo-950 dark:text-indigo-100 border border-indigo-500/45"><span className="h-2 w-2 rounded-full bg-indigo-500" />{dtx("kmStencilPhys")}</span>
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-sky-500/20 text-sky-950 dark:text-sky-100 border border-sky-500/45"><span className="h-2 w-2 rounded-full bg-sky-500" />{dtx("kmPhysMqtt")}</span>
-              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border border-fuchsia-500/45"><span className="h-2 w-2 rounded-full bg-fuchsia-500" />{dtx("kmStencilVirt")}</span>
+              <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-cyan-500/20 text-fuchsia-950 dark:text-fuchsia-100 border border-cyan-500/45"><span className="h-2 w-2 rounded-full bg-cyan-500" />{dtx("kmStencilVirt")}</span>
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-violet-500/20 text-violet-950 dark:text-violet-100 border border-violet-500/45"><span className="h-2 w-2 rounded-full bg-violet-500" />{dtx("kmPureVirt")}</span>
               <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold bg-amber-500/20 text-teal-950 dark:text-teal-100 border border-amber-500/45"><span className="h-2 w-2 rounded-full bg-amber-500" />{dtx("kmHybrid")}</span>
             </>
@@ -4499,7 +4499,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           data-remote-dashboard-grid="1"
           className={`grid gap-2.5 items-stretch ${
             areaFilteredRemotes.length <= 4
-              ? "grid-cols-1 md:grid-cols-2"
+              ? "grid-cols-1 xl:grid-cols-2"
               : areaFilteredRemotes.length <= 6
               ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
               : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
@@ -4572,7 +4572,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                       onClick={() => setQrPopover({ devId: r.device_id, surface: activeSurfaceForQr })}
                       className={`text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
                         activeSurfaceForQr === "stencil"
-                          ? "bg-fuchsia-500/15 border-fuchsia-500/40 text-fuchsia-950 dark:text-fuchsia-100"
+                          ? "bg-cyan-500/15 border-cyan-500/40 text-fuchsia-950 dark:text-fuchsia-100"
                           : "bg-violet-500/20 border-violet-500/45 text-violet-950 dark:text-violet-100"
                       }`}
                       title={activeSurfaceForQr === "stencil" ? dtx("spotQrStencilTitle") : dtx("spotQrRawTitle", { shell: baseShellName })}
@@ -4612,7 +4612,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
                             className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
                               wm === "color"
-                                ? "bg-fuchsia-500/20 border-fuchsia-500/50 text-fuchsia-950 dark:text-fuchsia-100"
+                                ? "bg-cyan-500/20 border-cyan-500/50 text-fuchsia-950 dark:text-fuchsia-100"
                                 : "bg-amber-500/20 border-amber-500/50 text-teal-950 dark:text-teal-100"
                             }`}
                           >
@@ -4634,14 +4634,14 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           tabIndex={0}
                           onClick={(e) => { e.stopPropagation(); setTilePeelMap((p) => ({ ...p, [r.device_id]: 0 })); }}
                           title={isZh ? "点击盖回定制贴膜" : "Click corner to restore stencil overlay"}
-                          className="absolute top-0 right-0 px-1.5 py-0.5 z-20 cursor-pointer rounded-bl-md bg-fuchsia-600 text-white text-[9px] font-extrabold shadow"
+                          className="absolute top-0 right-0 px-1.5 py-0.5 z-20 cursor-pointer rounded-bl-md bg-cyan-700 text-white text-[9px] font-extrabold shadow"
                         >
                           ↩ {isZh ? "盖回" : "Stencil"}
                         </div>
                       </div>
                       <div className="flex-1 min-w-0 min-h-[132px] sm:h-[132px] flex flex-col justify-between gap-1.5 sm:gap-0">
                         <div onClick={() => setInspectedId(r.device_id)} className="cursor-pointer group">
-                          <div className="text-sm font-bold leading-snug truncate text-violet-950 dark:text-violet-100 group-hover:underline">
+                          <div className="text-sm font-bold leading-snug truncate text-cyan-950 dark:text-cyan-100 group-hover:underline">
                             {linkedPartnerTile ? linkedPartnerTile.name : dtx("underVirtTitle", { shell: baseShellName })}
                           </div>
                           <div className="text-[11px] text-muted-foreground font-mono truncate">
@@ -4672,15 +4672,15 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     </div>
                   </div>
 
-                  {/* LAYER 2 (TOP): Pink / Indigo Stencil Tile */}
+                  {/* LAYER 2 (TOP): Glacier Teal-Cerulean Stencil Tile */}
                   <div
                     style={{ clipPath: computeTilePeelClip(peelPct) }}
                     className={`absolute inset-0 z-10 rounded-xl border-2 p-2.5 flex flex-col justify-between transition-[clip-path] duration-100 ${role.cardSolidBg}`}
                   >
-                    <div className="flex items-center justify-between gap-1 pr-[196px]">
-                      <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold truncate ${role.pillCls}`}>
+                    <div className="flex items-center justify-between gap-1 pr-[156px]">
+                      <span title={role.detailLabel} className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold whitespace-nowrap shrink-0 ${role.pillCls}`}>
                         <span className={`h-2 w-2 rounded-full shrink-0 ${role.dotCls}`} />
-                        <span className="truncate">{role.shortLabel}</span>
+                        <span>{role.shortLabel}</span>
                       </span>
                     </div>
 
@@ -4745,7 +4745,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                     <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
                       <div className={`flex-1 min-w-0 rounded px-2 py-1 text-[10px] font-mono font-semibold truncate border ${
-                        stencilMsg ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/45" : "bg-background/85 text-muted-foreground border-border/60"
+                        stencilMsg ? "bg-cyan-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-cyan-500/45" : "bg-background/85 text-muted-foreground border-border/60"
                       }`} title={stencilMsg || dtx("stencilSurfaceIdle")}>
                         {stencilMsg || dtx("stencilSurfaceIdle")}
                       </div>
@@ -4810,7 +4810,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer transition ${
                             wm === "color"
-                              ? "bg-gradient-to-r from-rose-500/20 via-fuchsia-500/20 to-indigo-500/20 border-fuchsia-500/50 text-fuchsia-950 dark:text-fuchsia-100"
+                              ? "bg-gradient-to-r from-rose-500/20 via-fuchsia-500/20 to-indigo-500/20 border-cyan-500/50 text-fuchsia-950 dark:text-fuchsia-100"
                               : "bg-amber-500/20 border-amber-500/50 text-teal-950 dark:text-teal-100"
                           }`}
                         >
@@ -4962,7 +4962,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                 <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-border/60">
                   <div className={`flex-1 min-w-0 rounded px-2 py-1 text-[10px] font-mono font-semibold truncate border ${
-                    rawMsg ? (act?.isRf ? "bg-green-500/20 text-green-950 dark:text-green-100 border-green-500/45" : ((remoteWorkModeMap[r.device_id] === "color" && hasSharedCctSatSlider(r)) ? "bg-fuchsia-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-fuchsia-500/50" : "bg-amber-500/20 text-teal-950 dark:text-teal-100 border-amber-500/45")) : "bg-background/80 text-muted-foreground border-border/60"
+                    rawMsg ? (act?.isRf ? "bg-green-500/20 text-green-950 dark:text-green-100 border-green-500/45" : ((remoteWorkModeMap[r.device_id] === "color" && hasSharedCctSatSlider(r)) ? "bg-cyan-500/20 text-fuchsia-950 dark:text-fuchsia-100 border-cyan-500/50" : "bg-amber-500/20 text-teal-950 dark:text-teal-100 border-amber-500/45")) : "bg-background/80 text-muted-foreground border-border/60"
                   }`} title={rawMsg || role.relationNote}>
                     {rawMsg || role.relationNote}
                   </div>
@@ -4974,7 +4974,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           onClick={() => openExternalSmartHomeStudio(r, undefined, "hb")}
                           className="rounded border border-violet-500/50 bg-violet-500/15 hover:bg-violet-500/25 text-violet-950 dark:text-violet-100 px-2 py-1 text-[10px] font-extrabold cursor-pointer"
                         >
-                          {isZh ? "↗ 🟣 HB 工坊" : "↗ 🟣 HB Studio"}
+                          {isZh ? "↗ 💙 HB 工坊" : "↗ 💙 HB Studio"}
                         </button>
                       )}
                       {activeHaStudioUrl && (
@@ -5639,7 +5639,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <button
                     type="button"
                     onClick={() => setQrPopover({ devId: qRem.device_id, surface: "stencil" })}
-                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "stencil" ? "bg-fuchsia-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "stencil" ? "bg-cyan-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {dtx("kioskStencilBadge")}
                   </button>
@@ -5714,7 +5714,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           title={wm === "white" ? dtx("wmWhiteTip") : dtx("wmColorTip")}
                           className={`text-[11px] font-bold px-2 py-0.5 rounded border cursor-pointer ${
                             wm === "color"
-                              ? "bg-fuchsia-500/25 border-fuchsia-500/55 text-fuchsia-950 dark:text-fuchsia-100"
+                              ? "bg-cyan-500/25 border-cyan-500/55 text-fuchsia-950 dark:text-fuchsia-100"
                               : "bg-amber-500/25 border-amber-500/55 text-teal-950 dark:text-teal-100"
                           }`}
                         >
@@ -5741,12 +5741,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <div className="rounded-xl border bg-background p-3 space-y-2">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{dtx("spotDualInterp")}</div>
                     {spIsStencil && (
-                      <div className="rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/10 px-2.5 py-1.5">
+                      <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5">
                         <div className="text-[10px] font-bold text-fuchsia-950 dark:text-fuchsia-200">{dtx("spotStencilBox")}</div>
                         <div className="text-xs font-mono font-semibold truncate">{spStencilMsg || dtx("spotNoPressYet")}</div>
                       </div>
                     )}
-                    <div className={`rounded-lg border px-2.5 py-1.5 ${(remoteWorkModeMap[inspectedRemote.device_id] === "color" && hasSharedCctSatSlider(inspectedRemote)) ? "border-fuchsia-500/50 bg-fuchsia-500/15" : hasSharedCctSatSlider(inspectedRemote) ? "border-amber-500/45 bg-amber-500/12" : "border-violet-500/40 bg-violet-500/10"}`}>
+                    <div className={`rounded-lg border px-2.5 py-1.5 ${(remoteWorkModeMap[inspectedRemote.device_id] === "color" && hasSharedCctSatSlider(inspectedRemote)) ? "border-cyan-500/50 bg-cyan-500/15" : hasSharedCctSatSlider(inspectedRemote) ? "border-amber-500/45 bg-amber-500/12" : "border-violet-500/40 bg-violet-500/10"}`}>
                       <div className={`text-[10px] font-bold ${(remoteWorkModeMap[inspectedRemote.device_id] === "color" && hasSharedCctSatSlider(inspectedRemote)) ? "text-fuchsia-950 dark:text-fuchsia-200" : hasSharedCctSatSlider(inspectedRemote) ? "text-amber-950 dark:text-amber-200" : "text-violet-950 dark:text-violet-200"}`}>{dtx("spotRawBox")}</div>
                       <div className="text-xs font-mono font-semibold truncate">{spRawMsg || dtx("spotNoPressYet")}</div>
                     </div>
@@ -5763,7 +5763,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             <button
                               type="button"
                               onClick={() => { setTilePeelMap((p) => ({ ...p, [inspectedRemote.device_id]: 0 })); spotlightCtrlRef.current?.setPeel?.(0); }}
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${spQrSurface === "stencil" ? "bg-fuchsia-600 text-white" : "text-muted-foreground"}`}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${spQrSurface === "stencil" ? "bg-cyan-700 text-white" : "text-muted-foreground"}`}
                             >
                               {dtx("kioskStencilBadge")}
                             </button>
@@ -5900,8 +5900,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   onClick={() => setStencilTabFilter("wip")}
                   className={`min-h-[34px] inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition border ${
                     stencilTabFilter === "wip"
-                      ? "backdrop-blur-sm bg-indigo-500/18 text-indigo-900 dark:text-indigo-100 border-indigo-500/50 shadow-2xs shadow-2xs"
-                      : "bg-white/75 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
+                      ? "backdrop-blur-md bg-cyan-500/18 text-cyan-950 dark:text-cyan-100 border-cyan-600/55 dark:border-cyan-400/50 shadow-2xs"
+                      : "bg-white/75 dark:bg-slate-900/75 border-slate-200 dark:border-slate-700/70 text-slate-700 dark:text-slate-200"
                   }`}
                 >
                   ✏️ {isZh ? (String(navigator.language||"").toLowerCase().includes("hant") ? `設計草稿 (${wipTotal})` : `设计草稿 (${wipTotal})`) : `Draft Stencils (${wipTotal})`}
@@ -5922,8 +5922,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   onClick={() => setStencilTabFilter("all")}
                   className={`min-h-[34px] inline-flex items-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition border ${
                     stencilTabFilter === "all"
-                      ? "backdrop-blur-sm bg-slate-500/14 text-slate-800 dark:text-slate-100 border border-slate-400/40 dark:bg-white dark:text-slate-950"
-                      : "bg-white/60 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-muted-foreground"
+                      ? "backdrop-blur-md bg-slate-500/14 text-slate-800 dark:bg-slate-800/80 dark:text-cyan-100 border-slate-400/40 dark:border-cyan-400/40"
+                      : "bg-white/60 dark:bg-slate-900/75 border-slate-200 dark:border-slate-700/70 text-muted-foreground"
                   }`}
                 >
                   {isZh ? `全部 (${categorized.length})` : `All (${categorized.length})`}
@@ -5932,7 +5932,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
               {/* 4-Way Tile Color Key */}
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
-                <span className="px-2 py-0.5 rounded-md border border-dashed border-indigo-500 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200" title={isZh ? "仅在虚拟空间测试，待核验上线" : "Virtual sandbox testing; complete 3/3 checklist to activate"}>
+                <span className="px-2 py-0.5 rounded-md border border-dashed border-cyan-600/80 dark:border-cyan-400/70 bg-cyan-500/12 text-cyan-950 dark:text-cyan-200" title={isZh ? "仅在虚拟空间测试，待核验上线" : "Virtual sandbox testing; complete 3/3 checklist to activate"}>
                   💡 {isZh ? "灯光贴膜草稿" : "Lighting Drafts"} ({wipLCount})
                 </span>
                 <span className="px-2 py-0.5 rounded-md border-2 border-teal-600 bg-teal-500/15 text-teal-900 dark:text-teal-100" title={isZh ? "已通过核验，2.4GHz 实时控灯，只读保护" : "Pre-flight validated, driving live 2.4GHz lights, read-only protected"}>
@@ -5940,10 +5940,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 </span>
                 {hasActiveShPlugin && (
                   <>
-                    <span className="px-2 py-0.5 rounded-md border border-dashed border-violet-500 bg-violet-500/10 text-violet-800 dark:text-violet-200">
+                    <span className="px-2 py-0.5 rounded-md border border-dashed border-blue-500 bg-blue-500/12 text-blue-900 dark:text-blue-200">
                       🏠 {isZh ? "智能家居草稿 (HB/HA)" : "Smart Home Drafts"} ({wipShCount})
                     </span>
-                    <span className="px-2 py-0.5 rounded-md border-2 border-violet-600 bg-violet-600/15 text-violet-950 dark:text-violet-100">
+                    <span className="px-2 py-0.5 rounded-md border-2 border-blue-600 bg-blue-600/15 text-blue-950 dark:text-blue-100">
                       🏠 {isZh ? "在用智能家居贴膜" : "Live Smart Home"} ({actShCount})
                     </span>
                   </>
@@ -6023,27 +6023,27 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 const tileCls = isSh
                   ? (shPlat === "ha"
                       ? (shIsWip
-                          ? "border-2 border-dashed border-sky-400/80 bg-gradient-to-b from-sky-50/70 to-white dark:from-sky-950/25 dark:to-slate-900"
-                          : "border-2 border-sky-600/75 bg-gradient-to-b from-sky-500/[0.08] to-white dark:from-sky-950/35 dark:to-slate-900")
+                          ? "border-2 border-dashed border-sky-400/80 bg-gradient-to-b from-sky-50/70 to-white/85 dark:from-sky-950/30 dark:to-slate-900/75 backdrop-blur-md"
+                          : "border-2 border-sky-600/75 bg-gradient-to-b from-sky-500/[0.08] to-white/85 dark:from-sky-950/35 dark:to-slate-900/75 backdrop-blur-md")
                       : (shIsWip
-                          ? "border-2 border-dashed border-violet-400/80 bg-gradient-to-b from-violet-50/70 to-white dark:from-violet-950/25 dark:to-slate-900"
-                          : "border-2 border-violet-600/75 bg-gradient-to-b from-violet-500/[0.08] to-white dark:from-violet-950/35 dark:to-slate-900"))
+                          ? "border-2 border-dashed border-blue-400/80 bg-gradient-to-b from-blue-50/70 to-white/85 dark:from-blue-950/30 dark:to-slate-900/75 backdrop-blur-md"
+                          : "border-2 border-blue-600/75 bg-gradient-to-b from-blue-500/[0.08] to-white/85 dark:from-blue-950/35 dark:to-slate-900/75 backdrop-blur-md"))
                   : isReadOnlyActive
-                  ? "border-2 border-teal-600/75 bg-gradient-to-b from-teal-500/[0.07] to-white dark:from-teal-950/30 dark:to-slate-900"
-                  : "border-2 border-dashed border-indigo-500/75 bg-gradient-to-b from-indigo-500/[0.07] to-white dark:from-indigo-950/30 dark:to-slate-900";
+                  ? "border-2 border-teal-600/75 bg-gradient-to-b from-teal-500/[0.08] to-white/85 dark:from-teal-950/35 dark:to-slate-900/75 backdrop-blur-md"
+                  : "border-2 border-dashed border-cyan-600/75 dark:border-cyan-400/65 bg-gradient-to-b from-cyan-500/[0.08] to-white/85 dark:from-cyan-950/35 dark:to-slate-900/75 backdrop-blur-md";
 
                 const badgeCls = isSh
                   ? (shPlat === "ha"
                       ? "bg-sky-500/15 text-sky-900 dark:text-sky-200 border-sky-500/45"
-                      : "bg-violet-500/15 text-violet-900 dark:text-violet-200 border-violet-500/45")
+                      : "bg-blue-500/15 text-blue-900 dark:text-blue-200 border-blue-500/45")
                   : isReadOnlyActive
-                  ? "backdrop-blur-sm bg-teal-500/18 text-teal-900 dark:text-teal-100 border-teal-500/50 shadow-2xs"
-                  : "bg-indigo-600/15 text-indigo-900 dark:text-indigo-200 border-indigo-500/45";
+                  ? "backdrop-blur-md bg-teal-500/18 text-teal-900 dark:text-teal-100 border-teal-500/50 shadow-2xs"
+                  : "backdrop-blur-md bg-cyan-500/16 text-cyan-950 dark:bg-cyan-500/20 dark:text-cyan-200 border-cyan-600/50 dark:border-cyan-400/50 shadow-2xs";
 
                 const badgeText = isSh
                   ? (shPlat === "ha"
-                      ? (shIsWip ? tr3("🩵 HA Smart Draft", "�� HA 智能草稿", "🩵 HA 智慧草稿") : tr3("🩵 Home Assistant", "🩵 HA 在用贴膜", "🩵 HA 在用貼膜"))
-                      : (shIsWip ? tr3("🟣 HB Smart Draft", "🟣 HB 智能草稿", "🟣 HB 智慧草稿") : tr3("🟣 Homebridge", "🟣 HB 在用贴膜", "🟣 HB 在用貼膜")))
+                      ? (shIsWip ? tr3("🩵 HA Smart Draft", "🩵 HA 智能草稿", "🩵 HA 智慧草稿") : tr3("🩵 Home Assistant", "🩵 HA 在用贴膜", "🩵 HA 在用貼膜"))
+                      : (shIsWip ? tr3("💙 HB Smart Draft", "💙 HB 智能草稿", "💙 HB 智慧草稿") : tr3("🟣 Homebridge", "💙 HB 在用贴膜", "💙 HB 在用貼膜")))
                   : isReadOnlyActive
                   ? tr3("✅ Live Lighting", "✅ 实时控灯已锁定", "✅ 即時控燈已鎖定")
                   : tr3(`💡 Lighting Draft (${readiness.done}/3)`, `💡 灯光草稿 (${readiness.done}/3)`, `💡 燈光草稿 (${readiness.done}/3)`);
@@ -6061,7 +6061,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 return (
                   <div key={rem.device_id} className={`rounded-2xl p-3 flex flex-col justify-between gap-2.5 shadow-xs transition ${tileCls}`}>
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="px-2 py-0.5 rounded backdrop-blur-sm bg-slate-500/14 text-slate-800 dark:text-slate-100 border border-slate-400/40 dark:bg-white dark:text-slate-950 font-mono text-[10px] font-extrabold">
+                      <span className="lg-pill px-2.5 py-0.5 rounded-full backdrop-blur-md bg-white/75 text-slate-800 border border-white/85 dark:bg-slate-800/75 dark:text-cyan-100 dark:border-cyan-300/30 font-mono text-[10px] font-extrabold">
                         {tr3(`Shell: ${cleanShell}`, `底座: ${cleanShell}`, `底座: ${cleanShell}`)}
                       </span>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}`}>
@@ -6083,12 +6083,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           <button
                             type="button"
                             onClick={() => setTilePeelMap((p) => ({ ...p, [rem.device_id]: cardPeel >= 45 ? 0 : 62 }))}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border cursor-pointer transition ${
+                            className={`lg-pill px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border cursor-pointer transition ${
                               cardPeel > 0
-                                ? "bg-sky-600 text-white border-sky-500"
+                                ? "bg-cyan-600 text-white border-cyan-400"
                                 : cardGlow
-                                ? "bg-slate-900/90 text-teal-200 border-teal-500/40 hover:bg-slate-800"
-                                : "bg-white/90 text-slate-800 border-slate-300 hover:bg-slate-50"
+                                ? "backdrop-blur-md bg-slate-900/85 text-teal-200 border-teal-400/45 hover:bg-slate-800"
+                                : "backdrop-blur-md bg-white/80 text-slate-800 border-white/85 hover:bg-white dark:bg-slate-800/75 dark:text-cyan-100 dark:border-cyan-300/30 dark:hover:bg-slate-700/80"
                             }`}
                             title={tr3("Peel back custom stencil to inspect bare factory hardware underneath", "揭开定制贴膜透视底层原厂面板", "揭開自訂貼膜透視底層原廠面板")}
                           >
@@ -6108,10 +6108,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         <button
                           type="button"
                           onClick={() => setTilePeelMap((p) => ({ ...p, [glowKey]: cardGlow ? 0 : 1 }))}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border cursor-pointer transition ${
+                          className={`lg-pill px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border cursor-pointer transition ${
                             cardGlow
                               ? "bg-teal-500 text-slate-950 border-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.6)]"
-                              : "bg-white/90 text-slate-800 border-slate-300 hover:bg-slate-50"
+                              : "backdrop-blur-md bg-white/80 text-slate-800 border-white/85 hover:bg-white dark:bg-slate-800/75 dark:text-cyan-100 dark:border-cyan-300/30 dark:hover:bg-slate-700/80"
                           }`}
                           title={tr3("Preview Strontium-Aluminate glow-in-the-dark cutouts", "预览夜光镂空暗室发光效果", "預覽夜光鏤空暗室發光效果")}
                         >
@@ -6151,12 +6151,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                       {/* At-a-glance Status / Readiness Strip */}
                       {!isSh && !isReadOnlyActive && (
-                        <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/[0.07] px-2 py-1.5 space-y-1">
+                        <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/[0.08] px-2 py-1.5 space-y-1">
                           <div className="flex items-center justify-between text-[10px] font-bold">
-                            <span className="text-indigo-900 dark:text-indigo-200">
+                            <span className="text-cyan-950 dark:text-cyan-200">
                               {tr3(`Setup ${readiness.done}/3`, `配置进度 ${readiness.done}/3`, `設定進度 ${readiness.done}/3`)}
                             </span>
-                            <span className="text-indigo-700 dark:text-indigo-300 truncate ml-1">{readiness.nextTodo}</span>
+                            <span className="text-cyan-800 dark:text-cyan-300 truncate ml-1">{readiness.nextTodo}</span>
                           </div>
                           <div className="flex items-center gap-1 text-[9.5px] font-semibold">
                             <span className={`px-1.5 py-0.2 rounded ${readiness.hwOk ? "bg-emerald-500/20 text-emerald-900 dark:text-emerald-200" : "bg-slate-200 dark:bg-slate-800 text-slate-600"}`}>
@@ -6193,10 +6193,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 text-[11px] font-extrabold border-violet-500/50 bg-violet-500/15 hover:bg-violet-500/25 text-violet-950 dark:text-violet-100"
+                              className="h-7 text-[11px] font-extrabold border-blue-500/50 bg-blue-500/15 hover:bg-blue-500/25 text-blue-950 dark:text-blue-100"
                               onClick={() => openExternalSmartHomeStudio(rem, cleanShell, "hb")}
                             >
-                              {tr3("↗ 🟣 Smart Home Overlay", "↗ 🟣 智能家居贴膜", "↗ 🟣 前往 Homebridge 工坊編輯")}
+                              {tr3("↗ 💙 Smart Home Overlay", "↗ 💙 智能家居贴膜", "↗ 💙 前往 Homebridge 工坊編輯")}
                             </Button>
                           )}
                           {!isVirtualShowcaseRemote(rem) && (
@@ -6226,7 +6226,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[11px] font-bold border-indigo-500/50 text-indigo-800 dark:text-indigo-200"
+                            className="h-7 text-[11px] font-bold border-cyan-500/50 text-cyan-900 dark:text-cyan-200"
                             onClick={() => setRemoteLifecycle(rem, "wip")}
                           >
                             {isZh ? "🔓 转为 WIP 编辑" : "🔓 Edit in WIP"}
@@ -6248,7 +6248,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         <div className="grid grid-cols-2 gap-1.5">
                           <Button
                             size="sm"
-                            className="h-7 text-[11px] font-extrabold backdrop-blur-sm bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-900 dark:text-indigo-100 border border-indigo-500/45 shadow-2xs"
+                            className="h-7 text-[11px] font-extrabold backdrop-blur-md bg-cyan-500/16 hover:bg-cyan-500/26 text-cyan-950 dark:text-cyan-100 border border-cyan-500/50 shadow-2xs"
                             onClick={() => {
                               setSelectedId(rem.device_id);
                               setStudioReadOnlyUnlock(true);
@@ -6274,7 +6274,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                   className={`${activeHaStudioUrl ? "" : "col-span-2"} h-7 text-[10.5px] font-extrabold border-violet-500/50 text-violet-800 dark:text-violet-200 hover:bg-violet-500/15`}
                                   onClick={() => promoteRemoteToSmartHome(rem, "hb")}
                                 >
-                                  {isZh ? "↗ 移交 🟣 HB" : "↗ Promote 🟣 HB"}
+                                  {isZh ? "↗ 移交 💙 HB" : "↗ Promote 💙 HB"}
                                 </Button>
                               )}
                               {activeHaStudioUrl && (
@@ -9036,7 +9036,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           type="button"
                           onClick={() => setWizStencilFilter(fk as any)}
                           className={`px-2.5 py-0.5 rounded-lg font-bold cursor-pointer ${
-                            wizStencilFilter === fk ? "bg-fuchsia-600 text-white" : "text-muted-foreground hover:text-foreground"
+                            wizStencilFilter === fk ? "bg-cyan-700 text-white" : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           {fl}
@@ -9084,7 +9084,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         : st.status === "sample_light"
                         ? "bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/40"
                         : st.status === "sample_smart"
-                        ? "bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-200 border-fuchsia-500/40"
+                        ? "bg-cyan-500/15 text-fuchsia-800 dark:text-fuchsia-200 border-cyan-500/40"
                         : "bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700";
 
                     return (
@@ -9107,7 +9107,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         }}
                         className={`shrink-0 w-[225px] sm:w-[245px] rounded-2xl border-2 p-3 flex flex-col justify-between transition-all cursor-pointer ${
                           isSelected
-                            ? "border-fuchsia-600 bg-fuchsia-500/[0.06] shadow-md ring-2 ring-fuchsia-500/30"
+                            ? "border-fuchsia-600 bg-cyan-500/[0.06] shadow-md ring-2 ring-fuchsia-500/30"
                             : "border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400"
                         }`}
                       >
@@ -9181,7 +9181,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                                     setSelectedChildStencil(chosen);
                                     saveRemoteConfig(true, chosen, "wip");
                                   }}
-                                  className="w-full h-7 rounded-lg border border-fuchsia-500/50 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-800 dark:text-fuchsia-200 text-[11px] font-extrabold cursor-pointer transition"
+                                  className="w-full h-7 rounded-lg border border-cyan-500/50 bg-cyan-500/10 hover:bg-cyan-500/20 text-fuchsia-800 dark:text-fuchsia-200 text-[11px] font-extrabold cursor-pointer transition"
                                 >
                                   💡 {isZh ? "在灯光工坊定制 (WIP)" : "Customize Lighting"}
                                 </button>
@@ -9205,9 +9205,9 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         setSelectedChildStencil(null);
                         saveRemoteConfig(true, null, "wip");
                       }}
-                      className="shrink-0 w-[210px] sm:w-[225px] rounded-2xl border-2 border-dashed border-fuchsia-400/70 dark:border-fuchsia-500/50 bg-fuchsia-500/[0.03] hover:bg-fuchsia-500/[0.09] p-4 flex flex-col items-center justify-center gap-2.5 text-center cursor-pointer transition group"
+                      className="shrink-0 w-[210px] sm:w-[225px] rounded-2xl border-2 border-dashed border-fuchsia-400/70 dark:border-cyan-500/50 bg-cyan-500/[0.03] hover:bg-cyan-500/[0.09] p-4 flex flex-col items-center justify-center gap-2.5 text-center cursor-pointer transition group"
                     >
-                      <div className="w-14 h-14 rounded-2xl bg-fuchsia-600/15 border border-fuchsia-500/40 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center text-3xl font-light group-hover:scale-105 transition">
+                      <div className="w-14 h-14 rounded-2xl bg-fuchsia-600/15 border border-cyan-500/40 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center text-3xl font-light group-hover:scale-105 transition">
                         +
                       </div>
                       <div className="text-xs font-extrabold text-fuchsia-950 dark:text-fuchsia-100">

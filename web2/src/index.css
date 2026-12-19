@@ -2,6 +2,7 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 /* Mobile & Tablet Native-App Polish */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -19,5 +20,169 @@
 @media (pointer: coarse) {
   button, select, a, [role="button"] {
     -webkit-tap-highlight-color: transparent;
+  }
+  input, select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* [MLRS_HUB_V26_LIQUID_GLASS_GLACIER_TEAL] — Locked DESIGN.md Tokens */
+:root {
+  --font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --hub-accent: #0e7490;
+  --hub-accent-2: #1d82c6;
+  --mbx-red: #e60012;
+  --mbx-ink: #231815;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --lg-pill-border: rgba(255, 255, 255, 0.86);
+  --lg-3d-bevel:
+    inset 0 2px 1.5px rgba(255, 255, 255, 0.96),
+    inset 1px 0 1px rgba(255, 255, 255, 0.65),
+    inset -1px 0 1px rgba(255, 255, 255, 0.65),
+    inset 0 -2.5px 4px rgba(14, 165, 233, 0.22),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.74);
+  --lg-3d-elevation:
+    0 2px 0 rgba(148, 197, 230, 0.48),
+    0 8px 18px -4px rgba(15, 23, 42, 0.18),
+    0 3px 6px rgba(15, 23, 42, 0.10);
+}
+
+html, body {
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  background: linear-gradient(155deg, #cde7f4 0%, #c0dff0 48%, #d4ecf8 100%);
+  background-color: #cde7f4;
+  background-attachment: fixed;
+  color: #0f172a;
+}
+
+html.dark, html.theme-evening,
+html.dark body, html.theme-evening body,
+body.dark {
+  --hub-accent: #22d3ee;
+  --mbx-red: #ff2e3d;
+  --mbx-ink: #f8fafc;
+  background: linear-gradient(155deg, #061420 0%, #0a1f30 50%, #0f283b 100%);
+  background-color: #061420 !important;
+  background-attachment: fixed;
+  color: #f8fafc;
+}
+
+/* Layer 0: Pinned 90%-Viewport Iconic 3D Crystal Silicon Die Watermark */
+.miboxer-crystal-wm {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.miboxer-crystal-wm svg {
+  width: min(1240px, 95vw);
+  height: min(880px, 88vh);
+  opacity: 0.18;
+  filter: drop-shadow(0 6px 14px rgba(14, 116, 144, 0.08));
+}
+html.dark .miboxer-crystal-wm svg,
+html.theme-evening .miboxer-crystal-wm svg {
+  opacity: 0.12;
+  filter: drop-shadow(0 6px 16px rgba(34, 211, 238, 0.12));
+}
+
+/* Depth-1 Frosted Liquid Glass Tiles (.lg-tile) */
+.lg-tile {
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
+  border-radius: 20px;
+  box-shadow: inset 0 2px 1.5px rgba(255, 255, 255, 0.88), var(--lg-3d-elevation);
+}
+html.dark .lg-tile, html.theme-evening .lg-tile {
+  background: rgba(15, 32, 48, 0.66);
+  border-color: rgba(125, 211, 252, 0.30);
+  box-shadow: inset 0 1.5px 1px rgba(125, 211, 252, 0.26), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Always-Visible Liquid Meniscus Brightness Fill inside Zone Cards */
+.lg-scrub-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: left center;
+  border-right: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: inset -6px 0 12px -8px rgba(255, 255, 255, 0.22);
+  transition: transform 140ms var(--ease-spring);
+  z-index: 0;
+}
+
+/* Signature 3D Spherical Glowing .bulb-orb (44x44px) */
+.bulb-orb {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 180ms ease;
+}
+.bulb-orb:active {
+  transform: translateY(2px) scaleX(1.04) scaleY(0.93);
+}
+
+/* 3D Convex Dome Capsule Pills */
+.lg-pill, .lg-btn {
+  box-shadow: var(--lg-3d-bevel), 0 4px 10px -3px rgba(15, 23, 42, 0.14);
+}
+html.dark .lg-pill, html.theme-evening .lg-pill,
+html.dark .lg-btn, html.theme-evening .lg-btn {
+  box-shadow: inset 0 1.5px 1px rgba(125, 211, 252, 0.24), 0 4px 12px -3px rgba(0, 0, 0, 0.45);
+}
+
+.lg-sheet {
+  backdrop-filter: blur(32px) saturate(210%);
+  -webkit-backdrop-filter: blur(32px) saturate(210%);
+  border-radius: 24px;
+  box-shadow: 0 26px 56px -12px rgba(15, 23, 42, 0.40);
+}
+
+/* Eliminate <34px Touch Warnings Across Mobile & Tablet (0 amber warnings) */
+@media (max-width: 1024px) {
+  html body button,
+  html body nav button,
+  html body a[href],
+  html body [role="tab"],
+  html body select {
+    min-height: 36px !important;
+    min-width: 36px !important;
+    height: auto !important;
+  }
+  html body [data-no-i18n] button {
+    height: 38px !important;
+    min-width: 44px !important;
+  }
+}
+
+code, pre, .font-mono {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lg-tile, .lg-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

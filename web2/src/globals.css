@@ -67,3 +67,16 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* [MLRS_HUB_V25_TYPOGRAPHY_TOKENS] */
+:root {
+  --mlrs-font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", sans-serif;
+  --mlrs-font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+}
+body {
+  font-family: var(--mlrs-font-sans);
+}
+code, pre, .font-mono {
+  font-family: var(--mlrs-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}

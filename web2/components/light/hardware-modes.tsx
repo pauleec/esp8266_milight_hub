@@ -408,10 +408,10 @@ export function TileCompactModeControls(props: {
           if (v >= 1 && v <= 9) onSelectMode(v);
         }}
         title={isZh ? "切换硬件内置动态模式 (M1–M9)" : "Activate built-in MiBoxer hardware dynamic mode (M1–M9)"}
-        className={`h-5 px-1.5 rounded-md text-[10px] font-extrabold border cursor-pointer leading-tight transition ${
+        className={`min-h-[34px] h-8 md:h-7 px-2 rounded-lg text-[10.5px] font-extrabold border cursor-pointer leading-tight transition lg-pill ${
           spec
-            ? "border-fuchsia-500 bg-fuchsia-500/15 text-fuchsia-900 dark:text-fuchsia-100"
-            : "border-fuchsia-300/70 dark:border-fuchsia-800/70 bg-fuchsia-500/8 hover:bg-fuchsia-500/15 text-fuchsia-800 dark:text-fuchsia-200"
+            ? "border-cyan-500 bg-cyan-500/20 dark:bg-cyan-500/25 text-cyan-950 dark:text-cyan-100"
+            : "border-cyan-500/35 dark:border-cyan-400/30 bg-white/85 dark:bg-slate-800/90 hover:bg-cyan-500/12 text-cyan-900 dark:text-cyan-100"
         }`}
       >
         <option value="">{isZh ? "✨ 动态 ▾" : "✨ Mode ▾"}</option>
@@ -428,7 +428,7 @@ export function TileCompactModeControls(props: {
             type="button"
             onClick={() => onStepSpeed(-1)}
             title={isZh ? `减速 S-（当前 ${speedStep}/9）` : `Slow down S- (Speed ${speedStep}/9)`}
-            className="h-5 px-1.5 rounded-md text-[9.5px] font-extrabold border border-fuchsia-400/60 bg-fuchsia-500/12 hover:bg-fuchsia-500/25 text-fuchsia-900 dark:text-fuchsia-100 cursor-pointer"
+            className="h-6 px-1.5 rounded-md text-[9.5px] font-extrabold border border-cyan-500/45 bg-cyan-500/15 dark:bg-slate-800/90 hover:bg-cyan-500/25 text-cyan-900 dark:text-cyan-100 cursor-pointer"
           >
             S-
           </button>
@@ -436,7 +436,7 @@ export function TileCompactModeControls(props: {
             type="button"
             onClick={() => onStepSpeed(1)}
             title={isZh ? `加速 S+（当前 ${speedStep}/9）` : `Speed up S+ (Speed ${speedStep}/9)`}
-            className="h-5 px-1.5 rounded-md text-[9.5px] font-extrabold border border-fuchsia-400/60 bg-fuchsia-500/12 hover:bg-fuchsia-500/25 text-fuchsia-900 dark:text-fuchsia-100 cursor-pointer"
+            className="h-6 px-1.5 rounded-md text-[9.5px] font-extrabold border border-cyan-500/45 bg-cyan-500/15 dark:bg-slate-800/90 hover:bg-cyan-500/25 text-cyan-900 dark:text-cyan-100 cursor-pointer"
           >
             S+
           </button>

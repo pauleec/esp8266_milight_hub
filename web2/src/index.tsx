@@ -54,8 +54,65 @@ export default function App() {
     <LightProvider>
       <SettingsProvider>
         <WebSocketProvider>
-          <div className="bg-background text-foreground flex flex-col items-center justify-start">
-            <div className="w-full max-w-[1640px] mx-auto px-2 sm:px-3 pb-safe-dock md:pb-3">
+          <div className="min-h-[100dvh] text-foreground flex flex-col items-center justify-start relative">
+            {/* Layer 0: Pinned Full-Screen Iconic 3D Crystal ESP32 + PAN211x Silicon Die Rear Watermark (Zero Text) */}
+            <div className="miboxer-crystal-wm" aria-hidden="true">
+              <svg viewBox="0 0 1200 840" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="mbGlassDie" x1="260" y1="140" x2="940" y2="700" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.32" />
+                    <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.11" />
+                    <stop offset="100%" stopColor="#0e7490" stopOpacity="0.17" />
+                  </linearGradient>
+                  <linearGradient id="mbGlassCore" x1="420" y1="240" x2="780" y2="600" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#1d82c6" stopOpacity="0.08" />
+                  </linearGradient>
+                  <linearGradient id="mbGlassRim" x1="0" y1="0" x2="1200" y2="840" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.62" />
+                    <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="#0e7490" stopOpacity="0.26" />
+                  </linearGradient>
+                </defs>
+                {/* Sweeping 2.4G RF Arcs (Left & Right) */}
+                <path d="M295 250 C205 335, 205 505, 295 590" stroke="url(#mbGlassRim)" strokeWidth="14" strokeLinecap="round" opacity="0.58" />
+                <path d="M210 185 C95 315, 95 525, 210 655" stroke="url(#mbGlassRim)" strokeWidth="10" strokeLinecap="round" opacity="0.40" />
+                <path d="M905 250 C995 335, 995 505, 905 590" stroke="url(#mbGlassRim)" strokeWidth="14" strokeLinecap="round" opacity="0.58" />
+                <path d="M990 185 C1105 315, 1105 525, 990 655" stroke="url(#mbGlassRim)" strokeWidth="10" strokeLinecap="round" opacity="0.40" />
+                {/* 3-Wire SPI Leads (Top & Bottom) */}
+                <g stroke="url(#mbGlassRim)" strokeWidth="12" strokeLinecap="round" opacity="0.55">
+                  <line x1="510" y1="110" x2="510" y2="210" />
+                  <line x1="600" y1="90" x2="600" y2="210" />
+                  <line x1="690" y1="110" x2="690" y2="210" />
+                  <line x1="510" y1="630" x2="510" y2="730" />
+                  <line x1="600" y1="630" x2="600" y2="750" />
+                  <line x1="690" y1="630" x2="690" y2="730" />
+                </g>
+                {/* Outer Chamfered Crystal Silicon Die */}
+                <polygon
+                  points="405,210 795,210 855,270 855,570 795,630 405,630 345,570 345,270"
+                  fill="url(#mbGlassDie)"
+                  stroke="url(#mbGlassRim)"
+                  strokeWidth="4"
+                />
+                {/* Beveled Specular Facet */}
+                <polygon
+                  points="425,232 775,232 830,287 830,360 370,455 370,287"
+                  fill="#ffffff"
+                  opacity="0.08"
+                />
+                {/* Inner Sculpted PAN211x RF Core */}
+                <polygon
+                  points="475,295 725,295 755,325 755,515 725,545 475,545 445,515 445,325"
+                  fill="url(#mbGlassCore)"
+                  stroke="url(#mbGlassRim)"
+                  strokeWidth="3"
+                />
+                <circle cx="600" cy="420" r="56" fill="#22d3ee" fillOpacity="0.09" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="3" />
+                <circle cx="600" cy="420" r="22" fill="#0e7490" fillOpacity="0.16" />
+              </svg>
+            </div>
+            <div className="w-full max-w-[1640px] mx-auto px-2 sm:px-3 pb-safe-dock md:pb-3 relative z-10">
               <MainNav />
               <main className="flex flex-col pt-1">
                 {PageComponent && <PageComponent />}
