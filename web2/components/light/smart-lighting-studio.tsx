@@ -210,19 +210,21 @@ export function PolarHueSatCoin({
   sat,
   isRgb,
   disabled,
+  size = 58,
   onChange,
 }: {
   hue: number;
   sat: number;
   isRgb: boolean;
   disabled?: boolean;
+  size?: number;
   onChange: (nextH: number, nextS: number) => void;
 }) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const draggingRef = React.useRef(false);
   const effS = isRgb ? Math.max(0, Math.min(100, sat)) : 0;
   const rad = (((hue || 0) - 90) * Math.PI) / 180;
-  const rNorm = (effS / 100) * 0.43;
+  const rNorm = (effS / 100) * 0.42;
   const dotLeft = `${(50 + Math.cos(rad) * rNorm * 100).toFixed(1)}%`;
   const dotTop = `${(50 + Math.sin(rad) * rNorm * 100).toFixed(1)}%`;
 
@@ -235,7 +237,7 @@ export function PolarHueSatCoin({
     const dx = clientX - cx;
     const dy = clientY - cy;
     const maxR = Math.max(1, rect.width / 2 - 2);
-    const nextS = Math.max(0, Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100)));
+    const nextS = Math.max(12, Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100)));
     let nextH = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90);
     nextH = ((nextH % 360) + 360) % 360;
     onChange(nextH, nextS);
@@ -244,7 +246,12 @@ export function PolarHueSatCoin({
   return (
     <div
       ref={ref}
+      role="slider"
+      aria-label="Color & Saturation"
       data-no-card-select="1"
+      data-inline-wheel="1"
+      data-live-hue={Math.round(hue || 0)}
+      data-live-sat={Math.round(effS)}
       title="2D Hue (angle) + Saturation (center = pure white 0%, rim = vivid 100% RGB)"
       onPointerDown={(e) => {
         if (disabled) return;
@@ -256,31 +263,34 @@ export function PolarHueSatCoin({
       }}
       onPointerMove={(e) => {
         if (!draggingRef.current) return;
+        e.stopPropagation();
         pick(e.clientX, e.clientY);
       }}
       onPointerUp={(e) => {
         if (!draggingRef.current) return;
+        e.stopPropagation();
         draggingRef.current = false;
         pick(e.clientX, e.clientY);
       }}
       onPointerCancel={() => { draggingRef.current = false; }}
       style={{
-        width: 38,
-        height: 38,
+        width: size,
+        height: size,
         background:
-          "radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.88) 17%, rgba(255,255,255,0.38) 46%, rgba(255,255,255,0) 72%), conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
+          "radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.22) 48%, rgba(255,255,255,0) 72%), conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)",
       }}
-      className={`relative rounded-full shrink-0 border border-slate-300 dark:border-slate-600 shadow-inner select-none touch-none ${
+      className={`relative rounded-full shrink-0 border-2 border-white/90 dark:border-white/50 shadow-md ring-1 ring-slate-900/15 select-none touch-none ${
         disabled ? "opacity-35 cursor-not-allowed" : "cursor-crosshair"
       }`}
     >
       <span
+        data-wheel-thumb="1"
         style={{
           left: dotLeft,
           top: dotTop,
           backgroundColor: effS < 12 ? "#ffffff" : `hsl(${hue || 0}, ${Math.max(40, effS)}%, 52%)`,
         }}
-        className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-slate-900/60 pointer-events-none"
+        className="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-slate-900/50 pointer-events-none"
       />
     </div>
   );
@@ -443,8 +453,8 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
       data-no-card-select="1"
       style={{ background: trackBackground, touchAction: "pan-y" }}
       className={`relative ${
-        compact ? "h-9 sm:h-[26px]" : "h-11 sm:h-9"
-      } w-full rounded-lg overflow-hidden select-none cursor-ew-resize border border-black/10 dark:border-white/10 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500`}
+        compact ? "h-8 sm:h-[20px] rounded-full" : "h-11 sm:h-9 rounded-lg"
+      } w-full overflow-hidden select-none cursor-ew-resize border border-white/80 dark:border-white/15 shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500`}
     >
       {thumbMode === "fill" ? (
         <div
@@ -457,8 +467,8 @@ const TactilePillTrack: React.FC<TactilePillTrackProps> = ({
         />
       ) : (
         <div
-          style={{ left: `calc(${pct}% - 6px)` }}
-          className="absolute top-0.5 bottom-0.5 w-3 rounded bg-white shadow-md border-2 border-slate-900/80 pointer-events-none"
+          style={{ left: `calc(${Math.min(95, Math.max(5, pct))}% - 6px)` }}
+          className="absolute top-0.5 bottom-0.5 w-3 rounded-full bg-white shadow-md border-2 border-slate-900/75 pointer-events-none"
         />
       )}
       <div className="relative z-10 h-full px-2.5 flex items-center justify-between text-[10.5px] font-extrabold pointer-events-none">
@@ -3356,160 +3366,79 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                       style={{ opacity: Math.min(0.65, Math.max(0.22, meniscusScale * 0.65)), background: meniscusBg }}
                     />
                   )}
-                  {/* Row 1: Hue / Apple Home Mobile Grid (<640px: Top Icon+Tune bar, Full-Width Title below) | sm+: Inline Row */}
-                  <div className="relative z-10 grid grid-cols-[1fr_auto] xl:flex xl:items-start xl:justify-between gap-x-2 gap-y-1.5">
-                    <div className="contents xl:flex xl:flex-1 xl:items-center xl:gap-2.5 xl:min-w-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          if (typeof window !== "undefined" && window.innerWidth < 768) {
-                            e.stopPropagation();
-                            sendZoneCommand(light, { state: aura.isOn ? "OFF" : "ON" }, { state: aura.isOn ? "OFF" : "ON" });
-                          } else {
-                            setInspectedZoneKey(zKey);
-                          }
-                        }}
-                        title={isZh ? "轻触开关 · 右侧按钮精细调光" : "Tap to toggle · Use sliders icon to tune"}
-                        style={
-                          aura.isOn
-                            ? {
-                                backgroundColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.22)`,
-                                borderColor: `rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.6)`,
-                                boxShadow: `0 0 10px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.3)`,
-                              }
-                            : undefined
-                        }
-                        className="hidden sm:flex relative w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 items-center justify-center p-1 shrink-0 cursor-pointer transition"
-                      >
-                        {primaryHw ? (
-                          <img
-                            src={primaryHw.imageUrl || primaryHw.thumb}
-                            alt={primaryHw.sku}
-                            onError={(e) => {
-                              if (primaryHw.thumb && e.currentTarget.src !== primaryHw.thumb) {
-                                e.currentTarget.src = primaryHw.thumb;
-                              }
-                            }}
-                            className="w-full h-full object-contain rounded bg-white/90"
-                          />
-                        ) : (
-                          <LampCeiling size={18} style={{ color: aura.isOn ? aura.solidCss : "#94a3b8" }} />
-                        )}
-                        {totalQty > 1 && (
-                          <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-900 text-white text-[9px] font-extrabold leading-tight">
-                            {totalQty}×
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="col-span-2 order-3 xl:order-none xl:flex-1 min-w-0 w-full">
-                        <div
-                          className="text-left font-extrabold text-[13.5px] xl:text-[13px] leading-snug text-slate-900 dark:text-slate-50 truncate xl:whitespace-normal xl:line-clamp-2 block w-full max-w-full"
-                        >
+                  {/* Row 1: Full-Width Zone Name + Crystal Color Pill & 3D Fixture Orb (Zero 1-Letter Title Chops!) */}
+                  <div className="relative z-10 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-left font-extrabold text-[13.5px] leading-snug text-slate-900 dark:text-slate-50 truncate block w-full">
                           {light.device.alias}
                         </div>
                         {(() => {
                           const tileSw = describeLiveLightSwatch(aura);
+                          const isNightVal = aura.isOn && (aura.level <= 6 || Boolean(light.state.command === "night_mode"));
+                          const humanMode = !aura.isOn
+                            ? (isZh ? "已关" : "OFF")
+                            : isNightVal
+                            ? (isZh ? "☾ 夜灯 5%" : "☾ Night 5%")
+                            : aura.isRgb && caps.color
+                            ? tileSw.name
+                            : caps.colorTemp
+                            ? `${isZh ? aura.cct.shortZh : aura.cct.shortEn} ${aura.cct.k}K`
+                            : (isZh ? "单色调光" : "Dimmer");
                           return (
-                            <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 flex flex-wrap items-center gap-1">
-                              <span
-                                title={`${tileSw.name} (${tileSw.hex})`}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-black/15 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 shadow-2xs shrink-0"
-                              >
-                                <span
-                                  className="w-3.5 h-3.5 rounded-[4px] border border-black/20 dark:border-white/20 shrink-0"
-                                  style={{
-                                    backgroundColor: tileSw.fillCss,
-                                    boxShadow: aura.isOn ? `0 0 8px rgba(${aura.rgb.r}, ${aura.rgb.g}, ${aura.rgb.b}, 0.65)` : "none",
-                                  }}
-                                />
-                                <span className="text-[10px] font-extrabold text-slate-900 dark:text-slate-100 leading-none">
-                                  {tileSw.name}
-                                </span>
-                              </span>
-                              <span className="truncate text-[10.5px] text-slate-700 dark:text-slate-200">
-                                {aura.isOn
-                                  ? (aura.isRgb ? `${aura.hsv.h}°` : `${aura.cct.k}K`)
-                                  : (isZh ? "已关" : "Off")}
-                              </span>
-                              {caps.color && caps.colorTemp ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setInspectedZoneKey(zKey);
-                                    flipZoneColorMode(light, aura);
-                                  }}
-                                  title={isZh ? "点击切换 色温白光 / 全彩光 模式" : "Click to switch between White CCT & RGB Color+Sat"}
-                                  className={`hidden md:inline-flex items-center min-h-[36px] px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border cursor-pointer transition shrink-0 lg-pill ${
-                                    aura.isRgb
-                                      ? "bg-cyan-500/18 dark:bg-cyan-950/85 text-cyan-950 dark:text-cyan-100 border-cyan-500/45 hover:bg-cyan-500/28"
-                                      : "bg-amber-500/20 dark:bg-amber-950/85 text-amber-950 dark:text-amber-100 border-amber-500/45 hover:bg-amber-500/30"
-                                  }`}
-                                >
-                                  {aura.isRgb ? (isZh ? "全彩光" : "RGB+Sat") : (isZh ? "色温白光" : "CCT")}
-                                </button>
-                              ) : zProf.mode === "rgbw" ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setInspectedZoneKey(zKey);
-                                    flipZoneColorMode(light, aura);
-                                  }}
-                                  title={
-                                    isZh
-                                      ? "🟢 四路 RGBW 智能模式 (PR5)：点击切换「彩光混白」与「W 纯白通道」（色温指令自动转为纯白）"
-                                      : "🟢 4ch RGBW Smart Mode (PR5): Click to toggle RGB+W Color vs Pure White channel (Kelvin CCT auto-routes to Pure White)"
-                                  }
-                                  className={`hidden md:inline-flex items-center min-h-[30px] px-2 py-0.5 rounded-md text-[10.5px] font-extrabold border cursor-pointer transition shrink-0 ${
-                                    aura.isRgb
-                                      ? "bg-emerald-500/20 text-emerald-950 dark:text-emerald-200 border-emerald-500/50 hover:bg-emerald-500/30"
-                                      : "bg-amber-500/20 text-amber-950 dark:text-amber-200 border-amber-500/50 hover:bg-amber-500/30"
-                                  }`}
-                                >
-                                  {aura.isRgb
-                                    ? (isZh ? "🟢 RGBW · 彩光+W" : "🟢 RGBW · Color+W")
-                                    : (isZh ? "🟢 RGBW · 纯白W" : "🟢 RGBW · Pure W")}
-                                </button>
-                              ) : (
-                                <span
-                                  className={`hidden md:inline-flex items-center min-h-[30px] px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${
-                                    caps.color
-                                      ? "bg-cyan-500/15 text-cyan-900 dark:text-cyan-200 border-cyan-500/35"
-                                      : caps.colorTemp
-                                      ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/35"
-                                      : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70 dark:border-slate-700"
-                                  }`}
-                                >
-                                  {caps.color ? (isZh ? "全彩光" : "RGB+Sat") : caps.colorTemp ? (isZh ? "色温白光" : "CCT") : (isZh ? "单色调光" : "Dimmer")}
-                                </span>
-                              )}
+                            <div className="sm:hidden text-[11px] font-bold text-slate-700 dark:text-slate-200 mt-0.5 truncate">
+                              {!aura.isOn ? (isZh ? "已关" : "OFF") : (isNightVal ? humanMode : `${aura.level}% · ${humanMode}`)}
                             </div>
                           );
                         })()}
-                        <div
-                          onClick={(e) => {
-                            if (resolvedStack.length === 0) {
-                              e.stopPropagation();
-                              openCatalog(zKey, "append");
-                            }
-                          }}
-                          className="hidden sm:block text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 truncate max-w-full"
-                        >
-                          {hwSummaryLine} · {chText}{zProf.mode === "rgbw" ? (isZh ? " · 4路RGBW(色温转纯白)" : " · 4ch RGBW (Auto CCT→W)") : ""}
-                        </div>
                       </div>
                     </div>
 
-                    <div className="order-2 sm:order-none justify-self-end flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center justify-end gap-1.5 shrink-0">
+                      {(() => {
+                        const tileSw = describeLiveLightSwatch(aura);
+                        const isNightVal = aura.isOn && (aura.level <= 6 || Boolean(light.state.command === "night_mode"));
+                        const humanMode = !aura.isOn
+                          ? (isZh ? "已关" : "OFF")
+                          : isNightVal
+                          ? (isZh ? "☾ 夜灯 5%" : "☾ Night 5%")
+                          : aura.isRgb && caps.color
+                          ? tileSw.name
+                          : caps.colorTemp
+                          ? `${isZh ? aura.cct.shortZh : aura.cct.shortEn} ${aura.cct.k}K`
+                          : (isZh ? "单色调光" : "Dimmer");
+                        return (
+                          <button
+                            type="button"
+                            data-crystal-color-pill="1"
+                            onClick={(e) => { e.stopPropagation(); setInspectedZoneKey(isInspected ? null : zKey); }}
+                            title={isZh ? "打开色盘、色温与夜灯控制" : "Open Color Wheel, Kelvin & Nightlight"}
+                            style={{
+                              background: aura.isOn
+                                ? `linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.20) 100%)`
+                                : undefined,
+                              borderColor: aura.isOn ? `rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.48)` : undefined,
+                            }}
+                            className="hidden sm:inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-full text-[11.5px] font-extrabold text-slate-900 dark:text-slate-100 bg-white/80 dark:bg-slate-800/80 border border-white/85 dark:border-cyan-400/35 shadow-xs hover:shadow-md cursor-pointer transition whitespace-nowrap"
+                          >
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                              style={{
+                                backgroundColor: aura.isOn ? tileSw.fillCss : "#94a3b8",
+                                boxShadow: aura.isOn ? `0 0 8px rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.75)` : "none",
+                              }}
+                            />
+                            <span>{humanMode}</span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         data-color-trigger="1"
                         onClick={(e) => { e.stopPropagation(); setInspectedZoneKey(isInspected ? null : zKey); }}
                         aria-label={caps.color ? (isZh ? "打开彩光色盘、色温与夜灯" : "Color wheel, Kelvin & Nightlight") : (isZh ? "打开色温与夜灯" : "Kelvin & Nightlight")}
                         title={isZh ? "打开色盘、色温、夜灯与对码" : "Color Wheel, Kelvin, Nightlight & Pair"}
-                        className={`lg-pill lg-spec-btn ${caps.color ? "spec-rgb" : caps.colorTemp ? "spec-cct" : "spec-dim"} border cursor-pointer transition ${
+                        className={`sm:hidden lg-pill lg-spec-btn ${caps.color ? "spec-rgb" : caps.colorTemp ? "spec-cct" : "spec-dim"} border cursor-pointer transition ${
                           isInspected
                             ? "bg-cyan-700 border-cyan-400"
                             : "bg-white/85 dark:bg-slate-800/90 border-white/85 dark:border-cyan-400/35 hover:border-cyan-400"
@@ -3548,28 +3477,26 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     </div>
                   </div>
 
-                  {/* Row 2: Coin-Sized 2D Polar Hue/Saturation Wheel + Dual Individual Brightness & CCT Sliders */}
-                  <div className="relative z-10 flex items-center gap-2.5 py-0.5" data-no-card-select="1">
+                  {/* Row 2: PC/Tablet Inline 2D Polar Col/Sat Wheel + Sleek Slim Crystal Bri & CCT Sliders */}
+                  <div
+                    className="relative z-10 flex items-center gap-2.5 py-0.5"
+                    data-no-card-select="1"
+                    data-cap-kind={caps.color ? (caps.colorTemp ? "rgb_cct" : "rgb") : (caps.colorTemp ? "cct" : "dimmer")}
+                    data-live-hue={Math.round(aura.hsv.h)}
+                    data-live-sat={Math.round(aura.isRgb ? aura.hsv.s : 0)}
+                  >
                     {caps.color && (
-                      <div className="hidden md:block shrink-0"><PolarHueSatCoin
-                        hue={aura.hsv.h}
-                        sat={aura.hsv.s}
-                        isRgb={aura.isRgb}
-                        onChange={(nextH, nextS) => {
-                          if (nextS < 13 && caps.colorTemp) {
-                            const kv = typeof light.state.kelvin === "number" ? light.state.kelvin : 50;
-                            sendZoneCommand(
-                              light,
-                              { state: "ON", kelvin: kv, command: "set_white" },
-                              { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
-                            );
-                          } else {
-                            updateZoneHueSat(light, nextH, Math.max(15, nextS));
-                          }
-                        }}
-                      /></div>
+                      <div className="hidden sm:block shrink-0">
+                        <PolarHueSatCoin
+                          size={58}
+                          hue={aura.hsv.h}
+                          sat={aura.hsv.s}
+                          isRgb={aura.isRgb}
+                          onChange={(h, s) => updateZoneHueSat(light, h, s)}
+                        />
+                      </div>
                     )}
-                    <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex-1 min-w-0 space-y-1.5">
                       <TactilePillTrack
                         compact
                         value={aura.isOn ? aura.level : 0}
@@ -3593,136 +3520,25 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                         }
                       />
                       {caps.colorTemp && (
-                        <div className="hidden md:block"><TactilePillTrack
+                        <div className="hidden sm:block"><TactilePillTrack
                           compact
-                          value={light.state.kelvin ?? 50}
+                          value={100 - (light.state.kelvin ?? 50)}
                           max={100}
                           thumbMode="indicator"
-                          trackBackground="linear-gradient(90deg, #bae6fd 0%, #fff8e7 50%, #f59e0b 100%)"
+                          trackBackground="linear-gradient(90deg, #f59e0b 0%, #fff8e7 50%, #bae6fd 100%)"
                           leftLabel={isZh ? "色温" : "CCT"}
                           rightLabel={`${aura.cct.k}K`}
-                          onChange={(kv) =>
+                          onChange={(invKv) => {
+                            const kv = Math.max(0, Math.min(100, 100 - invKv));
                             sendZoneCommand(
                               light,
                               { state: "ON", kelvin: kv, command: "set_white" },
                               { state: "ON", kelvin: kv, color_mode: "color_temp" as any }
-                            )
-                          }
+                            );
+                          }}
                         /></div>
                       )}
                     </div>
-                  </div>
-
-                  {/* Row 3: Compact Single-Line Presets Dropdown + Mode & Group Apply (Desktop/Tablet >=768px; on Mobile <768px lives inside Slide-Up Inspector Sheet!) */}
-                  <div className="hidden md:flex flex-wrap items-center justify-between gap-1.5 pt-0.5" data-no-card-select="1">
-                    <select
-                      data-no-card-select="1"
-                      data-tile-select="1"
-                      value={activePresetByZone[zKey] || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) {
-                          setActivePresetByZone((prev) => ({ ...prev, [zKey]: "" }));
-                          return;
-                        }
-                        if (val === "__save__") {
-                          handleSaveCustomPreset(light);
-                          return;
-                        }
-                        if (val.startsWith("builtin:")) {
-                          const pid = val.slice(8);
-                          const preset = availableBuiltIns.find((p) => p.id === pid);
-                          if (preset) {
-                            setActivePresetByZone((prev) => ({ ...prev, [zKey]: val }));
-                            if (preset.h !== undefined && preset.s !== undefined) {
-                              setHsvByZone((prev) => ({ ...prev, [zKey]: { h: preset.h!, s: preset.s! } }));
-                            }
-                            sendZoneCommand(light, preset.patch, preset.optimistic);
-                          }
-                          return;
-                        }
-                        if (val.startsWith("user:")) {
-                          const uid = val.slice(5);
-                          const up = userPresets.find((u) => u.id === uid);
-                          if (up) {
-                            setActivePresetByZone((prev) => ({ ...prev, [zKey]: val }));
-                            applyCustomPreset(light, up);
-                          }
-                          return;
-                        }
-                        if (val.startsWith("del:")) {
-                          const delId = val.slice(4);
-                          removeCustomPreset(zKey, delId);
-                          setActivePresetByZone((prev) => (prev[zKey] === `user:${delId}` ? { ...prev, [zKey]: "" } : prev));
-                        }
-                      }}
-                      className="min-h-[34px] h-8 py-0 px-2 rounded-lg text-[11.5px] font-extrabold border border-slate-300/90 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 text-slate-800 dark:text-slate-100 hover:border-sky-400 cursor-pointer leading-none flex-1 min-w-[88px] max-w-[126px]"
-                    >
-                      <option value="">{isZh ? "✨ 场景预设 ▾" : "✨ Presets ▾"}</option>
-                      <optgroup label={isZh ? "内置场景" : "Scenes"}>
-                        {availableBuiltIns.map((preset) => (
-                          <option key={preset.id} value={`builtin:${preset.id}`}>
-                            {isZh ? preset.nameZh : preset.nameEn}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {userPresets.length > 0 && (
-                        <optgroup label={isZh ? "自定义预设" : "Saved Presets"}>
-                          {userPresets.map((up) => (
-                            <option key={up.id} value={`user:${up.id}`}>
-                              ★ {up.name}
-                            </option>
-                          ))}
-                          {userPresets.map((up) => (
-                            <option key={`del-${up.id}`} value={`del:${up.id}`}>
-                              ✕ {isZh ? `删除 ${up.name}` : `Remove ${up.name}`}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <optgroup label={isZh ? "管理" : "Manage"}>
-                        <option value="__save__">＋ {isZh ? "保存当前状态为预设…" : "Save current state…"}</option>
-                      </optgroup>
-                    </select>
-
-                    {rawCaps.color && (
-                      <TileCompactModeControls
-                        isZh={isZh}
-                        activeMode={aura.activeMode}
-                        speedStep={aura.speedStep}
-                        onSelectMode={(mNum) => activateZoneHardwareMode(light, mNum)}
-                        onStepSpeed={(delta) => stepZoneHardwareSpeed(light, delta)}
-                      />
-                    )}
-
-                    {allDashboardGroups.length > 0 && (
-                      <select
-                        data-no-card-select="1"
-                        value=""
-                        onChange={(e) => {
-                          const targetGrpKey = e.target.value;
-                          if (!targetGrpKey) return;
-                          copyStateToTargetGroup(targetGrpKey, {
-                            sourceLabel: light.device.alias || `Ch${light.device.group_id}`,
-                            isOn: aura.isOn,
-                            level: aura.isOn ? aura.level : 0,
-                            isRgb: aura.isRgb,
-                            kelvin: typeof light.state.kelvin === "number" ? light.state.kelvin : 50,
-                            h: aura.hsv.h,
-                            s: aura.hsv.s,
-                          });
-                        }}
-                        title={isZh ? "将此分区当前亮度与光色应用至指定群组" : "Apply this zone's current light state & brightness to a group"}
-                        className="min-h-[34px] h-8 py-0 px-2 rounded-lg text-[11px] font-extrabold border border-indigo-400/45 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-900 dark:text-indigo-200 cursor-pointer leading-none"
-                      >
-                        <option value="">{isZh ? "应用至 ▾" : "Apply to ▾"}</option>
-                        {allDashboardGroups.map((g) => (
-                          <option key={g.key} value={g.key} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                            → {isZh ? g.titleZh : g.titleEn}
-                          </option>
-                        ))}
-                      </select>
-                    )}
                   </div>
 
                   {dashSetupMode && (() => {

@@ -13,11 +13,12 @@ function ThemeSwitcher() {
   return (
     <button
       type="button"
+      data-theme-toggle="1"
       onClick={toggleTheme}
       aria-label="Toggle theme"
-      className="h-9 w-9 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+      className="h-[34px] w-[34px] shrink-0 rounded-full inline-flex items-center justify-center bg-white/82 dark:bg-slate-900/80 border border-white/85 dark:border-cyan-400/35 shadow-xs text-cyan-900 hover:text-cyan-700 dark:text-cyan-100 dark:hover:text-white transition cursor-pointer"
     >
-      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+      {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
     </button>
   );
 }
@@ -89,15 +90,15 @@ export function MainNav({
   return (
     <>
       <header className="w-full py-1 relative z-[5000] overflow-visible">
-        <div className={`flex min-h-11 flex-nowrap md:flex-wrap items-center px-2.5 sm:px-3 py-1 justify-between gap-2 rounded-2xl overflow-visible ${CRYSTAL_DOCK_BAR_CLS}`}>
+        <div className={`flex min-h-[46px] flex-nowrap md:flex-wrap items-center px-2 sm:px-3 py-1 justify-between gap-1.5 sm:gap-2 rounded-2xl overflow-visible ${CRYSTAL_DOCK_BAR_CLS}`}>
           {/* 1. LEFT: Official MiBOXER® Website Vector Wordmark in Frosted 3D Glass Capsule + Glacier Teal Studio Pill */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <Link href="#/dashboard" className="min-h-[38px] inline-flex items-center gap-1.5 sm:gap-2 hover:opacity-95 transition min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+            <Link href="#/dashboard" className="min-h-[34px] inline-flex items-center gap-1.5 sm:gap-2 hover:opacity-95 transition min-w-0 shrink-0">
               <span
                 aria-label="MiBOXER"
-                className="inline-flex items-center justify-center px-2.5 h-[34px] rounded-full bg-white/82 dark:bg-slate-900/78 border border-white/85 dark:border-cyan-400/35 lg-pill shrink-0"
+                className="inline-flex items-center justify-center px-2 sm:px-2.5 h-[34px] rounded-full bg-white/82 dark:bg-slate-900/78 border border-white/85 dark:border-cyan-400/35 lg-pill shrink-0"
               >
-                <svg viewBox="0 0 136 30" className="h-[19px] w-auto block" role="img" aria-label="MiBOXER®">
+                <svg viewBox="0 0 136 30" className="h-[15px] min-[481px]:h-[19px] w-auto block" role="img" aria-label="MiBOXER®">
                   {/* Mi (signature crimson #e60012 / dark #ff2e3d) with flat horizontal bar dot over i */}
                   <path d="M4 23 V7 H8.2 L13 15.6 L17.8 7 H22 V23 H18.4 V12.6 L14.1 20 H11.9 L7.6 12.6 V23 Z" fill="var(--mbx-red, #e60012)" />
                   <rect x="25.2" y="7" width="5.2" height="2.7" rx="0.5" fill="var(--mbx-red, #e60012)" />
@@ -115,7 +116,7 @@ export function MainNav({
                   <text x="131" y="11.1" textAnchor="middle" fontSize="5.2" fontWeight="800" fill="var(--mbx-ink, #231815)">R</text>
                 </svg>
               </span>
-              <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-cyan-500/12 text-cyan-900 dark:text-cyan-100 border border-cyan-500/35 truncate">
+              <span className="hidden min-[481px]:inline-flex px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-cyan-500/12 text-cyan-900 dark:text-cyan-100 border border-cyan-500/35 truncate">
                 💡 {isZh ? "灯光工坊" : "Lighting Studio"}
               </span>
             </Link>
@@ -149,8 +150,8 @@ export function MainNav({
             </a>
           </nav>
 
-          {/* 3. RIGHT: Color Guide (md+) + Tools ▾ + Language + Theme */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 overflow-visible">
+          {/* 3. RIGHT: Color Guide (md+) + Tools ▾ + Theme + Language */}
+          <div className="flex items-center gap-1.5 shrink-0 overflow-visible">
             <button
               type="button"
               onClick={() => setGuideOpen((v) => !v)}
@@ -186,14 +187,15 @@ export function MainNav({
                   setToolsOpen((v) => !v);
                 }}
                 className={cn(
-                  "min-h-[38px] md:min-h-[36px] px-2.5 sm:px-3.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap",
+                  "h-[34px] min-h-[34px] px-2.5 min-[371px]:px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap shadow-xs shrink-0",
                   toolsOpen
                     ? "bg-cyan-800 text-white border-cyan-800"
-                    : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-800 dark:text-slate-100 hover:border-cyan-500"
+                    : "bg-white/85 dark:bg-slate-900/80 border-white/85 dark:border-cyan-400/35 text-cyan-900 dark:text-cyan-100 hover:border-cyan-500"
                 )}
               >
-                <Wrench size={12.5} className="text-cyan-700 dark:text-cyan-300" />
-                <span className="hidden sm:inline">{isZh ? "工具 ▾" : "Tools ▾"}</span>
+                <Wrench size={12.5} className="text-cyan-700 dark:text-cyan-300 shrink-0" />
+                <span className="hidden min-[371px]:inline">{isZh ? "工具" : "Tools"}</span>
+                <span className="text-[11px] opacity-75">▾</span>
               </button>
 
               {toolsOpen && typeof document !== "undefined" && createPortal(
@@ -304,8 +306,8 @@ export function MainNav({
               )}
             </div>
 
-            <LanguageSwitcher />
             <ThemeSwitcher />
+            <LanguageSwitcher />
           </div>
         </div>
 

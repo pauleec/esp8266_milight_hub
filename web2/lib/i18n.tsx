@@ -278,33 +278,75 @@ export function useI18n() {
 
 export function LanguageSwitcher() {
   const { lang, setLang } = useI18n();
+  const isZh = lang === "zh-CN";
+  const [isCompactMob, setIsCompactMob] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 480 : false
+  );
+
+  useEffect(() => {
+    const sync = () => setIsCompactMob(window.innerWidth <= 480);
+    sync();
+    window.addEventListener("resize", sync, { passive: true });
+    const mq = window.matchMedia ? window.matchMedia("(max-width: 480px)") : null;
+    if (mq && mq.addEventListener) mq.addEventListener("change", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      if (mq && mq.removeEventListener) mq.removeEventListener("change", sync);
+    };
+  }, []);
+
   return (
     <div
       data-no-i18n="1"
-      className="inline-flex items-center rounded-full border border-slate-300 dark:border-slate-700 overflow-hidden text-xs font-semibold"
+      className="inline-flex items-center p-[2px] h-[34px] rounded-full border border-white/85 dark:border-cyan-400/35 bg-white/82 dark:bg-slate-900/80 shadow-xs backdrop-blur-md overflow-hidden text-xs font-extrabold shrink-0"
     >
-      <button
-        type="button"
-        onClick={() => setLang("en")}
-        className={
-          lang === "en"
-            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-700 text-white cursor-pointer"
-            : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-        }
-      >
-        {"\uD83C\uDF10 EN"}
-      </button>
-      <button
-        type="button"
-        onClick={() => setLang("zh-CN")}
-        className={
-          lang === "zh-CN"
-            ? "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap bg-sky-700 text-white cursor-pointer"
-            : "min-h-[36px] px-3 py-1.5 inline-flex items-center justify-center whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-        }
-      >
-        {"\u7B80\u4F53\u4E2D\u6587"}
-      </button>
+      {isCompactMob ? (
+        <button
+          type="button"
+          data-mob-lang-flip="1"
+          onClick={() => setLang(isZh ? "en" : "zh-CN")}
+          aria-label={isZh ? "Switch to English" : "切换为简体中文"}
+          title={isZh ? "Switch to English" : "切换为简体中文"}
+          className="inline-flex items-center justify-center min-w-[40px] h-[30px] px-2 rounded-full whitespace-nowrap text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/10 cursor-pointer transition"
+        >
+          {isZh ? "EN" : "中文"}
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setLang("en")}
+            style={
+              !isZh
+                ? { background: "linear-gradient(180deg, rgba(8,145,178,0.92) 0%, rgba(14,116,144,0.96) 100%)" }
+                : undefined
+            }
+            className={
+              !isZh
+                ? "inline-flex h-[30px] px-2.5 rounded-full items-center justify-center whitespace-nowrap text-white shadow-xs cursor-pointer transition"
+                : "inline-flex h-[30px] px-2.5 rounded-full items-center justify-center whitespace-nowrap text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/70 cursor-pointer transition"
+            }
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang("zh-CN")}
+            style={
+              isZh
+                ? { background: "linear-gradient(180deg, rgba(8,145,178,0.92) 0%, rgba(14,116,144,0.96) 100%)" }
+                : undefined
+            }
+            className={
+              isZh
+                ? "inline-flex h-[30px] px-2.5 rounded-full items-center justify-center whitespace-nowrap text-white shadow-xs cursor-pointer transition"
+                : "inline-flex h-[30px] px-2.5 rounded-full items-center justify-center whitespace-nowrap text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/70 cursor-pointer transition"
+            }
+          >
+            {"\u7B80\u4F53\u4E2D\u6587"}
+          </button>
+        </>
+      )}
     </div>
   );
 }
