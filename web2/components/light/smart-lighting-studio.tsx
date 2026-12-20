@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 import Wheel from "@uiw/react-color-wheel";
 import { hsvaToRgba, rgbaToHsva } from "@uiw/color-convert";
@@ -1528,7 +1529,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
       <div
         style={inspectorStyle}
         data-cap-kind={capKind}
-        className="lg-sheet rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-xl overflow-hidden transition-all duration-200"
+        className="lg-sheet max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-xl transition-all duration-200"
       >
         <div style={{ height: "5px", background: aura.isOn ? aura.solidCss : "#94a3b8" }} />
         <div className="p-4 space-y-3">
@@ -2825,60 +2826,72 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
           </div>
         </div>
         <div className="md:mt-2 md:pt-2 md:border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1.5">
-          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full py-0.5">
+          <div className="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-1.5 w-full py-0.5">
+            <div className={`${embeddedCockpit ? "grid grid-cols-2 w-full md:hidden" : "grid grid-cols-2 w-full md:inline-flex md:w-auto"} items-center rounded-xl border border-cyan-500/30 dark:border-cyan-400/30 bg-white/75 dark:bg-slate-900/80 p-0.5 gap-1`}>
+              <button
+                type="button"
+                onClick={() => setLeftSectionTab("zones")}
+                className={`min-h-[38px] w-full justify-center px-2 py-1.5 rounded-lg text-[11.5px] font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
+                  leftSectionTab === "zones"
+                    ? "bg-white dark:bg-slate-800 text-cyan-950 dark:text-white border border-cyan-500/40 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                }`}
+              >
+                💡 {isZh ? `灯区 (${areaFilteredLights.length})` : `Lights (${areaFilteredLights.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftSectionTab("groups")}
+                className={`min-h-[38px] w-full justify-center px-2 py-1.5 rounded-lg text-[11.5px] font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
+                  leftSectionTab === "groups"
+                    ? "backdrop-blur-sm bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 border border-cyan-500/50 shadow-2xs"
+                    : "text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10"
+                }`}
+              >
+                ✨ {isZh ? `灯组 (${visibleDashboardGroups.length})` : `Groups (${visibleDashboardGroups.length})`}
+              </button>
+            </div>
             {lights.length > 0 && (
-              <div className="flex md:hidden items-center gap-1 shrink-0">
+              <div className="grid grid-cols-3 md:hidden items-center gap-1.5 w-full">
                 <button
                   type="button"
                   onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "ON" }, { state: "ON" })}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs whitespace-nowrap font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35 cursor-pointer"
+                  className="min-h-[38px] w-full justify-center inline-flex items-center gap-1 px-1.5 py-1 rounded-xl text-[11px] whitespace-nowrap font-extrabold bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35 cursor-pointer"
                 >
-                  <Power size={11} />
-                  {isZh ? "全开" : "All On"}
+                  ☀️ {isZh ? "全开" : "All ON"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    applyGroupTileCommand(
+                      `group:${studioAreaId}`,
+                      areaFilteredLights,
+                      { state: "ON", level: 70, kelvin: 95 },
+                      { state: "ON", level: 70, kelvin: 95, color_mode: "color_temp" as any }
+                    )
+                  }
+                  className="min-h-[38px] w-full justify-center inline-flex items-center gap-1 px-1.5 py-1 rounded-xl text-[11px] whitespace-nowrap font-extrabold bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-500/35 cursor-pointer"
+                >
+                  🕯️ {isZh ? "暖光" : "Warm"}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyGroupTileCommand(`group:${studioAreaId}`, areaFilteredLights, { state: "OFF" }, { state: "OFF" })}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs whitespace-nowrap font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-700 cursor-pointer"
+                  className="min-h-[38px] w-full justify-center inline-flex items-center gap-1 px-1.5 py-1 rounded-xl text-[11px] whitespace-nowrap font-extrabold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-700 cursor-pointer"
                 >
-                  <Power size={11} />
-                  {isZh ? "全关" : "Off"}
+                  ⏻ {isZh ? "全关" : "All OFF"}
                 </button>
               </div>
             )}
             <button
               type="button"
               onClick={() => setStudioAreaId("all")}
-              className={`min-h-[36px] inline-flex items-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`hidden md:inline-flex min-h-[36px] items-center shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 studioAreaId === "all" ? CRYSTAL_ALL_ACTIVE_CLS : CRYSTAL_ALL_IDLE_CLS
               }`}
             >
               💡 {isZh ? "全部区域" : "All Areas"} ({lights.length})
             </button>
-            <div className={`${embeddedCockpit ? "inline-flex md:hidden" : "inline-flex"} items-center rounded-xl border border-slate-300/80 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-900/80 p-0.5 gap-0.5 shrink-0`}>
-              <button
-                type="button"
-                onClick={() => setLeftSectionTab("zones")}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
-                  leftSectionTab === "zones"
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                }`}
-              >
-                💡 {isZh ? `灯具分区 (${areaFilteredLights.length})` : `Zone Lights (${areaFilteredLights.length})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setLeftSectionTab("groups")}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center whitespace-nowrap transition cursor-pointer ${
-                  leftSectionTab === "groups"
-                    ? "backdrop-blur-sm bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 border border-cyan-500/50 shadow-2xs"
-                    : "text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10"
-                }`}
-              >
-                ✨ {isZh ? `灯光群组 (${visibleDashboardGroups.length})` : `Light Groups (${visibleDashboardGroups.length})`}
-              </button>
-            </div>
             {dashHouseOrg.areas.map((ar) => {
               const zCnt = lights.filter((l) => dashHouseOrg.zone_profiles[`${l.device.device_id}:${l.device.group_id}`]?.area_id === ar.id).length;
               const active = studioAreaId === ar.id;
@@ -2889,7 +2902,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   key={ar.id}
                   type="button"
                   onClick={() => setStudioAreaId(ar.id)}
-                  className={`min-h-[36px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
+                  className={`hidden md:inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all duration-200 cursor-pointer ${
                     active ? theme.tabActiveCls : theme.tabIdleCls
                   }`}
                 >
@@ -3639,17 +3652,18 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         </div>
       )}
 
-      {/* Mobile / Portrait Tablet Slide-Up Inspector Sheet (< lg) */}
-      {(inspectedLight || inspectedGroup) && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[92vh] overflow-y-auto">
+      {/* Mobile / Portrait Tablet Slide-Up Inspector Sheet (< lg, portaled to document.body for iOS WebKit safety) */}
+      {(inspectedLight || inspectedGroup) && typeof document !== "undefined" && createPortal(
+        <div className="lg:hidden fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) { setInspectedZoneKey(null); setInspectedGroupId(null); } }}>
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto">
             {inspectedLight
               ? renderInspectorCard(inspectedLight)
               : inspectedGroup
               ? renderGroupInspectorCard(inspectedGroup)
               : null}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MiBoxer 2.4GHz Catalog Modal */}

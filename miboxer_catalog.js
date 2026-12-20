@@ -8,73 +8,73 @@
 (function(root){
   const MODELS = [
     // ================= 1. PANEL REMOTES (White & Black Editions) =================
-    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut091',  zones:4, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'cct',     zones:4, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'rgb_cct', zones:1, name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'cct',     zones:4, name:'B5 4-Bar Panel',           sub:'4-Zone Brightness + S1..S4', layout:'b5'},
-    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'rgb_cct', zones:3, name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u3'},
-    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut091',  zones:3, name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u2'},
-    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'cct',     zones:3, name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u1'},
-    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
-    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'cct',     zones:4, name:'K4 4-Gang Dimmer',         sub:'4-Quadrant Tactile Panel',   layout:'k4'},
-    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
-    {id:'PUSH3', base:'PUSH3', finish:'white', cat:'panel', proto:'fut020',  zones:1, name:'PUSH3 Rocker Panel',       sub:'1-Gang Push Dimmer Switch',  layout:'push3'},
+    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, transmittingZoneRockers:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, transmittingZoneRockers:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, silentZoneLatchPads:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, silentZoneLatchPads:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, name:'B5 4-Bar Panel',           sub:'4-Zone Brightness + S1..S4', layout:'b5'},
+    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'rgb_cct', zones:3, stencilCapable:true, name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u3'},
+    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut091',  zones:3, stencilCapable:true, name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u2'},
+    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'cct',     zones:3, stencilCapable:true, name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u1'},
+    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
+    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, name:'K4 4-Gang Dimmer',         sub:'4-Quadrant Tactile Panel',   layout:'k4'},
+    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
+    {id:'PUSH3', base:'PUSH3', finish:'white', cat:'panel', proto:'fut020',  zones:1, stencilCapable:false, name:'PUSH3 Rocker Panel',       sub:'1-Gang Push Dimmer Switch',  layout:'push3'},
 
     // ================= 2. 2.4G RGB+CCT REMOTES =================
-    {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut100',  zones:100, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
-    {id:'FUT089',   base:'FUT089',   finish:'white', cat:'rgbcct', proto:'fut089',  zones:8,   name:'FUT089 (White)',        sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
-    {id:'FUT089-B', base:'FUT089',   finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   name:'FUT089-B (Black)',      sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
-    {id:'FUT089S',  base:'FUT089S',  finish:'white', cat:'rgbcct', proto:'fut089',  zones:6,   name:'FUT089S 6-Zone+Scenes', sub:'6-Zone + S1..S4 Handheld',    layout:'fut089', sixZone:true},
-    {id:'FUT092',   base:'FUT092',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'FUT092 (White/Lime)',   sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
-    {id:'FUT092-B', base:'FUT092',   finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'FUT092-B (Black)',      sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
-    {id:'FUT088',   base:'FUT088',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'FUT088 Full-Touch',     sub:'1-Zone RGB+CCT 3x3 Yellow',   layout:'fut088'},
-    {id:'FUT096',   base:'FUT096',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   name:'FUT096 (White/Yellow)', sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
-    {id:'FUT096-B', base:'FUT096',   finish:'black', cat:'rgbcct', proto:'rgbw',    zones:4,   name:'FUT096-B (Black)',      sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
-    {id:'FUT095',   base:'FUT095',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   name:'FUT095 Button RGBW',    sub:'4-Zone Black-Key RGBW',       layout:'fut_pebble', kind:'fut095'},
-    {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
-    {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
-    {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
-    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
-    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
-    {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
-    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
-    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
-    {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'S2W+ 4-Zone Puck',      sub:'4-Zone RGB+CCT Rainbow Puck', layout:'s_puck',  kind:'s2', multi:true},
+    {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut100',  zones:100, stencilCapable:false, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
+    {id:'FUT089',   base:'FUT089',   finish:'white', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089 (White)',        sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
+    {id:'FUT089-B', base:'FUT089',   finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089-B (Black)',      sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
+    {id:'FUT089S',  base:'FUT089S',  finish:'white', cat:'rgbcct', proto:'fut089',  zones:6,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089S 6-Zone+Scenes', sub:'6-Zone + S1..S4 Handheld',    layout:'fut089', sixZone:true},
+    {id:'FUT092',   base:'FUT092',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT092 (White/Lime)',   sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
+    {id:'FUT092-B', base:'FUT092',   finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT092-B (Black)',      sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
+    {id:'FUT088',   base:'FUT088',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, singleZoneFixed:true, name:'FUT088 Full-Touch',     sub:'1-Zone RGB+CCT 3x3 Yellow',   layout:'fut088'},
+    {id:'FUT096',   base:'FUT096',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT096 (White/Yellow)', sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
+    {id:'FUT096-B', base:'FUT096',   finish:'black', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT096-B (Black)',      sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
+    {id:'FUT095',   base:'FUT095',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT095 Button RGBW',    sub:'4-Zone Black-Key RGBW',       layout:'fut_pebble', kind:'fut095'},
+    {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
+    {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
+    {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
+    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
+    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
+    {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   stencilCapable:false, name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
+    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
+    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
+    {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, name:'S2W+ 4-Zone Puck',      sub:'4-Zone RGB+CCT Rainbow Puck', layout:'s_puck',  kind:'s2', multi:true},
 
     // ================= 3. CCT & BRIGHTNESS REMOTES =================
-    {id:'FUT094',   base:'FUT094',   finish:'white', cat:'cct', proto:'fut091', zones:4, name:'FUT094 4-Zone CCT',       sub:'CCT Arc + S1..S3 Pebble',     layout:'fut_pebble', kind:'fut094'},
-    {id:'FUT007',   base:'FUT007',   finish:'white', cat:'cct', proto:'cct',    zones:4, name:'FUT007 4-Dot CCT',        sub:'4-Zone Classic Cross-Ring',   layout:'fut_classic', kind:'fut007'},
-    {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, name:'FUT006 Wheel CCT',        sub:'4-Zone Ridged Wheel Remote',  layout:'fut_classic', kind:'fut006'},
-    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
-    {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut020', zones:1, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
-    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut091', zones:1, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut091', zones:4, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:true},
-    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', zones:4, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars',      layout:'c1'},
-    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut091', zones:4, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
-    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
-    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut020', zones:1, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
-    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'K5 CCT LED Knob',         sub:'100% Display + S1..S4 Knob',  layout:'k_display', kind:'k5'},
-    {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut091', zones:4, name:'K0S 4-Zone Knob Panel',   sub:'4-Corner Zone + Center Knob', layout:'k0', zonesMode:true},
-    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:4, name:'K0 4-Zone/Scene Knob Panel', sub:'4-Corner Zone/Scene + Center Knob',layout:'k0', zonesMode:false},
-    {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut020', zones:1, name:'K3 / K3P Wheel Panel',    sub:'Square Ridged Wheel Dimmer',  layout:'k3', square:true},
-    {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut020', zones:1, name:'K3S Round Wheel Puck',    sub:'Round Ridged Wheel Dimmer',   layout:'k3', square:false},
-    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut091', zones:1, name:'K2-B Wall Mini (Black)',  sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut091', zones:1, name:'K2S Mini Puck (White)',   sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut091', zones:1, name:'K2S-B Mini Puck (Black)', sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut091', zones:1, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
-    {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut091', zones:3, name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
-    {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'cct',    zones:3, name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
+    {id:'FUT094',   base:'FUT094',   finish:'white', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT094 4-Zone CCT',       sub:'CCT Arc + S1..S3 Pebble',     layout:'fut_pebble', kind:'fut094'},
+    {id:'FUT007',   base:'FUT007',   finish:'white', cat:'cct', proto:'cct',    zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT007 4-Dot CCT',        sub:'4-Zone Classic Cross-Ring',   layout:'fut_classic', kind:'fut007'},
+    {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT006 Wheel CCT',        sub:'4-Zone Ridged Wheel Remote',  layout:'fut_classic', kind:'fut006'},
+    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
+    {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
+    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:true},
+    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars',      layout:'c1'},
+    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
+    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
+    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
+    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K5 CCT LED Knob',         sub:'100% Display + S1..S4 Knob',  layout:'k_display', kind:'k5'},
+    {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'K0S 4-Zone Knob Panel',   sub:'4-Corner Zone + Center Knob', layout:'k0', zonesMode:true},
+    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'K0 4-Zone/Scene Knob Panel', sub:'4-Corner Zone/Scene + Center Knob',layout:'k0', zonesMode:false},
+    {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3 / K3P Wheel Panel',    sub:'Square Ridged Wheel Dimmer',  layout:'k3', square:true},
+    {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3S Round Wheel Puck',    sub:'Round Ridged Wheel Dimmer',   layout:'k3', square:false},
+    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
+    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2-B Wall Mini (Black)',  sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
+    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2S Mini Puck (White)',   sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
+    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2S-B Mini Puck (Black)', sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
+    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
+    {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut091', zones:3, stencilCapable:false, name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
+    {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'cct',    zones:3, stencilCapable:false, name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
   ];
 
   function pal(finish){
@@ -1219,18 +1219,16 @@
   }
   // [/PATCH_STUDIO_5_FIXES_V2_CATALOG]
   const CAPACITIVE_LAYOUTS = new Set([
-    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4',
-    'k_display', 's_puck', 'fut087',
-    'fut089', 'fut092', 'c_wheel', 'c_slot'
+    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'k4', 'esr2t'
   ]);
 
   const SINGLE_STICK_ON_LAYOUTS = new Set([
-    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4',
-    's_puck', 'fut087'
+    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'k4', 'esr2t'
   ]);
 
   function getStencilFitMode(modelOrId) {
     const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || {}) : (modelOrId || {});
+    if (!isStencilCapable(m)) return 'none';
     if (m.isCustom) return 'single_sheet';
     return SINGLE_STICK_ON_LAYOUTS.has(m.layout) ? 'single_sheet' : 'cut_stickers';
   }
@@ -1239,10 +1237,21 @@
     return getStencilFitMode(modelOrId) === 'single_sheet';
   }
 
+  function isStencilCapable(modelOrId) {
+    if (!modelOrId) return false;
+    const raw = typeof modelOrId === 'string'
+      ? (MODELS.find(x => String(x.id).toUpperCase() === modelOrId.toUpperCase()) || MODELS.find(x => String(x.base || '').toUpperCase() === modelOrId.toUpperCase().replace(/-B$/, '')) || { id: modelOrId })
+      : modelOrId;
+    if (raw.stencilCapable === false) return false;
+    const base = (raw.isCustom || String(raw.id || '').toUpperCase().startsWith('CUST_'))
+      ? (typeof resolveBaseModel === 'function' ? (resolveBaseModel(raw) || raw) : raw)
+      : raw;
+    if (base && base.stencilCapable === false) return false;
+    return CAPACITIVE_LAYOUTS.has(String((base && base.layout) || raw.layout || '').toLowerCase());
+  }
+
   function isCapacitiveFlatPanel(modelOrId) {
-    const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || {}) : (modelOrId || {});
-    if (m.isCustom) return true;
-    return CAPACITIVE_LAYOUTS.has(m.layout);
+    return isStencilCapable(modelOrId);
   }
 
 
@@ -2600,7 +2609,8 @@
           ? `<path d="M ${pA.x.toFixed(2)} ${pA.y.toFixed(2)} A ${tr.toFixed(2)} ${tr.toFixed(2)} 0 0 1 ${pB.x.toFixed(2)} ${pB.y.toFixed(2)}" fill="none" stroke="rgba(15,23,42,0.78)" stroke-width="5.6" stroke-linecap="round"/>`
           : '';
         body += `<defs><path id="${tArcId}" d="M ${pA.x.toFixed(2)} ${pA.y.toFixed(2)} A ${tr.toFixed(2)} ${tr.toFixed(2)} 0 0 1 ${pB.x.toFixed(2)} ${pB.y.toFixed(2)}"/></defs>` + pillBg;
-        body += `<text font-family="${escXml(panelFontStack)}" font-size="${(3.35 * panelFontScale).toFixed(2)}" font-weight="800" letter-spacing="0.45" fill="${hdrCol}"${headerGlow} pointer-events="none"><textPath href="#${tArcId}" startOffset="50%" text-anchor="middle" dy="0.34em">${escXml(titleTxt.slice(0, 22))}</textPath></text>`;
+        const pTitleArcFs = Math.max(2.1, Math.min(3.35 * panelFontScale, (Math.PI * tr * (halfSw * 2 / 180)) / Math.max(1, titleTxt.length * 0.62)));
+        body += `<text font-family="${escXml(panelFontStack)}" font-size="${pTitleArcFs.toFixed(2)}" font-weight="800" letter-spacing="0.35" fill="${hdrCol}"${headerGlow} pointer-events="none"><textPath href="#${tArcId}" startOffset="50%" text-anchor="middle" dy="0.34em">${escXml(titleTxt)}</textPath></text>`;
       } else {
         body += `<text x="${(bp.vw / 2).toFixed(1)}" y="${bp.titleY}" text-anchor="middle" font-family="${escXml(panelFontStack)}" font-size="${(7.2 * panelFontScale).toFixed(2)}" font-weight="800" letter-spacing="0.7" fill="${hdrCol}"${headerGlow} pointer-events="none">${escXml(titleTxt)}</text>`;
       }
@@ -2633,14 +2643,31 @@
 
     function fitText(str, maxW, desiredFs, minFs, charFactor) {
       const s = String(str || '').trim();
-      if (!s) return { text: '', fs: minFs };
-      const usableW = Math.max(8, maxW - 2.0);
+      if (!s) return { text: '', lines: [], fs: minFs };
+      const usableW = Math.max(8, maxW - 1.6);
       const cf = charFactor || 0.54;
-      const idealFs = usableW / Math.max(1, s.length * cf);
-      const fs = Math.max(minFs || 2.8, Math.min(desiredFs || 8.5, idealFs));
-      const maxChars = Math.max(1, Math.floor(usableW / Math.max(0.12, fs * cf)));
-      const text = s.length > maxChars ? (maxChars > 2 ? s.slice(0, maxChars - 1) + '…' : s.slice(0, maxChars)) : s;
-      return { text, fs };
+      const dFs = desiredFs || 8.5;
+      const floorFs = Math.max(1.8, Math.min(minFs || 2.6, dFs));
+      const oneLineFs = usableW / Math.max(1, s.length * cf);
+      // Fits comfortably on 1 line above floorFs -> keep single line (ZERO ellipsis)
+      if (oneLineFs >= floorFs) {
+        return { text: s, lines: [s], fs: Math.min(dFs, oneLineFs) };
+      }
+      // Try splitting onto 2 balanced lines at a natural break (space, slash, dot, hyphen)
+      const parts = s.split(/[\s\/\-·]+/).filter(Boolean);
+      if (parts.length >= 2) {
+        let bestL = parts[0], bestR = parts.slice(1).join(' '), bestMaxLen = Math.max(bestL.length, bestR.length);
+        for (let i = 1; i < parts.length; i++) {
+          const l = parts.slice(0, i).join(' ');
+          const r = parts.slice(i).join(' ');
+          const mx = Math.max(l.length, r.length);
+          if (mx < bestMaxLen) { bestL = l; bestR = r; bestMaxLen = mx; }
+        }
+        const twoFs = Math.max(1.9, Math.min(dFs * 0.9, usableW / Math.max(1, bestMaxLen * cf)));
+        return { text: s, lines: [bestL, bestR], fs: twoFs };
+      }
+      // Single long token: auto-scale font cleanly so 100% of characters print (never truncate with '…')
+      return { text: s, lines: [s], fs: Math.max(1.8, Math.min(dFs, oneLineFs)) };
     }
 
     function resolveIconObj(icoKey, cfg, isEndSlot) {
@@ -2731,14 +2758,28 @@
         const baseSubFs = Math.min(4.8, (lblFit.fs || padH * 0.25) * 0.74);
         const subFit = wantSub ? fitText(rawSub, textAvailW + 2.4, baseSubFs, 2.7, pf.charFactor) : { text: '', fs: 0 };
 
-        const tH = (lblFit.text ? lblFit.fs * 1.10 : 0) + (subFit.text ? subFit.fs * 1.12 : 0);
+        const emitFittedLines = (xPos, yTop, fit, weight, fillCol) => {
+          const lns = (fit.lines && fit.lines.length) ? fit.lines : (fit.text ? [fit.text] : []);
+          let curY = yTop, res = '';
+          lns.forEach((ln) => {
+            res += `<text x="${xPos.toFixed(2)}" y="${(curY + fit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${fit.fs.toFixed(2)}" font-weight="${weight}" fill="${fillCol}"${haloAttr} pointer-events="none">${escXml(ln)}</text>`;
+            curY += fit.fs * 1.10;
+          });
+          return { svg: res, height: lns.length * fit.fs * 1.10 };
+        };
+
+        const lblCount = (lblFit.lines && lblFit.lines.length) || (lblFit.text ? 1 : 0);
+        const subCount = (subFit.lines && subFit.lines.length) || (subFit.text ? 1 : 0);
+        const tH = lblCount * lblFit.fs * 1.10 + subCount * subFit.fs * 1.12;
         let ty = cy - tH / 2;
         if (lblFit.text) {
-          out += `<text x="${textCx.toFixed(2)}" y="${(ty + lblFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${lblFit.fs.toFixed(2)}" font-weight="800" fill="${ink}"${haloAttr} pointer-events="none">${escXml(lblFit.text)}</text>`;
-          ty += lblFit.fs * 1.10;
+          const lr = emitFittedLines(textCx, ty, lblFit, '800', ink);
+          out += lr.svg;
+          ty += lr.height;
         }
         if (subFit.text) {
-          out += `<text x="${textCx.toFixed(2)}" y="${(ty + subFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${subFit.fs.toFixed(2)}" font-weight="700" fill="${effSubInk}"${haloAttr} pointer-events="none">${escXml(subFit.text)}</text>`;
+          const sr = emitFittedLines(textCx, ty, subFit, '700', effSubInk);
+          out += sr.svg;
         }
 
         const iy = cy - icoSz / 2;
@@ -2768,7 +2809,9 @@
       const wantSub = Boolean(rawSub && (explicitSub ? padH >= 17.5 : padH >= (hasIco ? 23.5 : 15.0)));
       const subFit = wantSub ? fitText(rawSub, padW, baseSubFs, 2.8, pf.charFactor) : { text: '', fs: 0 };
 
-      const textBlockH = (lblFit.text ? lblFit.fs * 1.12 : 0) + (subFit.text ? subFit.fs * 1.15 : 0);
+      const lblLines = (lblFit.lines && lblFit.lines.length) || (lblFit.text ? 1 : 0);
+      const subLines = (subFit.lines && subFit.lines.length) || (subFit.text ? 1 : 0);
+      const textBlockH = lblLines * lblFit.fs * 1.12 + subLines * subFit.fs * 1.15;
       const availForIco = hasIco ? (textBlockH > 0 ? Math.max(4.8, padH - textBlockH - 2.2) : Math.min(padW * 0.68, padH * 0.68)) : 0;
       const icoSz = hasIco ? Math.max(4.8, Math.min(13.2, availForIco)) : 0;
 
@@ -2783,11 +2826,18 @@
       const renderTextAt = (yStart) => {
         let ty = yStart, tOut = '';
         if (lblFit.text) {
-          tOut += `<text x="${cx.toFixed(2)}" y="${(ty + lblFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${lblFit.fs.toFixed(2)}" font-weight="800" fill="${ink}"${haloAttr} pointer-events="none">${escXml(lblFit.text)}</text>`;
-          ty += lblFit.fs * 1.12;
+          const lns = (lblFit.lines && lblFit.lines.length) ? lblFit.lines : [lblFit.text];
+          lns.forEach((ln) => {
+            tOut += `<text x="${cx.toFixed(2)}" y="${(ty + lblFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${lblFit.fs.toFixed(2)}" font-weight="800" fill="${ink}"${haloAttr} pointer-events="none">${escXml(ln)}</text>`;
+            ty += lblFit.fs * 1.12;
+          });
         }
         if (subFit.text) {
-          tOut += `<text x="${cx.toFixed(2)}" y="${(ty + subFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${subFit.fs.toFixed(2)}" font-weight="700" fill="${effSubInk}"${haloAttr} pointer-events="none">${escXml(subFit.text)}</text>`;
+          const lnsS = (subFit.lines && subFit.lines.length) ? subFit.lines : [subFit.text];
+          lnsS.forEach((ln) => {
+            tOut += `<text x="${cx.toFixed(2)}" y="${(ty + subFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${subFit.fs.toFixed(2)}" font-weight="700" fill="${effSubInk}"${haloAttr} pointer-events="none">${escXml(ln)}</text>`;
+            ty += subFit.fs * 1.15;
+          });
         }
         return tOut;
       };
@@ -3032,8 +3082,15 @@
                   const isz = Math.max(5.5, Math.min(8.5, ringThick * 0.56));
                   body += paintIconMarkup(ico, mp.x - isz / 2, mp.y - isz / 2, isz, ink);
                 } else if (lblStr) {
-                  const cFs = Math.max(4.4, Math.min(6.6, ringThick * 0.42)) * pf.scale;
-                  body += `<text x="${mp.x.toFixed(2)}" y="${(mp.y + cFs * 0.35).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${cFs.toFixed(2)}" font-weight="800" fill="${ink}" pointer-events="none">${escXml(lblStr.slice(0, 4))}</text>`;
+                  const arcW = Math.max(8, ((arcSpan * Math.PI) / 180) * ((s.rIn + s.rOut) / 2));
+                  const cFit = fitText(lblStr, arcW, Math.max(4.0, Math.min(6.4, ringThick * 0.40)) * pf.scale, 2.2, pf.charFactor);
+                  const cLns = (cFit.lines && cFit.lines.length) ? cFit.lines : [lblStr];
+                  const totCH = cLns.length * cFit.fs * 1.08;
+                  let cyT = mp.y - totCH / 2;
+                  cLns.forEach((ln) => {
+                    body += `<text x="${mp.x.toFixed(2)}" y="${(cyT + cFit.fs * 0.82).toFixed(2)}" text-anchor="middle" font-family="${escXml(pf.stack)}" font-size="${cFit.fs.toFixed(2)}" font-weight="800" fill="${ink}" pointer-events="none">${escXml(ln)}</text>`;
+                    cyT += cFit.fs * 1.08;
+                  });
                 }
               }
             }
@@ -3275,6 +3332,39 @@
       }
     });
 
+    // Mode A / Mode B matte-vinyl silent-zone mask plates on B8 & B3 (D31)
+    const _panelMode = (facia && facia.panelMode) || '';
+    const _actRooms = Number((facia && facia.activeRoomCount) || 0);
+    if (!o.xrayPeel && (m.layout === 'b8' || (m.layout === 'b_strip' && m.kind === 'b3'))) {
+      const isDarkFace = (m.finish === 'black') || /black/i.test(String(facia.theme || ''));
+      const mFill = darkPreview ? '#0f172a' : (isDarkFace ? '#111827' : '#f1f5f9');
+      const mStroke = darkPreview ? '#334155' : (isDarkFace ? '#334155' : '#cbd5e1');
+      const mInk = darkPreview ? '#94a3b8' : (isDarkFace ? '#cbd5e1' : '#334155');
+      if (m.layout === 'b8' && _panelMode === 'dedicated_panel') {
+        body += `<g data-masked-silent-deck="1" pointer-events="none">
+          <rect x="20" y="171" width="150" height="28" rx="14" fill="${mFill}" stroke="${mStroke}" stroke-width="0.9"/>
+          <rect x="51" y="202.5" width="119" height="28" rx="14" fill="${mFill}" stroke="${mStroke}" stroke-width="0.9"/>
+          <text x="95" y="183.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.6" font-weight="800" letter-spacing="0.35" fill="${mInk}">DEDICATED PANEL · ZONES 0–8</text>
+          <text x="95" y="191.0" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="3.6" font-weight="700" fill="${mInk}" opacity="0.78">Silent latch pads masked under matte vinyl</text>
+          <text x="110.5" y="217.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="3.9" font-weight="700" fill="${mInk}" opacity="0.78">60S PAD EXPOSED · Z5–8 MASKED</text>
+        </g>`;
+      } else if (m.layout === 'b8' && _panelMode === 'room_switcher' && _actRooms >= 2 && _actRooms < 8) {
+        let unusedSvg = '';
+        bp.slots.forEach((sl) => {
+          if (sl.zone !== undefined && sl.zone !== null && sl.zone > _actRooms) {
+            unusedSvg += `<circle cx="${sl.cx}" cy="${sl.cy}" r="${(sl.r + 0.8).toFixed(1)}" fill="${mFill}" stroke="${mStroke}" stroke-width="0.8" stroke-dasharray="1.8 1.5"/>`;
+          }
+        });
+        if (unusedSvg) body += `<g data-masked-unused-zones="1" pointer-events="none">${unusedSvg}</g>`;
+      } else if (m.layout === 'b_strip' && m.kind === 'b3' && _panelMode === 'dedicated_panel') {
+        body += `<g data-masked-silent-deck="1" pointer-events="none">
+          <rect x="22" y="129" width="166" height="60" rx="6" fill="${mFill}" stroke="${mStroke}" stroke-width="0.9"/>
+          <text x="105" y="156" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.6" font-weight="800" letter-spacing="0.4" fill="${mInk}">DEDICATED PANEL · ALL ZONES 0–4</text>
+          <text x="105" y="165" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.0" font-weight="700" fill="${mInk}" opacity="0.8">Silent latch pads masked under matte vinyl</text>
+        </g>`;
+      }
+    }
+
     return `<svg viewBox="0 0 ${bp.vw} ${bp.vh}" width="${Math.round(bp.vw * sc)}" height="${Math.round(bp.vh * sc)}">${body}</svg>`;
   }
 
@@ -3290,8 +3380,8 @@
         if (!isMultiZone) return preset;
         const clone = Object.assign({}, preset, {
           zone_scoped: true,
-          rf_latch_scope: 'Zone-Scoped (latches to active Zone X)',
-          rf_latch_warning: 'Physical Mi-Boxer multi-zone RF hardware latches shared sliders/wheel/mode keys to the last-pressed Zone X (group_id=X).'
+          rf_latch_scope: 'Zone-Scoped (latches to active zone)',
+          rf_latch_warning: 'Physical Mi-Boxer multi-zone RF hardware latches shared sliders/wheel/mode keys to the last-selected zone (active group_id).'
         });
         if (clone.facia && clone.facia.pads) {
           const nextPads = {};
@@ -3299,7 +3389,7 @@
             const pv = clone.facia.pads[k];
             const isShared = /^(hue_seg_|sat_seg_|bri_seg_|cct_seg_|bri_bar|cct_bar|sat_bar|center_w|btn_m|btn_sdn|btn_sup|btn_60s)/i.test(k);
             nextPads[k] = (isShared && pv && typeof pv === 'object')
-              ? Object.assign({}, pv, { zone_scoped: true, scopeNote: 'Zone-Scoped (latches to active Zone X)' })
+              ? Object.assign({}, pv, { zone_scoped: true, scopeNote: 'Zone-Scoped (latches to active zone)' })
               : pv;
           });
           clone.facia = Object.assign({}, clone.facia, { pads: nextPads });
@@ -3590,8 +3680,8 @@
         },
         {
           id: 'b8_petal_zone1_3d_home', tier: 'smarthome',
-          name: 'Petal Hybrid: Zone-1 Whole 3D Home (6-Petal Ring + Split Bars)',
-          desc: 'Controls every 3D Smart Home device from Zone 1 over the Botanical Petal graphic: Curtains, Blinds, Split AC, Ceiling Fan, Radiator, Sprinklers, Garage, Gate, Lights & Scenes!',
+          name: 'Petal Hybrid: Dedicated Smart Panel (Mode A · Zones 0–8)',
+          desc: 'Dedicated single-purpose panel (Mode A): matches incoming group_id 0–8, listens to both kelvin + saturation on the left slider, and cleanly masks the silent bottom zone deck under matte vinyl.',
           touch_zones: {
             hue_ring: { enabled: true, segments: 6, offset_deg: -30, zone_mask: 65535, labels: ['Curtains','Blinds','Split AC','Fan 1-6','Radiator','Lawn'] },
             sat_bar:  { enabled: true, segments: 2, offset_deg: 0,   zone_mask: 65535, labels: ['Gate','Garage'] },
@@ -3600,7 +3690,8 @@
           },
           facia: {
             v: 2, enabled: true, theme: 'matte_black', fontFamily: 'geometric', fontScale: 102,
-            panelTitle: '3D SMART HOME • ZONE 1', defaultPadStyle: 'dark_pill', showLedPinhole: true, hideLogo: true,
+            panelMode: 'dedicated_panel', zoneAgnostic: true, dualModeLeftSlider: true,
+            panelTitle: '3D SMART HOME • ALL ZONES', defaultPadStyle: 'dark_pill', showLedPinhole: true, hideLogo: true,
             luminous: { enabled: true, border: true, header: true, slots: true },
             bgImage: { presetId: 'sunflower_auto', name: 'Dual-Petal Sunflower', dataUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>', fit: 'stretch', scale: 100, x: 0, y: 0, opacity: 96, padAlpha: 20 },
             pads: {
@@ -3619,23 +3710,23 @@
               btn_sdn:   { style: 'dark_pill', icon: 'curtains', label: 'Drapes' },
               btn_m:     { style: 'dark_pill', icon: 'sparkles', label: 'Party FX' },
               btn_sup:   { style: 'dark_pill', icon: 'fan', label: 'Breeze' },
-              zone_0:    { style: 'dark_pill', icon: 'home_all', label: 'Estate' },
-              zone_1:    { style: 'dark_pill', icon: 'home_all', label: '3D Home', luminous: true },
-              zone_2:    { style: 'dark_pill', icon: 'blinds', label: 'Study' },
-              zone_3:    { style: 'dark_pill', icon: 'ac', label: 'Bed AC' },
-              zone_4:    { style: 'dark_pill', icon: 'fan', label: 'Lounge' },
               btn_60s:   { style: 'dark_pill', icon: 'shield_home', label: 'Lockdown' },
-              zone_5:    { style: 'dark_pill', icon: 'heater', label: 'Hall' },
-              zone_6:    { style: 'dark_pill', icon: 'garage_door', label: 'Garage' },
-              zone_7:    { style: 'dark_pill', icon: 'gate', label: 'Gate' },
-              zone_8:    { style: 'dark_pill', icon: 'sprinkler', label: 'Garden' }
+              zone_0:    { style: 'blank' },
+              zone_1:    { style: 'blank' },
+              zone_2:    { style: 'blank' },
+              zone_3:    { style: 'blank' },
+              zone_4:    { style: 'blank' },
+              zone_5:    { style: 'blank' },
+              zone_6:    { style: 'blank' },
+              zone_7:    { style: 'blank' },
+              zone_8:    { style: 'blank' }
             }
           }
         },
         {
           id: 'b8_hybrid_arc_and_bar_sliders', tier: 'smarthome',
-          name: 'Hybrid Arc + Straight Sliders Showcase (0–100% & 100–0%)',
-          desc: 'Showcases centered circular arc labels with top/bottom icons, 2 curved variable sliders (Blinds 100–0%, Fan 0–100%), 2 multi-tap slices, AND 2 straight variable sliders (Dimmer 15–100%, Warmth 0–100%)',
+          name: 'Hybrid Arc + Straight Sliders (Mode A · Dedicated Panel)',
+          desc: 'Mode A Dedicated Panel: matches incoming group_id 0–8, listens to dual kelvin+saturation left slider, masks silent latch deck under matte vinyl, keeps 60S transmitting pad exposed.',
           touch_zones: {
             hue_ring: { enabled: true, segments: 4, offset_deg: -45, zone_mask: 65535, labels: ['Blinds','Fan','Climate','Cinema'] },
             sat_bar:  { enabled: true, segments: 2, offset_deg: 0,   zone_mask: 65535, labels: ['Dimmer','Warmth'] },
@@ -3644,6 +3735,7 @@
           },
           facia: {
             enabled: true, theme: defTheme, fontFamily: 'geometric', fontScale: 105,
+            panelMode: 'dedicated_panel', zoneAgnostic: true, dualModeLeftSlider: true,
             panelTitle: 'HYBRID SLIDER STUDIO', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
             luminous: { enabled: true, border: true, header: true, slots: false },
             pads: {
@@ -3660,16 +3752,53 @@
               btn_sdn:   { icon: 'curtains',   iconPos: 'top',    label: 'Privacy' },
               btn_m:     { icon: 'sparkles',   iconPos: 'top',    label: 'Scene' },
               btn_sup:   { icon: 'speaker',    iconPos: 'top',    label: 'Sonos',   multifunc: { enabled: true, steps: 5, unit: 'Vol' } },
-              zone_0:    { icon: 'home_all',   label: 'All' },
-              zone_1:    { icon: 'sofa',       label: 'Living' },
-              zone_2:    { icon: 'kitchen',    label: 'Kitchen' },
-              zone_3:    { icon: 'dining',     label: 'Dining' },
-              zone_4:    { icon: 'bed',        label: 'Master' },
               btn_60s:   { icon: 'lock',       label: 'Away' },
-              zone_5:    { icon: 'bed_single', label: 'Guest' },
-              zone_6:    { icon: 'desk',       label: 'Study' },
-              zone_7:    { icon: 'bath',       label: 'Bath' },
-              zone_8:    { icon: 'garden',     label: 'Patio' }
+              zone_0:    { style: 'blank' },
+              zone_1:    { style: 'blank' },
+              zone_2:    { style: 'blank' },
+              zone_3:    { style: 'blank' },
+              zone_4:    { style: 'blank' },
+              zone_5:    { style: 'blank' },
+              zone_6:    { style: 'blank' },
+              zone_7:    { style: 'blank' },
+              zone_8:    { style: 'blank' }
+            }
+          }
+        },
+        {
+          id: 'b8_4room_switcher', tier: 'smarthome',
+          name: 'B8 4-Room Switcher (Mode B · Rooms 1–4 Active)',
+          desc: 'Mode B Multi-Room Switcher: silent latch pads 1–4 switch active room context locally (no RF sent until ON/OFF/slider); unused zones 5–8 masked cleanly.',
+          touch_zones: {
+            hue_ring: { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] },
+            sat_bar:  { enabled: false, segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['',''] },
+            bri_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] },
+            cct_bar:  { enabled: false, segments: 4, offset_deg: 0, zone_mask: 65535, labels: ['','','',''] }
+          },
+          facia: {
+            enabled: true, theme: defTheme, fontFamily: 'sans', fontScale: 100,
+            panelMode: 'room_switcher', activeRoomCount: 4, dualModeLeftSlider: true,
+            panelTitle: '4-ROOM SWITCHER', defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
+            luminous: { enabled: true, border: true, header: true, slots: false },
+            pads: {
+              sat_bar:  { icon: 'bulb', label: 'Warm/Sat', sublabel: 'Dual-Mode' },
+              bri_bar:  { icon: 'sun',  label: 'Dimmer',   sublabel: '1→100%' },
+              center_w: { icon: 'downlight', label: 'White' },
+              btn_on:   { icon: 'power', label: 'ON', luminous: true },
+              btn_off:  { icon: 'moon',  label: 'OFF' },
+              btn_sdn:  { icon: 'lamp',  label: 'S-' },
+              btn_m:    { icon: 'sparkles', label: 'M' },
+              btn_sup:  { icon: 'sun',   label: 'S+' },
+              zone_0:   { icon: 'home_all', label: 'All' },
+              zone_1:   { icon: 'sofa',  label: 'Lounge' },
+              zone_2:   { icon: 'desk',  label: 'Study' },
+              zone_3:   { icon: 'bed',   label: 'Suite' },
+              zone_4:   { icon: 'garden', label: 'Patio' },
+              btn_60s:  { icon: 'timer', label: '60s Off' },
+              zone_5:   { style: 'blank' },
+              zone_6:   { style: 'blank' },
+              zone_7:   { style: 'blank' },
+              zone_8:   { style: 'blank' }
             }
           }
         },
@@ -3876,8 +4005,8 @@
       const zPads = {
         btn_on:  { icon: 'power', label: 'ON' },
         btn_off: { icon: 'moon',  label: 'OFF' },
-        bri_bar: { icon: 'sun',   label: 'Brightness (Zone X)', sublabel: 'Latches to Zone X' },
-        cct_bar: { icon: 'bulb',  label: 'Kelvin (Zone X)',     sublabel: 'Latches to Zone X' }
+        bri_bar: { icon: 'sun',   label: 'Brightness (Active Zone)', sublabel: 'Controls Active Zone' },
+        cct_bar: { icon: 'bulb',  label: 'Kelvin (Active Zone)',     sublabel: 'Controls Active Zone' }
       };
       for (let zi = 1; zi <= zc; zi++) zPads['zone_' + zi] = { icon: zIcons[zi - 1], label: zLabels[zi - 1] };
       return filterTier([
@@ -3888,8 +4017,8 @@
           touch_zones: {
             hue_ring: { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
             sat_bar:  { enabled: false, segments: 1, offset_deg: 0, zone_mask: 65535, labels: [''] },
-            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Brightness (Zone X)'] },
-            cct_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Kelvin (Zone X)'] }
+            bri_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Brightness (Active Zone)'] },
+            cct_bar:  { enabled: true,  segments: 1, offset_deg: 0, zone_mask: 65535, labels: ['Kelvin (Active Zone)'] }
           },
           facia: {
             enabled: true, theme: defTheme, panelTitle: `${zc}-ZONE CCT LIGHTING`, defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
@@ -3906,7 +4035,7 @@
       {
         id: 'strip_dual_dim_cct_lighting', tier: 'lighting',
         name: 'Zone-Scoped Sliders: Dimmer (5–100%) + Kelvin CCT',
-        desc: 'Zone-Scoped (latches to active Zone X): splits the top touch bar into Brightness & Warm-to-Daylight CCT for whichever Zone 1–4 is latched',
+        desc: 'Zone-Scoped (latches to active zone): splits the top touch bar into Brightness & Warm-to-Daylight CCT for whichever Zone 1–4 is latched',
         touch_zones: {
           hue_ring: { enabled: topSurf === 'hue_ring', segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
           cct_bar:  { enabled: topSurf === 'cct_bar',  segments: 2, offset_deg: 0, zone_mask: 65535, labels: ['Dimmer','Kelvin'] },
@@ -4163,7 +4292,7 @@
     const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
     const effFacia = o.facia || m.facia || null;
     const effTz = o.touchZones || m.touchZones || null;
-    if (isCapacitiveFlatPanel(m) && ((effFacia && effFacia.enabled) || o.editorMode)) {
+    if (isStencilCapable(m) && ((effFacia && effFacia.enabled) || o.editorMode)) {
       return renderCapacitiveStencilSvg(m, Object.assign({}, o, { facia: effFacia, touchZones: effTz }));
     }
     return _baseRenderModelSvg(m, o);
@@ -4172,7 +4301,8 @@
   // Built-in Custom Showcase Remotes demonstrating Segmented Arc Sliders + Straight Bar Sliders
   (function seedBuiltInShowcaseRemotes() {
     const b8Presets = getSamplePresetsForModel('B8');
-    const b8Hybrid = b8Presets && b8Presets[0];
+    const b8Hybrid = b8Presets && (b8Presets.find(p => p.id === 'b8_hybrid_arc_and_bar_sliders') || b8Presets[0]);
+    const b8RoomSw = b8Presets && b8Presets.find(p => p.id === 'b8_4room_switcher');
     const b3Presets = getSamplePresetsForModel('B3');
     const b3Dual = b3Presets && b3Presets[0];
     const seeds = [];
@@ -4180,7 +4310,7 @@
       seeds.push({
         id: 'CUST_B8_SLIDER_SHOWCASE',
         baseId: 'B8',
-        name: 'B8 Showcase: Arc + Bar Variable Sliders',
+        name: 'B8 Showcase: Arc + Bar Variable Sliders (Mode A)',
         series: 'Custom Stencil Showcase',
         protocol: 'fut089',
         zones: 8,
@@ -4188,6 +4318,20 @@
         isBuiltInShowcase: true,
         touchZones: b8Hybrid.touch_zones,
         facia: b8Hybrid.facia
+      });
+    }
+    if (b8RoomSw) {
+      seeds.push({
+        id: 'CUST_B8_4ROOM_SWITCHER',
+        baseId: 'B8',
+        name: 'B8 Showcase: 4-Room Switcher (Mode B)',
+        series: 'Custom Stencil Showcase',
+        protocol: 'fut089',
+        zones: 8,
+        isCustom: true,
+        isBuiltInShowcase: true,
+        touchZones: b8RoomSw.touch_zones,
+        facia: b8RoomSw.facia
       });
     }
     if (b3Dual) {
@@ -4229,6 +4373,10 @@
     const sharedControls = ['Brightness'];
     if (hasCct) sharedControls.push('CCT/Kelvin');
     if (hasRgb) sharedControls.push('ColorWheel', 'W', 'M', 'S+/S-');
+    const silentZoneLatchPads = Boolean(m.silentZoneLatchPads);
+    const transmittingZoneRockers = Boolean(m.transmittingZoneRockers);
+    const singleZoneFixed = Boolean(m.singleZoneFixed);
+    const dualModeLeftSlider = Array.isArray(m.dualModeLeftSlider) ? m.dualModeLeftSlider.slice() : null;
     return {
       id: m.id,
       baseId: m.base || m.id,
@@ -4237,13 +4385,21 @@
       isMultiZoneLatching,
       hasRgb,
       hasCct,
-      latchClass: isMultiZoneLatching ? `${zones}Z Stateful RF Latch (group_id=X)` : '1Z Direct Hardware',
+      silentZoneLatchPads,
+      transmittingZoneRockers,
+      singleZoneFixed,
+      dualModeLeftSlider,
+      latchClass: silentZoneLatchPads ? `${zones}Z Silent Zone-Latch (0 RF on 1..${zones}/All)` : (transmittingZoneRockers ? `${zones}Z Transmitting Rockers (ON/OFF + Latch)` : (singleZoneFixed ? '1Z Fixed Direct' : (isMultiZoneLatching ? `${zones}Z Stateful RF Latch (group_id=X)` : '1Z Direct Hardware'))),
+      stencilCapable: isStencilCapable(m),
       sharedControls,
-      rfLatchScope: isMultiZoneLatching ? 'Zone-Scoped (latches to active Zone X)' : 'Single-Zone Direct',
+      rfLatchScope: isMultiZoneLatching ? 'Zone-Scoped (latches to active zone)' : 'Single-Zone Direct',
       warnIfZoneAgnostic: (padKey, isPhysicalRf) => {
+        if (silentZoneLatchPads && /^(zone_0|zone_[1-8])$/i.test(String(padKey || ''))) {
+          return `Silent Latch Pad: On physical ${m.id}, "${padKey}" transmits ZERO RF packets — it only switches active group_id locally on the glass panel.`;
+        }
         if (!isMultiZoneLatching || !isPhysicalRf) return null;
         if (/^(hue_seg_|sat_seg_|bri_seg_|cct_seg_|bri_bar|cct_bar|sat_bar|center_w|btn_m|btn_sdn|btn_sup|btn_60s)/i.test(String(padKey || ''))) {
-          return `Zone-Scoped RF Warning: On physical ${m.id} (${zones}Z), "${padKey}" ALWAYS sends with the last-pressed Zone X (group_id=X). Bind per-Zone X or use a Virtual Remote for zone-agnostic triggers.`;
+          return `Zone-Scoped RF Warning: On physical ${m.id} (${zones}Z), "${padKey}" ALWAYS sends with the last-selected zone (active group_id). Bind per-Active Zone or use a Mode A Dedicated Panel (zoneAgnostic: true).`;
         }
         return null;
       }
@@ -4262,6 +4418,7 @@
     autoContrastInk: mlrsCatalogAutoContrastInk,
     resolveSliderTrackAutoColor: mlrsResolveSliderTrackAutoColor,
     buildDynamicFaciaArtwork,
+    isStencilCapable,
     isCapacitiveFlatPanel,
     isSingleStickOnStencilReady,
     getStencilFitMode,

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useWebSocketContext, CapturedRfFrame } from "@/lib/websocket";
 import { useLightState } from "@/lib/light-state";
 import { Button } from "@/components/ui/button";
@@ -73,11 +74,30 @@ export function PacketMessageDisplay() {
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [compareSeq, setCompareSeq] = useState<number | null>(null);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState<boolean>(false);
-  const [validatorOpen, setValidatorOpen] = useState<boolean>(true);
+  const [validatorOpen, setValidatorOpen] = useState<boolean>(false);
   const [valModel, setValModel] = useState<string>("B8");
   const [valStepIdx, setValStepIdx] = useState<number>(0);
   const [valPassed, setValPassed] = useState<Record<string, { hex: string; proto: string; gi: number; cmd: string; ts: number }>>({});
   const [remotesMap, setRemotesMap] = useState<Record<number, string>>({});
+
+  const [catalogReady, setCatalogReady] = useState<boolean>(() => typeof window !== "undefined" && Boolean((window as any).MiBoxerCatalog?.renderModelSvg));
+
+  useEffect(() => {
+    if (!validatorOpen || catalogReady || typeof document === "undefined") return;
+    const w = window as any;
+    if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); return; }
+    let s = document.querySelector('script[src*="miboxer_catalog.js"], script[src*="miboxer-catalog.js"]') as HTMLScriptElement | null;
+    if (!s) {
+      s = document.createElement("script");
+      s.src = "/miboxer_catalog.js";
+      s.async = true;
+      s.onload = () => { if (w.MiBoxerCatalog?.renderModelSvg) setCatalogReady(true); };
+      document.head.appendChild(s);
+    } else {
+      const iv = setInterval(() => { if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); clearInterval(iv); } }, 150);
+      return () => clearInterval(iv);
+    }
+  }, [validatorOpen, catalogReady]);
 
   const LAB_CHECKLIST = useMemo(() => {
     const isMulti = !/^(B0|FUT088|K6|K1|S2-W|S1-W|FUT087)$/i.test(valModel);
@@ -148,11 +168,12 @@ export function PacketMessageDisplay() {
       verified_at: new Date().toISOString(),
       steps: LAB_CHECKLIST.map((s) => ({ id: s.id, expected_opcode: s.expect, expected_group_id: s.group, result: valPassed[s.id] || null })),
     };
-    const blob = new Blob([JSON.stringify(cert, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    a.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(cert, null, 2))}`;
     a.download = "rf_lab_cert.json";
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     toast.toast({ title: isZh ? "已导出 rf_lab_cert.json" : "Exported rf_lab_cert.json" });
   };
 
@@ -311,15 +332,12 @@ export function PacketMessageDisplay() {
       content = [header, ...lines].join("\n");
     }
 
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
+    a.href = `data:${mime};charset=utf-8,${encodeURIComponent(content)}`;
     a.download = `milight-rf-capture-${stamp}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
     toast.toast({ title: isZh ? "已导出抓包日志" : "RF Capture Saved to Disk", description: `${capturedFrames.length} frames (${ext.toUpperCase()})` });
   };
 
@@ -382,7 +400,7 @@ export function PacketMessageDisplay() {
                   : "bg-white/80 dark:bg-slate-800/80 text-cyan-900 dark:text-cyan-100 border-cyan-500/40 hover:bg-cyan-500/15"
               }`}
             >
-              🧪 {isZh ? "实体遥控按键实验室校验" : "Physical Remote RF Button Validator"}
+              🩺 {isZh ? "遥控诊断" : "Remote Doctor"}
             </button>
             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${wsConnected ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
               <span className={`w-2 h-2 rounded-full ${wsConnected && !paused ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
@@ -506,24 +524,31 @@ export function PacketMessageDisplay() {
         </div>
       </div>
 
-      {/* Guided Physical Remote Lab Button-by-Button RF Validator (Shape Up Breadboard #2) */}
-      {validatorOpen && (
-        <div className="lg-sheet rounded-2xl border border-cyan-500/40 bg-white/85 dark:bg-slate-900/85 p-4 space-y-3 shadow-md">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-extrabold text-cyan-800 dark:text-cyan-300 flex items-center gap-2 flex-wrap">
-                <span>🧪 {isZh ? "实体遥控按键实验室逐键校验器（Zone X 锁存认证）" : "Guided Physical Remote RF Lab Validator (Zone X Latch)"}</span>
+      {/* 🩺 Remote Doctor — Fixed Mobile-Stacked Crystal Modal Sheet (D14) */}
+      {validatorOpen && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5"
+          data-w12-modal="1"
+          onClick={(e) => { if (e.target === e.currentTarget) setValidatorOpen(false); }}
+        >
+          <div className="lg-sheet w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-3xl border border-cyan-500/40 bg-white/95 dark:bg-slate-900/95 p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-extrabold text-cyan-900 dark:text-cyan-200 flex items-center gap-2 flex-wrap">
+                <span>🩺 {isZh ? "遥控诊断" : "Remote Doctor"}</span>
                 {valComplete && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-800 dark:text-emerald-200 border border-emerald-500/45 text-[10.5px] font-extrabold">
-                    ✅ rf_verified: true
+                    ✅ rf_verified
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                {isZh
-                  ? "按 1:1 面板青色脉冲高亮顺序逐键按下，自动校验 device_id、协议与 Z1→Z2 通道锁存，并导出 rf_lab_cert.json。"
-                  : "Follow the pulsing cyan pad on the 1:1 faceplate to verify device_id, protocol & Z1→Z2 group_id latching, then stamp rf_verified: true."}
-              </div>
+              <button
+                type="button"
+                onClick={() => setValidatorOpen(false)}
+                aria-label={isZh ? "关闭" : "Close"}
+                className="min-w-[40px] min-h-[40px] rounded-full border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-800 font-extrabold cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <select
@@ -547,7 +572,7 @@ export function PacketMessageDisplay() {
                 }}
                 className="min-h-[38px] text-xs font-bold border-cyan-500/50 text-cyan-800 dark:text-cyan-200"
               >
-                ⚡ {isZh ? "模拟通过当前键" : "Simulate Press"}
+                ⚡ {isZh ? "模拟按键" : "Simulate"}
               </Button>
               <Button
                 type="button"
@@ -556,57 +581,58 @@ export function PacketMessageDisplay() {
                 onClick={exportRfLabCert}
                 className="min-h-[38px] text-xs font-bold border-cyan-500/50 text-cyan-800 dark:text-cyan-200"
               >
-                📥 {isZh ? "导出 rf_lab_cert.json" : "Export rf_lab_cert.json"}
+                📥 {isZh ? "导出诊断报告" : "Export Report"}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => { setValStepIdx(0); setValPassed({}); }} className="min-h-[38px] text-xs font-bold">
                 {isZh ? "重置" : "Reset"}
               </Button>
             </div>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-[190px_1fr] gap-3 items-start">
-            <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/[0.05] dark:bg-slate-950/60 p-2.5 flex flex-col items-center gap-1.5">
-              <div className="px-2 py-0.5 rounded-full bg-cyan-600 text-white text-[10px] font-extrabold animate-pulse">
-                🎯 {LAB_CHECKLIST[valStepIdx]?.padHint || "Verified"}
+            <div className="flex flex-col sm:grid sm:grid-cols-[164px_1fr] gap-3 items-stretch sm:items-start" data-remote-doctor-layout="1">
+              <div className="h-[172px] rounded-2xl border border-cyan-500/35 bg-cyan-500/[0.06] dark:bg-slate-950/60 p-2.5 flex flex-col items-center justify-center gap-1 overflow-hidden" data-doctor-svg-pedestal="1">
+                <div className="px-2 py-0.5 rounded-full bg-cyan-600 text-white text-[10px] font-extrabold animate-pulse max-w-full truncate">
+                  🎯 {LAB_CHECKLIST[valStepIdx]?.padHint || "Verified"}
+                </div>
+                <div
+                  className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden [&>svg]:max-h-[120px] [&>svg]:max-w-full [&>svg]:w-auto [&>svg]:h-auto drop-shadow-sm"
+                  dangerouslySetInnerHTML={{
+                    __html: (typeof window !== "undefined" && (window as any).MiBoxerCatalog?.renderModelSvg)
+                      ? (window as any).MiBoxerCatalog.renderModelSvg(valModel, { activeZone: LAB_CHECKLIST[valStepIdx]?.group || 1, scale: 0.48 })
+                      : `<div class="text-xs font-mono py-4">${valModel}</div>`,
+                  }}
+                />
+                <div className="text-[10px] font-mono text-cyan-900 dark:text-cyan-200 font-bold">
+                  {Object.keys(valPassed).length}/{LAB_CHECKLIST.length} {isZh ? "键已校验" : "verified"}
+                </div>
               </div>
-              <div
-                className="w-[126px] flex items-center justify-center [&>svg]:max-w-full [&>svg]:h-auto drop-shadow-sm"
-                dangerouslySetInnerHTML={{
-                  __html: (typeof window !== "undefined" && (window as any).MiBoxerCatalog?.renderModelSvg)
-                    ? (window as any).MiBoxerCatalog.renderModelSvg(valModel, { activeZone: LAB_CHECKLIST[valStepIdx]?.group || 1, scale: 0.65 })
-                    : `<div class="text-xs font-mono py-8">${valModel}</div>`,
-                }}
-              />
-              <div className="text-[10px] font-mono text-cyan-900 dark:text-cyan-200 font-bold">
-                {Object.keys(valPassed).length}/{LAB_CHECKLIST.length} {isZh ? "键已校验" : "keys verified"}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-doctor-steps="1">
+                {LAB_CHECKLIST.map((st, idx) => {
+                  const hit = valPassed[st.id];
+                  const active = idx === valStepIdx && !hit;
+                  return (
+                    <button
+                      type="button"
+                      key={st.id}
+                      onClick={() => setValStepIdx(idx)}
+                      className={`min-h-[42px] text-left p-2 rounded-xl border transition cursor-pointer ${
+                        hit
+                          ? "bg-emerald-500/12 border-emerald-500/45 text-emerald-950 dark:text-emerald-100"
+                          : active
+                          ? "bg-cyan-500/15 border-cyan-500 ring-2 ring-cyan-400/50 text-cyan-950 dark:text-cyan-100"
+                          : "bg-white/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                      }`}
+                    >
+                      <div className="text-[11px] font-extrabold">{hit ? "✅" : active ? "👉" : `${idx + 1}.`} {isZh ? st.zh : st.en}</div>
+                      <div className="text-[10px] font-mono mt-0.5 opacity-80">
+                        {hit ? `${hit.hex} · Z${hit.gi}` : active ? (isZh ? "等待按键..." : "Listening...") : `Z${st.group} · ${st.expect}`}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              {LAB_CHECKLIST.map((st, idx) => {
-                const hit = valPassed[st.id];
-                const active = idx === valStepIdx && !hit;
-                return (
-                  <button
-                    type="button"
-                    key={st.id}
-                    onClick={() => setValStepIdx(idx)}
-                    className={`min-h-[44px] text-left p-2.5 rounded-xl border transition cursor-pointer ${
-                      hit
-                        ? "bg-emerald-500/12 border-emerald-500/45 text-emerald-950 dark:text-emerald-100"
-                        : active
-                        ? "bg-cyan-500/15 border-cyan-500 ring-2 ring-cyan-400/50 animate-pulse text-cyan-950 dark:text-cyan-100"
-                        : "bg-white/60 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    <div className="text-[11px] font-extrabold">{hit ? "✅" : active ? "👉" : `${idx + 1}.`} {isZh ? st.zh : st.en}</div>
-                    <div className="text-[10.5px] font-mono mt-1 opacity-80">
-                      {hit ? `${hit.hex} (${hit.proto}) · Z${hit.gi} · ${hit.cmd}` : active ? (isZh ? "等待 2.4GHz 射频按键..." : "Listening for 2.4 GHz RF press...") : `expect: ${st.expect} (Z${st.group})`}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Multi-Frame Table + Deep Byte Inspector Split */}

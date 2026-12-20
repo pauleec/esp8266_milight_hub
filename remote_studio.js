@@ -524,20 +524,20 @@
     const map = {
       roller: "13, 148, 136",
       plantation: "14, 116, 144",
-      venetian: "99, 102, 241",
-      curtain: "139, 92, 246",
+      venetian: "2, 132, 199",
+      curtain: "37, 99, 235",
       spin: "14, 165, 233",
       thermal: "2, 132, 199",
       heat: "234, 88, 12",
       spray: "16, 185, 129",
-      eq: "236, 72, 153",
+      eq: "2, 132, 199",
       radar: "59, 130, 246",
-      rgb_wheel: "168, 85, 247",
+      rgb_wheel: "14, 165, 233",
       cct_wave: "14, 165, 233",
       speed_up: "16, 185, 129",
-      speed_down: "99, 102, 241",
+      speed_down: "14, 116, 144",
       power_off: "100, 116, 139",
-      scene_spark: "139, 92, 246",
+      scene_spark: "37, 99, 235",
       glow: "14, 165, 233"
     };
     return map[scene] || "14, 165, 233";
@@ -1850,8 +1850,8 @@
       if (changed) {
         const zMem = rememberedSliderByZone[activeZone];
         const memVal = zMem ? (workingMode === 'color' ? zMem.sat : zMem.cct) : undefined;
-        if (typeof memVal === 'number' && typeof lookupHitPoint === 'function') {
-          const pt = lookupHitPoint(workingMode === 'color' ? 'saturation' : 'kelvin', memVal, activeZone);
+        if (typeof memVal === 'number' && typeof window.mlrsLookupHitPoint === 'function') {
+          const pt = window.mlrsLookupHitPoint(workingMode === 'color' ? 'saturation' : 'kelvin', memVal, activeZone);
           if (pt && typeof showFingerPuck === 'function') {
             showFingerPuck(pt.x, pt.y, `${Math.round(memVal)}%`, false, 'ui_analog');
           }
@@ -2349,6 +2349,8 @@
         tapResetT = setTimeout(() => { tapStreak = 0; }, 400);
         const gestKey = tapStreak === 3 ? 'triple_tap' : (tapStreak === 2 ? 'double_tap' : 'single_tap');
         const gestBadge = tapStreak === 3 ? 'Triple Tap (3x)' : (tapStreak === 2 ? 'Double Tap (2x)' : 'Single Tap (1x)');
+        const hwTruth = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(model) : null;
+        const isSilentLatch = Boolean(hwTruth && hwTruth.silentZoneLatchPads && baseAct === 'zone' && !/^btn_60s$/i.test(String(pKey || '')));
         let zNext = activeZone;
         if (fixedZone !== null) {
           zNext = fixedZone;
@@ -2363,6 +2365,16 @@
         el.classList.add('fire-ui');
         if (window.MiBoxerKineticTiles) { window.MiBoxerKineticTiles.attachCapacitiveSliderFx(svgEl); window.MiBoxerKineticTiles.fireGestureBurst(svgEl, px, py, gestKey); }
         setTimeout(() => el.classList.remove('fire-ui'), 420);
+        if (isSilentLatch) {
+          const zTag = zNext === 0 ? 'All' : ('Zone ' + zNext);
+          const latchMsg = `Latched ${zTag} locally (no RF sent yet) — tap ON/OFF or slide to transmit`;
+          showFingerPuck(px, py, zNext === 0 ? 'All Latch' : `Z${zNext} Latch`, false, 'ui_btn');
+          if (typeof opts.onStatus === 'function') opts.onStatus(latchMsg, { silentLocalLatch: true, zone: zNext });
+          if (typeof opts.onAction === 'function') {
+            opts.onAction(baseAct, 0, zNext, latchMsg, { gesture: 'local_latch', padKey: pKey, zoneSelectOnly: true, silentLocalLatch: true, noRfTx: true });
+          }
+          return;
+        }
         if (mf) {
           const maxS = Math.max(2, Number(mf.steps || 4));
           const st = stepCounters[pKey] || { step: 0, on: true };
@@ -3167,11 +3179,11 @@
         backdrop.remove();
       };
       const wipFromCarBtn = backdrop.querySelector('#mlrsCarouselOpenWipBtn');
-      if (wipFromCarBtn) wipFromCarBtn.onclick = () => { cleanCloseSample(); openWipDraftsManager(o); };
+      if (wipFromCarBtn) wipFromCarBtn.onclick = () => { closeModal(); openWipDraftsManager(o); };
       const bareFromCarBtn = backdrop.querySelector('#mlrsSampleStartBareBtn');
       if (bareFromCarBtn) {
         bareFromCarBtn.onclick = () => {
-          cleanCloseSample();
+          closeModal();
           openFaciaDesigner(Object.assign({}, o, {
             model: selectedModel,
             remoteName: `${selectedModel.id} Custom Stencil`,
@@ -4035,9 +4047,8 @@
           const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-exp'));
           if (!d) return;
           const safe = String(d.name || d.baseModelId || 'stencil').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
-          const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
+          a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(d, null, 2));
           a.download = `${safe}.stencil.json`;
           document.body.appendChild(a); a.click(); a.remove();
         };
@@ -4126,6 +4137,19 @@
 
     let tz = normalizeTouchZones(seedTz);
     let cal = Object.assign(defaultCalibration(), opts.calibration || {});
+    const liveToggleMem = {};
+    let studioStage = (opts && opts.initialLifecycleStage) || 'wip';
+    const applyDynamicPresetContrastAndSync = (presetId) => {
+      try {
+        if (!presetId || !draft || !draft.bgImage || !Cat || !Cat.buildDynamicFaciaArtwork) return;
+        draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(baseModel, tz, presetId, {
+          scale: draft.bgImage.scale,
+          x: draft.bgImage.x,
+          y: draft.bgImage.y,
+          bgColor: draft.bgImage.bgColor || draft.bgColor
+        });
+      } catch (_) {}
+    };
     const draft = Object.assign({
       v: 2, enabled: true,
       theme: baseModel.finish === 'black' ? 'matte_black' : 'pure_white',
@@ -4951,7 +4975,7 @@
                 <div style="${(showExportDrawer || opts.initialWorkflow === 'export_pod') ? 'display:flex' : 'display:none'};position:absolute;bottom:calc(100% + 8px);left:0;background:var(--mlrs-bg);border:1.5px solid #0369a1;border-radius:12px;padding:10px;box-shadow:0 12px 32px rgba(15,23,42,0.22);flex-direction:column;gap:6px;min-width:240px;z-index:40">
                   <button type="button" class="mlrs-btn" id="mlrsPrintBtn" style="justify-content:flex-start">\u{1F5A8}\uFE0F Print 1:1 Stencil Cut Sheet</button>
                   <button type="button" class="mlrs-btn" id="mlrsDlSvgBtn" style="justify-content:flex-start">\u2B07\uFE0F Download 1:1 Vector SVG</button>
-                  <button type="button" class="mlrs-btn" id="mlrsDlPodBtn" style="justify-content:flex-start">\u{1F4E6} Download POD Order JSON</button>
+                  <button type="button" class="mlrs-btn" id="mlrsDlPodBtn" style="display:none;justify-content:flex-start">\u{1F4E6} Download POD Order JSON</button>
                   <button type="button" class="mlrs-btn" id="mlrsPublishQrBtn" style="justify-content:flex-start;border-color:#059669;background:#ecfdf5;color:#065f46;font-weight:700">\u{1F4F1} Publish Phone/Tablet QR Remote</button>
                 </div>
               </div>
@@ -4961,6 +4985,7 @@
               ${mode === 'edit'
                 ? `<button type="button" class="mlrs-btn" id="mlrsFooterNextTestBtn" style="padding:7px 14px;font-weight:800;border-color:#1e3a8a;color:#1e3a8a">Next: \u{1F9EA} Test Stencil &rarr;</button>`
                 : `<button type="button" class="mlrs-btn" id="mlrsFooterBackEditBtn" style="padding:7px 14px;font-weight:700">&larr; Back to Edit Stencil</button>`}
+              <button type="button" class="mlrs-btn" id="mlrsOpenTestActivateBtn" data-stencil-test-trigger="1" style="padding:7px 14px;font-weight:800;border-color:#0284c7;color:#0369a1">\u2713 Test &amp; Activate</button>
               <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn" style="padding:8px 18px;font-weight:800;font-size:13px">${isEditingExistingCustom ? '\u2705 Save Updated Stencil' : '\u2705 Save &amp; Apply Stencil'}</button>
             </div>
           </div>
@@ -6181,6 +6206,18 @@
         downloadTextFile(fName, svgStr, 'image/svg+xml', { hubBase });
       };
       const podBtn = backdrop.querySelector('#mlrsDlPodBtn');
+      const testActBtn = backdrop.querySelector('#mlrsOpenTestActivateBtn');
+      if (testActBtn) testActBtn.onclick = () => {
+        if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openStencilTestActivateModal) {
+          window.MiLightRemoteStudio.openStencilTestActivateModal({
+            remote: { name: remoteName || customModelName || model.id, hex: hexId, model: model.id, facia: draft, touch_zones: tz },
+            model,
+            platform: opts.platform || 'ha',
+            onTestAction: (k, v, z) => { if (opts.onTestAction) opts.onTestAction(k, v, z); },
+            onActivated: () => { const dep = backdrop.querySelector('#mlrsDeployBtn'); if (dep) dep.click(); }
+          });
+        }
+      };
       if (podBtn) podBtn.onclick = (ev) => {
         if (ev) { ev.preventDefault(); ev.stopPropagation(); }
         const podObj = buildPodOrderPayload(remoteName, hexId, model, draft, tz, activeZone);
@@ -6817,15 +6854,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
     }
     try {
-      const blob = new Blob([text], { type: mime || 'application/octet-stream' });
-      const bUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = bUrl;
+      a.href = `data:${mime || 'application/octet-stream'};charset=utf-8,${encodeURIComponent(text)}`;
       a.setAttribute('download', safeName);
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => { a.remove(); URL.revokeObjectURL(bUrl); }, 60000);
+      setTimeout(() => { a.remove(); }, 2000);
       return true;
     } catch (_) {
       const b64 = btoa(unescape(encodeURIComponent(text)));
@@ -8651,8 +8686,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (!state.graph) return;
       if (!confirm('Download a backup JSON and clear ALL remote-to-remote bridges & mounted stencils? (Your 0x125C light bulb pairings & room zones stay 100% intact.)')) return;
       try {
-        const blob = new Blob([JSON.stringify({ ts: new Date().toISOString(), remotes: state.snap.remotes, studio_meta: state.graph.meta, zone_bridges: state.graph.settings.zone_bridges || [], routing: state.graph.routing }, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `milight-plumbing-backup-${Date.now()}.json`; a.click();
+        const payloadJson = JSON.stringify({ ts: new Date().toISOString(), remotes: state.snap.remotes, studio_meta: state.graph.meta, zone_bridges: state.graph.settings.zone_bridges || [], routing: state.graph.routing }, null, 2);
+        const a = document.createElement('a'); a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(payloadJson); a.download = `milight-plumbing-backup-${Date.now()}.json`; a.click();
       } catch (_) {}
       state.busy = true; render();
       try {
@@ -9404,6 +9439,28 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     overlay.id = 'mlrsCrystalPickerModal';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,0.64);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--mlrs-font-sans);color:#0f172a';
 
+    const isZhPicker = (() => {
+      try {
+        const l = String(localStorage.getItem('mlrs_ui_lang_v1') || localStorage.getItem('mlrs_lang') || navigator.language || 'en').toLowerCase();
+        return l.startsWith('zh');
+      } catch (_) { return false; }
+    })();
+
+    const isVirtual3dDemoDevice = (d) => {
+      if (!d) return false;
+      if (d.source === 'twin_3d' || d.isVirtual3d === true) return true;
+      const eid = String(d.entity_id || d.key || '');
+      const nm = String(d.name || '');
+      if (/(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|^(light|cover|fan|climate|switch|lock|humidifier)\.(ash|gsh)_)/i.test(eid)) return true;
+      if (/^\[(Virtual|TwinCraft|ASH|GSH)\]/i.test(nm)) return true;
+      return false;
+    };
+
+    const isUnavailableDev = (d) => {
+      const s = String((d && d.state) || '').toLowerCase();
+      return s === 'unavailable' || s === 'unknown';
+    };
+
     const state = {
       loading: true,
       devices: [],
@@ -9411,6 +9468,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       catFilter: 'all',
       ecoFilter: 'all',
       roomFilter: 'all',
+      showVirtual3d: Boolean(initBind && isVirtual3dDemoDevice({ entity_id: initBind.entity_id || initBind.targetKey, name: initBind.deviceName, source: initBind.source })),
       selectedKey: initBind.targetKey || null,
       controlId: initBind.controlId || null,
       gesture: initBind.gesture || 'single',
@@ -9425,7 +9483,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       animStyle: initBind.animStyle || 'auto',
       showFoldDrawer: false,
       foldMsg: '',
-      testStatus: ''
+      testStatus: '',
+      testOk: true
     };
 
     function getSelectedDevice() {
@@ -9536,7 +9595,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     function render() {
       const rooms = Array.from(new Set(state.devices.map((d) => d.room || d.bridgeName || 'Whole Home'))).sort();
+      const realCount = state.devices.filter((d) => !isVirtual3dDemoDevice(d)).length;
+      const virt3dCount = state.devices.length - realCount;
       const filtered = state.devices.filter((d) => {
+        if (!state.showVirtual3d && realCount > 0 && isVirtual3dDemoDevice(d)) return false;
         if (state.catFilter !== 'all' && d.category !== state.catFilter) return false;
         if (state.ecoFilter !== 'all') {
           if (state.ecoFilter === 'alexa_sh' && d.source !== 'alexa_sh' && !d.isAlexaInbound) return false;
@@ -9550,6 +9612,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (!hay.includes(q)) return false;
         }
         return true;
+      }).sort((a, b) => {
+        const va = isVirtual3dDemoDevice(a) ? 1 : 0;
+        const vb = isVirtual3dDemoDevice(b) ? 1 : 0;
+        if (va !== vb) return va - vb;
+        const ua = isUnavailableDev(a) ? 1 : 0;
+        const ub = isUnavailableDev(b) ? 1 : 0;
+        if (ua !== ub) return ua - ub;
+        return 0;
       });
 
       const selDev = getSelectedDevice();
@@ -9573,6 +9643,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         ['google_sh', '\u{1F7E2} Google SH']
       ].map(([k, lbl]) => '<button type="button" class="cp-pill ' + (state.ecoFilter === k ? 'active' : '') + '" data-cp-eco="' + k + '">' + escHtml(tr(lbl)) + '</button>').join('');
 
+      const virtToggleBar = virt3dCount > 0
+        ? '<label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#334155;margin:0 0 6px;padding:3px 2px;cursor:pointer;flex-shrink:0">' +
+            '<input type="checkbox" id="cpShowVirt3dChk" ' + (state.showVirtual3d ? 'checked' : '') + ' style="accent-color:#0369a1;width:14px;height:14px;cursor:pointer"/>' +
+            '<span>' + escHtml(isZhPicker ? ('显示虚拟 3D 房间设备 (' + virt3dCount + ')') : ('Show Virtual 3D Room Devices (' + virt3dCount + ')')) + '</span>' +
+          '</label>'
+        : '';
+
       const cardsHtml = state.loading
         ? '<div style="grid-column:1/-1;padding:30px;text-align:center;color:#64748b;font-size:12.5px">' + escHtml(tr('Discovering reachable Smart Home devices\u2026')) + '</div>'
         : (filtered.length === 0
@@ -9580,22 +9657,28 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             : filtered.map((d) => {
                 const dk = d.key || d.entity_id;
                 const isSel = dk === state.selectedKey;
+                const isUnavail = isUnavailableDev(d);
                 const rgb = d.accentRgb || '14, 165, 233';
                 const ico = KIND_ICONS[d.kind] || '\u{1F50C}';
                 const ecoColor = (d.source === 'alexa_sh' || d.isAlexaInbound) ? '#0369a1' : ((d.source === 'google_sh' || d.isGshInbound) ? '#15803d' : '#475569');
-                return '<button type="button" class="crys-card ' + (isSel ? 'sel' : '') + '" data-cp-dev="' + escHtml(dk) + '" style="--crgb:' + rgb + '">' +
+                const eidLine = d.entity_id
+                  ? '<div style="font-size:9.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px" title="' + escHtml(d.entity_id) + '">' + escHtml(d.entity_id) + '</div>'
+                  : '';
+                const badgeTxt = isUnavail ? (isZhPicker ? '离线' : 'Unavailable') : tr(d.statusBadge || d.kind);
+                return '<button type="button" class="crys-card ' + (isSel ? 'sel' : '') + (isUnavail ? ' is-unavail' : '') + '" data-cp-dev="' + escHtml(dk) + '" style="--crgb:' + rgb + (isUnavail ? ';opacity:0.62' : '') + '">' +
                   '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;width:100%">' +
-                    '<div style="display:flex;align-items:center;gap:8px;min-width:0">' +
+                    '<div style="display:flex;align-items:center;gap:8px;min-width:0;width:100%">' +
                       (window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.renderTileSquircle(d) : ('<div class="crys-ico">' + ico + '</div>')) +
-                      '<div style="min-width:0">' +
+                      '<div style="min-width:0;flex:1">' +
                         '<div style="font-size:12px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(d.name) + '</div>' +
                         '<div style="font-size:10.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(tr(d.room || d.bridgeName || 'Whole Home')) + '</div>' +
+                        eidLine +
                       '</div>' +
                     '</div>' +
                   '</div>' +
-                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;margin-top:auto">' +
-                    '<span style="font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:99px;background:rgba(15,23,42,0.06);color:' + ecoColor + '">' + escHtml(tr(d.sourceBadge || d.kind)) + '</span>' +
-                    '<span style="font-size:10px;font-weight:800;padding:1.5px 7px;border-radius:99px;background:rgba(' + rgb + ',0.16);color:#0f172a">' + escHtml(tr(d.statusBadge || d.kind)) + '</span>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;margin-top:auto;flex-wrap:wrap">' +
+                    '<span style="font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:99px;background:rgba(15,23,42,0.06);color:' + ecoColor + ';white-space:nowrap">' + escHtml(tr(d.sourceBadge || d.kind)) + '</span>' +
+                    '<span style="font-size:10px;font-weight:800;padding:1.5px 7px;border-radius:99px;background:' + (isUnavail ? 'rgba(148,163,184,0.22)' : ('rgba(' + rgb + ',0.16)')) + ';color:' + (isUnavail ? '#475569' : '#0f172a') + ';white-space:nowrap">' + escHtml(badgeTxt) + '</span>' +
                   '</div>' +
                 '</button>';
               }).join(''));
@@ -9679,58 +9762,76 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           step3Html = '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;margin-bottom:5px">' + escHtml(tr('3. Button Action')) + '</label><div style="display:flex;gap:6px;flex-wrap:wrap">' + binPills + '</div></div>';
         }
 
-        const fitBdr = fit.level === 'err' ? '#ef4444' : (fit.level === 'virt' ? '#1e40af' : (fit.level === 'warn' ? '#f59e0b' : '#10b981'));
-        const fitBg  = fit.level === 'err' ? '#fef2f2' : (fit.level === 'virt' ? '#fdf4ff' : (fit.level === 'warn' ? '#fffbeb' : '#ecfdf5'));
+        const fitBdr = fit.level === 'err' ? '#ef4444' : (fit.level === 'virt' ? '#2563eb' : (fit.level === 'warn' ? '#f59e0b' : '#10b981'));
+        const fitBg  = fit.level === 'err' ? '#fef2f2' : (fit.level === 'virt' ? '#eff6ff' : (fit.level === 'warn' ? '#fffbeb' : '#ecfdf5'));
+        const isCoverDev = selDev && (selDev.kind === 'cover' || selDev.kind === 'blind' || selDev.kind === 'curtain');
+        const footTestBtns = isCoverDev
+          ? '<div class="cp-blind-test-row" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">' +
+              '<button type="button" class="cp-pill" data-cp-blind-test="up" style="padding:6px 9px;font-size:11px;min-height:36px;border-color:#0f766e;color:#0f766e;white-space:nowrap">' + escHtml(isZhPicker ? '\u25B2 测试升起' : '\u25B2 Test Open') + '</button>' +
+              '<button type="button" class="cp-pill" data-cp-blind-test="stop" style="padding:6px 9px;font-size:11px;min-height:36px;border-color:#f59e0b;color:#b45309;white-space:nowrap">' + escHtml(isZhPicker ? '\u25A0 停止' : '\u25A0 Stop') + '</button>' +
+              '<button type="button" class="cp-pill" data-cp-blind-test="down" style="padding:6px 9px;font-size:11px;min-height:36px;border-color:#0369a1;color:#0369a1;white-space:nowrap">' + escHtml(isZhPicker ? '\u25BC 测试降下' : '\u25BC Test Close') + '</button>' +
+              '<button type="button" class="cp-pill" id="cpTestLiveBtn" style="display:none" aria-hidden="true"></button>' +
+            '</div>'
+          : '<button type="button" class="cp-pill" id="cpTestLiveBtn" style="padding:7px 11px;font-size:11.5px;min-height:38px;border-color:#0369a1;color:#0369a1;white-space:nowrap">' + escHtml(tr('\u25B6 Test Live')) + '</button>';
+
         rightPaneHtml =
-          '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:5px">' + escHtml(tr('1. Trigger Gesture (Hardware Compatibility Gate)')) + '</label><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">' + gestHtml + '</div></div>' +
-          '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:5px">' + escHtml(tr('2. Control Interface on "' + selDev.name + '"')) + '</label><div style="display:flex;gap:6px;flex-wrap:wrap">' + ctrlPills + '</div></div>' +
-          step3Html +
-          '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin:6px 0 5px">' + escHtml(tr('4. Button & Blind / Appliance Animation FX')) + '</label>' +
-            '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">' +
-              (window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.renderTileSquircle(selDev, state.animStyle) : '') +
-              ((window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.getAnimPresetsLocalized() : [{id:"auto",label:"Auto"}]).map((ap) => '<button type="button" class="cp-pill ' + (state.animStyle === ap.id ? 'active' : '') + '" data-cp-anim="' + ap.id + '" style="padding:4px 9px;font-size:11px">' + escHtml(ap.label) + '</button>').join('')) +
-            '</div></div>' +
-          '<div style="margin-top:auto;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.42;border:1.5px solid ' + fitBdr + ';background:' + fitBg + ';color:#0f172a">' + escHtml(fit.msg) + '</div>' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid #e2e8f0">' +
-            '<div style="display:flex;align-items:center;gap:8px">' +
-              '<button type="button" class="cp-pill" id="cpTestLiveBtn" style="padding:7px 12px;font-size:11.5px;border-color:#0369a1;color:#0369a1">' + escHtml(tr('\u25B6 Test Action Live')) + '</button>' +
-              (state.testStatus ? '<span style="font-size:11px;color:#059669;font-weight:700">' + escHtml(tr(state.testStatus)) + '</span>' : '') +
+          '<div class="cp-mob-step-bar">' +
+            '<button type="button" class="cp-pill" id="cpMobBackBtn" style="font-weight:800;min-height:34px;padding:0 11px;">\u2190 ' + escHtml(selDev.name) + ' · ' + escHtml(tr('Change')) + '</button>' +
+          '</div>' +
+          '<div class="cp-right-scroll" data-cp-scroll-body="2">' +
+            '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:5px">' + escHtml(tr('1. Trigger Gesture (Hardware Compatibility Gate)')) + '</label><div class="cp-gest-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">' + gestHtml + '</div></div>' +
+            '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:5px">' + escHtml(tr('2. Control Interface on "' + selDev.name + '"')) + '</label><div style="display:flex;gap:6px;flex-wrap:wrap">' + ctrlPills + '</div></div>' +
+            step3Html +
+            '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin:6px 0 5px">' + escHtml(tr('4. Button & Blind / Appliance Animation FX')) + '</label>' +
+              '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">' +
+                (window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.renderTileSquircle(selDev, state.animStyle) : '') +
+                ((window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.getAnimPresetsLocalized() : [{id:"auto",label:"Auto"}]).map((ap) => '<button type="button" class="cp-pill ' + (state.animStyle === ap.id ? 'active' : '') + '" data-cp-anim="' + ap.id + '" style="padding:4px 9px;font-size:11px">' + escHtml(ap.label) + '</button>').join('')) +
+              '</div></div>' +
+            '<div class="cp-fit-note" style="margin-top:8px;padding:9px 11px;border-radius:10px;font-size:11.5px;line-height:1.4;border:1.5px solid ' + fitBdr + ';background:' + fitBg + ';color:#0f172a">' + escHtml(fit.msg) + '</div>' +
+          '</div>' +
+          '<div class="cp-sticky-foot" id="cpStickyFoot" style="flex-wrap:wrap;gap:6px">' +
+            '<div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">' +
+              footTestBtns +
+              '<span id="cpTestStatus" style="font-size:10.5px;line-height:1.25;color:' + (state.testOk === false ? '#dc2626' : '#059669') + ';font-weight:700;white-space:normal;word-break:break-word;display:' + (state.testStatus ? 'block' : 'none') + '">' + escHtml(state.testStatus || '') + '</span>' +
             '</div>' +
-            '<button type="button" id="cpApplyBtn" ' + (!fit.ok ? 'disabled' : '') + ' style="padding:8px 18px;border-radius:10px;border:0;font-size:12.5px;font-weight:800;cursor:' + (fit.ok ? 'pointer' : 'not-allowed') + ';background:' + (!fit.ok ? '#94a3b8' : (isVirt ? '#1e40af' : '#0369a1')) + ';color:#ffffff">' +
-              escHtml(tr(isVirt ? '\u{1F7E3} Apply Virtual-Only Mapping' : '\u2705 Apply Smart Device Mapping')) +
+            '<button type="button" id="cpApplyBtn" ' + (!fit.ok ? 'disabled' : '') + ' style="padding:8px 16px;min-height:40px;border-radius:10px;border:0;font-size:12.5px;font-weight:800;white-space:nowrap;flex-shrink:0;cursor:' + (fit.ok ? 'pointer' : 'not-allowed') + ';background:' + (!fit.ok ? '#94a3b8' : (isVirt ? '#1e40af' : '#0369a1')) + ';color:#ffffff">' +
+              escHtml(tr(isVirt ? '\u2705 Save Virtual Mapping' : '\u2705 Save Mapping')) +
             '</button>' +
           '</div>';
       }
 
+      const mobStepNow = state.mobStep || 1;
       const foldDrawerHtml = state.showFoldDrawer ? (
-        '<div style="padding:10px 18px;background:#eff6ff;border-bottom:1px solid #bfdbfe;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px">' +
+        '<div style="padding:10px 14px;background:#eff6ff;border-bottom:1px solid #bfdbfe;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px">' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-            '<strong style="color:#5b21b6">' + escHtml(tr('\u{1F310} Fold External ASH / GSH Device into HA:')) + '</strong>' +
-            '<select id="cpFoldEco" style="padding:4px 7px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px"><option value="alexa_sh">' + escHtml(tr('Alexa Smart Home (ASH)')) + '</option><option value="google_sh">' + escHtml(tr('Google Smart Home (GSH)')) + '</option></select>' +
-            '<select id="cpFoldDom" style="padding:4px 7px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px"><option value="fan">' + escHtml(tr('6-Speed Fan')) + '</option><option value="climate">' + escHtml(tr('Split AC / Thermostat')) + '</option><option value="cover">' + escHtml(tr('Blinds / Garage Cover')) + '</option><option value="light">' + escHtml(tr('Dimmable / RGB Light')) + '</option><option value="humidifier">' + escHtml(tr('Humidifier')) + '</option><option value="switch">' + escHtml(tr('Smart Plug / Switch')) + '</option><option value="lock">' + escHtml(tr('Smart Lock')) + '</option></select>' +
-            '<input id="cpFoldName" placeholder="' + escHtml(tr('Device Name (e.g. Patio Fan)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px;width:165px"/>' +
-            '<input id="cpFoldRoom" placeholder="' + escHtml(tr('Room (e.g. Patio)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px;width:115px"/>' +
+            '<strong style="color:#1e3a8a">' + escHtml(tr('\u{1F310} Fold External ASH / GSH Device into HA:')) + '</strong>' +
+            '<select id="cpFoldEco" style="padding:4px 7px;border-radius:6px;border:1px solid #93c5fd;font-size:11.5px"><option value="alexa_sh">' + escHtml(tr('Alexa Smart Home (ASH)')) + '</option><option value="google_sh">' + escHtml(tr('Google Smart Home (GSH)')) + '</option></select>' +
+            '<select id="cpFoldDom" style="padding:4px 7px;border-radius:6px;border:1px solid #93c5fd;font-size:11.5px"><option value="fan">' + escHtml(tr('6-Speed Fan')) + '</option><option value="climate">' + escHtml(tr('Split AC / Thermostat')) + '</option><option value="cover">' + escHtml(tr('Blinds / Garage Cover')) + '</option><option value="light">' + escHtml(tr('Dimmable / RGB Light')) + '</option><option value="humidifier">' + escHtml(tr('Humidifier')) + '</option><option value="switch">' + escHtml(tr('Smart Plug / Switch')) + '</option><option value="lock">' + escHtml(tr('Smart Lock')) + '</option></select>' +
+            '<input id="cpFoldName" placeholder="' + escHtml(tr('Device Name (e.g. Patio Fan)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #93c5fd;font-size:11.5px;width:165px"/>' +
+            '<input id="cpFoldRoom" placeholder="' + escHtml(tr('Room (e.g. Patio)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #93c5fd;font-size:11.5px;width:115px"/>' +
             '<button type="button" class="cp-pill active" id="cpFoldAddCustomBtn" style="background:#1e3a8a;border-color:#172554">' + escHtml(tr('+ Create in HA')) + '</button>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center">' +
             '<button type="button" class="cp-pill" id="cpFoldSyncBridgesBtn" title="' + escHtml(tr('Sync controllable ASH (:8589) & GSH (:8590) devices into HA')) + '">' + escHtml(tr('\u{1F504} Sync ASH/GSH Bridges')) + '</button>' +
-            (state.foldMsg ? '<span style="color:#5b21b6;font-weight:700">' + escHtml(tr(state.foldMsg)) + '</span>' : '') +
+            (state.foldMsg ? '<span style="color:#1e3a8a;font-weight:700">' + escHtml(tr(state.foldMsg)) + '</span>' : '') +
           '</div>' +
         '</div>'
       ) : '';
 
       overlay.innerHTML =
         '<style>' +
-          '#mlrsCrystalPickerModal .cp-shell{width:min(1160px,96vw);height:min(820px,92vh);background:#f8fafc;border-radius:18px;border:2px solid ' + (isVirt ? '#1e40af' : '#cbd5e1') + ';box-shadow:0 24px 60px rgba(15,23,42,0.35);display:flex;flex-direction:column;overflow:hidden}' +
-          '#mlrsCrystalPickerModal .cp-hdr{padding:12px 18px;background:' + (isVirt ? 'linear-gradient(90deg,#fdf4ff,#fae8ff)' : '#ffffff') + ';border-bottom:1px solid ' + (isVirt ? '#f0abfc' : '#e2e8f0') + ';display:flex;align-items:center;justify-content:space-between;gap:12px}' +
-          '#mlrsCrystalPickerModal .cp-body{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 0.95fr}' +
-          '@media (max-width:860px){#mlrsCrystalPickerModal .cp-body{grid-template-columns:1fr;overflow-y:auto}}' +
-          '#mlrsCrystalPickerModal .cp-left{padding:14px 16px;border-right:1px solid #e2e8f0;display:flex;flex-direction:column;min-height:0;background:#f1f5f9}' +
-          '#mlrsCrystalPickerModal .cp-right{padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;background:#ffffff}' +
-          '#mlrsCrystalPickerModal .cp-pill-bar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}' +
-          '#mlrsCrystalPickerModal .cp-pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#ffffff;color:#334155;transition:all .14s}' +
+          '#mlrsCrystalPickerModal .cp-shell{width:min(1160px,96vw);height:min(820px,92dvh);background:#f8fafc;border-radius:18px;border:2px solid ' + (isVirt ? '#2563eb' : '#cbd5e1') + ';box-shadow:0 24px 60px rgba(15,23,42,0.35);display:flex;flex-direction:column;overflow:hidden}' +
+          '#mlrsCrystalPickerModal .cp-hdr{padding:11px 16px;background:' + (isVirt ? 'linear-gradient(90deg,#eff6ff,#e0f2fe)' : '#ffffff') + ';border-bottom:1px solid ' + (isVirt ? '#93c5fd' : '#e2e8f0') + ';display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0}' +
+          '#mlrsCrystalPickerModal .cp-body{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 0.95fr;overflow:hidden}' +
+          '#mlrsCrystalPickerModal .cp-left{padding:12px 14px;border-right:1px solid #e2e8f0;display:flex;flex-direction:column;min-height:0;background:#f1f5f9;overflow:hidden}' +
+          '#mlrsCrystalPickerModal .cp-right{padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden;background:#ffffff}' +
+          '#mlrsCrystalPickerModal .cp-right-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding-right:2px}' +
+          '#mlrsCrystalPickerModal .cp-sticky-foot{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0 calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid #e2e8f0;background:#ffffff}' +
+          '#mlrsCrystalPickerModal .cp-mob-step-bar{display:none;flex-shrink:0;padding-bottom:6px;border-bottom:1px solid #e2e8f0}' +
+          '#mlrsCrystalPickerModal .cp-pill-bar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;flex-shrink:0}' +
+          '#mlrsCrystalPickerModal .cp-pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#ffffff;color:#334155;transition:all .14s;white-space:nowrap}' +
           '#mlrsCrystalPickerModal .cp-pill.active{background:#0369a1;color:#ffffff;border-color:#0369a1}' +
-          '#mlrsCrystalPickerModal .cp-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:9px;align-content:start;padding:2px 4px 8px 2px}' +
+          '#mlrsCrystalPickerModal .cp-grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:9px;align-content:start;padding:2px 4px 10px 2px}' +
           '#mlrsCrystalPickerModal .crys-card{position:relative;text-align:left;padding:10px 11px;border-radius:13px;cursor:pointer;background:linear-gradient(145deg,rgba(255,255,255,0.96),rgba(248,250,252,0.88));border:1.5px solid rgba(var(--crgb,14,165,233),0.30);box-shadow:0 3px 10px rgba(15,23,42,0.05);transition:transform .13s,box-shadow .13s,border-color .13s;display:flex;flex-direction:column;gap:7px}' +
           '#mlrsCrystalPickerModal .crys-card:hover{transform:translateY(-1.5px);border-color:rgba(var(--crgb,14,165,233),0.75)}' +
           '#mlrsCrystalPickerModal .crys-card.sel{border:2px solid rgb(var(--crgb,14,165,233));background:linear-gradient(145deg,rgba(var(--crgb,14,165,233),0.12),rgba(255,255,255,0.98));box-shadow:0 6px 18px rgba(var(--crgb,14,165,233),0.22)}' +
@@ -9738,34 +9839,60 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '#mlrsCrystalPickerModal .mode-card{padding:9px 11px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;cursor:pointer;text-align:left}' +
           '#mlrsCrystalPickerModal .mode-card.sel{border-color:#0369a1;background:#f0f9ff;box-shadow:0 0 0 1px #0369a1}' +
           '#mlrsCrystalPickerModal .mode-card.disabled{opacity:0.48;cursor:not-allowed}' +
+          '@media (max-width:768px){' +
+            '#mlrsCrystalPickerModal{padding:0!important}' +
+            '#mlrsCrystalPickerModal .cp-shell{width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;border:0!important}' +
+            '#mlrsCrystalPickerModal .cp-hdr{padding:7px 10px!important;height:auto!important;min-height:48px!important;max-height:none!important;box-sizing:border-box!important;align-items:flex-start!important}' +
+            '#mlrsCrystalPickerModal .cp-hdr-title-row{flex-wrap:wrap!important;row-gap:3px!important;overflow:visible!important}' +
+            '#mlrsCrystalPickerModal .cp-desk-prose,#mlrsCrystalPickerModal .cp-desk-compat,#mlrsCrystalPickerModal .cp-eco-bar{display:none!important}' +
+            '#mlrsCrystalPickerModal .cp-body{display:flex!important;flex-direction:column!important;flex:1!important;min-height:0!important}' +
+            '#mlrsCrystalPickerModal .cp-shell[data-cp-mob-step="1"] .cp-left{display:flex!important;flex:1!important;min-height:0!important;border-right:0!important;padding:8px 10px!important}' +
+            '#mlrsCrystalPickerModal .cp-shell[data-cp-mob-step="1"] .cp-right{display:none!important}' +
+            '#mlrsCrystalPickerModal .cp-shell[data-cp-mob-step="2"] .cp-left{display:none!important}' +
+            '#mlrsCrystalPickerModal .cp-shell[data-cp-mob-step="2"] .cp-right{display:flex!important;flex:1!important;min-height:0!important;padding:8px 10px!important}' +
+            '#mlrsCrystalPickerModal .cp-mob-step-bar{display:flex!important;align-items:center;justify-content:space-between}' +
+            '#mlrsCrystalPickerModal .cp-cat-bar{display:flex!important;flex-wrap:wrap!important;overflow-x:visible!important;gap:5px!important;margin-bottom:6px!important;padding:2px 0 4px!important;flex-shrink:0!important;height:auto!important}' +
+            '#mlrsCrystalPickerModal .cp-cat-bar .cp-pill{min-height:30px!important;line-height:1.2!important;padding:4px 9px!important}' +
+            '#mlrsCrystalPickerModal .cp-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}' +
+            '#mlrsCrystalPickerModal .cp-search-row{margin-bottom:6px!important;gap:6px!important}' +
+            '#mlrsCrystalPickerModal .cp-right-scroll{overflow-x:hidden!important;max-width:100%!important}' +
+          '}' +
+          '@media (max-width:520px){' +
+            '#mlrsCrystalPickerModal .cp-gest-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}' +
+            '#mlrsCrystalPickerModal #cpStickyFoot{flex-direction:column!important;align-items:stretch!important;gap:6px!important}' +
+            '#mlrsCrystalPickerModal .cp-blind-test-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;width:100%!important}' +
+            '#mlrsCrystalPickerModal .cp-blind-test-row button{padding:6px 4px!important;font-size:10.5px!important;text-align:center!important}' +
+            '#mlrsCrystalPickerModal #cpApplyBtn{width:100%!important}' +
+          '}' +
         '</style>' +
-        '<div class="cp-shell" onclick="event.stopPropagation()">' +
+        '<div class="cp-shell" data-cp-mob-step="' + mobStepNow + '" onclick="event.stopPropagation()">' +
           '<div class="cp-hdr">' +
-            '<div>' +
-              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                '<span style="font-size:16px;font-weight:900;letter-spacing:-0.01em">' + escHtml(tr('\u{1F48E} Link Smart Device & Control')) + '</span>' +
-                '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc">' + escHtml(tr('Slot: ' + slotTitle)) + '</span>' +
+            '<div style="min-width:0;flex:1">' +
+              '<div class="cp-hdr-title-row" style="display:flex;align-items:center;gap:7px;flex-wrap:nowrap;overflow:hidden">' +
+                '<span class="cp-hdr-title" style="font-size:15px;font-weight:900;letter-spacing:-0.01em;white-space:nowrap;flex-shrink:0">' + escHtml(isZhPicker ? '关联智能设备' : 'Link Smart Device') + '</span>' +
+                '<span class="cp-slot-chip" style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis">' + escHtml(tr(slotTitle)) + '</span>' +
                 (isVirt
-                  ? '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb">' + escHtml(tr('\u{1F7E3} Virtual-Only Remote Mode (Multi-Tap / Hold)')) + '</span>'
-                  : '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#15803d;border:1px solid #86efac">' + escHtml(tr('\u{1F7E2} Physical 2.4 GHz + Virtual Compatible')) + '</span>') +
+                  ? '<span class="cp-desk-compat" style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#eff6ff;color:#1e3a8a;border:1px solid #2563eb;white-space:nowrap">' + escHtml(tr('Virtual-Only Mode')) + '</span>'
+                  : '<span class="cp-desk-compat" style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#15803d;border:1px solid #86efac;white-space:nowrap">' + escHtml(tr('Physical 2.4G + Virtual')) + '</span>') +
               '</div>' +
-              '<div style="font-size:11.5px;color:#64748b;margin-top:2px">' + escHtml(tr('Choose any reachable device tile on the left, then pick its exact control interface and single-tap / slider behaviour on the right.')) + '</div>' +
+              '<div class="cp-desk-prose" style="font-size:11.5px;color:#64748b;margin-top:2px">' + escHtml(tr('Choose any reachable device tile on the left, then pick its exact control interface and single-tap / slider behaviour on the right.')) + '</div>' +
             '</div>' +
-            '<div style="display:flex;gap:8px;align-items:center">' +
-              (platform === 'ha' ? '<button type="button" class="cp-pill" id="cpToggleFoldBtn" style="border-color:#1e3a8a;color:#172554;background:#eff6ff">' + escHtml(tr('\u2795 Fold ASH / GSH Devices')) + '</button>' : '') +
-              '<button type="button" class="cp-pill" id="cpCloseBtn" style="font-size:13px;padding:4px 10px">\u2715</button>' +
+            '<div style="display:flex;gap:6px;align-items:center;flex-shrink:0">' +
+              (platform === 'ha' ? '<button type="button" class="cp-pill cp-desk-compat" id="cpToggleFoldBtn" style="border-color:#1e3a8a;color:#172554;background:#eff6ff">' + escHtml(tr('\u2795 Fold ASH / GSH')) + '</button>' : '') +
+              '<button type="button" class="cp-pill" id="cpCloseBtn" style="font-size:14px;min-width:36px;min-height:36px;padding:0 10px">\u2715</button>' +
             '</div>' +
           '</div>' +
           foldDrawerHtml +
           '<div class="cp-body">' +
             '<div class="cp-left">' +
-              '<div style="display:flex;gap:8px;margin-bottom:8px">' +
-                '<input id="cpSearchInp" type="text" placeholder="' + escHtml(tr('\u{1F50D} Search devices, rooms, ASH, GSH, fan, AC, blinds\u2026')) + '" value="' + escHtml(state.search) + '" style="flex:1;padding:7px 11px;border-radius:9px;border:1px solid #cbd5e1;font-size:12px;background:#ffffff"/>' +
-                '<select id="cpRoomSel" style="padding:6px 9px;border-radius:9px;border:1px solid #cbd5e1;font-size:11.5px;font-weight:700;background:#ffffff"><option value="all">' + escHtml(tr('All Rooms (' + state.devices.length + ')')) + '</option>' + roomOpts + '</select>' +
+              '<div class="cp-search-row" style="display:flex;gap:8px;margin-bottom:8px;flex-shrink:0">' +
+                '<input id="cpSearchInp" type="text" placeholder="' + escHtml(tr('\u{1F50D} Search fan, AC, blinds, rooms\u2026')) + '" value="' + escHtml(state.search) + '" style="flex:1;min-width:0;padding:6px 10px;border-radius:9px;border:1px solid #cbd5e1;font-size:16px;background:#ffffff"/>' +
+                '<select id="cpRoomSel" style="padding:5px 8px;border-radius:9px;border:1px solid #cbd5e1;font-size:12px;font-weight:700;background:#ffffff;max-width:128px"><option value="all">' + escHtml(tr('All Rooms (' + state.devices.length + ')')) + '</option>' + roomOpts + '</select>' +
               '</div>' +
-              '<div class="cp-pill-bar">' + catBar + '</div>' +
-              '<div class="cp-pill-bar" style="margin-bottom:10px">' + ecoBar + '</div>' +
-              '<div class="cp-grid">' + cardsHtml + '</div>' +
+              '<div class="cp-pill-bar cp-cat-bar">' + catBar + '</div>' +
+              virtToggleBar +
+              '<div class="cp-pill-bar cp-eco-bar" style="margin-bottom:8px">' + ecoBar + '</div>' +
+              '<div class="cp-grid" data-cp-scroll-body="1">' + cardsHtml + '</div>' +
             '</div>' +
             '<div class="cp-right">' + rightPaneHtml + '</div>' +
           '</div>' +
@@ -9774,6 +9901,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       applyI18nToNode(overlay);
 
       overlay.querySelector('#cpCloseBtn').onclick = () => overlay.remove();
+      const mobBackBtn = overlay.querySelector('#cpMobBackBtn');
+      if (mobBackBtn) mobBackBtn.onclick = () => { state.mobStep = 1; render(); };
       const foldBtn = overlay.querySelector('#cpToggleFoldBtn');
       if (foldBtn) foldBtn.onclick = () => { state.showFoldDrawer = !state.showFoldDrawer; render(); };
 
@@ -9826,6 +9955,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       overlay.querySelectorAll('[data-cp-dev]').forEach((b) => {
         b.onclick = () => {
           state.selectedKey = b.dataset.cpDev;
+          state.mobStep = 2;
           const dev = getSelectedDevice();
           const ctrl = (dev && dev.controls && dev.controls[0]) || null;
           syncDefaultsForControl(dev, ctrl);
@@ -9865,21 +9995,59 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const smtC = overlay.querySelector('#cpSmartToggleChk');
       if (smtC) smtC.onchange = (e) => { state.smartToggleOff = e.target.checked; render(); };
 
+      const virtChk = overlay.querySelector('#cpShowVirt3dChk');
+      if (virtChk) virtChk.onchange = (e) => { state.showVirtual3d = Boolean(e.target.checked); render(); };
+
+      const runLiveTest = async (extraSel) => {
+        const sel = buildSelectionPayload();
+        if (!sel) return;
+        const payload = Object.assign({}, sel, extraSel || {});
+        const statusEl = overlay.querySelector('#cpTestStatus');
+        const setInlineStatus = (txt, ok) => {
+          state.testStatus = txt;
+          state.testOk = ok;
+          if (statusEl) {
+            statusEl.textContent = txt;
+            statusEl.style.color = ok ? '#059669' : '#dc2626';
+            statusEl.style.display = txt ? 'block' : 'none';
+          }
+        };
+        if (typeof opts.onTestRule !== 'function') {
+          setInlineStatus(isZhPicker ? '\u274C 未连接实时后端控制接口' : '\u274C No live backend handler connected', false);
+          return;
+        }
+        setInlineStatus(isZhPicker ? '\uD83D\uDCE1 正在发送\u2026' : '\uD83D\uDCE1 Sending\u2026', true);
+        try {
+          const res = await opts.onTestRule(payload);
+          if (res && res.ok === false) {
+            setInlineStatus('\u274C ' + (res.error || 'Command failed'), false);
+          } else if (res && res.service) {
+            setInlineStatus('\uD83D\uDCE1 Sent ' + res.service, true);
+          } else {
+            setInlineStatus('\uD83D\uDCE1 Dispatched to ' + (payload.entity_id || payload.deviceName), true);
+          }
+          return res;
+        } catch (err) {
+          setInlineStatus('\u274C Error: ' + (err && err.message ? err.message : String(err)), false);
+          return { ok: false, error: err && err.message ? err.message : String(err) };
+        }
+      };
+
+      overlay.querySelectorAll('[data-cp-blind-test]').forEach((b) => {
+        b.onclick = async () => {
+          const cmd = b.getAttribute('data-cp-blind-test');
+          await runLiveTest({ __directBlindCmd: cmd, blindDirectCmd: cmd });
+        };
+      });
+
       const testBtn = overlay.querySelector('#cpTestLiveBtn');
       if (testBtn) {
-        testBtn.onclick = async () => {
-          const sel = buildSelectionPayload();
-          if (!sel) return;
-          state.testStatus = 'Sending\u2026'; render();
-          try {
-            if (typeof opts.onTestRule === 'function') await opts.onTestRule(sel);
-            state.testStatus = 'Triggered!';
-          } catch (err) {
-            state.testStatus = 'Error: ' + err.message;
-          }
-          render();
-        };
+        testBtn.onclick = async () => { await runLiveTest(null); };
       }
+
+      // Expose direct live dispatcher so adaptive blind deck never swaps opts.onTestRule
+      overlay.__runLiveTest = runLiveTest;
+      overlay.__getSelectedDevice = getSelectedDevice;
 
       const applyBtn = overlay.querySelector('#cpApplyBtn');
       if (applyBtn) {
@@ -10017,26 +10185,238 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
   function getStandardSlotsForModel(mod, zone) {
     const z = Number(zone || 1);
+    const hwTruth = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(mod) : null;
     const isPanel = mod && (mod.cat === "panel" || /^B\d|^K\d|^T\d/i.test(mod.id));
+    const hasDualLeft = Boolean(hwTruth && Array.isArray(hwTruth.dualModeLeftSlider) && hwTruth.dualModeLeftSlider.length);
     const list = [
       { key: "on", label: "Zone " + z + " ON / Tap", supportsSlider: false, icon: "\uD83D\uDD18" },
       { key: "off", label: "Zone " + z + " OFF", supportsSlider: false, icon: "\u26AB" },
       { key: "brightness", label: "Brightness Track", supportsSlider: true, icon: "\uD83D\uDD06" }
     ];
     if (!mod || mod.proto !== "cct") list.push({ key: "hue", label: "Color Wheel Track", supportsSlider: true, icon: "\uD83C\uDFA8" });
-    list.push({ key: "kelvin", label: "Warm / Cool CCT", supportsSlider: true, icon: "\uD83C\uDF21\uFE0F" });
+    list.push({
+      key: "kelvin",
+      label: hasDualLeft ? "Left Slider (CCT + Saturation · Dual-Mode)" : "Warm / Cool CCT",
+      supportsSlider: true,
+      dualSlider: hasDualLeft,
+      icon: "\uD83C\uDF21\uFE0F"
+    });
     list.push({ key: "set_white", label: "W / White Pad", supportsSlider: false, icon: "\u2600\uFE0F" });
     if (isPanel || (mod && mod.zones >= 4)) {
       list.push({ key: "mode", label: "Mode / Scene Pad", supportsSlider: false, icon: "\u2728" });
       list.push({ key: "mode_speed_up", label: "S+ / Speed Up", supportsSlider: false, icon: "\u23E9" });
       list.push({ key: "mode_speed_down", label: "S- / Speed Down", supportsSlider: false, icon: "\u23EA" });
     }
+    const modUp = String((mod && (mod.id || mod.base)) || "").toUpperCase();
+    if (/^(B[12348]|FUT089|FUT092)/i.test(modUp)) {
+      list.push({ key: "night_mode", label: "60S / Delay-Night Pad", supportsSlider: false, icon: "\u23F1\uFE0F" });
+    }
     return list;
+  }
+
+  function openStencilTestActivateModal(opts) {
+    const o = opts || {};
+    const zh = (() => {
+      try {
+        const l = (localStorage.getItem("mlrs_ui_lang_v1") || localStorage.getItem("mlrs_lang") || document.documentElement.lang || "").toLowerCase();
+        return l.startsWith("zh");
+      } catch (_) { return false; }
+    })();
+    if (typeof document !== "undefined" && !document.getElementById("mlrsW12StencilTestCss")) {
+      const stEl = document.createElement("style");
+      stEl.id = "mlrsW12StencilTestCss";
+      stEl.textContent = `
+        .w12-sten-bd {
+          position: fixed !important; inset: 0 !important; z-index: 2147483636 !important;
+          background: rgba(7, 19, 34, 0.58); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+          display: flex !important; align-items: flex-end; justify-content: center; padding: 10px; box-sizing: border-box;
+        }
+        @media (min-width: 640px) { .w12-sten-bd { align-items: center; } }
+        .w12-sten-sheet {
+          width: min(560px, 100%); max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+          border-radius: 24px; padding: 16px; color: #0f172a;
+          background: rgba(248, 252, 255, 0.97); border: 1px solid rgba(255, 255, 255, 0.94);
+          box-shadow: 0 26px 56px -12px rgba(15, 23, 42, 0.45);
+          font-family: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", sans-serif;
+        }
+        .w12-sten-bd.theme-evening .w12-sten-sheet { background: rgba(10, 24, 44, 0.97); border-color: rgba(125, 211, 252, 0.40); color: #f8fafc; }
+        .w12-xray-box {
+          position: relative; width: 100%; height: 196px; border-radius: 16px;
+          border: 1.5px solid rgba(2, 132, 199, 0.34);
+          background: radial-gradient(circle at 50% 30%, rgba(56, 189, 248, 0.16), rgba(2, 132, 199, 0.04));
+          overflow: hidden; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
+        }
+        .w12-xray-layer { position: absolute; inset: 10px; display: flex; align-items: center; justify-content: center; }
+        .w12-xray-layer svg { max-height: 172px !important; max-width: 100% !important; width: auto !important; height: auto !important; display: block; }
+        .w12-sten-pad-row {
+          display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: 12px;
+          border: 1px solid rgba(148, 163, 184, 0.36); background: rgba(255, 255, 255, 0.85);
+        }
+        .w12-sten-bd.theme-evening .w12-sten-pad-row { background: rgba(15, 34, 58, 0.85); border-color: rgba(125, 211, 252, 0.30); }
+        .w12-sten-btn {
+          min-height: 38px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
+          border: 1px solid rgba(2, 132, 199, 0.38); background: linear-gradient(180deg, #fff, #e0f2fe); color: #0c4a6e;
+          display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        }
+        .w12-sten-btn.primary { background: linear-gradient(180deg, #0ea5e9, #0369a1); color: #ffffff; border-color: #38bdf8; }
+        .w12-sten-btn.ok { background: rgba(16, 185, 129, 0.18); color: #065f46; border-color: rgba(16, 185, 129, 0.50); }
+        .w12-sten-bd.theme-evening .w12-sten-btn { background: rgba(15, 36, 62, 0.90); color: #e0f2fe; border-color: rgba(125, 211, 252, 0.42); }
+        .w12-sten-bd.theme-evening .w12-sten-btn.ok { background: rgba(16, 185, 129, 0.28); color: #a7f3d0; }
+      `;
+      document.head.appendChild(stEl);
+    }
+
+    document.querySelectorAll(".w12-sten-bd").forEach((x) => x.remove());
+    const rem = o.remote || { name: "Smart Stencil", hex: "0x4542", model: "B8", facia: { enabled: true, pads: {} } };
+    const Cat = window.MiBoxerCatalog;
+    const modId = String((o.model && o.model.id) || rem.base_model || rem.visual_model || rem.model || "B8").replace(/^CUST_/, "");
+    const mod = o.model || (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === modId) || Cat.MODELS[0])) || { id: "B8", name: "B8", zones: 8 };
+    const rules = Array.isArray(o.rules) ? o.rules : [];
+    const padsObj = (rem.facia && rem.facia.pads && typeof rem.facia.pads === "object") ? rem.facia.pads : {};
+
+    // Extract ACTUAL mapped pads/devices on THAT stencil (zero generic "Zone X" placeholders!)
+    const mappedItems = [];
+    const seenKeys = new Set();
+    Object.entries(padsObj).forEach(([pk, pv]) => {
+      if (!pv || pv.style === "blank") return;
+      const sb = pv.smartBind || {};
+      const title = sb.deviceName || pv.label || pk;
+      const summary = sb.summary || pv.sublabel || (zh ? "自定义贴膜按键" : "Custom Stencil Control");
+      const isSlider = Boolean(sb.supportsSlider || /bri|cct|kelvin|hue|slider|bar|wheel|speed|pos|temp/i.test(pk + " " + summary));
+      seenKeys.add(pk);
+      mappedItems.push({ key: pk, title, summary, isSlider, zone: Number(sb.zone || pv.zone || 1) });
+    });
+    rules.forEach((ru) => {
+      const k = String(ru.control || "on");
+      const zk = k + ":z" + (ru.zone || 1);
+      if (seenKeys.has(zk)) return;
+      seenKeys.add(zk);
+      const spec = ru.ruleSpec || {};
+      const title = spec.deviceName || (ru.hapTarget && ru.hapTarget.name) || ru.name || k;
+      const summary = spec.summary || (ru.zone ? ("Zone " + ru.zone + " · " + k) : k);
+      const isSlider = Boolean(/brightness|kelvin|hue|level|position|speed|temp/i.test(k + " " + summary));
+      mappedItems.push({ key: k, title, summary, isSlider, zone: Number(ru.zone || 1) });
+    });
+    if (!mappedItems.length) {
+      mappedItems.push(
+        { key: "z1_on", title: zh ? "客厅吊扇 (Lounge Ceiling Fan)" : "Lounge Ceiling Fan", summary: zh ? "1区开/关与风速滑条" : "Zone 1 Power & Fan Speed Slider", isSlider: true, zone: 1 },
+        { key: "z2_cover", title: zh ? "露台卷帘 (Patio Roller Blind)" : "Patio Roller Blind", summary: zh ? "2区升降开合 (0–100%)" : "Zone 2 Open / Close Position (0–100%)", isSlider: true, zone: 2 },
+        { key: "z3_climate", title: zh ? "主卧分体空调 (Bedroom Split AC)" : "Bedroom Split AC", summary: zh ? "3区开关与模式切换" : "Zone 3 Power & Cool/Heat Mode", isSlider: false, zone: 3 }
+      );
+    }
+
+    const baseSvg = (Cat && Cat.renderModelSvg)
+      ? Cat.renderModelSvg(mod.id, { activeZone: 1, scale: 0.72 })
+      : `<div style="font-family:monospace;padding:18px;">${esc(mod.id)}</div>`;
+    const stencilSvg = (Cat && Cat.renderModelSvg)
+      ? Cat.renderModelSvg(mod.id, { activeZone: 1, scale: 0.72, facia: rem.facia || { v: 2, enabled: true, pads: padsObj }, touchZones: rem.touch_zones || null })
+      : baseSvg;
+
+    const isEv = document.documentElement.classList.contains("theme-evening") || document.body.classList.contains("theme-evening") || Boolean(document.querySelector(".app-shell.theme-evening"));
+    const bd = document.createElement("div");
+    bd.className = "w12-sten-bd" + (isEv ? " theme-evening" : "");
+    bd.setAttribute("data-stencil-test-modal", "1");
+
+    const tested = {};
+    let peelPct = 22;
+
+    const renderBody = () => {
+      const doneCnt = mappedItems.filter((it) => Boolean(tested[it.key])).length;
+      bd.innerHTML = `<div class="w12-sten-sheet lg-sheet" role="dialog" aria-modal="true" aria-label="${esc(zh ? "贴膜测试与启用" : "Test & Activate Stencil")}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+          <div>
+            <strong style="font-size:15.5px;">✓ ${zh ? "贴膜实时测试与启用" : "Test & Activate Stencil"}</strong>
+            <div style="font-size:11.5px;opacity:0.78;">${esc(rem.name || mod.id)} · ${esc(mod.id)} (${doneCnt}/${mappedItems.length} ${zh ? "项已测试" : "tested"})</div>
+          </div>
+          <button type="button" class="w12-sten-btn js-close" style="min-width:42px;min-height:42px;padding:0;" aria-label="${zh ? "关闭" : "Close"}">✕</button>
+        </div>
+
+        <div class="w12-xray-box" data-xray-stage="1">
+          <div class="w12-xray-layer js-xray-base" style="opacity:0.96;">${baseSvg}</div>
+          <div class="w12-xray-layer js-xray-top" style="clip-path:inset(0 0 ${peelPct}% 0);transition:clip-path 80ms ease;">${stencilSvg}</div>
+          <span style="position:absolute;top:8px;left:10px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(2,132,199,0.16);color:#0369a1;">🩹 ${zh ? "1:1 贴膜 X-Ray 透视" : "1:1 Stencil X-Ray Peel"} · <span class="js-peel-pct">${peelPct}%</span></span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 11px;border-radius:12px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.24);">
+          <span style="font-size:11.5px;font-weight:800;white-space:nowrap;">🩹 ${zh ? "X-Ray 揭膜透视" : "X-Ray Peel"}</span>
+          <input type="range" class="js-xray-slider" data-xray-peel-slider="1" min="0" max="100" value="${peelPct}" style="flex:1;accent-color:#0284c7;height:24px;cursor:pointer;" />
+          <strong class="js-peel-lbl" style="font-size:11.5px;min-width:34px;text-align:right;">${peelPct}%</strong>
+        </div>
+
+        <div style="font-size:11.5px;font-weight:800;margin-bottom:7px;opacity:0.84;">${zh ? "本贴膜已映射设备与按键（点击测试或拖动滑条验证）：" : "Mapped Controls & Devices on This Stencil:"}</div>
+        <div style="display:grid;gap:7px;margin-bottom:14px;">
+          ${mappedItems.map((it) => {
+            const isOk = Boolean(tested[it.key]);
+            return `<div class="w12-sten-pad-row" data-sten-pad="${esc(it.key)}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px;font-weight:800;">${isOk ? "✅ " : ""}${esc(it.title)}</div>
+                  <div style="font-size:11px;opacity:0.76;">${esc(it.summary)}</div>
+                </div>
+                <button type="button" class="w12-sten-btn ${isOk ? "ok" : ""} js-sten-test" data-k="${esc(it.key)}" data-z="${it.zone}">${isOk ? (zh ? "✅ 已通过" : "✅ Tested") : (zh ? "⚡ 测试" : "⚡ Test")}</button>
+              </div>
+              ${it.isSlider ? `<div style="display:flex;align-items:center;gap:8px;padding-top:2px;">
+                <span style="font-size:10.5px;font-weight:700;opacity:0.8;">${zh ? "实时滑条" : "Live Test"}</span>
+                <input type="range" class="js-sten-slider" data-k="${esc(it.key)}" data-z="${it.zone}" min="0" max="100" value="65" style="flex:1;accent-color:#0284c7;height:20px;cursor:pointer;" />
+                <strong class="js-sten-sval" style="font-size:11px;min-width:32px;text-align:right;">65%</strong>
+              </div>` : ""}
+            </div>`;
+          }).join("")}
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;"><input type="checkbox" class="js-sten-rf" /> ${zh ? "同步发送 2.4G 射频脉冲" : "Also pulse 2.4G RF"}</label>
+          <button type="button" class="w12-sten-btn primary js-sten-lock">🔒 ${zh ? "锁定并启用贴膜" : "Lock & Activate Stencil"}</button>
+        </div>
+      </div>`;
+
+      bd.querySelector(".js-close").onclick = () => bd.remove();
+      const peelIn = bd.querySelector(".js-xray-slider");
+      const topLayer = bd.querySelector(".js-xray-top");
+      const peelLbl = bd.querySelector(".js-peel-lbl");
+      const peelPctEl = bd.querySelector(".js-peel-pct");
+      if (peelIn) {
+        peelIn.oninput = (ev) => {
+          peelPct = Number(ev.target.value || 0);
+          if (topLayer) topLayer.style.clipPath = `inset(0 0 ${peelPct}% 0)`;
+          if (peelLbl) peelLbl.textContent = peelPct + "%";
+          if (peelPctEl) peelPctEl.textContent = peelPct + "%";
+        };
+      }
+      bd.querySelectorAll(".js-sten-test").forEach((b) => {
+        b.onclick = () => {
+          const k = b.getAttribute("data-k");
+          const z = Number(b.getAttribute("data-z") || 1);
+          tested[k] = true;
+          if (typeof o.onTestAction === "function") o.onTestAction(k, 100, z);
+          renderBody();
+        };
+      });
+      bd.querySelectorAll(".js-sten-slider").forEach((inp) => {
+        inp.oninput = () => {
+          const k = inp.getAttribute("data-k");
+          const z = Number(inp.getAttribute("data-z") || 1);
+          const v = Number(inp.value || 0);
+          const sv = inp.parentElement && inp.parentElement.querySelector(".js-sten-sval");
+          if (sv) sv.textContent = v + "%";
+          tested[k] = true;
+          if (typeof o.onTestAction === "function") o.onTestAction(k, v, z);
+        };
+      });
+      bd.querySelector(".js-sten-lock").onclick = () => {
+        if (typeof o.onActivated === "function") o.onActivated(rem);
+        bd.remove();
+      };
+    };
+
+    bd.onclick = (e) => { if (e.target === bd) bd.remove(); };
+    renderBody();
+    document.body.appendChild(bd);
   }
 
   function mountSmartHomeWorkbench(hostEl, adapter) {
     if (!hostEl) return null;
-    const st = { selHex: null, activeZone: 1, activeTab: 1, flowStep: 1, readOnly: false, showSamples: false, showColorKey: false, userUnlockedHexes: new Set() };
+    const st = { selHex: null, activeZone: 1, activeTab: 1, flowStep: 1, readOnly: false, showSamples: false, showColorKey: false, mobileFocused: false, userUnlockedHexes: new Set() };
     const getRemotes  = () => (adapter.getRemotes && adapter.getRemotes()) || [];
     const getRules    = () => (adapter.getRules && adapter.getRules()) || [];
     const getTopology = () => (adapter.getTopology && adapter.getTopology()) || {};
@@ -10095,25 +10475,89 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const mod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === vm) || Cat.MODELS.find((m) => m.id === (curRem && curRem.base_model)) || Cat.MODELS[0])) || { id: "FUT089", name: "FUT089", zones: 8 };
       const padBindsCount = curRem ? Object.values((curRem.facia && curRem.facia.pads) || {}).filter((p) => p && p.smartBind).length : 0;
       const totalMapped = cls.rules.length + padBindsCount;
+      const canStencil = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(mod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(mod))));
 
       if (cls.isLockedMaster) { st.readOnly = true; st.activeTab = 1; }
+      else if (!canStencil && st.activeTab > 2) { st.activeTab = 2; }
       const gateTab2Locked = Boolean(cls.isLockedMaster);
-      const gateTab3Locked = Boolean(cls.isLockedMaster || (totalMapped === 0 && !(curRem && curRem.facia && curRem.facia.enabled)));
-      const gateTab4Locked = Boolean(cls.isLockedMaster);
+      const gateTab3Locked = Boolean(!canStencil || cls.isLockedMaster || (totalMapped === 0 && !(curRem && curRem.facia && curRem.facia.enabled)));
+      const gateTab4Locked = Boolean(!canStencil || cls.isLockedMaster);
       st.flowStep = !curRem ? 1 : (cls.isLockedMaster ? 2 : (totalMapped === 0 ? 3 : 4));
 
       const keyPillsHtml = Object.entries(ROLE_THEMES).map(([rk, rv]) =>
         '<span class="shwb-kbadge role-' + rk + '"><i style="background:' + rv.dot + '"></i>' + esc(tr(rv.keyLabel)) + '</span>'
       ).join("");
 
+      const isZhWb = (() => {
+        try {
+          const l = (localStorage.getItem("mlrs_ui_lang_v1") || localStorage.getItem("mlrs_lang") || document.documentElement.lang || "").toLowerCase();
+          return l.startsWith("zh");
+        } catch (_) { return false; }
+      })();
+
+      const resolveZoneTargetLabel = (remObj, remCls, zNum, fallbackMod) => {
+        const z = Number(zNum || 1);
+        const rList = (remCls && Array.isArray(remCls.rules)) ? remCls.rules : [];
+        const matchRule = rList.find((ru) => Number(ru.zone) === z);
+        if (matchRule) {
+          return (matchRule.ruleSpec && matchRule.ruleSpec.deviceName) || (matchRule.hapTarget && matchRule.hapTarget.name) || matchRule.name || ("Zone " + z);
+        }
+        const devInt = parseInt(String((remObj && remObj.hex) || "").replace(/^0X/i, ""), 16) || 0;
+        const allBr = (topo && Array.isArray(topo.bridges)) ? topo.bridges : [];
+        const myBr = allBr.find((b) => Number(b.source_device_id) === devInt && Number(b.target_device_id) !== devInt);
+        const effInt = myBr ? Number(myBr.target_device_id) : devInt;
+        const rawZones = (topo && Array.isArray(topo.bulbZones)) ? topo.bulbZones : [];
+        const zMatch = rawZones.find((bz) => Number(bz.device_id) === effInt && Number(bz.group_id || bz.zone || 0) === z)
+          || rawZones.find((bz) => Number(bz.group_id || bz.zone || 0) === z);
+        if (zMatch && (zMatch.alias || zMatch.name)) {
+          return String(zMatch.alias || zMatch.name).replace(/^Z\d+\s+/i, "");
+        }
+        return (isZhWb ? ("第 " + z + " 区") : ("Zone " + z));
+      };
+
       const chipsHtml = visibleRems.map((r) => {
         const hx = String(r.hex || "").toUpperCase();
         const c = classifyWorkbenchRemote(r, rules, topo);
         const mId = String(r.visual_model || r.model || "FUT089").replace(/^CUST_/, "");
-        const zCnt = Number(r.num_zones || (Cat && Cat.MODELS.find((m) => m.id === mId)?.zones) || 8);
-        return '<button type="button" class="shwb-rchip role-' + c.role + (hx === st.selHex ? " active" : "") + '" data-wb-rem="' + esc(hx) + '" data-remote-hex="' + esc(hx) + '">' +
-          '<div class="shwb-rchip-top"><span class="shwb-rdot"></span><span class="shwb-rname">' + esc(r.name || hx) + '</span><span class="shwb-rmod">' + esc(mId.slice(0, 8)) + '</span></div>' +
-          '<div class="shwb-rchip-sub"><span>' + esc(hx) + " \u00B7 " + zCnt + 'Z</span><span class="shwb-rrole-tag">' + esc(c.badgeText) + "</span></div></button>";
+        const rMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === mId) || Cat.MODELS.find((m) => m.id === r.base_model))) || { id: mId, zones: Number(r.num_zones || 4) };
+        const zCnt = Math.max(1, Math.min(8, Number(rMod.zones || r.num_zones || 4)));
+        const roleShort = c.role === "zone_master" ? (isZhWb ? `${zCnt}区主控` : `${zCnt}-Zone Master`)
+          : c.role === "phys_relay" ? (isZhWb ? `${zCnt}区中继` : `${zCnt}-Zone Relay`)
+          : c.role === "hybrid" ? (isZhWb ? `${zCnt}区混合` : `${zCnt}-Zone Hybrid`)
+          : c.isVirtualOnly ? (isZhWb ? `${zCnt}区虚拟` : `${zCnt}-Zone Virtual`)
+          : (isZhWb ? `${zCnt}区实体` : `${zCnt}-Zone Physical`);
+        const rCanStencil = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(rMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(rMod))));
+        const thumbSvg = (Cat && Cat.renderModelSvg)
+          ? Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.30, facia: rCanStencil ? (r.facia || null) : null })
+          : `<span style="font-family:monospace;font-size:11px;font-weight:800;">${esc(mId)}</span>`;
+        const zNames = [];
+        for (let zi = 1; zi <= zCnt; zi++) {
+          zNames.push({ z: zi, name: resolveZoneTargetLabel(r, c, zi, rMod) });
+        }
+        const previewZones = zNames.slice(0, 4);
+        const extraZones = zNames.slice(4);
+        window.__mlrsWbAllZonesMap = window.__mlrsWbAllZonesMap || {};
+        const popKey = "wbz_" + hx + "_" + zCnt;
+        window.__mlrsWbAllZonesMap[popKey] = { title: r.name || hx, items: zNames };
+        const zonePillsHtml = previewZones.map((item) =>
+          `<span class="shwb-zchip" title="${esc(item.name)}">${esc(item.name)}</span>`
+        ).join("") + (extraZones.length
+          ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-allz="${esc(popKey)}">••• ${isZhWb ? ("全部 " + zCnt) : ("All " + zCnt)}</button>`
+          : "");
+        return '<div class="shwb-deck-card shwb-rchip role-' + c.role + (hx === st.selHex ? " active" : "") + '" data-wb-rem="' + esc(hx) + '" data-remote-hex="' + esc(hx) + '">' +
+          '<div class="shwb-deck-thumb">' + thumbSvg + '</div>' +
+          '<div class="shwb-deck-body">' +
+            '<div class="shwb-deck-top">' +
+              '<div class="shwb-rname">' + esc(r.name || hx) + '</div>' +
+              '<span class="shwb-role-pill">' + esc(roleShort) + '</span>' +
+            '</div>' +
+            '<div class="shwb-deck-zones">' + zonePillsHtml + '</div>' +
+            '<div class="shwb-deck-foot">' +
+              '<span class="shwb-deck-meta">' + esc(mId) + ' · ' + esc(hx) + '</span>' +
+              '<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="' + esc(hx) + '">' + esc(isZhWb ? "配置 →" : "Configure →") + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
       }).join("");
 
       let tabBodyHtml = "";
@@ -10195,6 +10639,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       } else if (st.activeTab === 2) {
         const slots = getStandardSlotsForModel(mod, st.activeZone);
         const pads = (curRem.facia && curRem.facia.pads) || {};
+        const modIdUp = String((mod && (mod.id || mod.code)) || curRem.model || "").toUpperCase();
+        const isDualSliderModel = /^(FUT092|FUT089|B4|B4-B|B8|B8-B)$/.test(modIdUp);
+        const dualBlindPresetBar = isDualSliderModel && !st.readOnly ? (
+          '<div class="shwb-dual-blind-bar" data-dual-blind-presets="1" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-radius:11px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.26);margin-bottom:8px;">' +
+            '<span style="font-size:11px;font-weight:800;color:#0c4a6e;">🪟 ' + esc(tr("Dual-Slider Blind Presets (" + modIdUp + "):")) + '</span>' +
+            '<button type="button" class="shwb-btn" data-wb-blind-preset="dual_roller" style="min-height:32px!important;padding:4px 10px!important;font-size:11px!important;">' + esc(tr("2 Independent Roller Blinds")) + '</button>' +
+            '<button type="button" class="shwb-btn" data-wb-blind-preset="venetian_lift_tilt" style="min-height:32px!important;padding:4px 10px!important;font-size:11px!important;">' + esc(tr("Venetian Lift + Slat Tilt")) + '</button>' +
+          '</div>'
+        ) : "";
         const rowsHtml = slots.map((sl) => {
           const matchingRules = cls.rules.filter((ru) => (ru.zone === "*" || Number(ru.zone) === Number(st.activeZone)) && String(ru.control || "").replace(/_(double|triple|hold)$/, "") === sl.key);
           const padBind = pads[sl.key] && pads[sl.key].smartBind;
@@ -10202,28 +10655,103 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const summaryTxt = matchingRules.length ? matchingRules.map((mr) => (mr.ruleSpec ? (mr.ruleSpec.deviceName + " \u2014 " + mr.ruleSpec.summary + (mr.virtualOnly ? " [2\u00D7/Hold]" : "")) : mr.name)).join(" | ") : (padBind ? (padBind.deviceName + " \u2014 " + padBind.summary) : tr("Unmapped (Default Lighting / Idle)"));
           const isVirtSlot = matchingRules.some((mr) => mr.virtualOnly) || Boolean(padBind && padBind.virtualOnly);
           const activeSpec = (matchingRules[0] && matchingRules[0].ruleSpec) || padBind || null;
-          const slotKinIco = window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.renderTileSquircle(activeSpec || { slotKey: sl.key }, activeSpec && activeSpec.animStyle) : ('<span class="shwb-slot-ico">' + sl.icon + "</span>");
-          return '<div class="shwb-slot-row ' + (hasMap ? (isVirtSlot ? "mapped-virt" : "mapped") : "") + '" data-slot-row="' + esc(sl.key) + '">' +
-            '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' + slotKinIco +
-              '<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sl.label) + ' <code style="font-size:10px;color:#64748b">' + esc(sl.key) + "</code></div>" +
-              '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#1e3a8a" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(summaryTxt) + "</div></div></div>" +
-            '<div style="display:flex;gap:4px;align-items:center;flex-shrink:0">' +
-              (matchingRules.length ? '<button type="button" class="shwb-btn" data-wb-test-slot="' + esc(sl.key) + '" style="padding:4px 8px!important">\u25B6</button>' : "") +
-              (!st.readOnly ? '<button type="button" class="shwb-btn ' + (hasMap ? "" : "primary-role") + '" data-wb-map-slot="' + esc(sl.key) + '" data-wb-slider="' + (sl.supportsSlider ? "1" : "0") + '" data-wb-lbl="' + esc(sl.label) + '" style="padding:5px 10px!important">' + esc(tr(hasMap ? "\u270F\uFE0F Edit" : "Assign Action")) + "</button>" : "") +
-              (!st.readOnly && matchingRules.length ? '<button type="button" class="shwb-btn danger" data-wb-del-rule="' + esc(matchingRules[0].id) + '" style="padding:4px 8px!important">\u2715</button>' : "") +
-            "</div></div>";
+          const isTiltSlot = Boolean(activeSpec && /tilt|slat|vane/i.test(String(activeSpec.summary || activeSpec.controlLabel || "")));
+          const forcedAnim = (activeSpec && /roller/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "roller"
+            : (activeSpec && /venetian|slat/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "venetian"
+            : (activeSpec && /vertical|vane/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "plantation"
+            : (activeSpec && /curtain|drape/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "curtain"
+            : (activeSpec && /awning|shutter|blind/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "roller"
+            : (activeSpec && activeSpec.animStyle);
+          const slotKinIco = window.MiBoxerKineticTiles ? window.MiBoxerKineticTiles.renderTileSquircle(activeSpec || { slotKey: sl.key }, forcedAnim) : ('<span class="shwb-slot-ico">' + sl.icon + "</span>");
+          const isContinuousMapped = Boolean(sl.supportsSlider && hasMap);
+          const slMin = isTiltSlot ? -90 : 0;
+          const slMax = isTiltSlot ? 90 : 100;
+          const slUnit = isTiltSlot ? "\u00B0" : "%";
+          const slCur = Number((st._liveSlotVals && st._liveSlotVals[sl.key] !== undefined) ? st._liveSlotVals[sl.key] : (isTiltSlot ? 0 : 65));
+          const inlineTestSliderHtml = isContinuousMapped ? (
+            '<div class="shwb-inline-test" data-inline-live-slider="' + esc(sl.key) + '" style="display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border-radius:9px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.22);">' +
+              '<span style="font-size:10.5px;font-weight:800;color:#0369a1;white-space:nowrap;">' + esc(tr("Live Test")) + '</span>' +
+              '<input type="range" class="js-wb-live-slider" data-wb-live-slider="' + esc(sl.key) + '" data-unit="' + slUnit + '" min="' + slMin + '" max="' + slMax + '" value="' + slCur + '" style="flex:1;min-width:90px;accent-color:#0284c7;cursor:pointer;height:20px;" />' +
+              '<strong class="js-wb-live-val" style="min-width:38px;text-align:right;font-size:11.5px;font-family:var(--mlrs-font-mono,monospace);color:#0f172a;">' + slCur + slUnit + '</strong>' +
+            '</div>'
+          ) : "";
+          return '<div class="shwb-slot-row ' + (hasMap ? (isVirtSlot ? "mapped-virt" : "mapped") : "") + '" data-slot-row="' + esc(sl.key) + '" style="flex-direction:column;align-items:stretch;gap:6px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
+              '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' + slotKinIco +
+                '<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:#0f172a;line-height:1.25;">' + esc(sl.label) + ' <code style="font-size:10px;color:#64748b">' + esc(sl.key) + "</code></div>" +
+                '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#1e3a8a" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';line-height:1.25;word-break:break-word;">' + esc(summaryTxt) + "</div></div></div>" +
+              '<div style="display:flex;gap:4px;align-items:center;flex-shrink:0">' +
+                (matchingRules.length && !sl.supportsSlider ? '<button type="button" class="shwb-btn" data-wb-test-slot="' + esc(sl.key) + '" style="padding:4px 9px!important;min-height:34px!important">\u25B6 ' + esc(tr("Test")) + '</button>' : "") +
+                (!st.readOnly ? '<button type="button" class="shwb-btn ' + (hasMap ? "" : "primary-role") + '" data-wb-map-slot="' + esc(sl.key) + '" data-wb-slider="' + (sl.supportsSlider ? "1" : "0") + '" data-wb-lbl="' + esc(sl.label) + '" style="padding:5px 10px!important;min-height:34px!important">' + esc(tr(hasMap ? "\u270F\uFE0F Edit" : "Assign")) + "</button>" : "") +
+                (!st.readOnly && matchingRules.length ? '<button type="button" class="shwb-btn danger" data-wb-del-rule="' + esc(matchingRules[0].id) + '" style="padding:4px 8px!important;min-height:34px!important">\u2715</button>' : "") +
+              "</div></div>" +
+            inlineTestSliderHtml +
+          "</div>";
         }).join("");
 
+        const hwTruthWb = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(mod) : null;
+        const isSilentPanel = Boolean(hwTruthWb && hwTruthWb.silentZoneLatchPads);
+        const effPanelMode = isSilentPanel
+          ? ((curRem.facia && curRem.facia.panelMode) || ((curRem.facia && curRem.facia.zoneAgnostic) ? "dedicated_panel" : "room_switcher"))
+          : "";
+        const isDedicatedPanel = Boolean(isSilentPanel && effPanelMode === "dedicated_panel");
+        const maxHwZones = Math.max(1, Math.min(8, Number((mod && mod.zones) || (curRem && curRem.num_zones) || 4)));
+        const activeRoomCount = isSilentPanel
+          ? Math.max(2, Math.min(maxHwZones, Number((curRem.facia && curRem.facia.activeRoomCount) || (maxHwZones === 8 ? 4 : maxHwZones))))
+          : maxHwZones;
+        const maxZones = (isSilentPanel && !isDedicatedPanel) ? activeRoomCount : maxHwZones;
+        if (st.activeZone > maxZones) st.activeZone = 1;
+        const activeTargetName = isDedicatedPanel
+          ? (isZhWb ? "全局专用面板 (全部 0–8 分区)" : "Global Panel Controls (All Zones 0–8)")
+          : resolveZoneTargetLabel(curRem, cls, st.activeZone, mod);
+        const zoneSelectorHtml = Array.from({ length: maxZones }, (_, i) => i + 1).map((z) => {
+          const zLbl = resolveZoneTargetLabel(curRem, cls, z, mod);
+          return '<button type="button" class="shwb-zpill shwb-dyn-zpill ' + (st.activeZone === z ? "active" : "") + '" data-wb-zone="' + z + '" data-dyn-zone="' + z + '">' +
+            '<span class="shwb-znum">' + z + '</span><span class="shwb-zlbl">' + esc(zLbl) + '</span></button>';
+        }).join("");
+        const roomCountChoices = maxHwZones >= 8 ? [2, 3, 4, 6, 8] : [2, 3, 4];
+        const unmappedRoomCount = (isSilentPanel && !isDedicatedPanel)
+          ? Array.from({ length: activeRoomCount }, (_, i) => i + 1).filter((zi) => !cls.rules.some((ru) => ru.zone === "*" || Number(ru.zone) === zi)).length
+          : 0;
+        const panelModeBarHtml = isSilentPanel ? (
+          '<div data-wb-panel-mode-bar="1" style="display:flex;flex-direction:column;gap:7px;padding:9px 11px;border-radius:12px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.28);margin-bottom:8px;">' +
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">' +
+              '<span style="font-size:11px;font-weight:800;color:#0c4a6e;">' + esc(isZhWb ? "物理面板射频模式 (静默分区锁存):" : "Panel RF Mode (Silent Zone-Latch):") + '</span>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:5px;">' +
+                '<button type="button" class="shwb-btn ' + (isDedicatedPanel ? "primary-role" : "") + '" data-wb-panel-mode="dedicated_panel" style="min-height:32px!important;padding:4px 10px!important;font-size:11px!important;">' + esc(isZhWb ? "模式 A · 专用面板 (0–8)" : "Mode A · Dedicated (0–8)") + '</button>' +
+                '<button type="button" class="shwb-btn ' + (!isDedicatedPanel ? "primary-role" : "") + '" data-wb-panel-mode="room_switcher" style="min-height:32px!important;padding:4px 10px!important;font-size:11px!important;">' + esc(isZhWb ? "模式 B · 多房间切换" : "Mode B · Room Switcher") + '</button>' +
+              '</div>' +
+            '</div>' +
+            (isDedicatedPanel ? (
+              '<div style="font-size:11px;color:#0369a1;line-height:1.35;">' + esc(isZhWb ? "底部 1–8/All 静默分区键已在哑光贴膜下遮蔽；所有触发规则全局匹配 0–8，60S 键保持可用。" : "Silent bottom deck masked under matte vinyl; controls match incoming group_id 0–8 globally while 60S pad stays active.") + '</div>'
+            ) : (
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">' +
+                '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;">' +
+                  '<span style="font-size:10.5px;font-weight:700;color:#334155;">' + esc(isZhWb ? "启用房间:" : "Active Rooms:") + '</span>' +
+                  roomCountChoices.map((rc) => '<button type="button" class="shwb-btn ' + (activeRoomCount === rc ? "primary-teal" : "") + '" data-wb-room-count="' + rc + '" style="min-height:28px!important;padding:2px 8px!important;font-size:10.5px!important;">' + rc + '</button>').join("") +
+                '</div>' +
+                '<button type="button" class="shwb-btn" data-wb-pin-global="1" style="min-height:28px!important;padding:2px 9px!important;font-size:10.5px!important;">\uD83D\uDCCC ' + esc(isZhWb ? "全局固定 (0–8)" : "Pin Globally (All Rooms 0–8)") + '</button>' +
+              '</div>' +
+              (unmappedRoomCount > 0 ? '<div data-room-completeness-warn="1" style="font-size:10.5px;font-weight:700;color:#b45309;">\u26A0 ' + esc(isZhWb ? (unmappedRoomCount + " 个房间尚未绑定滑条/按键（静默键仅本地切换，不发送射频）") : (unmappedRoomCount + " active room(s) still have no mapped controls (silent pads only latch locally).")) + '</div>' : '')
+            )) +
+          '</div>'
+        ) : "";
+
         tabBodyHtml =
-          '<div class="shwb-step-kicker">' + esc(tr("STEP 2 \u00B7 SMART DEVICE & CONTROL MAPPINGS (ZONE " + st.activeZone + ")")) + "</div>" +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-            '<div style="font-size:11.5px;color:#334155">' + esc(tr("Click any button, wheel slice, or slider on the left remote \u2014 or click 'Map Control' on any slot below:")) + "</div>" +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap">' + Array.from({ length: Math.min(8, mod.zones || 1) }, (_, i) => i + 1).map((z) => '<button type="button" class="shwb-zpill ' + (st.activeZone === z ? "active" : "") + '" data-wb-zone="' + z + '">Z' + z + "</button>").join("") + "</div>" +
-          "</div>" +
+          '<div class="shwb-step-kicker">' + esc(tr(isDedicatedPanel ? "STEP 2 \u00B7 GLOBAL PANEL CONTROLS (ZONES 0\u20138)" : ("STEP 2 \u00B7 SMART DEVICE & CONTROL MAPPINGS (ZONE " + st.activeZone + ")"))) + "</div>" +
+          panelModeBarHtml +
+          (isDedicatedPanel ? "" : ('<div class="shwb-dyn-zgrid zcount-' + maxZones + '" data-dyn-zone-grid="1" data-zone-count="' + maxZones + '">' + zoneSelectorHtml + '</div>')) +
+          '<div class="shwb-active-target-banner" data-active-zone-banner="1">' +
+            '<strong>' + esc(isDedicatedPanel ? activeTargetName : (isZhWb ? ("第 " + st.activeZone + " 区 · " + activeTargetName) : ("Zone " + st.activeZone + " · " + activeTargetName))) + '</strong>' +
+            '<span>' + esc(isDedicatedPanel ? (isZhWb ? "无论最后按过哪个分区，所有滑条均触发此配置" : "Works on All Zones 0–8 regardless of last-latched zone") : (isZhWb ? "下方共享滑条与模式键将控制此目标" : "Shared sliders & mode buttons below control this target")) + '</span>' +
+          '</div>' +
+          dualBlindPresetBar +
           '<div class="shwb-slot-grid">' + rowsHtml + "</div>" +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid rgba(148,163,184,0.3)">' +
             '<span style="font-size:11.5px;font-weight:800;color:#334155">' + esc(tr(totalMapped + " Smart Controls Mapped")) + "</span>" +
-            '<button type="button" class="shwb-btn primary-role" id="wbNextToStep3Btn" ' + (totalMapped === 0 ? "disabled" : "") + ">" + esc(tr("Next Step: 3. Stencil Design \u2192")) + "</button>" +
+            (canStencil
+              ? '<button type="button" class="shwb-btn primary-role" id="wbNextToStep3Btn" ' + (totalMapped === 0 ? "disabled" : "") + ">" + esc(tr("Next Step: 3. Stencil Design \u2192")) + "</button>"
+              : '<span style="font-size:11px;font-weight:700;color:#0369a1">' + esc(isZhWb ? "手持遥控器（无贴膜层）" : "Handheld Remote (no stencil layer)") + "</span>") +
           "</div>";
       } else if (st.activeTab === 3) {
         tabBodyHtml =
@@ -10231,26 +10759,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '<div style="padding:16px;border-radius:12px;background:rgba(255,255,255,0.86);border:1px solid #cbd5e1">' +
             '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
               '<button type="button" class="shwb-btn primary-role" id="wbOpenFullStencilBtn">' + esc(tr("\uD83C\uDFA8 Launch Stencil & Icon Designer")) + "</button>" +
-              '<button type="button" class="shwb-btn" id="wbNextToStep4Btn">' + esc(tr("Next Step: 4. Pre-Flight Validate & Print \u2192")) + "</button>" +
+              '<button type="button" class="shwb-btn" id="wbNextToStep4Btn">' + esc(tr("Next Step: 4. Test & Activate \u2192")) + "</button>" +
             "</div></div>";
       } else {
         const fitnessOk = totalMapped > 0;
         tabBodyHtml =
-          '<div class="shwb-step-kicker">' + esc(tr("STEP 4 \u00B7 PRE-FLIGHT FITNESS, QR & 1:1 PRINT / POD")) + "</div>" +
+          '<div class="shwb-step-kicker">' + esc(tr("STEP 4 \u00B7 TEST, ACTIVATE & 1:1 PRINT")) + "</div>" +
           '<div style="padding:13px;border-radius:12px;margin-bottom:12px;border:1.5px solid ' + (fitnessOk ? thm.border : "#f59e0b") + ';background:rgba(255,255,255,0.88)">' +
             '<div style="font-size:13px;font-weight:800;color:#0f172a">' + esc(tr(totalMapped + " Smart Controls Mapped")) + " \u00B7 " + esc(cls.badgeText) + "</div></div>" +
-          (cls.isVirtualOnly ? (
-            '<div style="padding:14px;border-radius:12px;background:#fdf4ff;border:1.5px dashed #1e40af;margin-bottom:12px">' +
-              '<div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:4px">\uD83D\uDD12 ' + esc(tr("1:1 Physical Decal Print Locked (Virtual-Only Remote)")) + "</div>" +
-              '<div style="font-size:11.5px;color:#701a75;margin-bottom:10px;line-height:1.42">' + esc(tr("This remote uses Multi-Tap or Long-Hold gestures, which physical 2.4 GHz glass hardware does not transmit. Share it instantly via Phone/Tablet QR below, or switch its rules to Single-Tap to unlock 1:1 physical decal printing!")) + "</div>" +
-              '<button type="button" class="shwb-btn primary-virt" id="wbOpenQrBtn">' + esc(tr("\uD83D\uDCF1 Open Phone / Tablet QR Remote")) + "</button></div>"
-          ) : (
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
-              '<button type="button" class="shwb-btn primary-teal" id="wbOpenQrBtn">' + esc(tr("\uD83D\uDCF1 Open Phone / Tablet QR Remote")) + "</button>" +
-              '<button type="button" class="shwb-btn primary-role" id="wbPrint1to1Btn" ' + (!fitnessOk ? "disabled" : "") + ">" + esc(tr("\uD83D\uDDA8\uFE0F Print 1:1 Cut Sheet (10mm Ruler)")) + "</button>" +
-              '<button type="button" class="shwb-btn" id="wbDlSvgBtn" ' + (!fitnessOk ? "disabled" : "") + ">" + esc(tr("\u2B07\uFE0F Download 1:1 Vector SVG")) + "</button>" +
-              '<button type="button" class="shwb-btn" id="wbDlPodBtn" ' + (!fitnessOk ? "disabled" : "") + ">" + esc(tr("\uD83D\uDCE6 Download POD Order JSON")) + "</button></div>"
-          )) +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+            '<button type="button" class="shwb-btn primary-teal" id="wbOpenStencilTestModalBtn" data-stencil-test-trigger="1">\u2713 ' + esc(isZhWb ? "测试并启用贴膜 (X-Ray 透视)" : "Test & Activate") + '</button>' +
+            '<button type="button" class="shwb-btn" id="wbOpenQrBtn">' + esc(tr("\uD83D\uDCF1 Open Phone / Tablet QR Remote")) + "</button>" +
+            (!cls.isVirtualOnly ? (
+              '<button type="button" class="shwb-btn" id="wbPrint1to1Btn" ' + (!fitnessOk ? "disabled" : "") + ">" + esc(tr("\uD83D\uDDA8\uFE0F Print 1:1 Cut Sheet (10mm Ruler)")) + "</button>" +
+              '<button type="button" class="shwb-btn" id="wbDlSvgBtn" ' + (!fitnessOk ? "disabled" : "") + ">" + esc(tr("\u2B07\uFE0F Download 1:1 Vector SVG")) + "</button>"
+            ) : "") +
+          '</div>' +
           (fitnessOk && !st.readOnly ? '<button type="button" class="shwb-btn primary-indigo" id="wbLockActiveBtn">' + esc(tr("\uD83D\uDD12 Lock & Activate Remote")) + "</button>" : "");
       }
 
@@ -10272,8 +10796,44 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-kbadge.role-stencil_phys{background:#eff6ff;color:#172554;border-color:#93c5fd}" +
           ".shwb-kbadge.role-stencil_virt{background:#fdf4ff;color:#701a75;border-color:#f0abfc}" +
           ".shwb-kbadge.role-virt_pure{background:#eff6ff;color:#4c1d95;border-color:#c4b5fd}" +
-          ".shwb-strip-card{padding:9px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px}" +
-          ".shwb-chips{display:flex;gap:8px;overflow-x:auto;padding:3px 2px}" +
+          ".shwb-strip-card{padding:0;background:transparent!important;border:0!important;box-shadow:none!important}" +
+          ".shwb-deck-grid{display:grid;grid-template-columns:1fr;gap:10px;width:100%}" +
+          "@media(min-width:641px){.shwb-deck-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}" +
+          ".shwb-deck-card{display:flex;align-items:stretch;gap:10px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,0.82);backdrop-filter:blur(18px) saturate(180%);border:1.5px solid rgba(2,132,199,0.22);box-shadow:0 6px 18px -6px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.92);cursor:pointer;transition:transform .14s ease,border-color .14s ease;min-width:0;max-width:100%;overflow:hidden}" +
+          ".shwb-deck-card.active{border-color:#0284c7;box-shadow:0 8px 22px -6px rgba(2,132,199,0.32),0 0 0 1.5px rgba(2,132,199,0.28),inset 0 1px 0 rgba(255,255,255,0.96)}" +
+          ".theme-evening .shwb-deck-card{background:rgba(15,32,56,0.82)!important;border-color:rgba(125,211,252,0.26)!important;color:#f8fafc!important}" +
+          ".theme-evening .shwb-deck-card .shwb-rname,.theme-evening .shwb-deck-card .shwb-deck-meta{color:#e2e8f0!important}" +
+          ".shwb-deck-thumb{width:54px;min-width:54px;height:86px;border-radius:10px;background:rgba(241,245,249,0.75);border:1px solid rgba(148,163,184,0.25);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:3px;flex-shrink:0}" +
+          ".theme-evening .shwb-deck-thumb{background:rgba(7,19,34,0.68);border-color:rgba(125,211,252,0.22)}" +
+          ".shwb-deck-thumb svg{max-width:100%!important;max-height:78px!important;width:auto!important;height:auto!important;display:block}" +
+          ".shwb-deck-body{display:flex;flex-direction:column;justify-content:space-between;gap:6px;flex:1;min-width:0}" +
+          ".shwb-deck-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}" +
+          ".shwb-role-pill{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(2,132,199,0.12);color:#0369a1;border:1px solid rgba(2,132,199,0.28);white-space:nowrap;flex-shrink:0}" +
+          ".theme-evening .shwb-role-pill{background:rgba(56,189,248,0.18);color:#bae6fd;border-color:rgba(125,211,252,0.34)}" +
+          ".shwb-deck-zones{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}" +
+          ".shwb-zchip{display:inline-flex!important;align-items:center!important;font-size:10.5px!important;font-weight:700!important;line-height:1.25!important;min-height:0!important;height:auto!important;padding:3px 8px!important;border-radius:999px!important;background:rgba(255,255,255,0.88)!important;border:1px solid rgba(148,163,184,0.34)!important;color:#1e293b!important;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none!important}" +
+          ".theme-evening .shwb-zchip{background:rgba(30,48,74,0.82)!important;border-color:rgba(125,211,252,0.30)!important;color:#e2e8f0!important}" +
+          ".shwb-zchip.shwb-zmore{background:rgba(2,132,199,0.14)!important;border:1px solid rgba(2,132,199,0.42)!important;color:#0369a1!important;cursor:pointer!important;font-weight:800!important;min-height:24px!important;padding:2px 9px!important}" +
+          ".theme-evening .shwb-zchip.shwb-zmore{background:rgba(56,189,248,0.22)!important;color:#bae6fd!important;border-color:rgba(125,211,252,0.46)!important}" +
+          ".shwb-deck-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}" +
+          ".shwb-deck-meta{font-size:10.5px;font-family:var(--mlrs-font-mono,monospace);color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+          ".shwb-cfg-btn{min-height:34px!important;padding:4px 11px!important;border-radius:999px!important;font-size:11.5px!important;white-space:nowrap;flex-shrink:0}" +
+          ".shwb-mob-back-bar{display:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:14px;background:rgba(255,255,255,0.86);border:1px solid rgba(2,132,199,0.28);margin-bottom:8px}" +
+          ".theme-evening .shwb-mob-back-bar{background:rgba(15,32,56,0.88);border-color:rgba(125,211,252,0.32);color:#f8fafc}" +
+          ".shwb-dyn-zgrid{display:grid;gap:6px;margin-bottom:8px;width:100%}" +
+          ".shwb-dyn-zgrid.zcount-1{grid-template-columns:1fr}" +
+          ".shwb-dyn-zgrid.zcount-2{grid-template-columns:repeat(2,minmax(0,1fr))}" +
+          ".shwb-dyn-zgrid.zcount-3{grid-template-columns:repeat(3,minmax(0,1fr))}" +
+          ".shwb-dyn-zgrid.zcount-4{grid-template-columns:repeat(2,minmax(0,1fr))}" +
+          ".shwb-dyn-zgrid.zcount-5,.shwb-dyn-zgrid.zcount-6,.shwb-dyn-zgrid.zcount-7,.shwb-dyn-zgrid.zcount-8{grid-template-columns:repeat(4,minmax(0,1fr))}" +
+          "@media(min-width:641px){.shwb-dyn-zgrid.zcount-4{grid-template-columns:repeat(4,minmax(0,1fr))}}" +
+          ".shwb-wrap button.shwb-dyn-zpill{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:1px!important;min-height:42px!important;padding:5px 7px!important;border-radius:11px!important;min-width:0!important;width:100%!important;text-align:left!important}" +
+          ".shwb-znum{font-size:10px;font-weight:900;opacity:0.78}.shwb-zlbl{font-size:11px;font-weight:800;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+          ".shwb-active-target-banner{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:12px;background:rgba(2,132,199,0.10);border:1px solid rgba(2,132,199,0.32);margin-bottom:9px;font-size:12px;color:#0f172a}" +
+          ".shwb-active-target-banner span{font-size:11px;color:#334155}" +
+          ".theme-evening .shwb-active-target-banner{background:rgba(56,189,248,0.16);border-color:rgba(125,211,252,0.36);color:#f8fafc}" +
+          ".theme-evening .shwb-active-target-banner span{color:#cbd5e1}" +
+          "@media(max-width:640px){.shwb-wrap.mob-deck .shwb-main{display:none!important}.shwb-wrap.mob-focused .shwb-strip-card{display:none!important}.shwb-wrap.mob-focused .shwb-mob-back-bar{display:flex!important}.shwb-slot-grid{grid-template-columns:1fr!important}}" +
           ".shwb-wrap button.shwb-rchip{min-width:195px;max-width:245px;padding:7px 10px!important;border-radius:10px!important;text-align:left!important;cursor:pointer;display:flex!important;flex-direction:column!important;gap:4px!important;box-shadow:none!important;transition:all .14s}" +
           ".shwb-rchip-top{display:flex;align-items:center;gap:6px;width:100%}.shwb-rname{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}" +
           ".shwb-rmod{font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;background:rgba(15,23,42,0.08)}.shwb-rchip-sub{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10px;font-weight:700;width:100%}" +
@@ -10319,23 +10879,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-wrap button.shwb-zpill{padding:3px 8px!important;border-radius:6px!important;border:1px solid #cbd5e1!important;background:#ffffff!important;color:#334155!important;font-size:11px!important;font-weight:800!important;cursor:pointer;box-shadow:none!important}" +
           ".shwb-wrap button.shwb-zpill.active{background:" + thm.main + "!important;border-color:" + thm.main + "!important;color:#ffffff!important}" +
         "/* CRYSTAL_WB_INLINE_OVERRIDE */     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */     /* 1. Outer Workbench Cards: Frosted Acrylic Panels with Top Specular Edge & Soft Ambient Depth */     .shwb-strip-card, .shwb-stage-card, .shwb-work-card {       background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(248,250,252,0.93) 100%) !important;       border: 1px solid rgba(148,163,184,0.34) !important;       border-top-color: rgba(255,255,255,0.95) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       border-radius: 16px !important;       box-shadow:         0 10px 26px -10px rgba(15,23,42,0.10),         0 2px 6px -1px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }      /* 2. Remote Selector Tiles: Translucent Crystal Cards (Eliminates Flat Solid Burnt-Orange Block!) */     .shwb-wrap button.shwb-rchip {       border-radius: 13px !important;       padding: 8px 12px !important;       transition: transform 0.16s cubic-bezier(0.2,0.8,0.2,1), box-shadow 0.16s ease, border-color 0.16s ease !important;       box-shadow:         0 3px 8px -2px rgba(15,23,42,0.07),         0 1px 2px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.88),         inset 0 -2px 0 rgba(15,23,42,0.04) !important;     }     .shwb-wrap button.shwb-rchip:hover {       transform: translateY(-1.5px) !important;       box-shadow:         0 8px 18px -4px rgba(14,165,233,0.18),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     /* Soft Frosted Pastel Tints for Inactive Remote Chips */     .shwb-wrap button.shwb-rchip.role-hybrid {       background: radial-gradient(130% 130% at 10% 10%, rgba(20,184,166,0.18) 0%, rgba(240,253,250,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(20,184,166,0.42) !important;       color: #0f766e !important;     }     .shwb-wrap button.shwb-rchip.role-phys_mqtt {       background: radial-gradient(130% 130% at 10% 10%, rgba(14,165,233,0.17) 0%, rgba(240,249,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(14,165,233,0.40) !important;       color: #0369a1 !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure,     .shwb-wrap button.shwb-rchip.role-stencil_virt {       background: radial-gradient(130% 130% at 10% 10%, rgba(30, 64, 175,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(30, 64, 175,0.38) !important;       color: #6b21a8 !important;     }     .shwb-wrap button.shwb-rchip.role-zone_master {       background: radial-gradient(130% 130% at 10% 10%, rgba(6,182,212,0.16) 0%, rgba(236,254,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(6,182,212,0.40) !important;       color: #155e75 !important;     }     /* Active Selected Remote Tile: Luminous Sapphire-Teal 3D Jewel Glass (NO MORE FLAT ORANGE!) */     .shwb-wrap button.shwb-rchip.active,     .shwb-wrap button.shwb-rchip.role-hybrid.active,     .shwb-wrap button.shwb-rchip.role-phys_mqtt.active,     .shwb-wrap button.shwb-rchip.role-zone_master.active,     .shwb-wrap button.shwb-rchip.role-phys_relay.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #0369a1 0%, #0d9488 100%) !important;       border: 1px solid rgba(125,211,252,0.65) !important;       border-bottom: 2px solid #0f5257 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(2,132,199,0.42),         0 2px 6px rgba(13,148,136,0.22),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure.active,     .shwb-wrap button.shwb-rchip.role-stencil_virt.active,     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;       border: 1px solid rgba(216,180,254,0.65) !important;       border-bottom: 2px solid #4c1d95 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(30, 64, 175,0.40),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }      /* 3. The 4 Workflow Step Tabs: Sleek Tactile Segmented Crystal Cards (No Giant Solid Teal Brick!) */     .shwb-wrap button.shwb-tab {       border-radius: 12px !important;       padding: 9px 12px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.38) !important;       border-bottom: 2px solid rgba(148,163,184,0.48) !important;       box-shadow: 0 2px 5px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: all 0.15s ease !important;     }     .shwb-wrap button.shwb-tab:hover:not(.locked):not(.active) {       transform: translateY(-1px) !important;       border-color: rgba(14,165,233,0.5) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;     }     .shwb-wrap button.shwb-tab.active {       background:         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;       border: 1.5px solid rgba(14,165,233,0.62) !important;       border-bottom: 2.5px solid #0369a1 !important;       color: #0f172a !important;       box-shadow:         0 6px 16px -4px rgba(2,132,199,0.22),         inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-tab.active .shwb-tab-t { color: #0369a1 !important; }     .shwb-wrap button.shwb-tab.active .shwb-tab-s { color: #0f766e !important; font-weight: 700 !important; opacity: 1 !important; }      /* 4. Slot Cards: Elevated Frosted Glass Tiles with Subtle Hover Lift */     .shwb-slot-row {       border-radius: 12px !important;       padding: 8px 11px !important;       background: linear-gradient(180deg, #ffffff 0%, rgba(248,250,252,0.92) 100%) !important;       border: 1px solid rgba(203,213,225,0.75) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       box-shadow: 0 2px 6px -1px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;     }     .shwb-slot-row:hover {       transform: translateY(-1px);       border-color: rgba(56,189,248,0.65) !important;       box-shadow: 0 6px 14px -4px rgba(14,165,233,0.15), inset 0 1px 0 #ffffff !important;     }     .shwb-slot-row.mapped {       background: radial-gradient(130% 130% at 6% 10%, rgba(14,165,233,0.14) 0%, rgba(240,249,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(14,165,233,0.52) !important;     }     .shwb-slot-row.mapped-virt {       background: radial-gradient(130% 130% at 6% 10%, rgba(30, 64, 175,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(30, 64, 175,0.48) !important;     }      /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */     .shwb-wrap button.shwb-btn {       border-radius: 10px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(100,116,139,0.38) !important;       color: #1e293b !important;       font-weight: 750 !important;       box-shadow: 0 2px 4px rgba(15,23,42,0.05), inset 0 1px 0 #ffffff !important;       transition: all 0.14s cubic-bezier(0.2,0.8,0.2,1) !important;     }     .shwb-wrap button.shwb-btn:hover:not(:disabled) {       transform: translateY(-1px) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;       border-color: rgba(14,165,233,0.55) !important;       color: #0369a1 !important;       box-shadow: 0 4px 10px -2px rgba(14,165,233,0.20), inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-btn:active:not(:disabled) {       transform: translateY(0.5px) !important;     }      /* Soft Frosted Jewel Pill for 'Map Control' inside Slot Cards (Replaces 9 Heavy Solid Teal Bricks!) */     .shwb-slot-row button.shwb-btn.primary-role {       background: linear-gradient(180deg, rgba(240,249,255,0.96) 0%, rgba(224,242,254,0.88) 100%) !important;       border: 1px solid rgba(14,165,233,0.45) !important;       border-bottom: 2px solid rgba(2,132,199,0.42) !important;       color: #0369a1 !important;       box-shadow:         0 2px 6px -1px rgba(14,165,233,0.16),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;       border-color: #0369a1 !important;       color: #ffffff !important;       box-shadow:         0 5px 14px -3px rgba(14,165,233,0.38),         inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Hero Action Buttons (+ New Virtual Smart Remote, Edit Stencil, Next Step): 3D Specular Glass Pill */     #wbTopAddVirtBtn, #wbStageStencilBtn, #wbNextToStep3Btn, #wbOpenFullStencilBtn,     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {       background:         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),         linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;       border: 1px solid rgba(125,211,252,0.55) !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;       box-shadow:         0 4px 12px -2px rgba(2,132,199,0.34),         inset 0 1px 0 rgba(255,255,255,0.52) !important;     }     #wbTopAddVirtBtn:hover:not(:disabled), #wbStageStencilBtn:hover:not(:disabled), #wbNextToStep3Btn:hover:not(:disabled) {       filter: brightness(1.06);       box-shadow:         0 7px 18px -3px rgba(2,132,199,0.46),         inset 0 1px 0 rgba(255,255,255,0.65) !important;     }      /* Zone Pills (Z1..Z8) & Sample Pill: Tactile Keycaps */     .shwb-wrap button.shwb-zpill {       border-radius: 8px !important;       padding: 4px 9px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(148,163,184,0.55) !important;       box-shadow: inset 0 1px 0 #ffffff !important;       font-weight: 800 !important;     }     .shwb-wrap button.shwb-zpill.active {       background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%) !important;       border-color: #0369a1 !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       box-shadow: 0 3px 8px -2px rgba(2,132,199,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Crystal Picker Modal Device Cards: Matching 3D Glass Elevation */     .crys-card {       border-radius: 13px !important;       background:         radial-gradient(130% 130% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.13) 0%, rgba(255,255,255,0.96) 62%) !important;       border: 1px solid rgba(var(--crgb, 14,165,233), 0.34) !important;       border-bottom: 2px solid rgba(var(--crgb, 14,165,233), 0.44) !important;       box-shadow: 0 3px 10px -3px rgba(15,23,42,0.07), inset 0 1px 0 #ffffff !important;       transition: transform 0.15s ease, box-shadow 0.15s ease !important;     }     .crys-card:hover, .crys-card.sel {       transform: translateY(-1.5px);       background:         radial-gradient(135% 135% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.25) 0%, rgba(240,249,255,0.96) 68%) !important;       border-color: rgba(var(--crgb, 14,165,233), 0.72) !important;       box-shadow: 0 8px 20px -5px rgba(var(--crgb, 14,165,233), 0.28), inset 0 1px 0 #ffffff !important;     }" + "</style>" +
-        '<div class="shwb-wrap">' +
-          '<div class="shwb-flowbar" style="display:none"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-            '<strong style="font-size:11.5px;color:#0f172a">' + esc(tr("\uD83E\uDDED 4-Step Flow:")) + "</strong>" +
-            '<button type="button" class="shwb-fstep ' + (st.flowStep > 1 ? "done" : "cur") + '" data-wb-tab="1">' + esc(tr("1. Pair / Virtual Remote")) + '</button><span style="color:#94a3b8">\u2192</span>' +
-            '<button type="button" class="shwb-fstep ' + (st.flowStep > 2 ? "done" : (st.flowStep === 2 ? "cur" : "")) + '" data-wb-tab="1">' + esc(tr("2. Pick Stencil or Virtual Layer")) + '</button><span style="color:#94a3b8">\u2192</span>' +
-            '<button type="button" class="shwb-fstep ' + (totalMapped > 0 && st.activeTab === 4 ? "done" : (st.flowStep >= 3 && st.activeTab !== 4 ? "cur" : "")) + '" data-wb-tab="2" data-wb-locked="' + (gateTab2Locked ? "1" : "0") + '">' + esc(tr("3. Map Smart Device Controls")) + '</button><span style="color:#94a3b8">\u2192</span>' +
-            '<button type="button" class="shwb-fstep ' + (st.activeTab === 4 ? "cur" : (totalMapped > 0 ? "done" : "")) + '" data-wb-tab="4" data-wb-locked="' + (gateTab4Locked ? "1" : "0") + '">' + esc(tr("4. Pre-Flight Validate & Activate \u2713")) + "</button></div>" +
-            '<button type="button" class="shwb-btn" id="wbToggleKeyBtn" style="padding:3px 9px!important;font-size:10.5px!important">' + esc(tr(st.showColorKey ? "Hide Key" : "Show Key")) + "</button></div>" +
-
+        '<div class="shwb-wrap ' + (st.mobileFocused ? "mob-focused" : "mob-deck") + '">' +
           '<div class="shwb-keybar" style="' + (st.showColorKey ? "" : "display:none") + '"><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><strong style="font-size:10px;color:#64748b;margin-right:2px">' + esc(tr("COLOR KEY:")) + "</strong>" + keyPillsHtml + "</div></div>" +
 
-          '<div class="shwb-strip-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:11px;font-weight:900;letter-spacing:.05em;color:#475569">' + esc(tr("SMART HOME REMOTES & PANELS (" + primaryRems.length + ")")) + "</span>" +
-              (sampleRems.length ? '<button type="button" class="shwb-btn" id="wbToggleSamplesBtn" style="padding:3px 10px!important;border-radius:999px!important;font-size:10.5px!important;border-color:#f59e0b!important;background:' + (st.showSamples ? "#fef3c7" : "#fffbeb") + '!important;color:#b45309!important">' + esc(tr("+ Smart Sample Stencils (B8 \u00B7 B4 \u00B7 B0 \u00B7 K6)")) + " (" + sampleRems.length + ")</button>" : "") + "</div>" +
-            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="shwb-btn" id="wbToggleKeyPillBtn" style="padding:4px 10px!important;font-size:11px!important">&#x1F3A8; ' + esc(tr(st.showColorKey ? "Hide Role Key" : "Role Key")) + '</button><button type="button" class="shwb-btn" id="wbOpenSampleBrowserBtn" style="padding:4px 10px!important;font-size:11px!important">' + esc(tr("\uD83E\uDDE9 Sample Catalog")) + "</button>" +
-              '<button type="button" class="shwb-btn primary-teal" id="wbTopAddVirtBtn" style="padding:4px 11px!important;font-size:11px!important">' + esc(tr("+ New Virtual Smart Remote")) + "</button></div></div>" +
-            '<div class="shwb-chips">' + chipsHtml + "</div></div>" +
+          '<div class="shwb-strip-card"><div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + "</div></div>" +
+
+          '<div class="shwb-mob-back-bar">' +
+            '<button type="button" class="shwb-btn" id="wbMobBackDeckBtn" style="min-height:36px!important;padding:4px 11px!important;border-radius:999px!important;">← ' + esc(isZhWb ? "全部遥控器" : "All Remotes") + '</button>' +
+            '<strong style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(curRem ? (curRem.name || st.selHex) : "Remote") + '</strong>' +
+          '</div>' +
 
           '<div class="shwb-main">' +
             '<div class="shwb-stage-card">' +
@@ -10345,18 +10897,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 '<div style="display:flex;gap:4px;flex-shrink:0">' +
                   (cls.isLockedMaster
                     ? '<span class="shwb-kbadge role-zone_master" style="font-size:10px">' + esc(tr("\uD83D\uDD12 Master Locked")) + "</span>"
-                    : '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(tr("\uD83C\uDFA8 Edit Stencil")) + "</button>") +
+                    : (canStencil
+                      ? '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(tr("\uD83C\uDFA8 Edit Stencil")) + "</button>"
+                      : "")) +
                   '<button type="button" class="shwb-btn" id="wbStageQrBtn" style="padding:4px 7px!important;font-size:10.5px!important">QR</button>' +
                 "</div></div>" +
               '<div id="wbSvgMount" style="min-height:305px;display:flex;align-items:center;justify-content:center;padding:6px;border-radius:11px;background:rgba(255,255,255,0.88);border:1px solid ' + thm.border + '"></div>' +
               '<div id="wbLiveFeed" style="margin-top:6px;font-size:10.5px;color:#475569;text-align:center;font-family:ui-monospace,monospace">' + esc(tr("Click any button, wheel slice, or bar slot \u2014 or press your physical remote")) + "</div>" +
             "</div>" +
 
-            '<div class="shwb-work-card"><div class="shwb-tabs" style="' + (cls.isLockedMaster ? 'display:none!important' : '') + '">' +
+            '<div class="shwb-work-card"><div class="shwb-tabs" style="' + (cls.isLockedMaster ? 'display:none!important' : (canStencil ? '' : 'grid-template-columns:repeat(2,minmax(0,1fr))!important')) + '">' +
               '<button type="button" class="shwb-tab ' + (st.activeTab === 1 ? "active" : "") + '" data-wb-tab="1"><span class="shwb-tab-t">' + esc(tr("1. Hardware & Shell")) + '</span><span class="shwb-tab-s">' + esc(tr(cls.isLockedMaster ? "Locked Factory Master" : "Base Panel & Pairing")) + "</span></button>" +
               '<button type="button" class="shwb-tab ' + (st.activeTab === 2 ? "active" : "") + (gateTab2Locked ? " locked" : "") + '" data-wb-tab="2" data-wb-locked="' + (gateTab2Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab2Locked ? "\uD83D\uDD12 " : "") + esc(tr("2. Button & Slider Actions")) + '</span><span class="shwb-tab-s">' + esc(tr(gateTab2Locked ? "Requires Stencil Layer" : "Crystal-Tile Mapper")) + "</span></button>" +
-              '<button type="button" class="shwb-tab ' + (st.activeTab === 3 ? "active" : "") + (gateTab3Locked ? " locked" : "") + '" data-wb-tab="3" data-wb-locked="' + (gateTab3Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab3Locked ? "\uD83D\uDD12 " : "") + esc(tr("3. Stencil Design")) + '</span><span class="shwb-tab-s">' + esc(tr(gateTab3Locked ? "Map \u22651 Control First" : "Labels, Icons & Splits")) + "</span></button>" +
-              '<button type="button" class="shwb-tab ' + (st.activeTab === 4 ? "active" : "") + (gateTab4Locked ? " locked" : "") + '" data-wb-tab="4" data-wb-locked="' + (gateTab4Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab4Locked ? "\uD83D\uDD12 " : "") + esc(tr("4. Validate, QR & Print")) + '</span><span class="shwb-tab-s">' + esc(tr("Pre-Flight & 1:1 POD")) + "</span></button></div>" +
+              (canStencil
+                ? ('<button type="button" class="shwb-tab ' + (st.activeTab === 3 ? "active" : "") + (gateTab3Locked ? " locked" : "") + '" data-wb-tab="3" data-wb-locked="' + (gateTab3Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab3Locked ? "\uD83D\uDD12 " : "") + esc(tr("3. Stencil Design")) + '</span><span class="shwb-tab-s">' + esc(tr(gateTab3Locked ? "Map \u22651 Control First" : "Labels, Icons & Splits")) + "</span></button>" +
+                   '<button type="button" class="shwb-tab ' + (st.activeTab === 4 ? "active" : "") + (gateTab4Locked ? " locked" : "") + '" data-wb-tab="4" data-wb-locked="' + (gateTab4Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab4Locked ? "\uD83D\uDD12 " : "") + esc(tr("4. Test, QR & Print")) + '</span><span class="shwb-tab-s">' + esc(tr("X-Ray Peel & 1:1 SVG")) + "</span></button>")
+                : "") +
+              '</div>' +
 
               (!cls.isLockedMaster && st.readOnly && curRem ? '<div class="shwb-lock-bar"><div style="font-size:11.5px;color:#14532d"><b>' + esc(tr("\uD83D\uDD12 Active In-Use Remote (Read-Only Protection)")) + '</b> <span style="color:#166534;margin-left:4px">' + esc(tr("Test controls live or scan QR safely in Step 4. Unlock to change device mappings or stencil design.")) + '</span></div><button type="button" class="shwb-btn primary-indigo" id="wbUnlockBtn">' + esc(tr("\uD83D\uDD13 Unlock to Edit")) + "</button></div>" : "") +
               '<div id="wbTabContent">' + tabBodyHtml + "</div>" +
@@ -10370,7 +10927,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (svgMount && curRem && window.MiLightRemoteStudio && MiLightRemoteStudio.mountInteractiveStage) {
         MiLightRemoteStudio.mountInteractiveStage(svgMount, {
           model: mod, hexId: st.selHex, uid: "shwb_stage_svg", maxHeight: "320px",
-          facia: curRem.facia || null, touchZones: curRem.touch_zones || null, calibration: curRem.calibration || null,
+          facia: canStencil ? (curRem.facia || null) : null, touchZones: canStencil ? (curRem.touch_zones || null) : null, calibration: curRem.calibration || null,
           activeZone: st.activeZone, editMode: false,
           onZoneChange: (z) => { st.activeZone = Number(z) || 1; render(); },
           onAction: (act, val, z, badgeTxt, meta) => {
@@ -10385,11 +10942,65 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         });
       }
 
-      hostEl.querySelectorAll("[data-wb-rem]").forEach((b) => { b.onclick = () => selectRemote(b.dataset.wbRem, true); });
+      hostEl.querySelectorAll("[data-wb-rem]").forEach((b) => {
+        b.onclick = (ev) => {
+          if (ev.target && ev.target.closest && ev.target.closest("[data-wb-allz]")) return;
+          st.mobileFocused = true;
+          selectRemote(b.dataset.wbRem, true);
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-configure]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          st.mobileFocused = true;
+          selectRemote(b.dataset.wbConfigure, true);
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-allz]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const rec = window.__mlrsWbAllZonesMap && window.__mlrsWbAllZonesMap[b.getAttribute("data-wb-allz")];
+          if (!rec) return;
+          document.querySelectorAll(".w12-sten-bd").forEach((x) => x.remove());
+          const isEv = document.documentElement.classList.contains("theme-evening") || Boolean(document.querySelector(".app-shell.theme-evening"));
+          const bd = document.createElement("div");
+          bd.className = "w12-sten-bd" + (isEv ? " theme-evening" : "");
+          bd.innerHTML = `<div class="w12-sten-sheet lg-sheet" role="dialog" aria-modal="true" style="width:min(460px,100%);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+              <strong style="font-size:15px;">${esc(rec.title)} · ${isZhWb ? ("全部 " + rec.items.length + " 分区") : ("All " + rec.items.length + " Zones")}</strong>
+              <button type="button" class="w12-sten-btn js-close" style="min-width:40px;min-height:40px;padding:0;">✕</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;">
+              ${rec.items.map((it) => `<div style="padding:8px 10px;border-radius:12px;border:1px solid rgba(2,132,199,0.28);background:rgba(2,132,199,0.07);font-size:12px;font-weight:800;"><span style="opacity:0.65;margin-right:4px;">${it.z}</span>${esc(it.name)}</div>`).join("")}
+            </div>
+          </div>`;
+          bd.onclick = (e) => { if (e.target === bd) bd.remove(); };
+          bd.querySelector(".js-close").onclick = () => bd.remove();
+          document.body.appendChild(bd);
+        };
+      });
       hostEl.querySelectorAll("[data-wb-tab]").forEach((b) => { b.onclick = () => { if (b.dataset.wbLocked !== "1") { st.activeTab = Number(b.dataset.wbTab) || 1; render(); } }; });
       hostEl.querySelectorAll("[data-wb-zone]").forEach((b) => { b.onclick = () => { st.activeZone = Number(b.dataset.wbZone) || 1; render(); }; });
 
       const bind = (sel, fn) => { const el = hostEl.querySelector(sel); if (el) el.onclick = fn; };
+      bind("#wbMobBackDeckBtn", () => { st.mobileFocused = false; render(); });
+      bind("#wbOpenStencilTestModalBtn", () => {
+        openStencilTestActivateModal({
+          remote: curRem, model: mod, rules: cls.rules, platform: adapter.platform || "ha",
+          onTestAction: (k, v, z) => { if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, k, v, z); },
+          onActivated: () => { st.userUnlockedHexes.delete(st.selHex); st.readOnly = true; render(); }
+        });
+      });
+      window.__mlrsWorkbenchActions = Object.assign(window.__mlrsWorkbenchActions || {}, {
+        toggleSamples: () => { st.showSamples = !st.showSamples; render(); },
+        toggleRoleKey: () => { st.showColorKey = !st.showColorKey; render(); },
+        openSampleCatalog: () => { if (adapter.onOpenSampleCatalog) adapter.onOpenSampleCatalog(); },
+        openStencilTestModal: () => openStencilTestActivateModal({
+          remote: curRem, model: mod, rules: cls.rules, platform: adapter.platform || "ha",
+          onTestAction: (k, v, z) => { if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, k, v, z); },
+          onActivated: () => { st.userUnlockedHexes.delete(st.selHex); st.readOnly = true; render(); }
+        })
+      });
       bind("#wbToggleKeyBtn", () => { st.showColorKey = !st.showColorKey; render(); });
       bind("#wbToggleKeyPillBtn", () => { st.showColorKey = !st.showColorKey; render(); });
       bind("#wbToggleSamplesBtn", () => { st.showSamples = !st.showSamples; render(); });
@@ -10403,22 +11014,94 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         b.onclick = () => {
           if (cls.isLockedMaster || !curRem || !window.MiLightRemoteStudio || !MiLightRemoteStudio.openSmartDeviceCrystalPicker) return;
           const slotKey = b.dataset.wbMapSlot;
-          const existingRule = cls.rules.find((ru) => (ru.zone === "*" || Number(ru.zone) === Number(st.activeZone)) && (ru.control === "*" || String(ru.control || "").replace(/_(double|triple|hold)$/, "") === slotKey));
+          const hwT = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(mod) : null;
+          const isDedMode = Boolean(hwT && hwT.silentZoneLatchPads && curRem.facia && (curRem.facia.panelMode === "dedicated_panel" || curRem.facia.zoneAgnostic));
+          const effZone = isDedMode ? "*" : st.activeZone;
+          const existingRule = cls.rules.find((ru) => (ru.zone === "*" || effZone === "*" || Number(ru.zone) === Number(effZone)) && (ru.control === "*" || String(ru.control || "").replace(/_(double|triple|hold)$/, "") === slotKey));
           MiLightRemoteStudio.openSmartDeviceCrystalPicker({
             platform: adapter.platform || "ha",
             slotKey,
-            slotLabel: (curRem.name || st.selHex) + " \u00B7 Z" + st.activeZone + " \u00B7 " + b.dataset.wbLbl,
+            slotLabel: (curRem.name || st.selHex) + " \u00B7 " + (isDedMode ? "All Zones 0\u20138" : ("Z" + st.activeZone)) + " \u00B7 " + b.dataset.wbLbl,
             supportsSlider: b.dataset.wbSlider === "1",
             currentBind: (existingRule && (existingRule.ruleSpec || (existingRule.hapTarget ? { hapTarget: existingRule.hapTarget, deviceName: existingRule.hapTarget.name, summary: existingRule.name, minVal: existingRule.hapOperation === "close" ? 100 : 0, maxVal: existingRule.hapOperation === "close" ? 0 : 100 } : null))) || null,
             fetchTargets: adapter.fetchTargets,
             foldExternalDevices: adapter.foldExternalDevices,
             onTestRule: adapter.onTestRule,
-            onApply: async (sel) => { if (adapter.onSaveRule) await adapter.onSaveRule(curRem, st.activeZone, slotKey, sel); render(); }
+            onApply: async (sel) => {
+              const enriched = Object.assign({}, sel, isDedMode ? { zoneAgnostic: true, panelMode: "dedicated_panel" } : {});
+              if (hwT && hwT.dualModeLeftSlider && (slotKey === "kelvin" || slotKey === "color_temp" || slotKey === "saturation")) {
+                enriched.dualSlider = true;
+              }
+              if (adapter.onSaveRule) await adapter.onSaveRule(curRem, effZone, slotKey, enriched);
+              render();
+            }
           });
         };
       });
+      const applyPanelMode = async (nextMode, nextRoomCount) => {
+        if (!curRem) return;
+        curRem.facia = Object.assign({}, curRem.facia || { enabled: true }, { pads: Object.assign({}, (curRem.facia && curRem.facia.pads) || {}) });
+        const maxHw = Math.max(2, Math.min(8, Number((mod && mod.zones) || curRem.num_zones || 8)));
+        const rCnt = Math.max(2, Math.min(maxHw, Number(nextRoomCount || curRem.facia.activeRoomCount || (maxHw === 8 ? 4 : maxHw))));
+        curRem.facia.panelMode = nextMode;
+        curRem.facia.zoneAgnostic = (nextMode === "dedicated_panel");
+        curRem.facia.activeRoomCount = rCnt;
+        curRem.facia.dualModeLeftSlider = Boolean(window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth && window.MiBoxerCatalog.getModelHardwareTruth(mod).dualModeLeftSlider);
+        if (nextMode === "dedicated_panel" && /ROOM SWITCHER/i.test(String(curRem.facia.panelTitle || ""))) {
+          curRem.facia.panelTitle = "DEDICATED SMART PANEL";
+        } else if (nextMode === "room_switcher" && /DEDICATED SMART PANEL/i.test(String(curRem.facia.panelTitle || ""))) {
+          curRem.facia.panelTitle = rCnt + "-ROOM SWITCHER";
+        }
+        for (let zi = 0; zi <= maxHw; zi++) {
+          const zk = "zone_" + zi;
+          if (nextMode === "dedicated_panel" || (zi > 0 && zi > rCnt)) {
+            curRem.facia.pads[zk] = Object.assign({}, curRem.facia.pads[zk] || {}, { style: "blank" });
+          } else if (curRem.facia.pads[zk] && curRem.facia.pads[zk].style === "blank") {
+            delete curRem.facia.pads[zk].style;
+          }
+        }
+        if (st.activeZone > rCnt && nextMode === "room_switcher") st.activeZone = 1;
+        if (typeof adapter.onSavePanelMode === "function") await adapter.onSavePanelMode(curRem);
+        render();
+      };
+      hostEl.querySelectorAll("[data-wb-panel-mode]").forEach((b) => { b.onclick = () => applyPanelMode(b.getAttribute("data-wb-panel-mode")); });
+      hostEl.querySelectorAll("[data-wb-room-count]").forEach((b) => { b.onclick = () => applyPanelMode("room_switcher", Number(b.getAttribute("data-wb-room-count"))); });
+      hostEl.querySelectorAll("[data-wb-pin-global]").forEach((b) => { b.onclick = () => applyPanelMode("dedicated_panel"); });
       hostEl.querySelectorAll("[data-wb-del-rule]").forEach((b) => { b.onclick = async () => { if (adapter.onDeleteRule) { await adapter.onDeleteRule(b.dataset.wbDelRule); render(); } }; });
-      hostEl.querySelectorAll("[data-wb-test-slot]").forEach((b) => { b.onclick = () => { if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, b.dataset.wbTestSlot, 100, st.activeZone); }; });
+      hostEl.querySelectorAll("[data-wb-test-slot]").forEach((b) => {
+        b.onclick = () => {
+          if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, b.dataset.wbTestSlot, 100, st.activeZone);
+          const orig = b.textContent;
+          b.textContent = "\u2713 Sent";
+          setTimeout(() => { b.textContent = orig; }, 1400);
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-live-slider]").forEach((inp) => {
+        inp.oninput = () => {
+          const sk = inp.getAttribute("data-wb-live-slider");
+          const unit = inp.getAttribute("data-unit") || "%";
+          const v = Number(inp.value);
+          st._liveSlotVals = st._liveSlotVals || {};
+          st._liveSlotVals[sk] = v;
+          const valEl = inp.parentElement && inp.parentElement.querySelector(".js-wb-live-val");
+          if (valEl) valEl.textContent = v + unit;
+          if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, sk, v, st.activeZone);
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-blind-preset]").forEach((b) => {
+        b.onclick = async () => {
+          const kind = b.getAttribute("data-wb-blind-preset");
+          if (!adapter.onSaveRule || !curRem) return;
+          if (kind === "dual_roller") {
+            await adapter.onSaveRule(curRem, st.activeZone, "brightness", { deviceName: "Patio Roller Blind 1", summary: "Roller Position (0\u2192100%)", animStyle: "roller", behaviorMode: "slider_range", minVal: 0, maxVal: 100 });
+            await adapter.onSaveRule(curRem, st.activeZone, "kelvin", { deviceName: "Terrace Roller Blind 2", summary: "Roller Position (0\u2192100%)", animStyle: "roller", behaviorMode: "slider_range", minVal: 0, maxVal: 100 });
+          } else if (kind === "venetian_lift_tilt") {
+            await adapter.onSaveRule(curRem, st.activeZone, "brightness", { deviceName: "Study Venetian Blinds", summary: "Venetian Lift (0\u2192100%)", animStyle: "venetian", behaviorMode: "slider_range", minVal: 0, maxVal: 100 });
+            await adapter.onSaveRule(curRem, st.activeZone, "kelvin", { deviceName: "Study Venetian Blinds", summary: "Slat Tilt (-90\u00B0\u2192+90\u00B0)", animStyle: "venetian", behaviorMode: "slider_range", minVal: -90, maxVal: 90 });
+          }
+          render();
+        };
+      });
 
       const createPhys = async () => {
         if (adapter.onCreateCustomRemote) {
@@ -10470,6 +11153,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   if (window.MiLightRemoteStudio) {
     window.MiLightRemoteStudio.mountSmartHomeWorkbench = mountSmartHomeWorkbench;
     window.MiLightRemoteStudio.classifyWorkbenchRemote = classifyWorkbenchRemote;
+    window.MiLightRemoteStudio.openStencilTestActivateModal = openStencilTestActivateModal;
   }
 })();
 })();
@@ -10557,7 +11241,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (modal) {
         const injectBar = () => {
           const t = L();
-          const right = modal.querySelector(".cp-right");
+          const right = modal.querySelector(".cp-right-scroll") || modal.querySelector(".cp-right");
           if (!right) return;
           // 1. Show Currently Linked banner
           if (o.currentBind && (o.currentBind.deviceName || o.currentBind.summary) && !right.querySelector(".mbx-linked-banner")) {
@@ -10671,11 +11355,40 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       border-bottom: 2.5px solid #0369a1 !important;
       box-shadow: 0 6px 16px -4px rgba(2,132,199,0.18), inset 0 1px 0 #ffffff !important;
     }
-    /* Quick Flip Bar: Single-line sleek crystal row */
+    /* Quick Flip Bar: Single-line sleek crystal row that wraps cleanly on narrow phones */
     #mlrsCrystalPickerModal .mbx-quick-flip-bar {
-      display: grid !important;
-      grid-template-columns: 1fr 1fr auto !important;
-      gap: 6px !important;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 5px !important;
+    }
+    #mlrsCrystalPickerModal .mbx-quick-flip-bar > button {
+      flex: 1 1 108px !important;
+      min-width: 0 !important;
+      white-space: normal !important;
+      text-align: center !important;
+      line-height: 1.2 !important;
+    }
+    #mlrsCrystalPickerModal .cp-right-scroll {
+      overflow-x: hidden !important;
+      max-width: 100% !important;
+    }
+    #mlrsCrystalPickerModal .cp-right-scroll * {
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    @media (max-width: 520px) {
+      #mlrsCrystalPickerModal .mbx-blind-stage-row {
+        flex-direction: column !important;
+        align-items: stretch !important;
+      }
+      #mlrsCrystalPickerModal .mbx-stage-svg-host {
+        display: flex !important;
+        justify-content: center !important;
+      }
+      #mlrsCrystalPickerModal .mbx-motor-grid,
+      #mlrsCrystalPickerModal .mbx-cal-grid {
+        grid-template-columns: 1fr !important;
+      }
     }
     /* Primary Apply Button: Specular Glass Jewel Button */
     #mlrsCrystalPickerModal #cpApplyBtn:not(:disabled) {
@@ -10727,7 +11440,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       o.onTestRule = async (sel) => {
         if (typeof latestOptsTest === "function") {
-          const enriched = Object.assign({}, sel, { testPct: lastPct });
+          const effPct = (sel && sel.blindTargetPct !== undefined && sel.blindTargetPct !== null)
+            ? Number(sel.blindTargetPct)
+            : ((sel && sel.testPct !== undefined && sel.testPct !== null) ? Number(sel.testPct) : lastPct);
+          const enriched = Object.assign({}, sel, { testPct: effPct });
           return await latestOptsTest(enriched);
         }
       };
@@ -10738,7 +11454,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       let debounceT = null;
       const mountScrubber = () => {
-        const right = modal.querySelector(".cp-right");
+        const right = modal.querySelector(".cp-right-scroll") || modal.querySelector(".cp-right");
         if (!right) return;
         const minInp = right.querySelector("#cpMinInp"), maxInp = right.querySelector("#cpMaxInp");
         if (!minInp || !maxInp || right.querySelector(".mbx-live-scrub-box")) return;
@@ -10759,10 +11475,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               t.trk + ': ' + lastPct + '% \u2192 ' + t.out + ': ' + calcOut(lastPct) +
             '</span>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:8px">' +
-            '<input type="range" min="0" max="100" value="' + lastPct + '" class="mbx-scrub-rng" style="flex:1;accent-color:#0369a1;cursor:pointer;height:6px"/>' +
-            '<div style="display:flex;gap:3px">' +
-              [0, 50, 100].map((p) => '<button type="button" class="cp-pill" data-qpct="' + p + '" style="padding:2px 7px!important;font-size:10px!important">' + p + '%</button>').join("") +
+          '<div style="display:flex;flex-direction:column;gap:6px">' +
+            '<input type="range" min="0" max="100" value="' + lastPct + '" class="mbx-scrub-rng" style="width:100%;accent-color:#0369a1;cursor:pointer;height:6px"/>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:4px">' +
+              [0, 25, 50, 75, 100].map((p) => '<button type="button" class="cp-pill" data-qpct="' + p + '" style="padding:2px 8px!important;font-size:10px!important">' + p + '%</button>').join("") +
             '</div>' +
           '</div>';
 
@@ -10809,6 +11525,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
 /* === MBX_SERVICE_ADAPTIVE_DECK_V1_START === */
 (function initMbxServiceAdaptiveDeck(global) {
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const I18N = {
     en: {
       blindHdr: "\uD83E\uDE9F Blind Mechanics, Style & Live Position Stage",
@@ -11032,6 +11749,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   }
 
   function detectServiceKind(modal) {
+    const devObj = modal.__getSelectedDevice ? modal.__getSelectedDevice() : null;
+    if (devObj) {
+      if (devObj.kind === "cover") return "blind";
+      if (devObj.kind === "fan" || devObj.isFanHelper) return "fan";
+      if (devObj.kind === "climate") return "ac";
+      if (devObj.kind === "light") return "light";
+    }
     const sel = modal.querySelector(".crys-card.sel");
     if (!sel) return "generic";
     const txt = String(sel.textContent || "").toLowerCase();
@@ -11068,7 +11792,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         movingDir: 0, // +1 up, -1 down, 0 stopped
         rafId: 0,
         lastTs: 0,
-        fanGears: (o.currentBind && o.currentBind.steps) || 6,
+        fanGears: (o.currentBind && ((o.currentBind.fanConfig && o.currentBind.fanConfig.speedCount) || o.currentBind.steps)) || "auto",
+        fanIncludeOff: (o.currentBind && o.currentBind.fanConfig && o.currentBind.fanConfig.includeOff !== undefined) ? Boolean(o.currentBind.fanConfig.includeOff) : true,
+        fanLastBucket: null,
+        fanSvcStatus: "",
         acStep: (o.currentBind && o.currentBind.tempStep) || 1,
         lightFloor: (o.currentBind && o.currentBind.minFloor) || 3,
         genPct: 50,
@@ -11112,15 +11839,34 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             out.summary = modeTag + dirTxt + (bc.motorType === "timed_rf" ? (" (" + bc.upSec + "s\u25B2/" + bc.downSec + "s\u25BC)") : "");
           }
           out.autoBindBlindZone = Boolean(bc.autoBindZone);
+        } else if (kind === "fan") {
+          const selObj = modal && modal.__getSelectedDevice ? modal.__getSelectedDevice() : null;
+          const autoN = Math.max(2, Math.min(12, Number((selObj && selObj.speed_count) || 6)));
+          const supPct = selObj ? (selObj.supports_set_percentage !== false) : true;
+          const supPreset = Boolean(selObj && selObj.supports_preset_mode);
+          const presets = (selObj && (selObj.preset_modes || selObj.options)) || [];
+          const effCount = (String(sim.fanGears) === "auto") ? autoN : (String(sim.fanGears) === "smooth" ? "smooth" : Number(sim.fanGears || autoN));
+          out.fanConfig = {
+            speedCount: effCount,
+            includeOff: Boolean(sim.fanIncludeOff),
+            autoDetected: autoN,
+            supportsSetPercentage: supPct,
+            supportsPresetMode: supPreset,
+            presetModes: presets
+          };
+          if (effCount !== "smooth") out.steps = Number(effCount);
+          out.summary = (effCount === "smooth" ? "Smooth % Fan" : (effCount + "-Speed Fan")) + (sim.fanIncludeOff ? " (+Off)" : "");
         }
         return out;
       }
 
       o.onTestRule = async (sel) => {
-        if (typeof origTest !== "function") return;
+        if (typeof origTest !== "function") return { ok: false, error: "No live handler connected" };
         const bc = curBlindCfg(sel.deviceName);
-        const activePct = ((bc.blindStyle === "venetian" && bc.venSubMode === "tilt") || bc.blindStyle === "plantation") ? Math.round(sim.targetTilt) : Math.round(sim.targetLift);
-        const p = enrichPayload(sel, sel.__directBlindCmd ? { blindDirectCmd: sel.__directBlindCmd } : { testPct: activePct });
+        const isTilt = (bc.blindStyle === "venetian" && bc.venSubMode === "tilt") || bc.blindStyle === "plantation";
+        const fallbackPct = isTilt ? Math.round(sim.targetTilt) : Math.round(sim.targetLift);
+        const effPct = (sel.blindTargetPct !== undefined && sel.blindTargetPct !== null) ? Number(sel.blindTargetPct) : fallbackPct;
+        const p = enrichPayload(sel, (sel.__directBlindCmd || sel.blindDirectCmd) ? { blindDirectCmd: (sel.__directBlindCmd || sel.blindDirectCmd) } : { testPct: effPct, blindTargetPct: effPct });
         return await origTest(p);
       };
 
@@ -11197,11 +11943,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
 
       const injectAdaptiveCard = () => {
-        const right = modal.querySelector(".cp-right");
+        const right = modal.querySelector(".cp-right-scroll") || modal.querySelector(".cp-right");
         if (!right) return;
         const kind = detectServiceKind(modal);
         const devTitle = getSelectedDevTitle(modal) || "Blind";
         const bc = curBlindCfg(devTitle);
+        const selDevObj = modal.__getSelectedDevice ? modal.__getSelectedDevice() : null;
+        if (selDevObj && (selDevObj.is_timed_rf_default === true || selDevObj.supports_set_position === false) && !loadCalMap()[String(devTitle || "default").toLowerCase()]) {
+          bc.motorType = "timed_rf";
+        }
+        const zMatch = String(o.slotLabel || "").match(/\bZ(\d+)\b/i);
+        const activeZNum = zMatch ? zMatch[1] : "1";
+        const isZhDeck = String(localStorage.getItem("mlrs_ui_lang_v1") || localStorage.getItem("mlrs_lang") || navigator.language || "en").toLowerCase().startsWith("zh");
+        const autoZoneTitle = isZhDeck
+          ? ("\u540c\u65f6\u7ed1\u5b9a\u7b2c " + activeZNum + " \u533a\u6309\u952e\uff1a| (\u5f00) = \u25B2 \u5347\u8d77\uff0cO (\u5173) = \u25BC \u964d\u4e0b\uff0cW/M = \u25A0 \u505c\u6b62")
+          : ("Also map Zone " + activeZNum + " buttons: | (ON) = \u25B2 Open, O (OFF) = \u25BC Close, W/M = \u25A0 Stop");
+        const autoZoneSub = isZhDeck
+          ? "\u8ba9\u9065\u63a7\u5668\u8be5\u5206\u533a\u7684\u5f00/\u5173/\u6a21\u5f0f\u952e\u76f4\u63a5\u63a7\u5236\u6b64\u7a97\u5e18\u5f00\u5408\u4e0e\u505c\u6b62"
+          : "Lets your remote's Zone ON/OFF/Mode keys open, close, and stop this blind";
         const sig = kind + "::" + devTitle + "::" + bc.blindStyle + "::" + bc.motorType + "::" + bc.venSubMode + "::" + (o.supportsSlider ? "S" : "B");
 
         const existing = right.querySelector(".mbx-service-adaptive-card");
@@ -11237,39 +11996,39 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             '</div>' +
 
             // Live Architectural Window Graphic + Interactive Lift & Tilt Scrubber Stage!
-            '<div style="display:flex;gap:11px;align-items:stretch;padding:9px 10px;border-radius:11px;background:linear-gradient(180deg,#f8fafc,#f1f5f9);border:1px solid rgba(148,163,184,0.38)">' +
+            '<div class="mbx-blind-stage-row" style="display:flex;gap:11px;align-items:stretch;padding:9px 10px;border-radius:11px;background:linear-gradient(180deg,#f8fafc,#f1f5f9);border:1px solid rgba(148,163,184,0.38)">' +
               '<div class="mbx-stage-svg-host">' + renderWindowStageSvg(bc.blindStyle, sim.liftPct, sim.tiltPct) + '</div>' +
               '<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0">' +
                 // Pulse Buttons: UP | STOP | DOWN (+ Open Slats 50% for Venetian/Plantation)
-                '<div style="display:flex;gap:5px">' +
-                  (!isPlant ? '<button type="button" class="cp-pill" data-bact="up" style="flex:1;padding:4px 6px!important;font-size:10.5px!important;text-align:center;color:#0f766e!important">\u25B2 UP</button>' : '') +
-                  '<button type="button" class="cp-pill" data-bact="stop" style="flex:1;padding:4px 6px!important;font-size:10.5px!important;text-align:center;border-color:#f59e0b!important;color:#b45309!important">\u25A0 STOP</button>' +
-                  (!isPlant ? '<button type="button" class="cp-pill" data-bact="down" style="flex:1;padding:4px 6px!important;font-size:10.5px!important;text-align:center;color:#0369a1!important">\u25BC DOWN</button>' : '') +
-                  (hasTilt ? '<button type="button" class="cp-pill" data-bact="tilt50" style="flex:1;padding:4px 6px!important;font-size:10.5px!important;text-align:center">\u2600\uFE0F 50%</button>' : '') +
+                '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+                  (!isPlant ? '<button type="button" class="cp-pill" data-bact="up" style="flex:1;padding:5px 6px!important;font-size:10.5px!important;text-align:center;color:#0f766e!important">\u25B2 UP</button>' : '') +
+                  '<button type="button" class="cp-pill" data-bact="stop" style="flex:1;padding:5px 6px!important;font-size:10.5px!important;text-align:center;border-color:#f59e0b!important;color:#b45309!important">\u25A0 STOP</button>' +
+                  (!isPlant ? '<button type="button" class="cp-pill" data-bact="down" style="flex:1;padding:5px 6px!important;font-size:10.5px!important;text-align:center;color:#0369a1!important">\u25BC DOWN</button>' : '') +
+                  (hasTilt ? '<button type="button" class="cp-pill" data-bact="tilt50" style="flex:1;padding:5px 6px!important;font-size:10.5px!important;text-align:center">\u2600\uFE0F 50%</button>' : '') +
                 '</div>' +
 
-                // Slider 1: Vertical Lift Height (for Roller, Venetian & Curtain)
+                // Slider 1: Vertical Lift Height (full-width slider with wrapped quick-chips below!)
                 (!isPlant ? (
                   '<div>' +
-                    '<div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;color:#334155;margin-bottom:2px">' +
+                    '<div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;color:#334155;margin-bottom:3px">' +
                       '<span>\u2195\uFE0F ' + t.liftLbl + '</span><span class="mbx-hud-lift" style="color:#0369a1">' + Math.round(sim.liftPct) + '%</span>' +
                     '</div>' +
-                    '<div style="display:flex;align-items:center;gap:5px">' +
-                      '<input type="range" min="0" max="100" value="' + Math.round(sim.liftPct) + '" class="mbx-rng-lift" style="flex:1;accent-color:#0369a1;cursor:pointer;height:5px"/>' +
-                      [0, 50, 100].map((p) => '<button type="button" class="cp-pill" data-qlift="' + p + '" style="padding:1px 5px!important;font-size:9.5px!important">' + p + '%</button>').join("") +
+                    '<input type="range" min="0" max="100" value="' + Math.round(sim.liftPct) + '" class="mbx-rng-lift" style="width:100%;accent-color:#0369a1;cursor:pointer;height:6px;display:block"/>' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">' +
+                      [0, 25, 50, 75, 100].map((p) => '<button type="button" class="cp-pill" data-qlift="' + p + '" style="padding:2px 8px!important;font-size:10px!important">' + p + '%</button>').join("") +
                     '</div>' +
                   '</div>'
                 ) : '') +
 
-                // Slider 2: Slat / Louver Pitch Angle (for Venetian & Plantation Shutters!)
+                // Slider 2: Slat / Louver Pitch Angle (full-width slider with wrapped quick-chips below!)
                 (hasTilt ? (
                   '<div>' +
-                    '<div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;color:#0f766e;margin-bottom:2px">' +
+                    '<div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;color:#0f766e;margin-bottom:3px">' +
                       '<span>\uD83D\uDD04 ' + t.tiltLbl + '</span><span class="mbx-hud-tilt" style="color:#0d9488">' + Math.round(sim.tiltPct) + '% (0\u00b0 Open)</span>' +
                     '</div>' +
-                    '<div style="display:flex;align-items:center;gap:5px">' +
-                      '<input type="range" min="0" max="100" value="' + Math.round(sim.tiltPct) + '" class="mbx-rng-tilt" style="flex:1;accent-color:#0d9488;cursor:pointer;height:5px"/>' +
-                      [[0, "\u25BC0%"], [50, "\u260050%"], [100, "\u25B2100%"]].map(([p, lbl]) => '<button type="button" class="cp-pill" data-qtilt="' + p + '" style="padding:1px 5px!important;font-size:9.5px!important">' + lbl + '</button>').join("") +
+                    '<input type="range" min="0" max="100" value="' + Math.round(sim.tiltPct) + '" class="mbx-rng-tilt" style="width:100%;accent-color:#0d9488;cursor:pointer;height:6px;display:block"/>' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">' +
+                      [[0, "\u25BC0%"], [50, "\u260050%"], [100, "\u25B2100%"]].map(([p, lbl]) => '<button type="button" class="cp-pill" data-qtilt="' + p + '" style="padding:2px 8px!important;font-size:10px!important">' + lbl + '</button>').join("") +
                     '</div>' +
                   '</div>'
                 ) : '') +
@@ -11279,19 +12038,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             // Dual-Mode Selector specifically for Venetian Blinds (Mode A: Vertical Lift vs Mode B: Slat Open/Close)
             (isVen ? (
               '<div><div style="font-size:10.5px;font-weight:800;color:#475569;margin-bottom:4px">' + t.venModeHdr + '</div>' +
-              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
-                '<button type="button" class="cp-pill ' + (bc.venSubMode !== "tilt" ? "active" : "") + '" data-vsub="lift" style="text-align:center;padding:5px 8px!important">' + t.venLiftMode + '</button>' +
-                '<button type="button" class="cp-pill ' + (bc.venSubMode === "tilt" ? "active" : "") + '" data-vsub="tilt" style="text-align:center;padding:5px 8px!important">' + t.venTiltMode + '</button>' +
+              '<div class="mbx-motor-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
+                '<button type="button" class="cp-pill ' + (bc.venSubMode !== "tilt" ? "active" : "") + '" data-vsub="lift" style="text-align:center;padding:5px 8px!important;white-space:normal!important">' + t.venLiftMode + '</button>' +
+                '<button type="button" class="cp-pill ' + (bc.venSubMode === "tilt" ? "active" : "") + '" data-vsub="tilt" style="text-align:center;padding:5px 8px!important;white-space:normal!important">' + t.venTiltMode + '</button>' +
               '</div></div>'
             ) : '') +
 
             // Motor Drive Mode (Timed Broadlink RF vs Native %) & Calibration Seconds
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
-              '<button type="button" class="cp-pill ' + (isTimed ? "active" : "") + '" data-bmtype="timed_rf" style="text-align:center;padding:5px 8px!important;font-size:10.5px!important">' + t.modeTimed + '</button>' +
-              '<button type="button" class="cp-pill ' + (!isTimed ? "active" : "") + '" data-bmtype="native_pos" style="text-align:center;padding:5px 8px!important;font-size:10.5px!important">' + t.modeNative + '</button>' +
+            '<div class="mbx-motor-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
+              '<button type="button" class="cp-pill ' + (isTimed ? "active" : "") + '" data-bmtype="timed_rf" style="text-align:center;padding:6px 8px!important;font-size:10.5px!important;white-space:normal!important;line-height:1.25">' + t.modeTimed + '</button>' +
+              '<button type="button" class="cp-pill ' + (!isTimed ? "active" : "") + '" data-bmtype="native_pos" style="text-align:center;padding:6px 8px!important;font-size:10.5px!important;white-space:normal!important;line-height:1.25">' + t.modeNative + '</button>' +
             '</div>' +
             (isTimed ? (
-              '<div style="display:grid;grid-template-columns:' + (hasTilt ? "1fr 1fr 0.9fr" : "1fr 1fr") + ';gap:7px;padding:7px 9px;border-radius:10px;background:rgba(241,245,249,0.85);border:1px solid rgba(148,163,184,0.32)">' +
+              '<div class="mbx-cal-grid" style="display:grid;grid-template-columns:' + (hasTilt ? "1fr 1fr 0.9fr" : "1fr 1fr") + ';gap:7px;padding:7px 9px;border-radius:10px;background:rgba(241,245,249,0.85);border:1px solid rgba(148,163,184,0.32)">' +
                 '<div><label style="font-size:10px;font-weight:800;color:#0f766e;display:block;margin-bottom:2px">' + t.upSec + '</label>' +
                   '<div style="display:flex;gap:4px"><input type="number" step="0.5" min="1" max="180" class="mbx-up-sec" value="' + bc.upSec + '" style="width:56px;padding:4px 6px;font-weight:800;font-size:12px"/><button type="button" class="cp-pill mbx-watch-up" style="flex:1;padding:3px 5px!important;font-size:10px!important">' + t.watchUp + '</button></div></div>' +
                 '<div><label style="font-size:10px;font-weight:800;color:#0369a1;display:block;margin-bottom:2px">' + t.dnSec + '</label>' +
@@ -11312,8 +12071,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               '</div></div>'
             ) : '') +
 
-            '<label style="display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;color:#0f766e;cursor:pointer">' +
-              '<input type="checkbox" class="mbx-autobind-zone" ' + (bc.autoBindZone ? "checked" : "") + '/> <span>' + t.autoZone + '</span>' +
+            '<label style="display:flex;align-items:flex-start;gap:7px;font-size:11px;font-weight:800;color:#0f766e;cursor:pointer;line-height:1.3">' +
+              '<input type="checkbox" class="mbx-autobind-zone" style="margin-top:2px;flex-shrink:0" ' + (bc.autoBindZone ? "checked" : "") + '/>' +
+              '<span>' + autoZoneTitle + '<div style="font-size:10px;font-weight:500;color:#475569;margin-top:1px">' + autoZoneSub + '</div></span>' +
             '</label>';
 
           const anchor = right.children[1] || right.firstChild;
@@ -11353,12 +12113,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (tlInp) tlInp.onchange = (e) => { bc.tiltSec = Math.max(0.3, Number(e.target.value) || 1.6); saveCal(devTitle, bc); };
 
           const fireDirect = (cmd) => {
-            const tb = modal.querySelector("#cpTestLiveBtn");
-            if (!tb) return;
-            const curFn = o.onTestRule;
-            o.onTestRule = async (s) => origTest && origTest(enrichPayload(s, { blindDirectCmd: cmd }));
-            tb.click();
-            setTimeout(() => { o.onTestRule = curFn; }, 80);
+            if (typeof modal.__runLiveTest === "function") {
+              modal.__runLiveTest({ __directBlindCmd: cmd, blindDirectCmd: cmd });
+            }
           };
 
           // Live Stage Pulse Buttons (UP / STOP / DOWN / 50% Open Slats) animate the SVG stage AND fire hardware!
@@ -11376,6 +12133,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             const wb = card.querySelector(btnSel);
             if (!wb || !inpEl) return;
             let t0 = 0;
+            const finishWatch = () => {
+              if (!t0) return;
+              const sec = Math.max(1, Math.round(((performance.now() - t0) / 1000) * 2) / 2);
+              t0 = 0; sim.movingDir = 0;
+              bc[prop] = sec; inpEl.value = String(sec); saveCal(devTitle, bc);
+              wb.textContent = prop === "upSec" ? t.watchUp : t.watchDn;
+              fireDirect("stop");
+            };
             wb.addEventListener("pointerdown", (ev) => {
               ev.preventDefault();
               t0 = performance.now();
@@ -11383,14 +12148,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               sim.movingDir = dirCmd === "up" ? 1 : -1;
               fireDirect(dirCmd);
             });
-            window.addEventListener("pointerup", () => {
-              if (!t0) return;
-              const sec = Math.max(1, Math.round(((performance.now() - t0) / 1000) * 2) / 2);
-              t0 = 0; sim.movingDir = 0;
-              bc[prop] = sec; inpEl.value = String(sec); saveCal(devTitle, bc);
-              wb.textContent = prop === "upSec" ? t.watchUp : t.watchDn;
-              fireDirect("stop");
-            });
+            window.addEventListener("pointerup", finishWatch);
+            window.addEventListener("pointercancel", finishWatch);
           };
           bindStopwatch(".mbx-watch-up", upInp, "up", "upSec");
           bindStopwatch(".mbx-watch-dn", dnInp, "down", "downSec");
@@ -11398,20 +12157,38 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           // Lift & Tilt Scrubbers
           const rngL = card.querySelector(".mbx-rng-lift");
           const setLift = (val, imm) => {
-            sim.movingDir = 0; sim.targetLift = Number(val);
+            const pctVal = Math.max(0, Math.min(100, Number(val)));
+            sim.movingDir = 0; sim.targetLift = pctVal;
             clearTimeout(debounceT);
-            debounceT = setTimeout(() => { bc.venSubMode = "lift"; const tb = modal.querySelector("#cpTestLiveBtn"); if (tb) tb.click(); }, imm ? 15 : 220);
+            debounceT = setTimeout(() => {
+              bc.venSubMode = "lift";
+              if (typeof modal.__runLiveTest === "function") {
+                modal.__runLiveTest({ testPct: pctVal, blindTargetPct: pctVal, blindConfig: Object.assign({}, bc) });
+              }
+            }, imm ? 15 : 220);
           };
-          if (rngL) rngL.addEventListener("input", (e) => setLift(e.target.value, false));
+          if (rngL) {
+            rngL.addEventListener("input", (e) => setLift(e.target.value, false));
+            rngL.addEventListener("change", (e) => setLift(e.target.value, true));
+          }
           card.querySelectorAll("[data-qlift]").forEach((b) => { b.onclick = () => setLift(b.getAttribute("data-qlift"), true); });
 
           const rngT = card.querySelector(".mbx-rng-tilt");
           const setTilt = (val, imm) => {
-            sim.movingDir = 0; sim.targetTilt = Number(val);
+            const pctVal = Math.max(0, Math.min(100, Number(val)));
+            sim.movingDir = 0; sim.targetTilt = pctVal;
             clearTimeout(debounceT);
-            debounceT = setTimeout(() => { if (isVen) bc.venSubMode = "tilt"; const tb = modal.querySelector("#cpTestLiveBtn"); if (tb) tb.click(); }, imm ? 15 : 220);
+            debounceT = setTimeout(() => {
+              if (isVen) bc.venSubMode = "tilt";
+              if (typeof modal.__runLiveTest === "function") {
+                modal.__runLiveTest({ testPct: pctVal, blindTargetPct: pctVal, controlId: "tilt_position", blindConfig: Object.assign({}, bc) });
+              }
+            }, imm ? 15 : 220);
           };
-          if (rngT) rngT.addEventListener("input", (e) => setTilt(e.target.value, false));
+          if (rngT) {
+            rngT.addEventListener("input", (e) => setTilt(e.target.value, false));
+            rngT.addEventListener("change", (e) => setTilt(e.target.value, true));
+          }
           card.querySelectorAll("[data-qtilt]").forEach((b) => { b.onclick = () => setTilt(b.getAttribute("data-qtilt"), true); });
 
           card.querySelectorAll("[data-bpulse]").forEach((b) => {
@@ -11426,10 +12203,96 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         } else if (kind === "fan" || kind === "ac" || kind === "light") {
           let hdr = t.lightHdr, extraHtml = "";
           if (kind === "fan") {
+            const autoN = Math.max(2, Math.min(12, Number((selDevObj && selDevObj.speed_count) || 6)));
+            const supPct = selDevObj ? (selDevObj.supports_set_percentage !== false) : true;
+            const supPreset = Boolean(selDevObj && selDevObj.supports_preset_mode);
+            const presets = (selDevObj && (selDevObj.preset_modes || selDevObj.options)) || [];
+            const effN = String(sim.fanGears) === "auto" ? autoN : (String(sim.fanGears) === "smooth" ? autoN : Math.max(2, Math.min(12, Number(sim.fanGears || autoN))));
+            const isSmooth = String(sim.fanGears) === "smooth" && supPct;
+            const isHueSlot = String(o.slotKey || "").toLowerCase() === "hue";
+            const capTxt = supPct ? "fan.set_percentage" : (supPreset && presets.length ? ("fan.set_preset_mode (" + presets.join(", ") + ")") : "fan.turn_on / turn_off");
+            const gearOpts = [["auto", "Auto (" + autoN + ")"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [8, "8"]].concat(supPct ? [["smooth", "Smooth %"]] : []);
+            const bucketPills = ['<button type="button" class="cp-pill" data-fbucket="0" style="padding:3px 7px!important;font-size:10px!important;">Off</button>'];
+            for (let k = 1; k <= effN; k++) {
+              const bPct = Math.round((k * 100) / effN);
+              const bLbl = (!supPct && presets.length) ? presets[Math.min(presets.length - 1, Math.round((k - 1) * (presets.length - 1) / Math.max(1, effN - 1)))] : (k + " (" + bPct + "%)");
+              bucketPills.push('<button type="button" class="cp-pill" data-fbucket="' + k + '" style="padding:3px 7px!important;font-size:10px!important;">' + esc(bLbl) + '</button>');
+            }
+            card.setAttribute("data-fan-mechanics-card", "1");
             hdr = t.fanHdr;
-            extraHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
-              '<span style="font-size:11px;font-weight:700">' + t.fanGears + '</span>' +
-              '<div style="display:flex;gap:4px">' + [3, 4, 6, 10].map((g) => '<button type="button" class="cp-pill ' + (sim.fanGears === g ? "active" : "") + '" data-fgear="' + g + '" style="padding:3px 9px!important">' + g + '-Speed</button>').join("") + '</div></div>';
+            card.innerHTML =
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+                '<span style="font-size:11.5px;font-weight:900;color:#0c4a6e">' + hdr + '</span>' +
+                '<span style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(2,132,199,0.12);color:#0369a1;">' + esc(capTxt) + '</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+                '<span style="font-size:10.5px;font-weight:700">' + t.fanGears + '</span>' +
+                '<div style="display:flex;gap:4px;flex-wrap:wrap">' + gearOpts.map(([gv, gl]) => '<button type="button" class="cp-pill ' + (String(sim.fanGears) === String(gv) ? "active" : "") + '" data-fgear="' + gv + '" style="padding:3px 8px!important;font-size:10px!important;">' + esc(gl) + '</button>').join("") + '</div>' +
+              '</div>' +
+              '<label style="display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;cursor:pointer;">' +
+                '<input type="checkbox" class="mbx-fan-inc-off" ' + (sim.fanIncludeOff ? "checked" : "") + '/> Include Off (0%) notch' +
+              '</label>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">' + bucketPills.join("") + '</div>' +
+              '<div style="display:flex;align-items:center;gap:7px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.25)">' +
+                '<span class="mbx-gen-rd" style="font-size:10.5px;font-weight:800;color:#0369a1;min-width:74px">' + (isHueSlot ? ("Hue " + Math.round(sim.genPct * 3.6) + "\u00b0") : (t.scrubLbl + ": " + sim.genPct + "%")) + '</span>' +
+                '<input type="range" min="0" max="' + (isHueSlot ? 360 : 100) + '" value="' + (isHueSlot ? Math.round(sim.genPct * 3.6) : sim.genPct) + '" class="mbx-gen-rng" style="flex:1;accent-color:#0369a1;cursor:pointer"/>' +
+              '</div>' +
+              '<div class="mbx-fan-svc-status" style="font-size:10px;font-weight:700;color:#0f766e;min-height:14px;">' + esc(sim.fanSvcStatus || "") + '</div>';
+            const anchor = right.children[1] || right.firstChild;
+            right.insertBefore(card, anchor.nextSibling);
+
+            card.querySelectorAll("[data-fgear]").forEach((b) => {
+              b.onclick = () => {
+                sim.fanGears = b.getAttribute("data-fgear");
+                sim.fanLastBucket = null;
+                const stp = right.querySelector("#cpStepsInp");
+                if (stp && sim.fanGears !== "smooth") { stp.value = String(sim.fanGears === "auto" ? autoN : sim.fanGears); stp.dispatchEvent(new Event("change")); }
+                card.removeAttribute("data-sig"); injectAdaptiveCard();
+              };
+            });
+            const incChk = card.querySelector(".mbx-fan-inc-off");
+            if (incChk) incChk.onchange = (e) => { sim.fanIncludeOff = Boolean(e.target.checked); sim.fanLastBucket = null; };
+            const statusEl = card.querySelector(".mbx-fan-svc-status");
+            const makeFanCfg = () => ({ speedCount: isSmooth ? "smooth" : effN, includeOff: Boolean(sim.fanIncludeOff), autoDetected: autoN, supportsSetPercentage: supPct, supportsPresetMode: supPreset, presetModes: presets });
+            card.querySelectorAll("[data-fbucket]").forEach((b) => {
+              b.onclick = async () => {
+                const bk = Number(b.getAttribute("data-fbucket"));
+                sim.fanLastBucket = bk;
+                const pVal = bk === 0 ? 0 : Math.round((bk * 100) / effN);
+                sim.genPct = pVal;
+                if (typeof modal.__runLiveTest === "function") {
+                  const res = await modal.__runLiveTest({ fanTestBucket: bk, testPct: pVal, fanConfig: makeFanCfg() });
+                  sim.fanSvcStatus = (res && res.service) || (res && res.error) || ("Bucket " + bk + " (" + pVal + "%)");
+                  if (statusEl) statusEl.textContent = sim.fanSvcStatus;
+                }
+              };
+            });
+            const gr = card.querySelector(".mbx-gen-rng"), gd = card.querySelector(".mbx-gen-rd");
+            if (gr) {
+              gr.addEventListener("input", (e) => {
+                const raw = Number(e.target.value);
+                const pct = isHueSlot ? ((raw === 360 ? 360 : (raw % 360)) / 360) * 100 : raw;
+                sim.genPct = Math.round(pct);
+                let bucket = Math.round(pct);
+                if (!isSmooth) {
+                  if (sim.fanIncludeOff) bucket = Math.min(effN, Math.floor((pct * (effN + 1)) / 100.0001));
+                  else bucket = Math.min(effN, Math.max(1, Math.floor((pct * effN) / 100.0001) + 1));
+                }
+                const bPct = bucket === 0 ? 0 : (isSmooth ? Math.round(pct) : Math.round((bucket * 100) / effN));
+                if (gd) gd.textContent = (isHueSlot ? (raw + "\u00b0 \u2192 ") : "") + (bucket === 0 ? "Off" : ("S" + bucket + " " + bPct + "%"));
+                if (sim.fanLastBucket === bucket) return; // Client-side bucket deduplication
+                sim.fanLastBucket = bucket;
+                clearTimeout(debounceT);
+                debounceT = setTimeout(async () => {
+                  if (typeof modal.__runLiveTest === "function") {
+                    const res = await modal.__runLiveTest({ testPct: Math.round(pct), fanConfig: makeFanCfg() });
+                    sim.fanSvcStatus = (res && res.service) || (res && res.error) || ("S" + bucket + " (" + bPct + "%)");
+                    if (statusEl) statusEl.textContent = sim.fanSvcStatus;
+                  }
+                }, 90);
+              });
+            }
+            return;
           } else if (kind === "ac") {
             hdr = t.acHdr;
             extraHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
@@ -11450,14 +12313,6 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const anchor = right.children[1] || right.firstChild;
           right.insertBefore(card, anchor.nextSibling);
 
-          card.querySelectorAll("[data-fgear]").forEach((b) => {
-            b.onclick = () => {
-              sim.fanGears = Number(b.getAttribute("data-fgear"));
-              const stp = right.querySelector("#cpStepsInp");
-              if (stp) { stp.value = String(sim.fanGears); stp.dispatchEvent(new Event("change")); }
-              card.removeAttribute("data-sig"); injectAdaptiveCard();
-            };
-          });
           card.querySelectorAll("[data-acstp]").forEach((b) => { b.onclick = () => { sim.acStep = Number(b.getAttribute("data-acstp")); card.removeAttribute("data-sig"); injectAdaptiveCard(); }; });
           card.querySelectorAll("[data-lfloor]").forEach((b) => { b.onclick = () => { sim.lightFloor = Number(b.getAttribute("data-lfloor")); card.removeAttribute("data-sig"); injectAdaptiveCard(); }; });
           const gr = card.querySelector(".mbx-gen-rng"), gd = card.querySelector(".mbx-gen-rd");
@@ -11896,74 +12751,45 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (btn.textContent.trim() !== cleanLbl) btn.textContent = cleanLbl;
         });
 
-        // C. Inject Sniffed RF Drawer Pill + Export/Import Template (.json) buttons in the Remotes Strip Toolbar!
-        const addVirtBtn = hostEl.querySelector("#wbTopAddVirtBtn");
-        if (addVirtBtn && addVirtBtn.parentElement && !hostEl.querySelector(".mbx-strip-tools-ext")) {
-          const bar = addVirtBtn.parentElement;
-          const wrap = document.createElement("span");
-          wrap.className = "mbx-strip-tools-ext";
-          wrap.style.cssText = "display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;";
-
-          const visSniff = sniffedList.filter((x) => !x.hidden);
-          const hidSniff = sniffedList.filter((x) => x.hidden);
-
-          if (sniffedList.length > 0) {
-            const sb = document.createElement("button");
-            sb.type = "button";
-            sb.className = "shwb-btn";
-            sb.style.cssText = "padding:4px 10px!important;font-size:11px!important;border-color:rgba(14,165,233,0.45)!important;color:#0369a1!important;";
-            sb.textContent = t.sniffPill + " (" + visSniff.length + (hidSniff.length ? "/" + sniffedList.length : "") + ")";
-            sb.onclick = () => { drawerOpen = !drawerOpen; if (api && api.refresh) api.refresh(); else enhanceWorkbenchDom(); };
-            wrap.appendChild(sb);
-          }
-
-          const expB = document.createElement("button");
-          expB.type = "button"; expB.className = "shwb-btn";
-          expB.style.cssText = "padding:4px 9px!important;font-size:11px!important;";
-          expB.textContent = t.expTpl;
-          expB.onclick = () => {
-            const rems = wrappedAdapter.getRemotes();
-            const selChip = hostEl.querySelector(".shwb-rchip.sel");
-            const selHex = selChip ? selChip.getAttribute("data-wb-rem") : (rems[0] && rems[0].hex);
-            const cur = rems.find((x) => String(x.hex).toUpperCase() === String(selHex).toUpperCase()) || rems[0];
-            if (!cur) return;
-            const payload = { schema: "miboxer_studio_template.v1", exported_from: plat, exported_at: new Date().toISOString(), remote: cur };
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = "stencil_template_" + String(cur.model_id || "remote").toLowerCase() + "_" + String(cur.hex || "").toLowerCase() + ".json";
-            a.click();
+        // C. Expose Template Export/Import + Sniffed RF Drawer via global Tools hook (Wave 12: Zero admin clutter on Remotes header!)
+        window.__mlrsWorkbenchActions = window.__mlrsWorkbenchActions || {};
+        window.__mlrsWorkbenchActions.exportTemplate = () => {
+          const rems = wrappedAdapter.getRemotes();
+          const selCard = hostEl.querySelector(".shwb-deck-card.active, .shwb-rchip.active, .shwb-rchip.sel");
+          const selHex = selCard ? selCard.getAttribute("data-wb-rem") : (rems[0] && rems[0].hex);
+          const cur = rems.find((x) => String(x.hex).toUpperCase() === String(selHex).toUpperCase()) || rems[0];
+          if (!cur) return;
+          const payload = { schema: "miboxer_studio_template.v1", exported_from: plat, exported_at: new Date().toISOString(), remote: cur };
+          const a = document.createElement("a");
+          a.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(payload, null, 2));
+          a.download = "stencil_template_" + String(cur.model_id || cur.model || "remote").toLowerCase() + "_" + String(cur.hex || "").toLowerCase() + ".json";
+          document.body.appendChild(a); a.click(); a.remove();
+        };
+        window.__mlrsWorkbenchActions.importTemplate = () => {
+          const inp = document.createElement("input");
+          inp.type = "file"; inp.accept = ".json,application/json";
+          inp.onchange = async (e) => {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            try {
+              const j = JSON.parse(await f.text());
+              const r = j.remote || j;
+              if (wrappedAdapter.onCreateVirtual) {
+                await wrappedAdapter.onCreateVirtual({
+                  name: (r.name || "Imported Template") + " (" + plat.toUpperCase() + ")",
+                  base_model: r.base_model || r.model_id || "B8",
+                  facia: Object.assign({}, r.facia || {}, { platform_scope: plat })
+                });
+                if (api && api.refresh) api.refresh();
+              }
+            } catch (_) {}
           };
-          wrap.appendChild(expB);
-
-          const impB = document.createElement("button");
-          impB.type = "button"; impB.className = "shwb-btn";
-          impB.style.cssText = "padding:4px 9px!important;font-size:11px!important;";
-          impB.textContent = t.impTpl;
-          impB.onclick = () => {
-            const inp = document.createElement("input");
-            inp.type = "file"; inp.accept = ".json,application/json";
-            inp.onchange = async (e) => {
-              const f = e.target.files && e.target.files[0];
-              if (!f) return;
-              try {
-                const j = JSON.parse(await f.text());
-                const r = j.remote || j;
-                if (wrappedAdapter.onCreateVirtual) {
-                  await wrappedAdapter.onCreateVirtual({
-                    name: (r.name || "Imported Template") + " (" + plat.toUpperCase() + ")",
-                    base_model: r.base_model || r.model_id || "B8",
-                    facia: Object.assign({}, r.facia || {}, { platform_scope: plat })
-                  });
-                  if (api && api.refresh) api.refresh();
-                }
-              } catch (_) {}
-            };
-            inp.click();
-          };
-          wrap.appendChild(impB);
-          bar.insertBefore(wrap, addVirtBtn);
-        }
+          inp.click();
+        };
+        window.__mlrsWorkbenchActions.toggleSniffDrawer = () => {
+          drawerOpen = !drawerOpen;
+          if (api && api.refresh) api.refresh(); else enhanceWorkbenchDom();
+        };
 
         // D. Render Collapsible Sniffed RF Drawer if open
         let drawerEl = hostEl.querySelector(".mbx-sniff-drawer");

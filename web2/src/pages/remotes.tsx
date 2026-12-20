@@ -5856,6 +5856,9 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
         const stencilRemotes = remotes.filter((r) => {
           if (isVirtualShowcaseRemote(r) && !hasActiveShPlugin) return false;
+          const mId = String(r.visual_model || r.model || "");
+          const capOk = Cat?.isStencilCapable ? Boolean(Cat.isStencilCapable(mId)) : Boolean(Cat?.isCapacitiveFlatPanel?.(mId));
+          if (!capOk) return false;
           return hasCustomStencil(r) || isVirtualShowcaseRemote(r);
         });
         const categorized = stencilRemotes.map((r) => {
@@ -6047,7 +6050,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 const badgeText = isSh
                   ? (shPlat === "ha"
                       ? (shIsWip ? tr3("🩵 HA Smart Draft", "🩵 HA 智能草稿", "🩵 HA 智慧草稿") : tr3("🩵 Home Assistant", "🩵 HA 在用贴膜", "🩵 HA 在用貼膜"))
-                      : (shIsWip ? tr3("💙 HB Smart Draft", "💙 HB 智能草稿", "💙 HB 智慧草稿") : tr3("🟣 Homebridge", "💙 HB 在用贴膜", "💙 HB 在用貼膜")))
+                      : (shIsWip ? tr3("💙 HB Smart Draft", "💙 HB 智能草稿", "💙 HB 智慧草稿") : tr3("💙 Homebridge", "💙 HB 在用贴膜", "💙 HB 在用貼膜")))
                   : isReadOnlyActive
                   ? tr3("✅ Live Lighting", "✅ 实时控灯已锁定", "✅ 即時控燈已鎖定")
                   : tr3(`💡 Lighting Draft (${readiness.done}/3)`, `💡 灯光草稿 (${readiness.done}/3)`, `💡 燈光草稿 (${readiness.done}/3)`);
@@ -6064,9 +6067,14 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                 return (
                   <div key={rem.device_id} className={`rounded-2xl p-3 flex flex-col justify-between gap-2.5 shadow-xs transition ${tileCls}`}>
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="lg-pill px-2.5 py-0.5 rounded-full backdrop-blur-md bg-white/75 text-slate-800 border border-white/85 dark:bg-slate-800/75 dark:text-cyan-100 dark:border-cyan-300/30 font-mono text-[10px] font-extrabold">
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span className="lg-pill px-2.5 py-0.5 rounded-full backdrop-blur-md bg-white/75 text-slate-800 border border-white/85 dark:bg-slate-800/75 dark:text-cyan-100 dark:border-cyan-300/30 font-mono text-[10px] font-extrabold" title={Cat?.getModelHardwareTruth?.(cleanShell)?.silentZoneLatchPads ? "Silent zone latch pads (0 RF on 1..N/All)" : undefined}>
                         {tr3(`Shell: ${cleanShell}`, `底座: ${cleanShell}`, `底座: ${cleanShell}`)}
+                        {Cat?.getModelHardwareTruth?.(cleanShell)?.silentZoneLatchPads && (
+                          <span className="ml-1 text-cyan-700 dark:text-cyan-300">
+                            · {rFacia?.panelMode === "dedicated_panel" || rFacia?.zoneAgnostic ? "A·0-8" : `B·1-${Number(rFacia?.activeRoomCount || 4)}`}
+                          </span>
+                        )}
                       </span>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}`}>
                         {badgeText}
@@ -6477,7 +6485,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           return null;
         })()}
         {currentRemote && !isSmartHomeManagedRemote(currentRemote) && (() => {
-          const isCapPanel = Boolean(window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel));
+          const isCapPanel = Boolean((window.MiBoxerCatalog as any)?.isStencilCapable?.(currentCatalogModel) ?? window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel));
           const curFaciaObj = lookupRemoteFacia(currentRemote);
           const hasTrueStencilFacia = Boolean(
             (curFaciaObj && typeof curFaciaObj === "object" && (curFaciaObj.enabled || (curFaciaObj.pads && Object.keys(curFaciaObj.pads).length > 0))) ||
@@ -6692,15 +6700,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               return;
             }
             const xml = new XMLSerializer().serializeToString(svgEl);
-            const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
-            const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
-            a.href = url;
+            a.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
             a.download = `miboxer-stencil-${shellCode.toLowerCase()}-${currentRemote.hex_id}.svg`;
             document.body.appendChild(a);
             a.click();
             a.remove();
-            URL.revokeObjectURL(url);
             toast({
               title: isZh ? "已下载 1:1 家庭测试打印 SVG" : "1:1 Test-Print SVG Downloaded",
               description: `${shellCode} (${physDimsMm}) vector template saved.`,
@@ -6771,15 +6776,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               return;
             }
 
-            const blob = new Blob([JSON.stringify(orderPayload, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
-            a.href = url;
+            a.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(orderPayload, null, 2))}`;
             a.download = `you-automate-order-${shellCode.toLowerCase()}-${currentRemote.hex_id}.json`;
             document.body.appendChild(a);
             a.click();
             a.remove();
-            URL.revokeObjectURL(url);
             toast({
               title: isZh ? "定制订单包已生成并下载！" : "Custom Order Spec Saved & Copied!",
               description: isZh
@@ -6877,17 +6879,17 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
               {/* RIGHT: 4-Step Guided Customizer & Storefront Workbench */}
               <div className="lg:col-span-8 xl:col-span-8 space-y-2.5">
-                {/* Crystal Glass 4-Step Segmented Bar (Layer-Aware: Tabs 2 & 3 locked on Base Remotes until a Stencil Overlay is added) */}
-                <div className={`rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
+                {/* Crystal Glass Stepper Bar (D20: Hide Step 3 Stencil Design completely on non-stencil handheld/rotary remotes!) */}
+                <div className={`rounded-2xl p-1.5 grid grid-cols-2 ${isCapPanel ? "sm:grid-cols-4" : "sm:grid-cols-3"} gap-1.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
                   {(
                     [
                       [1, isZh ? "1. 硬件与分区" : "1. Hardware & Zones", isCoreZoneMaster ? (isZh ? "主控直连灯组" : "Paired Light Zones") : isFull1To1RelayBase ? (isZh ? "1:1 镜像转发" : "1:1 Relay Mirror") : (isZh ? "型号 · 分区路由" : "Model & Zone Fan-Out"), true],
                       [2, isZh ? "2. 按键与宏分区" : "2. Touch & Macros", allowMacroAndStencilTabs ? (isZh ? "多击 · 色环切片" : "Multi-Tap & Slices") : (isZh ? "需叠加贴膜图层" : "Requires Stencil Layer"), allowMacroAndStencilTabs],
-                      [3, isZh ? "3. 贴膜外观设计" : "3. Stencil Design", allowMacroAndStencilTabs ? (isZh ? "1:1 图标 · 夜光层" : "1:1 Icons & Glow") : (isCapPanel ? (isZh ? "点击 + 叠加贴膜开启" : "Add Stencil to Unlock") : (isZh ? "实体按键基础款" : "Base Button Remote")), allowMacroAndStencilTabs],
-                      [4, isZh ? "4. 硬件与贴膜订购" : "4. Hardware & Order", allowMacroAndStencilTabs ? (isZh ? "贴膜 · 面板 · 灯具" : "Stencils & Hardware") : (isZh ? "备用遥控 · 配套灯具" : "Replacement & Lights"), true],
+                      ...(isCapPanel ? ([[3, isZh ? "3. 贴膜外观设计" : "3. Stencil Design", allowMacroAndStencilTabs ? (isZh ? "1:1 图标 · 夜光层" : "1:1 Icons & Glow") : (isZh ? "点击 + 叠加贴膜开启" : "Add Stencil to Unlock"), allowMacroAndStencilTabs]] as const) : []),
+                      [4, isZh ? (isCapPanel ? "4. 硬件与贴膜订购" : "3. 硬件与配件") : (isCapPanel ? "4. Hardware & Order" : "3. Hardware & Order"), allowMacroAndStencilTabs ? (isZh ? "贴膜 · 面板 · 灯具" : "Stencils & Hardware") : (isZh ? "备用遥控 · 配套灯具" : "Replacement & Lights"), true],
                     ] as const
                   ).map(([num, title, sub, enabled]) => {
-                    const effStep = (!allowMacroAndStencilTabs && (studioStep === 2 || studioStep === 3)) ? 1 : studioStep;
+                    const effStep = (!isCapPanel && studioStep === 3) ? 1 : ((!allowMacroAndStencilTabs && (studioStep === 2 || studioStep === 3)) ? 1 : studioStep);
                     const active = effStep === num;
                     return (
                       <button
@@ -8079,32 +8081,6 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const manifest = {
-                                schema: "pod_manifest_v1",
-                                model: shellCode,
-                                dims_mm: physDimsMm,
-                                finish: podFinish,
-                                glow_in_dark: podGlow,
-                                uv_tactile: podTactile,
-                                qty: podQty,
-                                hex_id: currentRemote?.hex_id || "",
-                                generated_at: new Date().toISOString(),
-                              };
-                              const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
-                              const u = URL.createObjectURL(blob);
-                              const a = document.createElement("a");
-                              a.href = u;
-                              a.download = `pod_manifest_${shellCode}_${currentRemote?.hex_id || "stencil"}.json`;
-                              a.click();
-                              URL.revokeObjectURL(u);
-                            }}
-                            className="lg-pill min-h-[34px] px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-cyan-500/50 bg-cyan-500/12 text-cyan-900 dark:text-cyan-100 cursor-pointer"
-                          >
-                            📄 {isZh ? "导出 POD 清单 JSON" : "Print-On-Demand Manifest"}
-                          </button>
                           <a
                             href={`https://go.smartspaces.dev/buy?sku=${encodeURIComponent(shellCode)}&region=AU&store=amazon&fallback=${encodeURIComponent("https://www.amazon.com.au/s?k=MiBoxer+" + shellCode)}`}
                             target="_blank"
@@ -8615,7 +8591,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           const rep = entry.whiteMod || entry.primary;
           const z = Number(rep.zones) || 1;
           const isPanelOrPuck = rep.cat === "panel" || /^(B[0-8]|T[1-4]|K[0-9]|P[1-3]|S[12])/i.test(canonId);
-          const isCap = Boolean(Cat?.isCapacitiveFlatPanel?.(rep) || /^(B[0-8]|T[1-4]|K6)/i.test(canonId));
+          const isCap = Boolean((Cat as any)?.isStencilCapable ? (Cat as any).isStencilCapable(rep) : (Cat?.isCapacitiveFlatPanel?.(rep) || /^(B[0-8]|T[1-4])/i.test(canonId)));
           const supportedCounts = new Set<number>([z >= 8 ? 8 : z]);
           if (/^(B[1-4]|T[1-4])$/i.test(canonId)) {
             supportedCounts.add(2);
@@ -9069,7 +9045,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <span className="font-semibold text-slate-800 dark:text-slate-100">{modalSniffBanner}</span>
                   {Number(activeParent?.nativeZones || 1) > 1 && (
                     <span className="px-2 py-0.5 rounded-full border border-cyan-600/40 bg-white/80 dark:bg-slate-900/80 text-cyan-900 dark:text-cyan-200 font-bold text-[10.5px]">
-                      🔒 {isZh ? `Zone 1–${activeParent?.nativeZones} 硬件通道锁存：共享滑条/色环/M/W/S± 仅作用于当前聚焦分区` : `Zone-Scoped (latches to active Zone X): Shared Bri/CCT/Wheel/M/W/S± apply to active Zone X`}
+                      🔒 {isZh ? `Zone 1–${activeParent?.nativeZones} 硬件通道锁存：共享滑条/色环/M/W/S± 仅作用于当前聚焦分区` : `Active-Zone Latching: Shared Bri/CCT/Wheel/M/W/S± apply to the selected zone (1–${activeParent?.nativeZones})`}
                     </span>
                   )}
                 </div>
@@ -9551,13 +9527,22 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
         const allChecked = surfaceSteps.every((s) => Boolean(validatorChecks[s.id]));
 
+        const vBaseMod = String(vRem.visual_model || "B8").replace(/^CUST_/, "");
+        const vBaseSvg = (typeof window !== "undefined" && (window as any).MiBoxerCatalog?.renderModelSvg)
+          ? (window as any).MiBoxerCatalog.renderModelSvg(vBaseMod, { activeZone: 1, scale: 0.62 })
+          : `<div class="font-mono text-xs py-6">${vBaseMod}</div>`;
+        const vStencilSvg = (typeof window !== "undefined" && (window as any).MiBoxerCatalog?.renderModelSvg)
+          ? (window as any).MiBoxerCatalog.renderModelSvg(vBaseMod, { activeZone: 1, scale: 0.62, facia: vFacia || null, touchZones: vRem.touch_zones || null })
+          : vBaseSvg;
+        const vPeelVal = Number(tilePeelMap[vRem.device_id] ?? 22);
+
         return (
-          <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
-            <div className="w-full max-w-lg rounded-2xl border-2 border-teal-600/60 bg-white dark:bg-slate-900 shadow-2xl p-4 space-y-3 text-xs">
+          <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3" data-stencil-test-modal="1">
+            <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-teal-600/60 bg-white dark:bg-slate-900 shadow-2xl p-4 space-y-3 text-xs">
               <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-sm bg-teal-500/16 text-teal-900 dark:text-teal-100 border border-teal-500/45">
-                    {isZh ? "🛡️ 上线前控制面核验器" : "🛡️ Pre-Flight Surface Validator"}
+                    {isZh ? "✓ 贴膜测试与启用" : "✓ Test & Activate Stencil"}
                   </span>
                   <h3 className="text-sm font-extrabold mt-1">
                     {vRem.name} <span className="font-mono text-xs text-slate-500">({vRem.hex_id} · {vRem.visual_model})</span>
@@ -9566,10 +9551,35 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 <button
                   type="button"
                   onClick={() => setValidatorTargetId(null)}
-                  className="px-2 py-1 rounded-lg border hover:bg-accent font-bold cursor-pointer"
+                  className="min-w-[38px] min-h-[38px] px-2 py-1 rounded-full border hover:bg-accent font-bold cursor-pointer"
                 >
                   ✕
                 </button>
+              </div>
+
+              {/* Live 1:1 Stencil SVG + Interactive X-Ray Peel Slider (D16) */}
+              <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/[0.06] dark:bg-slate-950/60 p-2.5 space-y-2" data-xray-stage="1">
+                <div className="relative w-full h-[176px] flex items-center justify-center overflow-hidden">
+                  <div className="absolute inset-2 flex items-center justify-center [&>svg]:max-h-[156px] [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: vBaseSvg }} />
+                  <div
+                    className="absolute inset-2 flex items-center justify-center [&>svg]:max-h-[156px] [&>svg]:w-auto transition-all duration-75"
+                    style={{ clipPath: `inset(0 0 ${vPeelVal}% 0)` }}
+                    dangerouslySetInnerHTML={{ __html: vStencilSvg }}
+                  />
+                </div>
+                <div className="flex items-center gap-2 px-1">
+                  <span className="text-[11px] font-extrabold text-cyan-900 dark:text-cyan-200 whitespace-nowrap">🩹 {isZh ? "X-Ray 揭膜透视" : "X-Ray Peel"}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={vPeelVal}
+                    data-xray-peel-slider="1"
+                    onChange={(e) => setTilePeelMap((prev) => ({ ...prev, [vRem.device_id]: Number(e.target.value) }))}
+                    className="flex-1 accent-cyan-600 cursor-pointer"
+                  />
+                  <span className="font-mono text-[11px] font-extrabold w-8 text-right">{vPeelVal}%</span>
+                </div>
               </div>
 
               {/* Automated Configuration Audit */}
