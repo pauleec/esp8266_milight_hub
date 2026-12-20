@@ -4648,6 +4648,19 @@
               })()}
 
               ${(() => {
+                const _catFD = window.MiBoxerCatalog;
+                const _fdTier = (_catFD && _catFD.getStencilSupportTier) ? _catFD.getStencilSupportTier(Object.assign({}, baseModel, { facia: draft })) : 'full';
+                if (_fdTier === 'partial') {
+                  const _pz = (_catFD.getPartialStencilZones) ? _catFD.getPartialStencilZones(Object.assign({}, baseModel, { facia: draft })) : { cutouts: [] };
+                  const _curPad = (draft.pads && draft.pads[selectedPadKey]) || {};
+                  if ((_pz.cutouts || []).includes(selectedPadKey) || _curPad.stencilPrintable === false) {
+                    return `<div class="mlrs-box-sub" data-cutout-locked-banner="1" style="margin-bottom:10px;border-left:3px solid #d97706;background:rgba(245,158,11,0.12);padding:9px 11px;font-size:11.5px;font-weight:700;color:#92400e;">✂️ Mechanical Cutout — Locked (Non-Printable Die-Cut Opening). Pick a printable region or collar to edit labels/icons.</div>`;
+                  }
+                  return `<div class="mlrs-box-sub" style="margin-bottom:8px;border-left:3px solid #0284c7;background:rgba(2,132,199,0.08);padding:7px 10px;font-size:11px;font-weight:700;color:#0c4a6e;">🔵 Partial Stencil Mode — Printable region unlocked; mechanical cutouts stay dashed die-cuts.</div>`;
+                }
+                return '';
+              })()}
+              ${(() => {
                 const slotDef = bp.slots.find(sl => sl.key === selectedPadKey);
                 const isPushBtnSlot = Boolean(
                   /^(btn_|center_|zone_|stk_)/i.test(String(selectedPadKey || '')) ||
@@ -10475,7 +10488,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const mod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === vm) || Cat.MODELS.find((m) => m.id === (curRem && curRem.base_model)) || Cat.MODELS[0])) || { id: "FUT089", name: "FUT089", zones: 8 };
       const padBindsCount = curRem ? Object.values((curRem.facia && curRem.facia.pads) || {}).filter((p) => p && p.smartBind).length : 0;
       const totalMapped = cls.rules.length + padBindsCount;
-      const canStencil = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(mod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(mod))));
+      const _tierObj = (curRem && curRem.facia && curRem.facia.stencilSupport) ? Object.assign({}, mod, { facia: curRem.facia }) : mod;
+      const stencilTier = (Cat && Cat.getStencilSupportTier) ? Cat.getStencilSupportTier(_tierObj) : ((Cat && Cat.isStencilCapable && Cat.isStencilCapable(mod)) ? "full" : "none");
+      const canStencil = stencilTier === "full" || stencilTier === "partial";
 
       if (cls.isLockedMaster) { st.readOnly = true; st.activeTab = 1; }
       else if (!canStencil && st.activeTab > 2) { st.activeTab = 2; }
@@ -10898,7 +10913,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   (cls.isLockedMaster
                     ? '<span class="shwb-kbadge role-zone_master" style="font-size:10px">' + esc(tr("\uD83D\uDD12 Master Locked")) + "</span>"
                     : (canStencil
-                      ? '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(tr("\uD83C\uDFA8 Edit Stencil")) + "</button>"
+                      ? '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" data-stencil-tier="' + stencilTier + '" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(stencilTier === "partial" ? (isZhWb ? "🎨 编辑局部贴膜" : "🎨 Edit Partial Stencil") : tr("\uD83C\uDFA8 Edit Stencil")) + "</button>"
                       : "")) +
                   '<button type="button" class="shwb-btn" id="wbStageQrBtn" style="padding:4px 7px!important;font-size:10.5px!important">QR</button>' +
                 "</div></div>" +

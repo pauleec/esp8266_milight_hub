@@ -8,26 +8,26 @@
 (function(root){
   const MODELS = [
     // ================= 1. PANEL REMOTES (White & Black Editions) =================
-    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, transmittingZoneRockers:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, transmittingZoneRockers:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, silentZoneLatchPads:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, silentZoneLatchPads:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, name:'B5 4-Bar Panel',           sub:'4-Zone Brightness + S1..S4', layout:'b5'},
-    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'rgb_cct', zones:3, stencilCapable:true, name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u3'},
-    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut091',  zones:3, stencilCapable:true, name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u2'},
-    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'cct',     zones:3, stencilCapable:true, name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u1'},
-    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
-    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, name:'K4 4-Gang Dimmer',         sub:'4-Quadrant Tactile Panel',   layout:'k4'},
-    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
-    {id:'PUSH3', base:'PUSH3', finish:'white', cat:'panel', proto:'fut020',  zones:1, stencilCapable:false, name:'PUSH3 Rocker Panel',       sub:'1-Gang Push Dimmer Switch',  layout:'push3'},
+    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', name:'B5 4-Bar Panel',           sub:'4-Zone Brightness + S1..S4', layout:'b5'},
+    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'rgb_cct', zones:3, stencilCapable:true, stencilSupport:'full', name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u3'},
+    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut091',  zones:3, stencilCapable:true, stencilSupport:'full', name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u2'},
+    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'cct',     zones:3, stencilCapable:true, stencilSupport:'full', name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u1'},
+    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
+    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', name:'K4 4-Gang Dimmer',         sub:'4-Quadrant Tactile Panel',   layout:'k4'},
+    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, stencilSupport:'full', name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
+    {id:'PUSH3', base:'PUSH3', finish:'white', cat:'panel', proto:'fut020',  zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH3 Rocker Panel',       sub:'1-Gang Push Dimmer Switch',  layout:'push3'},
 
     // ================= 2. 2.4G RGB+CCT REMOTES =================
     {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut100',  zones:100, stencilCapable:false, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
@@ -46,8 +46,8 @@
     {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
     {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
     {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   stencilCapable:false, name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
-    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
-    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
+    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
+    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
     {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, name:'S2W+ 4-Zone Puck',      sub:'4-Zone RGB+CCT Rainbow Puck', layout:'s_puck',  kind:'s2', multi:true},
 
     // ================= 3. CCT & BRIGHTNESS REMOTES =================
@@ -56,8 +56,8 @@
     {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT006 Wheel CCT',        sub:'4-Zone Ridged Wheel Remote',  layout:'fut_classic', kind:'fut006'},
     {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
     {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
-    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
     {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:true},
     {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars',      layout:'c1'},
     {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
@@ -68,11 +68,11 @@
     {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'K0 4-Zone/Scene Knob Panel', sub:'4-Corner Zone/Scene + Center Knob',layout:'k0', zonesMode:false},
     {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3 / K3P Wheel Panel',    sub:'Square Ridged Wheel Dimmer',  layout:'k3', square:true},
     {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3S Round Wheel Puck',    sub:'Round Ridged Wheel Dimmer',   layout:'k3', square:false},
-    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2-B Wall Mini (Black)',  sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2S Mini Puck (White)',   sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K2S-B Mini Puck (Black)', sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
+    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
+    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K2-B Wall Mini (Black)',  sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
+    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, stencilSupport:'none', name:'K2S Mini Puck (White)',   sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
+    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, stencilSupport:'none', name:'K2S-B Mini Puck (Black)', sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
+    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
     {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut091', zones:3, stencilCapable:false, name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
     {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'cct',    zones:3, stencilCapable:false, name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
   ];
@@ -1237,17 +1237,47 @@
     return getStencilFitMode(modelOrId) === 'single_sheet';
   }
 
-  function isStencilCapable(modelOrId) {
-    if (!modelOrId) return false;
+  function getStencilSupportTier(modelOrId) {
+    if (!modelOrId) return 'none';
     const raw = typeof modelOrId === 'string'
       ? (MODELS.find(x => String(x.id).toUpperCase() === modelOrId.toUpperCase()) || MODELS.find(x => String(x.base || '').toUpperCase() === modelOrId.toUpperCase().replace(/-B$/, '')) || { id: modelOrId })
       : modelOrId;
-    if (raw.stencilCapable === false) return false;
+    const faciaTier = raw && raw.facia && raw.facia.stencilSupport;
+    if (faciaTier === 'full' || faciaTier === 'partial' || faciaTier === 'none') return faciaTier;
+    if (raw.stencilSupport === 'full' || raw.stencilSupport === 'partial' || raw.stencilSupport === 'none') return raw.stencilSupport;
+    if (raw.stencilCapable === false) return 'none';
     const base = (raw.isCustom || String(raw.id || '').toUpperCase().startsWith('CUST_'))
       ? (typeof resolveBaseModel === 'function' ? (resolveBaseModel(raw) || raw) : raw)
       : raw;
-    if (base && base.stencilCapable === false) return false;
-    return CAPACITIVE_LAYOUTS.has(String((base && base.layout) || raw.layout || '').toLowerCase());
+    if (base && (base.stencilSupport === 'full' || base.stencilSupport === 'partial' || base.stencilSupport === 'none')) return base.stencilSupport;
+    if (base && base.stencilCapable === false) return 'none';
+    return CAPACITIVE_LAYOUTS.has(String((base && base.layout) || raw.layout || '').toLowerCase()) ? 'full' : 'none';
+  }
+
+  function getPartialStencilZones(modelOrId) {
+    if (!modelOrId) return { cutouts: [], printable: [], regions: [], physicalNote: '' };
+    const raw = typeof modelOrId === 'string'
+      ? (MODELS.find(x => String(x.id).toUpperCase() === modelOrId.toUpperCase()) || { id: modelOrId })
+      : modelOrId;
+    const base = (raw.isCustom || String(raw.id || '').toUpperCase().startsWith('CUST_'))
+      ? (typeof resolveBaseModel === 'function' ? (resolveBaseModel(raw) || raw) : raw)
+      : raw;
+    const bZones = (base && base.partialStencilZones) || {};
+    const rZones = (raw && raw.partialStencilZones) || {};
+    const fZones = (raw && raw.facia && raw.facia.partialStencilZones) || {};
+    const cutouts = Array.from(new Set([...(bZones.cutouts || []), ...(rZones.cutouts || []), ...(fZones.cutouts || [])]));
+    const printable = Array.from(new Set([...(bZones.printable || []), ...(rZones.printable || []), ...(fZones.printable || [])]));
+    const regions = Array.from(new Set([...(bZones.regions || []), ...(rZones.regions || []), ...(fZones.regions || [])]));
+    const slotMasks = Object.assign({}, bZones.slotMasks || {}, rZones.slotMasks || {}, fZones.slotMasks || {});
+    Object.keys(slotMasks).forEach((k) => {
+      if (slotMasks[k] === 'cutout' && !cutouts.includes(k)) cutouts.push(k);
+      if (slotMasks[k] === 'printable' && !printable.includes(k)) printable.push(k);
+    });
+    return { cutouts, printable, regions, slotMasks, physicalNote: fZones.physicalNote || rZones.physicalNote || bZones.physicalNote || '' };
+  }
+
+  function isStencilCapable(modelOrId) {
+    return getStencilSupportTier(modelOrId) !== 'none';
   }
 
   function isCapacitiveFlatPanel(modelOrId) {
@@ -3365,6 +3395,43 @@
       }
     }
 
+    // 3-Tier Partial Stencil Die-Cut Overlay (Wall-Dock Collars & Mechanical Cutouts)
+    const _stTier = getStencilSupportTier(Object.assign({}, m, { facia }));
+    if (_stTier === 'partial') {
+      const _pz = getPartialStencilZones(Object.assign({}, m, { facia }));
+      const _cutSet = new Set(_pz.cutouts || []);
+      let _pSvg = '';
+      if (bp && Array.isArray(bp.slots) && bp.slots.length) {
+        bp.slots.forEach((sl) => {
+          const padCfg = pads[sl.key] || {};
+          const isCut = _cutSet.has(sl.key) || padCfg.stencilPrintable === false || (_pz.slotMasks && _pz.slotMasks[sl.key] === 'cutout');
+          if (isCut) {
+            if (sl.type === 'circle') {
+              _pSvg += `<circle data-stencil-cutout="1" data-pad-key="${sl.key}" cx="${sl.cx}" cy="${sl.cy}" r="${(sl.r + 0.8).toFixed(1)}" fill="rgba(255,255,255,0.01)" stroke="#d97706" stroke-width="1.3" stroke-dasharray="2.4 1.8" pointer-events="none"/>`;
+            } else if (sl.x !== undefined && sl.w !== undefined) {
+              _pSvg += `<rect data-stencil-cutout="1" data-pad-key="${sl.key}" x="${sl.x}" y="${sl.y}" width="${sl.w}" height="${sl.h}" rx="${sl.rx || 4}" fill="rgba(255,255,255,0.01)" stroke="#d97706" stroke-width="1.3" stroke-dasharray="2.4 1.8" pointer-events="none"/>`;
+            }
+          } else if (sl.x !== undefined && sl.w !== undefined) {
+            _pSvg += `<rect data-stencil-printable="1" data-pad-key="${sl.key}" x="${sl.x}" y="${sl.y}" width="${sl.w}" height="${sl.h}" rx="${sl.rx || 4}" fill="rgba(14,165,233,0.10)" stroke="#0284c7" stroke-width="0.9" pointer-events="none"/>`;
+          }
+        });
+      }
+      if (!CAPACITIVE_LAYOUTS.has(String(m.layout || '').toLowerCase())) {
+        // Wall-Dock Outer Bezel Collar partial stencil for K1 / K2 / S1 / S2 rotary pucks
+        const cxC = bp.vw / 2, cyC = bp.vh / 2;
+        const collarSvg = `<svg viewBox="0 0 180 180" width="${Math.round(180 * sc)}" height="${Math.round(180 * sc)}">
+          <rect x="8" y="8" width="164" height="164" rx="18" fill="${darkPreview ? '#0f172a' : '#e0f2fe'}" stroke="#0284c7" stroke-width="2" data-stencil-printable="1"/>
+          <text x="90" y="25" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="8" font-weight="800" fill="${darkPreview ? '#7dd3fc' : '#0c4a6e'}">${escXml(String(facia.panelTitle || (m.id + ' BEZEL COLLAR')).toUpperCase())}</text>
+          <circle cx="${cxC ? 90 : 90}" cy="${cyC ? 92 : 92}" r="48" fill="${darkPreview ? '#061420' : '#ffffff'}" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3" data-stencil-cutout="1"/>
+          <text x="90" y="90" text-anchor="middle" font-family="monospace" font-size="7" font-weight="700" fill="#b45309">DIE-CUT</text>
+          <text x="90" y="99" text-anchor="middle" font-family="monospace" font-size="6" fill="#92400e">OPENING</text>
+          <text x="90" y="159" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="${darkPreview ? '#bae6fd' : '#0369a1'}">Printable Wall-Dock Skirt · ${escXml(m.id)}</text>
+        </svg>`;
+        return collarSvg;
+      }
+      if (_pSvg) body += `<g data-partial-stencil-overlay="1">${_pSvg}</g>`;
+    }
+
     return `<svg viewBox="0 0 ${bp.vw} ${bp.vh}" width="${Math.round(bp.vw * sc)}" height="${Math.round(bp.vh * sc)}">${body}</svg>`;
   }
 
@@ -4391,6 +4458,8 @@
       dualModeLeftSlider,
       latchClass: silentZoneLatchPads ? `${zones}Z Silent Zone-Latch (0 RF on 1..${zones}/All)` : (transmittingZoneRockers ? `${zones}Z Transmitting Rockers (ON/OFF + Latch)` : (singleZoneFixed ? '1Z Fixed Direct' : (isMultiZoneLatching ? `${zones}Z Stateful RF Latch (group_id=X)` : '1Z Direct Hardware'))),
       stencilCapable: isStencilCapable(m),
+      stencilSupport: getStencilSupportTier(m),
+      partialStencilZones: getPartialStencilZones(m),
       sharedControls,
       rfLatchScope: isMultiZoneLatching ? 'Zone-Scoped (latches to active zone)' : 'Single-Zone Direct',
       warnIfZoneAgnostic: (padKey, isPhysicalRf) => {
@@ -4419,6 +4488,8 @@
     resolveSliderTrackAutoColor: mlrsResolveSliderTrackAutoColor,
     buildDynamicFaciaArtwork,
     isStencilCapable,
+    getStencilSupportTier,
+    getPartialStencilZones,
     isCapacitiveFlatPanel,
     isSingleStickOnStencilReady,
     getStencilFitMode,

@@ -4211,6 +4211,18 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                   <button
                     type="button"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer flex items-center justify-between"
+                    onClick={() => {
+                      setHubToolsOpen(false);
+                      window.open("http://192.168.6.196:8595", "_blank", "noopener");
+                    }}
+                  >
+                    <span>🧪 {isZh ? "物理射频实验室" : "Physical RF Lab"}</span>
+                    <span className="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono">:8595</span>
+                  </button>
+
+                  <button
+                    type="button"
                     className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                     onClick={() => {
                       setHubToolsOpen(false);
