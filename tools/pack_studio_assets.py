@@ -174,6 +174,7 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function setActiveSceneState(){return 'inactive';}\n"
                 "  function w26FormatActionSummary(){return '';}\n"
                 "  function executeSmartScene(){return Promise.resolve({ok:false});}\n"
+                "  function renderDeviceCapabilityConfiguratorTile(){return null;}\n"
                 "  function openGuidedSceneComposer(){return null;}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
             )

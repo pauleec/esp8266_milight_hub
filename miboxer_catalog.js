@@ -4175,15 +4175,186 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         });
       }
       if (!CAPACITIVE_LAYOUTS.has(String(m.layout || '').toLowerCase())) {
-        // Wall-Dock Outer Bezel Collar partial stencil for K1 / K2 / S1 / S2 rotary pucks
-        const cxC = bp.vw / 2, cyC = bp.vh / 2;
-        const collarSvg = `<svg viewBox="0 0 180 180" width="${Math.round(180 * sc)}" height="${Math.round(180 * sc)}">
-          <rect x="8" y="8" width="164" height="164" rx="18" fill="${darkPreview ? '#0f172a' : '#e0f2fe'}" stroke="#0284c7" stroke-width="2" data-stencil-printable="1"/>
-          <text x="90" y="25" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="8" font-weight="800" fill="${darkPreview ? '#7dd3fc' : '#0c4a6e'}">${escXml(String(facia.panelTitle || (m.id + ' BEZEL COLLAR')).toUpperCase())}</text>
-          <circle cx="${cxC ? 90 : 90}" cy="${cyC ? 92 : 92}" r="48" fill="${darkPreview ? '#061420' : '#ffffff'}" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3" data-stencil-cutout="1"/>
-          <text x="90" y="90" text-anchor="middle" font-family="monospace" font-size="7" font-weight="700" fill="#b45309">DIE-CUT</text>
-          <text x="90" y="99" text-anchor="middle" font-family="monospace" font-size="6" fill="#92400e">OPENING</text>
-          <text x="90" y="159" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="${darkPreview ? '#bae6fd' : '#0369a1'}">Printable Wall-Dock Skirt · ${escXml(m.id)}</text>
+        // Wave 28: Realistic 3D Rotary Dial Composite Renderer (Day hardware composite + Night glow + Die-Cut Peel)
+        const isPlate = !(m.layout === 'k2' && !m.plate) && !(m.layout === 'k3' && !m.square);
+        const isZoneK0 = Boolean(m.zonesMode);
+        const rKit = ['both', 'skirt_only', 'cap_only'].includes(String(facia.rotaryKit || '')) ? String(facia.rotaryKit) : 'both';
+        const rMode = ['dimmer', 'compass', 'clutch'].includes(String(facia.rotaryMode || '')) ? String(facia.rotaryMode) : 'dimmer';
+        const peelPctVal = Number(o.peelPct || 0);
+        const showDieCut = Boolean(o.stencilMode || peelPctVal > 15);
+        const skirtPrinted = (rKit === 'both' || rKit === 'skirt_only');
+        const capPrinted = (rKit === 'both' || rKit === 'cap_only');
+        const thPresetId = String((facia.bgImage && facia.bgImage.presetId) || '');
+        const dynTh = STENCIL_DYNAMIC_THEMES.find(t => t.id === thPresetId) || null;
+        const isDarkBody = darkPreview || m.finish === 'black' || /black|charcoal|matte/i.test(String(facia.theme || ''));
+        const plateFill = darkPreview
+          ? '#07111d'
+          : (skirtPrinted && dynTh ? dynTh.bg : (isDarkBody ? '#181c24' : '#e8edf3'));
+        const plateEdge = darkPreview
+          ? (isBdrLum ? LUM_INK : '#1e293b')
+          : (skirtPrinted && dynTh ? dynTh.accent : (isDarkBody ? '#334155' : '#cbd5e1'));
+        const skirtInk = darkPreview
+          ? (isHdrLum ? LUM_CORE : '#94a3b8')
+          : (skirtPrinted && dynTh ? dynTh.ink : (isDarkBody ? '#e2e8f0' : '#0f172a'));
+        const skirtSub = darkPreview
+          ? (isHdrLum ? LUM_INK : DIM_NIGHT_INK)
+          : (skirtPrinted && dynTh ? dynTh.accent : (isDarkBody ? '#94a3b8' : '#475569'));
+        const glowAttrR = (darkPreview && (isBdrLum || isSlotLum(pads.rot_knob_cap))) ? ` filter="url(#glow_${u})"` : '';
+        const rotTitle = String(facia.panelTitle || (m.id + ' ROTARY DIAL')).toUpperCase();
+        const cxR = 100, cyR = 100;
+        const uidR = `rot_${u}`;
+        const defsR = `<defs>
+          <radialGradient id="${uidR}_puck" cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="${isDarkBody ? '#3b4252' : '#f8fafc'}"/>
+            <stop offset="58%" stop-color="${isDarkBody ? '#1f2430' : '#dce3ec'}"/>
+            <stop offset="100%" stop-color="${isDarkBody ? '#0f131a' : '#9aa7b8'}"/>
+          </radialGradient>
+          <radialGradient id="${uidR}_cap" cx="42%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="${darkPreview ? '#0f2537' : (capPrinted && dynTh ? dynTh.accent2 : (isDarkBody ? '#2a3140' : '#ffffff'))}"/>
+            <stop offset="100%" stop-color="${darkPreview ? '#07111d' : (capPrinted && dynTh ? dynTh.bg : (isDarkBody ? '#161b24' : '#e2e8f0'))}"/>
+          </radialGradient>
+          <linearGradient id="${uidR}_cct" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#f59e0b"/>
+            <stop offset="52%" stop-color="#fef3c7"/>
+            <stop offset="100%" stop-color="#38bdf8"/>
+          </linearGradient>
+          <clipPath id="${uidR}_clip">
+            ${isPlate ? `<rect x="10" y="10" width="180" height="180" rx="18"/>` : `<circle cx="${cxR}" cy="${cyR}" r="88"/>`}
+          </clipPath>
+        </defs>`;
+
+        // Optional subtle dynamic theme motif on the printable skirt
+        let motifSvg = '';
+        if (skirtPrinted && dynTh && !o.stencilMode) {
+          const mOp = darkPreview ? '0.26' : '0.42';
+          if (thPresetId === 'sunflower_garden') {
+            let petals = '';
+            for (let pi = 0; pi < 16; pi++) {
+              const pa = (pi * 22.5) * Math.PI / 180;
+              const px = cxR + Math.cos(pa) * 63;
+              const py = cyR + Math.sin(pa) * 63;
+              petals += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="6.5" ry="15" transform="rotate(${pi * 22.5 + 90} ${px.toFixed(1)} ${py.toFixed(1)})" fill="${dynTh.accent}" opacity="${mOp}"/>`;
+            }
+            motifSvg = `<g pointer-events="none" data-rotary-motif="sunflower_garden">${petals}<circle cx="${cxR}" cy="${cyR}" r="79" fill="none" stroke="${dynTh.accent2}" stroke-width="1.2" stroke-dasharray="3 3" opacity="${mOp}"/></g>`;
+          } else if (thPresetId === 'industrial_cogs') {
+            let teeth = '';
+            for (let ti = 0; ti < 24; ti++) {
+              const ta = (ti * 15) * Math.PI / 180;
+              const x1 = cxR + Math.cos(ta) * 58, y1 = cyR + Math.sin(ta) * 58;
+              const x2 = cxR + Math.cos(ta) * 72, y2 = cyR + Math.sin(ta) * 72;
+              teeth += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${dynTh.accent}" stroke-width="3.2" stroke-linecap="butt" opacity="${mOp}"/>`;
+            }
+            motifSvg = `<g pointer-events="none" data-rotary-motif="industrial_cogs">${teeth}<circle cx="${cxR}" cy="${cyR}" r="74" fill="none" stroke="${dynTh.accent2}" stroke-width="1.3" opacity="${mOp}"/></g>`;
+          } else {
+            let dots = '';
+            for (let di = 0; di < 12; di++) {
+              const da = (di * 30) * Math.PI / 180;
+              dots += `<circle cx="${(cxR + Math.cos(da) * 68).toFixed(1)}" cy="${(cyR + Math.sin(da) * 68).toFixed(1)}" r="${di % 3 === 0 ? 4.2 : 2.1}" fill="${di % 2 === 0 ? dynTh.accent : dynTh.accent2}" opacity="${mOp}"/>`;
+            }
+            motifSvg = `<g pointer-events="none" data-rotary-motif="${escXml(thPresetId)}"><circle cx="${cxR}" cy="${cyR}" r="68" fill="none" stroke="${dynTh.accent}" stroke-width="1.1" stroke-dasharray="4 4" opacity="${mOp}"/>${dots}</g>`;
+          }
+        }
+
+        // Mode-aware outer skirt scale ticks
+        let scaleSvg = '';
+        if (rMode === 'dimmer') {
+          let ticks = '';
+          for (let i = 0; i <= 16; i++) {
+            const ang = (135 + (i / 16) * 270) * Math.PI / 180;
+            const r0 = 51.5, r1 = i % 4 === 0 ? 60.5 : 56.5;
+            ticks += `<line x1="${(cxR + Math.cos(ang) * r0).toFixed(1)}" y1="${(cyR + Math.sin(ang) * r0).toFixed(1)}" x2="${(cxR + Math.cos(ang) * r1).toFixed(1)}" y2="${(cyR + Math.sin(ang) * r1).toFixed(1)}" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="${i % 4 === 0 ? 1.8 : 1.0}" stroke-linecap="round" opacity="${i % 4 === 0 ? 0.95 : 0.68}"/>`;
+          }
+          scaleSvg = `<g pointer-events="none" data-rotary-scale="dimmer"${glowAttrR}>${ticks}<text x="58" y="149" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.2" font-weight="800" fill="${skirtSub}">MIN</text><text x="142" y="149" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.2" font-weight="800" fill="${skirtInk}">MAX</text></g>`;
+        } else if (rMode === 'compass') {
+          scaleSvg = `<g pointer-events="none" data-rotary-scale="compass"${glowAttrR}>
+            <line x1="20" y1="100" x2="180" y2="100" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1" stroke-dasharray="3 3" opacity="0.52"/>
+            <line x1="100" y1="20" x2="100" y2="180" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1" stroke-dasharray="3 3" opacity="0.52"/>
+            <circle cx="${cxR}" cy="${cyR}" r="55" fill="none" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1.2" opacity="0.72"/>
+          </g>`;
+        } else {
+          // 'clutch': Dual-channel outer Dimmer arc + inner Kelvin/CCT gradient arc
+          scaleSvg = `<g pointer-events="none" data-rotary-scale="clutch"${glowAttrR}>
+            <path d="M 59.7 139.3 A 56 56 0 1 1 140.3 139.3" fill="none" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="2.1" stroke-linecap="round" opacity="0.78"/>
+            <path d="M 63.9 135.1 A 50.5 50.5 0 1 1 136.1 135.1" fill="none" stroke="url(#${uidR}_cct)" stroke-width="3.0" stroke-linecap="round" opacity="0.92"/>
+            <text x="100" y="38.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.3" font-weight="800" letter-spacing="0.4" fill="${skirtSub}">TURN: DIM · HOLD+TURN: CCT</text>
+          </g>`;
+        }
+
+        // Corner quadrant labels for K0 / K0S (1*..4* Scenes or Zone 1..4)
+        let cornerSvg = '';
+        if (m.layout === 'k0' && skirtPrinted) {
+          const qDefs = isZoneK0
+            ? [
+                { key: 'zone_1', lbl: '1 ZONE', tx: 42, ty: 39, act: 'zone', attr: 'data-zone="1"' },
+                { key: 'zone_2', lbl: '2 ZONE', tx: 158, ty: 39, act: 'zone', attr: 'data-zone="2"' },
+                { key: 'zone_3', lbl: '3 ZONE', tx: 42, ty: 168, act: 'zone', attr: 'data-zone="3"' },
+                { key: 'zone_4', lbl: '4 ZONE', tx: 158, ty: 168, act: 'zone', attr: 'data-zone="4"' }
+              ]
+            : [
+                { key: 'scene_1', lbl: '1*', tx: 40, ty: 39, act: 'scene', attr: 'data-scene="1"' },
+                { key: 'scene_2', lbl: '2*', tx: 160, ty: 39, act: 'scene', attr: 'data-scene="2"' },
+                { key: 'scene_3', lbl: '3*', tx: 40, ty: 168, act: 'scene', attr: 'data-scene="3"' },
+                { key: 'scene_4', lbl: '4*', tx: 160, ty: 168, act: 'scene', attr: 'data-scene="4"' }
+              ];
+          cornerSvg = qDefs.map((q) => {
+            const pCfg = pads[q.key] || {};
+            const qTxt = String(pCfg.label || q.lbl).slice(0, 10);
+            const qSel = selKey === q.key;
+            return `<g class="mbx-hit" data-pad-key="${q.key}" data-act="${q.act}" ${q.attr} style="cursor:pointer">
+              <rect x="${q.tx - 24}" y="${q.ty - 10}" width="48" height="16" rx="6" fill="${darkPreview ? 'rgba(7,17,29,0.72)' : (isDarkBody ? 'rgba(15,23,42,0.56)' : 'rgba(255,255,255,0.72)')}" stroke="${qSel ? col.accent : (darkPreview ? LUM_INK : skirtSub)}" stroke-width="${qSel ? 1.8 : 0.8}"${glowAttrR}/>
+              <text x="${q.tx}" y="${q.ty + 1.2}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.8" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(qTxt)}</text>
+            </g>`;
+          }).join('');
+        }
+
+        // Physical 3D knurled rotary knob puck OR die-cut hole during X-Ray peel/export
+        let centerSvg = '';
+        if (showDieCut) {
+          centerSvg = `<circle cx="${cxR}" cy="${cyR}" r="45" fill="${darkPreview ? '#061420' : '#ffffff'}" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3" data-stencil-cutout="1"/>
+            <text x="${cxR}" y="${cyR - 2}" text-anchor="middle" font-family="monospace" font-size="7.2" font-weight="800" fill="#b45309">DIE-CUT</text>
+            <text x="${cxR}" y="${cyR + 8}" text-anchor="middle" font-family="monospace" font-size="6.2" font-weight="700" fill="#92400e">OPENING</text>`;
+        } else {
+          let knurl = '';
+          for (let ki = 0; ki < 36; ki++) {
+            const ka = (ki * 10) * Math.PI / 180;
+            knurl += `<line x1="${(cxR + Math.cos(ka) * 41.2).toFixed(1)}" y1="${(cyR + Math.sin(ka) * 41.2).toFixed(1)}" x2="${(cxR + Math.cos(ka) * 44.5).toFixed(1)}" y2="${(cyR + Math.sin(ka) * 44.5).toFixed(1)}" stroke="${isDarkBody ? '#475569' : '#64748b'}" stroke-width="1.3" opacity="0.65"/>`;
+          }
+          const capCfg = pads.rot_knob_cap || {};
+          const capLabel = String(capCfg.label || (isZoneK0 ? 'DIM / CCT' : '⏻')).slice(0, 10);
+          const capSub = String(capCfg.sublabel || (rMode === 'clutch' ? 'HOLD→CCT' : 'PUSH · TURN')).slice(0, 12);
+          const capSel = selKey === 'rot_knob_cap';
+          centerSvg = `<g data-rotary-knob-puck="1" class="mbx-hit" data-pad-key="rot_knob_cap" data-act="on" style="cursor:pointer">
+            <circle cx="${cxR + 1.5}" cy="${cyR + 3.2}" r="45.5" fill="rgba(0,0,0,0.28)" pointer-events="none"/>
+            <circle cx="${cxR}" cy="${cyR}" r="45" fill="url(#${uidR}_puck)" stroke="${darkPreview ? (isSlotLum(capCfg) ? LUM_INK : '#334155') : (capSel ? col.accent : '#0f172a')}" stroke-width="${capSel ? 2.2 : 1.6}"/>
+            ${knurl}
+            <circle cx="${cxR}" cy="${cyR}" r="38" fill="${capPrinted ? `url(#${uidR}_cap)` : (isDarkBody ? '#1c212b' : '#cbd5e1')}" stroke="${capPrinted && dynTh ? dynTh.accent : (darkPreview ? LUM_INK : (isDarkBody ? '#475569' : '#94a3b8'))}" stroke-width="${capPrinted ? 1.2 : 0.8}" stroke-dasharray="${capPrinted ? 'none' : '2 2'}"${glowAttrR}/>
+            <g data-rotary-pointer="1">
+              <circle cx="${cxR}" cy="${cyR - 30.5}" r="3.1" fill="${darkPreview ? LUM_CORE : '#38bdf8'}" stroke="#0c4a6e" stroke-width="0.8"/>
+              <line x1="${cxR}" y1="${cyR - 25.5}" x2="${cxR}" y2="${cyR - 17}" stroke="${darkPreview ? LUM_INK : '#38bdf8'}" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            ${capPrinted
+              ? `<text x="${cxR}" y="${cyR + 2}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${capLabel.length > 5 ? 8.2 : 12}" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(capLabel)}</text>
+                 <text x="${cxR}" y="${cyR + 14}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.3" font-weight="800" letter-spacing="0.4" fill="${darkPreview ? LUM_INK : skirtSub}" pointer-events="none">${escXml(capSub)}</text>`
+              : `<text x="${cxR}" y="${cyR + 5}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${isDarkBody ? '#94a3b8' : '#475569'}" pointer-events="none">⏻</text>`}
+          </g>`;
+        }
+
+        const collarSvg = `<svg viewBox="0 0 200 200" width="${Math.round(200 * sc)}" height="${Math.round(200 * sc)}" data-rotary-composite="1" data-rotary-kit="${rKit}" data-rotary-mode="${rMode}">
+          ${defsR}
+          <g clip-path="url(#${uidR}_clip)">
+            ${isPlate
+              ? `<rect x="10" y="10" width="180" height="180" rx="18" fill="${plateFill}" stroke="${plateEdge}" stroke-width="2.2" data-stencil-printable="1"${glowAttrR}/>`
+              : `<circle cx="${cxR}" cy="${cyR}" r="88" fill="${plateFill}" stroke="${plateEdge}" stroke-width="2.2" data-stencil-printable="1"${glowAttrR}/>`}
+            ${motifSvg}
+            ${scaleSvg}
+          </g>
+          ${isPlate
+            ? `<rect x="10" y="10" width="180" height="180" rx="18" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`
+            : `<circle cx="${cxR}" cy="${cyR}" r="88" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`}
+          <text x="${cxR}" y="24" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.4" font-weight="800" letter-spacing="0.55" fill="${skirtInk}" pointer-events="none"${glowAttrR}>${escXml(rotTitle)}</text>
+          ${cornerSvg}
+          ${centerSvg}
+          <text x="${cxR}" y="182" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.6" font-weight="700" fill="${skirtSub}" pointer-events="none">${escXml(m.id)} · ${rKit === 'cap_only' ? 'Cap Decal' : (rKit === 'skirt_only' ? 'Skirt Only' : 'Skirt + Cap')} · ${rMode.toUpperCase()}</text>
         </svg>`;
         return collarSvg;
       }
