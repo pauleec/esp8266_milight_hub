@@ -1365,42 +1365,66 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         </g>`;
       const faceButtons = isK6
         ? [
-            btn('btn_power', 'on', 'Power (⏻)', 'Short: ON/OFF · 6× after power-on: Link · Hold(OFF): Night Light', 100, 100, pwrIcon, 16),
-            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 72, 51, sunIcon, 13.5),
-            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 128, 51, cctIcon, 13.5),
-            btn('rgb_mode_rotate', 'hue', 'RGB Hue Mode (🎨)', 'Short press, then rotate ring for RGB Hue (0–359°)', 44, 100, paletteIcon, 13.5),
-            btn('sat_mode_rotate', 'saturation', 'Saturation Mode (◐)', 'Short press, then rotate ring for Saturation (0.00–1.00)', 156, 100, satIcon, 13.5),
-            btn('dynamic_mode', 'mode', 'Dynamic Mode (M)', 'Short press to cycle 9 dynamic modes', 72, 149, modeIcon, 13.5),
-            btn('scene_1', 'scene', 'Scene 1 (1␣)', 'Short press: Recall Scene 1 · Long press 3s: Save Scene 1', 128, 149, uBracketBtn('1'), 13.5, 'data-scene="1"')
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: ON/OFF · 6× after power-on: Link · Hold(OFF): Night Light', 100, 152, pwrIcon, 12.2),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 66, 54, sunIcon, 11.2),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 134, 54, cctIcon, 11.2),
+            btn('rgb_mode_rotate', 'hue', 'RGB Hue Mode (🎨)', 'Short press, then rotate ring for RGB Hue (0–359°)', 46, 100, paletteIcon, 11.5),
+            btn('sat_mode_rotate', 'saturation', 'Saturation Mode (◐)', 'Short press, then rotate ring for Saturation (0.00–1.00)', 154, 100, satIcon, 11.5),
+            btn('dynamic_mode', 'mode', 'Dynamic Mode (M)', 'Short press to cycle 9 dynamic modes', 66, 145, modeIcon, 11.2),
+            btn('scene_1', 'scene', 'Scene 1 (1␣)', 'Short press: Recall Scene 1 · Long press 3s: Save Scene 1', 134, 145, uBracketBtn('1'), 11.2, 'data-scene="1"')
           ].join('')
         : [
-            btn('btn_power', 'on', 'Power (⏻)', 'Short: All ON/OFF · 6× after power-on: Link', 100, 100, pwrIcon, 16),
-            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 72, 51, sunIcon, 13.5),
-            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 128, 51, cctIcon, 13.5),
-            btn('zone_1', 'zone', 'Scene 1 / Zone 1 (1␣)', 'SCE: Recall/3s Save Scene 1 · ZON: Zone 1 ON/OFF (1+4 3s = SCE, 2+3 3s = ZON)', 44, 100, uBracketBtn('1'), 13.5, 'data-zone="1"'),
-            btn('zone_4', 'zone', 'Scene 4 / Zone 4 (4␣)', 'SCE: Recall/3s Save Scene 4 · ZON: Zone 4 ON/OFF', 156, 100, uBracketBtn('4'), 13.5, 'data-zone="4"'),
-            btn('zone_2', 'zone', 'Scene 2 / Zone 2 (2␣)', 'SCE: Recall/3s Save Scene 2 · ZON: Zone 2 ON/OFF', 72, 149, uBracketBtn('2'), 13.5, 'data-zone="2"'),
-            btn('zone_3', 'zone', 'Scene 3 / Zone 3 (3␣)', 'SCE: Recall/3s Save Scene 3 · ZON: Zone 3 ON/OFF', 128, 149, uBracketBtn('3'), 13.5, 'data-zone="3"')
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: All ON/OFF · 6× after power-on: Link', 100, 152, pwrIcon, 12.2),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 66, 54, sunIcon, 11.2),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 134, 54, cctIcon, 11.2),
+            btn('zone_1', 'zone', 'Scene 1 / Zone 1 (1␣)', 'SCE: Recall/3s Save Scene 1 · ZON: Zone 1 ON/OFF (1+4 3s = SCE, 2+3 3s = ZON)', 46, 100, uBracketBtn('1'), 11.5, 'data-zone="1"'),
+            btn('zone_4', 'zone', 'Scene 4 / Zone 4 (4␣)', 'SCE: Recall/3s Save Scene 4 · ZON: Zone 4 ON/OFF', 154, 100, uBracketBtn('4'), 11.5, 'data-zone="4"'),
+            btn('zone_2', 'zone', 'Scene 2 / Zone 2 (2␣)', 'SCE: Recall/3s Save Scene 2 · ZON: Zone 2 ON/OFF', 66, 145, uBracketBtn('2'), 11.2, 'data-zone="2"'),
+            btn('zone_3', 'zone', 'Scene 3 / Zone 3 (3␣)', 'SCE: Recall/3s Save Scene 3 · ZON: Zone 3 ON/OFF', 134, 145, uBracketBtn('3'), 11.2, 'data-zone="3"')
           ].join('');
-      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
+      const kModes = isK6 ? ['BRI', 'CCT', 'RGB', 'SAT'] : ['BRI', 'CCT'];
+      const kModeHtml = kModes.map((mk, idx) => {
+        const mx = isK6 ? (80.5 + idx * 13) : (89 + idx * 22);
+        const isDef = (isK6 && mk === 'RGB') || (!isK6 && mk === 'BRI');
+        return `<text data-k6-mode="${mk}" x="${mx}" y="119" text-anchor="middle" fill="${isDef ? '#38bdf8' : '#475569'}" font-family="ui-monospace,Consolas,monospace" font-size="4.9" font-weight="800">${mk}</text>`;
+      }).join('');
+      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k6-dial="${isK6 ? 'k6' : 'k5'}">
         <defs>
           <radialGradient id="dial_${uRing}" cx="45%" cy="38%" r="65%">
             <stop offset="0%" stop-color="#272c35"/>
             <stop offset="65%" stop-color="#171a20"/>
             <stop offset="100%" stop-color="#0f1115"/>
           </radialGradient>
+          <radialGradient id="kscr_${uRing}" cx="42%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#111827"/>
+            <stop offset="100%" stop-color="#030712"/>
+          </radialGradient>
         </defs>
         <circle cx="100" cy="100" r="95" fill="#181b21" stroke="#3f4756" stroke-width="2"/>
-        ${knurl}
-        <circle class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Aluminum Rotary Ring" cx="100" cy="100" r="89.5" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="10" style="cursor:grab"><title>Outer Rotating Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / RGB Hue / Sat' : ''})</title></circle>
-        <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#2d3440" stroke-width="1.2" pointer-events="none"/>
-        ${k6ArcSvg}
-        ${!isK6 ? `<circle cx="100" cy="100" r="78.5" fill="none" stroke="#2d3440" stroke-width="1" stroke-dasharray="2 3" opacity="0.55" pointer-events="none"/>` : ''}
-        <g data-led-screen="1" pointer-events="none">
-          <rect x="78" y="63" width="44" height="16" rx="3.5" fill="#090b0f" stroke="#2c3340" stroke-width="0.9"/>
-          <text x="100" y="75" text-anchor="middle" fill="#fb923c" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="11.5" font-weight="800" letter-spacing="0.8">${isK6 ? '359' : '100%'}</text>
+        <g data-k6-outer-ring="1" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Aluminum Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
+          <title>Outer Rotating Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / RGB Hue / Sat' : ''})</title>
+          <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="10"/>
+          ${knurl}
+          <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#2d3440" stroke-width="1.2" pointer-events="none"/>
+          ${k6ArcSvg}
+          ${!isK6 ? `<circle cx="100" cy="100" r="78.5" fill="none" stroke="#334155" stroke-width="1" stroke-dasharray="2 3" opacity="0.55" pointer-events="none"/>` : ''}
+          <circle data-rotary-pointer="1" cx="100" cy="17" r="2.6" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/>
         </g>
-        <text x="100" y="131" text-anchor="middle" fill="#cbd5e1" font-size="7.2" font-weight="800" letter-spacing="0.6" pointer-events="none">MiBOXER</text>
+        <circle cx="100" cy="100" r="65" fill="url(#dial_${uRing})" stroke="#262c38" stroke-width="1" pointer-events="none"/>
+        <g data-k6-digital-screen="1" pointer-events="none">
+          <circle data-k6-halo="1" cx="100" cy="100" r="34.5" fill="none" stroke="${isK6 ? '#38bdf8' : '#fb923c'}" stroke-width="2.4" opacity="0.88"/>
+          <circle cx="100" cy="100" r="32.5" fill="url(#kscr_${uRing})" stroke="#1f2937" stroke-width="1"/>
+          <g data-k6-zones="1">
+            <text data-k6-z="1" x="85" y="84" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z1</text>
+            <text data-k6-z="2" x="95" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z2</text>
+            <text data-k6-z="3" x="105" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z3</text>
+            <text data-k6-z="4" x="115" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z4</text>
+          </g>
+          <g data-led-screen="1">
+            <text data-k6-digits="1" x="100" y="106" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="16" font-weight="800" letter-spacing="0.4" style="font-variant-numeric:tabular-nums;">${isK6 ? '359' : '100%'}</text>
+          </g>
+          <g data-k6-modes="1">${kModeHtml}</g>
+        </g>
         ${faceButtons}
       </svg>`;
     }
@@ -4255,56 +4279,54 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           }
         }
 
-        // Mode-aware outer skirt scale ticks
-        let scaleSvg = '';
+        // Wave 30: Concentric Dual-Track Dial Graphics (Outer ○↻ No-Push Turn + Inner ⬇↻ Push & Turn)
+        let ticksOuter = '';
+        for (let i = 0; i <= 16; i++) {
+          const ang = (135 + (i / 16) * 270) * Math.PI / 180;
+          const r0 = 56.5, r1 = i % 4 === 0 ? 64.5 : 61.0;
+          ticksOuter += `<line x1="${(cxR + Math.cos(ang) * r0).toFixed(1)}" y1="${(cyR + Math.sin(ang) * r0).toFixed(1)}" x2="${(cxR + Math.cos(ang) * r1).toFixed(1)}" y2="${(cyR + Math.sin(ang) * r1).toFixed(1)}" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="${i % 4 === 0 ? 1.8 : 1.0}" stroke-linecap="round" opacity="${i % 4 === 0 ? 0.95 : 0.68}"/>`;
+        }
+        const dualArcSvg = `<g pointer-events="none" data-rotary-dual-tracks="1"${glowAttrR}>
+          <g data-rotary-track="free">
+            <path d="M 59.0 141.0 A 58 58 0 1 1 141.0 141.0" fill="none" stroke="${darkPreview ? LUM_INK : (rMode === 'compass' ? '#38bdf8' : skirtSub)}" stroke-width="1.6" opacity="0.72"/>
+            ${ticksOuter}
+          </g>
+          <g data-rotary-track="pushed">
+            <path d="M 64.6 135.4 A 50 50 0 1 1 135.4 135.4" fill="none" stroke="url(#${uidR}_cct)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="7 4" opacity="0.94"/>
+          </g>
+          <text x="100" y="31.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.6" font-weight="800" fill="${skirtInk}">FREE TURN · PUSH &amp; TURN</text>
+        </g>`;
+        let scaleSvg = dualArcSvg;
         if (rMode === 'dimmer') {
-          let ticks = '';
-          for (let i = 0; i <= 16; i++) {
-            const ang = (135 + (i / 16) * 270) * Math.PI / 180;
-            const r0 = 51.5, r1 = i % 4 === 0 ? 60.5 : 56.5;
-            ticks += `<line x1="${(cxR + Math.cos(ang) * r0).toFixed(1)}" y1="${(cyR + Math.sin(ang) * r0).toFixed(1)}" x2="${(cxR + Math.cos(ang) * r1).toFixed(1)}" y2="${(cyR + Math.sin(ang) * r1).toFixed(1)}" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="${i % 4 === 0 ? 1.8 : 1.0}" stroke-linecap="round" opacity="${i % 4 === 0 ? 0.95 : 0.68}"/>`;
-          }
-          scaleSvg = `<g pointer-events="none" data-rotary-scale="dimmer"${glowAttrR}>${ticks}<text x="58" y="149" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.2" font-weight="800" fill="${skirtSub}">MIN</text><text x="142" y="149" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.2" font-weight="800" fill="${skirtInk}">MAX</text></g>`;
+          scaleSvg += `<g pointer-events="none" data-rotary-scale="dimmer"${glowAttrR}><text x="58" y="153" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.8" font-weight="800" fill="${skirtSub}">MIN</text><text x="142" y="153" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.8" font-weight="800" fill="${skirtInk}">MAX</text></g>`;
         } else if (rMode === 'compass') {
-          scaleSvg = `<g pointer-events="none" data-rotary-scale="compass"${glowAttrR}>
-            <line x1="20" y1="100" x2="180" y2="100" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1" stroke-dasharray="3 3" opacity="0.52"/>
-            <line x1="100" y1="20" x2="100" y2="180" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1" stroke-dasharray="3 3" opacity="0.52"/>
-            <circle cx="${cxR}" cy="${cyR}" r="55" fill="none" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="1.2" opacity="0.72"/>
+          scaleSvg += `<g pointer-events="none" data-rotary-scale="compass"${glowAttrR}>
+            <line x1="20" y1="100" x2="180" y2="100" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="0.9" stroke-dasharray="3 3" opacity="0.38"/>
+            <line x1="100" y1="20" x2="100" y2="180" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="0.9" stroke-dasharray="3 3" opacity="0.38"/>
           </g>`;
         } else {
-          // 'clutch': Dual-channel outer Dimmer arc + inner Kelvin/CCT gradient arc
-          scaleSvg = `<g pointer-events="none" data-rotary-scale="clutch"${glowAttrR}>
-            <path d="M 59.7 139.3 A 56 56 0 1 1 140.3 139.3" fill="none" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="2.1" stroke-linecap="round" opacity="0.78"/>
-            <path d="M 63.9 135.1 A 50.5 50.5 0 1 1 136.1 135.1" fill="none" stroke="url(#${uidR}_cct)" stroke-width="3.0" stroke-linecap="round" opacity="0.92"/>
-            <text x="100" y="38.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.3" font-weight="800" letter-spacing="0.4" fill="${skirtSub}">TURN: DIM · HOLD+TURN: CCT</text>
-          </g>`;
+          scaleSvg += `<g pointer-events="none" data-rotary-scale="clutch"${glowAttrR}></g>`;
         }
 
-        // Corner quadrant labels for K0 / K0S (1*..4* Scenes or Zone 1..4)
+        // Wave 30: Non-button Compass Gesture Callouts (NO fake corner button boxes, NO mid-word truncation!)
         let cornerSvg = '';
-        if (m.layout === 'k0' && skirtPrinted) {
-          const qDefs = isZoneK0
-            ? [
-                { key: 'zone_1', lbl: '1 ZONE', tx: 42, ty: 39, act: 'zone', attr: 'data-zone="1"' },
-                { key: 'zone_2', lbl: '2 ZONE', tx: 158, ty: 39, act: 'zone', attr: 'data-zone="2"' },
-                { key: 'zone_3', lbl: '3 ZONE', tx: 42, ty: 168, act: 'zone', attr: 'data-zone="3"' },
-                { key: 'zone_4', lbl: '4 ZONE', tx: 158, ty: 168, act: 'zone', attr: 'data-zone="4"' }
-              ]
-            : [
-                { key: 'scene_1', lbl: '1*', tx: 40, ty: 39, act: 'scene', attr: 'data-scene="1"' },
-                { key: 'scene_2', lbl: '2*', tx: 160, ty: 39, act: 'scene', attr: 'data-scene="2"' },
-                { key: 'scene_3', lbl: '3*', tx: 40, ty: 168, act: 'scene', attr: 'data-scene="3"' },
-                { key: 'scene_4', lbl: '4*', tx: 160, ty: 168, act: 'scene', attr: 'data-scene="4"' }
-              ];
-          cornerSvg = qDefs.map((q) => {
-            const pCfg = pads[q.key] || {};
-            const qTxt = String(pCfg.label || q.lbl).slice(0, 10);
-            const qSel = selKey === q.key;
-            return `<g class="mbx-hit" data-pad-key="${q.key}" data-act="${q.act}" ${q.attr} style="cursor:pointer">
-              <rect x="${q.tx - 24}" y="${q.ty - 10}" width="48" height="16" rx="6" fill="${darkPreview ? 'rgba(7,17,29,0.72)' : (isDarkBody ? 'rgba(15,23,42,0.56)' : 'rgba(255,255,255,0.72)')}" stroke="${qSel ? col.accent : (darkPreview ? LUM_INK : skirtSub)}" stroke-width="${qSel ? 1.8 : 0.8}"${glowAttrR}/>
-              <text x="${q.tx}" y="${q.ty + 1.2}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.8" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(qTxt)}</text>
-            </g>`;
-          }).join('');
+        if (skirtPrinted) {
+          const gFree = mlrsSmartShortLabel((pads.rotary_turn_free && pads.rotary_turn_free.label) || (pads.rot_turn && pads.rot_turn.label) || 'Dim', 10);
+          const gPush = mlrsSmartShortLabel((pads.rotary_turn_pushed && pads.rotary_turn_pushed.label) || 'CCT', 10);
+          const g1x = mlrsSmartShortLabel((pads.rotary_push_1x && pads.rotary_push_1x.label) || (pads.rot_push_1x && pads.rot_push_1x.label) || 'Toggle', 10);
+          const g2x = mlrsSmartShortLabel((pads.rotary_push_2x && pads.rotary_push_2x.label) || (pads.rot_push_2x && pads.rot_push_2x.label) || 'Scene', 10);
+          const gHold = mlrsSmartShortLabel((pads.rotary_hold && pads.rotary_hold.label) || (pads.rot_hold && pads.rot_hold.label) || 'Night', 10);
+          const callouts = [
+            { badge: '○↻', txt: gFree, x: 15, y: 43, lx1: 42, ly1: 47, lx2: 58, ly2: 61, anchor: 'start' },
+            { badge: '⬇↻', txt: gPush, x: 185, y: 43, lx1: 158, ly1: 47, lx2: 138, ly2: 64, anchor: 'end' },
+            { badge: '1×', txt: g1x, x: 18, y: 170, lx1: 42, ly1: 164, lx2: 66, ly2: 138, anchor: 'start' },
+            { badge: '2×', txt: g2x, x: 182, y: 170, lx1: 158, ly1: 164, lx2: 134, ly2: 138, anchor: 'end' },
+            { badge: 'Hold', txt: gHold, x: 100, y: 183, lx1: 100, ly1: 173, lx2: 100, ly2: 147, anchor: 'middle' }
+          ];
+          cornerSvg = `<g pointer-events="none" data-rotary-compass-callouts="1"${glowAttrR}>` + callouts.map(c =>
+            `<line x1="${c.lx1}" y1="${c.ly1}" x2="${c.lx2}" y2="${c.ly2}" stroke="${darkPreview ? LUM_INK : skirtSub}" stroke-width="0.7" opacity="0.52"/>
+             <text x="${c.x}" y="${c.y}" text-anchor="${c.anchor}" font-family="Inter,system-ui,sans-serif" font-size="6.1" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}">${escXml(c.badge)} ${escXml(c.txt)}</text>`
+          ).join('') + `</g>`;
         }
 
         // Physical 3D knurled rotary knob puck OR die-cut hole during X-Ray peel/export
@@ -4319,16 +4341,17 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             const ka = (ki * 10) * Math.PI / 180;
             knurl += `<line x1="${(cxR + Math.cos(ka) * 41.2).toFixed(1)}" y1="${(cyR + Math.sin(ka) * 41.2).toFixed(1)}" x2="${(cxR + Math.cos(ka) * 44.5).toFixed(1)}" y2="${(cyR + Math.sin(ka) * 44.5).toFixed(1)}" stroke="${isDarkBody ? '#475569' : '#64748b'}" stroke-width="1.3" opacity="0.65"/>`;
           }
-          const capCfg = pads.rot_knob_cap || {};
-          const capLabel = String(capCfg.label || (isZoneK0 ? 'DIM / CCT' : '⏻')).slice(0, 10);
-          const capSub = String(capCfg.sublabel || (rMode === 'clutch' ? 'HOLD→CCT' : 'PUSH · TURN')).slice(0, 12);
-          const capSel = selKey === 'rot_knob_cap';
-          centerSvg = `<g data-rotary-knob-puck="1" class="mbx-hit" data-pad-key="rot_knob_cap" data-act="on" style="cursor:pointer">
+          const capCfg = pads.rotary_push_1x || pads.rot_knob_cap || {};
+          const capLabel = mlrsSmartShortLabel(capCfg.label || (isZoneK0 ? 'DIM / CCT' : '⏻'), 10);
+          const capSub = capCfg.sublabel ? String(capCfg.sublabel).slice(0, 12) : '○↻ · ⬇↻';
+          const capSel = selKey === 'rotary_push_1x' || selKey === 'rot_push_1x';
+          centerSvg = `<g data-rotary-knob-puck="1" class="mbx-hit" data-pad-key="rotary_push_1x" data-act="on" style="cursor:pointer;transform-origin:100px 100px;transition:transform 0.14s ease,filter 0.14s ease;">
             <circle cx="${cxR + 1.5}" cy="${cyR + 3.2}" r="45.5" fill="rgba(0,0,0,0.28)" pointer-events="none"/>
+            <circle data-rotary-pushed-collar="1" cx="${cxR}" cy="${cyR}" r="47.5" fill="none" stroke="#38bdf8" stroke-width="2.4" opacity="0.0" pointer-events="none"/>
             <circle cx="${cxR}" cy="${cyR}" r="45" fill="url(#${uidR}_puck)" stroke="${darkPreview ? (isSlotLum(capCfg) ? LUM_INK : '#334155') : (capSel ? col.accent : '#0f172a')}" stroke-width="${capSel ? 2.2 : 1.6}"/>
             ${knurl}
             <circle cx="${cxR}" cy="${cyR}" r="38" fill="${capPrinted ? `url(#${uidR}_cap)` : (isDarkBody ? '#1c212b' : '#cbd5e1')}" stroke="${capPrinted && dynTh ? dynTh.accent : (darkPreview ? LUM_INK : (isDarkBody ? '#475569' : '#94a3b8'))}" stroke-width="${capPrinted ? 1.2 : 0.8}" stroke-dasharray="${capPrinted ? 'none' : '2 2'}"${glowAttrR}/>
-            <g data-rotary-pointer="1">
+            <g data-rotary-pointer="1" style="transform-origin:100px 100px;transition:transform 0.12s ease-out;">
               <circle cx="${cxR}" cy="${cyR - 30.5}" r="3.1" fill="${darkPreview ? LUM_CORE : '#38bdf8'}" stroke="#0c4a6e" stroke-width="0.8"/>
               <line x1="${cxR}" y1="${cyR - 25.5}" x2="${cxR}" y2="${cyR - 17}" stroke="${darkPreview ? LUM_INK : '#38bdf8'}" stroke-width="2" stroke-linecap="round"/>
             </g>
@@ -4351,10 +4374,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           ${isPlate
             ? `<rect x="10" y="10" width="180" height="180" rx="18" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`
             : `<circle cx="${cxR}" cy="${cyR}" r="88" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`}
-          <text x="${cxR}" y="24" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.4" font-weight="800" letter-spacing="0.55" fill="${skirtInk}" pointer-events="none"${glowAttrR}>${escXml(rotTitle)}</text>
+          <text x="${cxR}" y="23" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.4" font-weight="800" letter-spacing="0.55" fill="${skirtInk}" pointer-events="none"${glowAttrR}>${escXml(rotTitle)}</text>
           ${cornerSvg}
           ${centerSvg}
-          <text x="${cxR}" y="182" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.6" font-weight="700" fill="${skirtSub}" pointer-events="none">${escXml(m.id)} · ${rKit === 'cap_only' ? 'Cap Decal' : (rKit === 'skirt_only' ? 'Skirt Only' : 'Skirt + Cap')} · ${rMode.toUpperCase()}</text>
         </svg>`;
         return collarSvg;
       }
@@ -5965,6 +5987,133 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return scored;
   }
 
+  function mlrsSmartShortLabel(raw, maxLen, roomPrefix) {
+    const max = Math.max(4, Number(maxLen || 12));
+    let s = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!s) return '';
+    const map = {
+      'pergola lights': 'Pergola',
+      'patio blind': 'Blind',
+      'roller blind': 'Blind',
+      'driveway entry gate': 'Entry Gate',
+      'courtyard fountain': 'Fountain',
+      'knob cap decal': 'Center Dial',
+      'lounge downlights': 'Lights',
+      'bedroom ceiling fan': 'Fan',
+      'bedroom split ac': 'AC',
+      'left bedroom blind': 'Left Blind',
+      'right bedroom blind': 'Right Blind'
+    };
+    const low = s.toLowerCase();
+    if (map[low]) return map[low];
+    const prefixes = [];
+    if (roomPrefix) prefixes.push(String(roomPrefix).trim());
+    prefixes.push('Patio', 'Lounge', 'Living', 'Master', 'Bedroom', 'Kitchen', 'Study', 'Exterior', 'Courtyard', 'Driveway');
+    for (let i = 0; i < prefixes.length; i++) {
+      const p = prefixes[i];
+      if (!p) continue;
+      const re = new RegExp('^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+', 'i');
+      if (re.test(s)) {
+        const stripped = s.replace(re, '').trim();
+        if (stripped) { s = stripped; break; }
+      }
+    }
+    s = s.replace(/\s+(Lights|Light|Downlights)$/i, (m, w) => s.split(' ').length > 1 ? '' : m).trim() || s;
+    if (s.length <= max) return s;
+    const words = s.split(' ').filter(Boolean);
+    if (words.length <= 1) return s; // Never slice a single word mid-word!
+    let acc = words[0];
+    for (let wi = 1; wi < words.length; wi++) {
+      const cand = acc + ' ' + words[wi];
+      if (cand.length <= max) acc = cand;
+      else break;
+    }
+    return acc;
+  }
+
+  function mlrsSyncK6DigitalDisplay(svgEl, patch) {
+    if (!svgEl || !patch) return null;
+    const scr = svgEl.querySelector('[data-k6-digital-screen="1"]');
+    const ledTxt = svgEl.querySelector('[data-k6-digits="1"]') || svgEl.querySelector('[data-led-screen="1"] text');
+    if (!ledTxt) return null;
+    const modeRaw = String(patch.mode || (patch.on === false ? 'off' : 'bri')).toLowerCase();
+    const isOff = patch.on === false || modeRaw === 'off';
+    const valNum = Number(patch.value ?? patch.bri ?? 85);
+    let txt = '100%';
+    let haloCol = '#38bdf8';
+    let activeMode = 'BRI';
+    if (isOff) {
+      txt = 'OFF';
+      haloCol = '#334155';
+      activeMode = 'BRI';
+    } else if (modeRaw === 'cct' || modeRaw === 'kelvin') {
+      const k = Number(patch.kelvin ?? (valNum > 200 ? valNum : (2700 + (Math.max(0, Math.min(100, valNum)) / 100) * 3800)));
+      const kk = Math.max(27, Math.min(65, Math.round(k / 100)));
+      txt = `${kk}K`;
+      const t = (kk - 27) / 38;
+      const r = Math.round(245 + (56 - 245) * t);
+      const g = Math.round(158 + (189 - 158) * t);
+      const b = Math.round(11 + (248 - 11) * t);
+      haloCol = `rgb(${r},${g},${b})`;
+      activeMode = 'CCT';
+    } else if (modeRaw === 'rgb' || modeRaw === 'hue') {
+      const h = ((Number(patch.hue ?? valNum ?? 0) % 360) + 360) % 360;
+      txt = `H${String(Math.round(h / 10) % 36).padStart(2, '0')}`;
+      haloCol = `hsl(${Math.round(h)},92%,56%)`;
+      activeMode = 'RGB';
+    } else if (modeRaw === 'sat' || modeRaw === 'saturation') {
+      const s = Math.max(0, Math.min(100, Math.round(Number(patch.sat ?? valNum ?? 100))));
+      txt = s >= 100 ? '100' : `S${String(s).padStart(2, '0')}`;
+      haloCol = '#a5f3fc';
+      activeMode = 'SAT';
+    } else if (modeRaw === 'blind' || modeRaw === 'cover') {
+      const p = Math.max(0, Math.min(100, Math.round(valNum)));
+      txt = p >= 100 ? '100%' : `b${String(p).padStart(2, '0')}%`;
+      haloCol = '#38bdf8';
+      activeMode = 'BRI';
+    } else if (modeRaw === 'ac' || modeRaw === 'climate') {
+      const tc = Math.max(16, Math.min(30, Number(valNum || 22)));
+      txt = `${tc.toFixed(1).replace(/\.0$/, '.0')}°`;
+      haloCol = tc <= 21 ? '#38bdf8' : (tc >= 25 ? '#f59e0b' : '#7dd3fc');
+      activeMode = 'CCT';
+    } else if (modeRaw === 'fan') {
+      const sp = Math.max(1, Math.min(4, Math.round(valNum > 4 ? Math.ceil(valNum / 25) : valNum)));
+      txt = `SP${sp}`;
+      haloCol = '#22d3ee';
+      activeMode = 'BRI';
+    } else if (modeRaw === 'scene') {
+      const scN = Math.max(1, Math.min(4, Math.round(valNum || 1)));
+      txt = `SC${scN}`;
+      haloCol = '#38bdf8';
+      activeMode = 'BRI';
+    } else {
+      const p = Math.max(0, Math.min(100, Math.round(valNum)));
+      txt = p >= 100 ? '100%' : `${String(p).padStart(3, '0')}%`;
+      haloCol = '#38bdf8';
+      activeMode = 'BRI';
+    }
+    ledTxt.textContent = txt;
+    ledTxt.setAttribute('fill', isOff ? '#64748b' : '#f8fafc');
+    const halo = svgEl.querySelector('[data-k6-halo="1"]');
+    if (halo) halo.setAttribute('stroke', haloCol);
+    if (scr) {
+      scr.querySelectorAll('[data-k6-mode]').forEach(el => {
+        el.setAttribute('fill', el.getAttribute('data-k6-mode') === activeMode ? (isOff ? '#64748b' : haloCol) : '#475569');
+      });
+      if (patch.zone !== undefined && patch.zone !== null) {
+        const zN = Math.max(1, Math.min(4, Number(patch.zone) || 1));
+        scr.querySelectorAll('[data-k6-z]').forEach(el => {
+          el.setAttribute('fill', Number(el.getAttribute('data-k6-z')) === zN ? '#38bdf8' : '#475569');
+        });
+      }
+    }
+    if (patch.ringDeg !== undefined && patch.ringDeg !== null) {
+      const ringEl = svgEl.querySelector('[data-k6-outer-ring="1"]');
+      if (ringEl) ringEl.style.transform = `rotate(${Math.round(Number(patch.ringDeg))}deg)`;
+    }
+    return { text: txt, mode: activeMode, haloColor: haloCol };
+  }
+
   root.MiBoxerCatalog = {
     MODELS,
     FACTORY_MODELS,
@@ -5981,6 +6130,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     CERTIFIED_OPCODE_RULES,
     CERTIFIED_HARDWARE_PHYSICS: (typeof CERTIFIED_HARDWARE_PHYSICS !== "undefined" ? CERTIFIED_HARDWARE_PHYSICS : {}),
     createVirtualRemoteStateMachine,
+    mlrsSmartShortLabel,
+    mlrsSyncK6DigitalDisplay,
     getCertifiedProfile,
     getPcbFamilySiblings,
     isRfCertified,

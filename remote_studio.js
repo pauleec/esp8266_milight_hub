@@ -4730,12 +4730,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   }
 
   function countConfiguredStencilSlots(bMod, facia, tz, Cat) {
-    if (classifyHardwareAnatomy(bMod) === 'rotary_puck') {
-      const rKit = String((facia && facia.rotaryKit) || 'both');
-      const keys = rKit === 'skirt_only'
-        ? ['rot_push_1x', 'rot_turn', 'rot_push_2x', 'rot_hold']
-        : ['rot_knob_cap', 'rot_push_1x', 'rot_turn', 'rot_push_2x', 'rot_hold'];
-      return { total: keys.length, keys };
+    const idU = String((bMod && bMod.id) || bMod || '').toUpperCase();
+    if (classifyHardwareAnatomy(bMod) === 'rotary_puck' || /^(K5|K6)(-B|-W)?$/i.test(idU)) {
+      return { total: 5, keys: ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold'] };
     }
     let total = 0;
     const keys = [];
@@ -5107,11 +5104,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     if (k === 'btn_sdn') return isZh ? '速度 -' : 'Speed Down';
     if (k === 'btn_60s') return isZh ? '60秒延时' : '60s Off';
     if (k === 'btn_link') return isZh ? '配对键' : 'Link';
-    if (k === 'rot_knob_cap') return isZh ? '旋钮顶盖贴纸' : 'Knob Cap Decal';
-    if (k === 'rot_push_1x') return isZh ? '单击旋钮 (开/关)' : 'Push 1× (ON/OFF)';
-    if (k === 'rot_turn') return isZh ? '旋转调节 (亮度/色温)' : 'Turn Dial (Adjust)';
-    if (k === 'rot_push_2x') return isZh ? '双击旋钮 (切换/场景)' : 'Double-Push 2×';
-    if (k === 'rot_hold') return isZh ? '长按旋钮 (夜灯/色温)' : 'Hold (Night/CCT)';
+    if (k === 'rotary_turn_free' || k === 'rot_turn') return isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn';
+    if (k === 'rotary_turn_pushed') return isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn';
+    if (k === 'rotary_push_1x' || k === 'rot_push_1x') return isZh ? '👆 单击 1×' : '👆 Short Push 1×';
+    if (k === 'rotary_push_2x' || k === 'rot_push_2x') return isZh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×';
+    if (k === 'rotary_hold' || k === 'rot_hold') return isZh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s';
+    if (k === 'rot_knob_cap') return isZh ? '中央旋钮盘面' : 'Center Dial Face';
     return k.replace(/^btn_/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   }
 
@@ -5709,7 +5707,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             ${onBackToConcierge ? `<button type="button" class="w22-mob-x" id="mlrsMobBackConcBtn" aria-label="${zhNow ? '返回向导' : 'Back to Concierge'}" style="margin-right:3px;">←</button>` : ''}
             <div class="w22-mob-pills">
               <button type="button" class="w22-mob-pill ${mobStep === 'zones' ? 'active' : (visitedSteps.has('zones') ? 'visited' : '')}" data-mob-step="zones">${zhNow ? '1.操控' : '1. Controls'}</button>
-              <button type="button" class="w22-mob-pill ${mobStep === 'controls' ? 'active' : (visitedSteps.has('controls') ? 'visited' : '')}" data-mob-step="controls">${zhNow ? '2.图标' : '2. Labels'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'controls' ? 'active' : (visitedSteps.has('controls') ? 'visited' : '')}" data-mob-step="controls">${zhNow ? '2.表面分配' : '2. Surfaces'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'theme' ? 'active' : (visitedSteps.has('theme') ? 'visited' : '')}" data-mob-step="theme">${zhNow ? '3.主题' : '3. Theme'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'glow' ? 'active' : (visitedSteps.has('glow') ? 'visited' : '')}" data-mob-step="glow">${zhNow ? '4.夜光' : '4. Glow'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'order' ? 'active' : (visitedSteps.has('order') ? 'visited' : '')}" data-mob-step="order">${zhNow ? '5.下单' : '5. Order'}</button>
@@ -6873,37 +6871,69 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             stageBox.classList.remove('w28-stage-push1', 'w28-stage-turn', 'w28-stage-push2', 'w28-stage-hold');
             if (hwClass === 'rotary_puck') stageBox.classList.add('w28-stage-' + w28ActiveGest);
           }
-          if (hwClass === 'rotary_puck') {
+          if (hwClass === 'rotary_puck' || /^(K5|K6)(-B|-W)?$/i.test(String(baseModel.id || ''))) {
+            const isDisplayKnob = /^(K5|K6)(-B|-W)?$/i.test(String(baseModel.id || ''));
             const rMode = ['dimmer', 'compass', 'clutch'].includes(String(draft.rotaryMode || '')) ? String(draft.rotaryMode) : 'dimmer';
-            const rKit = ['both', 'skirt_only', 'cap_only'].includes(String(draft.rotaryKit || '')) ? String(draft.rotaryKit) : 'both';
+            const rKit = isDisplayKnob ? 'skirt_only' : (['both', 'skirt_only', 'cap_only'].includes(String(draft.rotaryKit || '')) ? String(draft.rotaryKit) : 'both');
+            if (isDisplayKnob) draft.rotaryKit = 'skirt_only';
             const gestDefs = [
-              { id: 'push1', lbl: zhNow ? '单击 1×' : 'Push 1×', sub: zhNow ? '开 / 关电源' : 'Toggle ON/OFF', hint: zhNow ? '短按中央旋钮：快速切换灯光或主场景开关。' : 'Short-press the center dial to toggle power on or off.' },
-              { id: 'turn',  lbl: zhNow ? '旋转调节' : 'Turn Dial', sub: zhNow ? '亮度 / 调速' : 'Dim / Speed', hint: zhNow ? '顺/逆时针旋转：无级调节亮度、色温或风扇档位。' : 'Twist clockwise or counter-clockwise for smooth dimming or speed.' },
-              { id: 'push2', lbl: zhNow ? '双击 2×' : 'Double-Push 2×', sub: zhNow ? '切换场景/模式' : 'Cycle / Scene', hint: zhNow ? '连续轻按两次：在预设场景或色温模式间切换。' : 'Quickly tap twice to cycle modes or recall a favorite scene.' },
-              { id: 'hold',  lbl: zhNow ? '长按保持' : 'Hold 2s', sub: zhNow ? '夜灯 / 色温离合' : 'Night / CCT Clutch', hint: zhNow ? '关灯长按进入夜灯；开灯长按后旋转可调节色温。' : 'Hold while OFF for Night Light, or hold while ON then turn for Kelvin CCT.' }
+              { id: 'push1', lbl: zhNow ? '👆 单击 1×' : '👆 Push 1×', sub: zhNow ? '开 / 关电源' : 'Toggle ON/OFF', hint: zhNow ? '短按中央旋钮：快速切换灯光或主场景开关。' : 'Short-press the center dial to toggle power on or off.' },
+              { id: 'turn',  lbl: zhNow ? '○↻ 轻转调节' : '○↻ No-Push Turn', sub: zhNow ? '主亮度 / 调速' : 'Primary Dim / Speed', hint: zhNow ? '保持旋钮自然高度顺/逆时针旋转，调节主设备亮度或档位。' : 'Spin at resting height for smooth primary brightness, blind %, or speed.' },
+              { id: 'push2', lbl: zhNow ? '👆👆 双击 2×' : '👆👆 Double-Push 2×', sub: zhNow ? '切换场景/模式' : 'Cycle / Scene', hint: zhNow ? '连续轻按两次：在预设场景或色温模式间切换。' : 'Quickly tap twice to cycle modes or recall a favorite scene.' },
+              { id: 'hold',  lbl: zhNow ? '⏱️ 长按保持' : '⏱️ Hold 2s', sub: zhNow ? '夜灯 / 锁定' : 'Night / Scene 3', hint: zhNow ? '长按进入夜灯或触发第 3 个预设场景。' : 'Hold 2 seconds for Night Light or a third scene.' }
             ];
+            const w30AspectOpts = [
+              ['brightness', zhNow ? '亮度 %' : 'Brightness %'],
+              ['kelvin', zhNow ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
+              ['hue', zhNow ? 'RGB 色相' : 'Hue Spectrum'],
+              ['blind', zhNow ? '卷帘位置 %' : 'Blind Position %'],
+              ['fan', zhNow ? '风扇档位 1–4' : 'Fan Speed 1–4'],
+              ['ac', zhNow ? '空调温度 °C' : 'AC Temp °C']
+            ];
+            if (!draft.pads) draft.pads = {};
+            const freePad = draft.pads.rotary_turn_free || {};
+            const pushPad = draft.pads.rotary_turn_pushed || {};
+            const freeAsp = freePad.aspect || 'brightness';
+            const pushAsp = pushPad.aspect || 'kelvin';
             const curGest = gestDefs.find(g => g.id === w28ActiveGest) || gestDefs[0];
-            const miniDialSvg = `<svg viewBox="0 0 68 68" width="60" height="60" style="flex-shrink:0;">
-              <circle cx="34" cy="34" r="30" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
-              <circle cx="34" cy="34" r="24" fill="none" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="3 3" opacity="0.5"/>
-              ${w28ActiveGest === 'hold' ? `<circle class="w28-anim-hold-arc" cx="34" cy="34" r="22" fill="none" stroke="#0369a1" stroke-width="3.2" stroke-linecap="round"/>` : ''}
-              <g class="${w28ActiveGest === 'push1' ? 'w28-anim-puck-push1' : (w28ActiveGest === 'push2' ? 'w28-anim-puck-push2' : '')}">
-                <circle cx="34" cy="34" r="18" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
-                <g class="${w28ActiveGest === 'turn' ? 'w28-anim-ptr-mini' : ''}">
-                  <circle cx="34" cy="21" r="2.6" fill="#38bdf8"/>
-                </g>
-                <text x="34" y="38" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="800">${w28ActiveGest === 'push2' ? '2×' : (w28ActiveGest === 'hold' ? '2s' : '⏻')}</text>
-              </g>
-            </svg>`;
             deckEl.innerHTML = `<div data-w23-pane="zones" data-w28-rotary-anatomy="1">
               <div style="font-size:11.5px;opacity:0.86;margin-bottom:6px;">
-                <span class="w28-model-code" style="font-weight:800;">${baseModel.id}</span> · ${friendlyHardwareModelName(baseModel, zhNow)} — ${zhNow ? '点击下方手势，预览旋钮实体动作：' : 'Tap any gesture to animate how your physical dial responds:'}
+                <span class="w28-model-code" style="font-weight:800;">${baseModel.id}</span> · ${friendlyHardwareModelName(baseModel, zhNow)} — ${zhNow ? '区分“○↻ 轻转”与“⬇↻ 按下旋转”双模式手感：' : 'Compare ○↻ No-Push Turn vs. ⬇↻ Push & Turn gestures:'}
               </div>
-              <div class="w28-rot-stage">
-                ${miniDialSvg}
-                <div style="min-width:0;flex:1;">
-                  <div style="font-size:12px;font-weight:900;color:#0369a1;">${curGest.lbl} · ${curGest.sub}</div>
-                  <div style="font-size:11px;line-height:1.32;opacity:0.86;margin-top:2px;">${curGest.hint}</div>
+              <div class="w28-cmp-grid" data-w30-anim-push-turn="1" style="margin-bottom:8px;">
+                <div class="w28-cmp-card active" style="flex-direction:column;align-items:stretch;gap:5px;padding:8px;">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <svg viewBox="0 0 48 48" width="38" height="38" style="flex-shrink:0;">
+                      <circle cx="24" cy="24" r="21" fill="none" stroke="#0284c7" stroke-width="2" stroke-dasharray="4 2"/>
+                      <circle cx="24" cy="24" r="15" fill="#0f172a" stroke="#38bdf8" stroke-width="1.3"/>
+                      <g class="w28-anim-ptr-turn" style="transform-origin:24px 24px;"><circle cx="24" cy="13" r="2.3" fill="#38bdf8"/></g>
+                    </svg>
+                    <div style="min-width:0;">
+                      <strong style="font-size:10.5px;color:#0369a1;">${zhNow ? '○↻ 轻转调节' : '○↻ No-Push Turn'}</strong>
+                      <div style="font-size:9.5px;opacity:.75;">${zhNow ? '外圈实线 · 主控制' : 'Resting outer ring'}</div>
+                    </div>
+                  </div>
+                  <select class="mlrs-select" data-w30-rot-asp="rotary_turn_free" style="width:100%;font-size:11px;padding:4px 6px;min-height:32px;">
+                    ${w30AspectOpts.map(([k, l]) => `<option value="${k}" ${freeAsp === k ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="w28-cmp-card active" style="flex-direction:column;align-items:stretch;gap:5px;padding:8px;border-color:#0e7490;background:rgba(14,116,144,0.08);">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <svg viewBox="0 0 48 48" width="38" height="38" style="flex-shrink:0;">
+                      <circle cx="24" cy="24" r="21" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="6 3"/>
+                      <g class="w28-anim-puck-push1" style="transform-origin:24px 24px;">
+                        <circle cx="24" cy="24" r="14" fill="#082f49" stroke="#22d3ee" stroke-width="2"/>
+                        <g class="w28-anim-ptr-turn" style="transform-origin:24px 24px;"><circle cx="24" cy="14" r="2.3" fill="#fbbf24"/></g>
+                      </g>
+                    </svg>
+                    <div style="min-width:0;">
+                      <strong style="font-size:10.5px;color:#0e7490;">${zhNow ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn'}</strong>
+                      <div style="font-size:9.5px;opacity:.75;">${zhNow ? '内圈青黄 · 次控制' : 'Depressed inner collar'}</div>
+                    </div>
+                  </div>
+                  <select class="mlrs-select" data-w30-rot-asp="rotary_turn_pushed" style="width:100%;font-size:11px;padding:4px 6px;min-height:32px;">
+                    ${w30AspectOpts.map(([k, l]) => `<option value="${k}" ${pushAsp === k ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
                 </div>
               </div>
               <div class="w28-gest-grid">
@@ -6923,17 +6953,30 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 </div>
               </div>
               <div class="w23-card">
-                <div class="w23-card-hdr"><span>🧩 ${zhNow ? '两件套贴膜组合' : '2-Piece Sticker Kit'}</span></div>
-                <div class="w23-pill-row">
-                  ${[
-                    ['both', zhNow ? '外框裙边 + 旋钮顶盖' : 'Skirt + Knob Cap'],
-                    ['skirt_only', zhNow ? '仅外框裙边' : 'Skirt Only'],
-                    ['cap_only', zhNow ? '仅旋钮顶盖贴纸' : 'Cap Decal Only']
-                  ].map(([kk, kl]) => `<button type="button" class="w23-pill ${rKit === kk ? 'active' : ''}" data-w28-rotary-kit="${kk}">${kl}</button>`).join('')}
-                </div>
-                <div style="font-size:10.5px;opacity:0.75;margin-top:6px;">ℹ️ ${zhNow ? '顶部实景图为日光装配效果，切换到“4.夜光”可预览磷光刻度。' : 'Top preview shows Day hardware composite. Switch to “4. Glow” or toggle Peel to inspect the die-cut opening.'}</div>
+                <div class="w23-card-hdr"><span>🧩 ${isDisplayKnob ? (zhNow ? '数显屏镂空保护' : 'Display Cutout Protection') : (zhNow ? '两件套贴膜组合' : '2-Piece Sticker Kit')}</span></div>
+                ${isDisplayKnob
+                  ? `<div style="font-size:11px;opacity:.85;">✅ ${zhNow ? '已锁定为外框裙边贴膜（中央数字屏幕保持 100% 镂空无遮挡）。' : 'Locked to Outer Wall Skirt / Bezel Halo Only so the live digital screen stays 100% clear.'}</div>`
+                  : `<div class="w23-pill-row">
+                    ${[
+                      ['both', zhNow ? '外框裙边 + 顶盖' : 'Skirt + Center Face'],
+                      ['skirt_only', zhNow ? '仅外框裙边' : 'Skirt Only'],
+                      ['cap_only', zhNow ? '仅中央盘面' : 'Center Face Only']
+                    ].map(([kk, kl]) => `<button type="button" class="w23-pill ${rKit === kk ? 'active' : ''}" data-w28-rotary-kit="${kk}">${kl}</button>`).join('')}
+                  </div>`}
+                <div style="font-size:10.5px;opacity:0.75;margin-top:6px;">ℹ️ ${zhNow ? '当前为日光装配预览，切到“4.夜光”可预览夜光效果。' : 'Top preview shows Day hardware composite. Switch to “4. Glow” or toggle Peel to inspect the die-cut opening.'}</div>
               </div>
             </div>`;
+            deckEl.querySelectorAll('[data-w30-rot-asp]').forEach(sel => {
+              sel.onchange = () => {
+                pushUndo();
+                const sk = sel.getAttribute('data-w30-rot-asp');
+                const asp = sel.value;
+                const lblMap = { brightness: 'Dim', kelvin: 'CCT', hue: 'Color', blind: 'Blind', fan: 'Fan', ac: 'AC' };
+                draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { aspect: asp, label: lblMap[asp] || asp });
+                scheduleWipAutoSave();
+                renderModal();
+              };
+            });
             deckEl.querySelectorAll('[data-w28-gest]').forEach(b => {
               b.onclick = () => {
                 w28ActiveGest = b.getAttribute('data-w28-gest') || 'push1';
@@ -6952,7 +6995,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               b.onclick = () => {
                 pushUndo();
                 draft.rotaryKit = b.getAttribute('data-w28-rotary-kit') || 'both';
-                if (draft.rotaryKit === 'skirt_only' && selectedPadKey === 'rot_knob_cap') selectedPadKey = 'rot_push_1x';
+                if (draft.rotaryKit === 'skirt_only' && selectedPadKey === 'rot_knob_cap') selectedPadKey = 'rotary_push_1x';
                 scheduleWipAutoSave();
                 renderModal();
               };
@@ -7133,8 +7176,53 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           ];
           const catObj = W23_ICON_CATS.find(c => c.key === labelIconCat) || W23_ICON_CATS[0];
           const friendlyCur = humanizeSlotName(selectedPadKey, baseModel, tz, zhNow);
+          const w30AspectList = [
+            ['brightness', zhNow ? '亮度 %' : 'Brightness %'],
+            ['kelvin', zhNow ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
+            ['hue', zhNow ? 'RGB 色相' : 'Hue Spectrum'],
+            ['blind', zhNow ? '卷帘位置 %' : 'Blind Position %'],
+            ['fan', zhNow ? '风扇档位 1–4' : 'Fan Speed 1–4'],
+            ['ac', zhNow ? '空调温度 °C' : 'AC Temp °C'],
+            ['toggle', zhNow ? '开关切换' : 'Toggle On/Off'],
+            ['scene', zhNow ? '运行智能场景' : 'Run Smart Scene']
+          ];
+          const selDevOpts = (Array.isArray(opts.selectedDevices) ? opts.selectedDevices : []).map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${d.name || d.id}`]);
+          const allMatrixOpts = [...targetOpts, ...selDevOpts.filter(([v]) => !targetOpts.some(([tv]) => tv === v))];
+          const shortHelper = (Cat && Cat.mlrsSmartShortLabel) ? Cat.mlrsSmartShortLabel : (s => String(s || ''));
           deckEl.innerHTML = `<div data-w23-pane="labels">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+            <div class="w23-card" data-w30-surface-matrix="1">
+              <div class="w23-card-hdr" style="flex-wrap:wrap;gap:6px;">
+                <span>🎛️ ${zhNow ? '全部操控表面分配表' : 'All-Surfaces Assignment Matrix'}</span>
+                <span style="display:inline-flex;gap:4px;">
+                  <button type="button" class="w23-pill" data-w30-automap="1" style="min-height:30px;font-size:10.5px;padding:2px 8px;">✨ ${zhNow ? '智能自动分配' : 'Smart Auto-Map'}</button>
+                  <button type="button" class="w23-pill" data-w30-clearmap="1" style="min-height:30px;font-size:10.5px;padding:2px 8px;">🧹 ${zhNow ? '清空自选' : 'Clear All'}</button>
+                </span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px;">
+                ${slotListW23.slice(0, 10).map(sk => {
+                  const pItem = (draft.pads && draft.pads[sk]) || {};
+                  const isAct = sk === selectedPadKey;
+                  const curAsp = pItem.aspect || (/turn/.test(sk) ? (sk.includes('pushed') ? 'kelvin' : 'brightness') : 'toggle');
+                  return `<div data-w30-mat-row="${sk}" style="display:grid;grid-template-columns:1fr;gap:4px;padding:6px 7px;border-radius:10px;border:1.2px solid ${isAct ? '#0284c7' : 'var(--mlrs-border)'};background:${isAct ? 'rgba(2,132,199,0.08)' : 'var(--mlrs-muted)'};cursor:pointer;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <strong style="font-size:11px;color:${isAct ? '#0369a1' : 'inherit'};">${humanizeSlotName(sk, baseModel, tz, zhNow)}</strong>
+                      <span style="font-size:9.5px;opacity:.7;">${shortHelper(pItem.label || '', 12)}</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:4px;">
+                      <select class="mlrs-select" data-w30-mat-tgt="${sk}" style="font-size:11px;padding:3px 5px;min-height:32px;">
+                        ${allMatrixOpts.map(([val, txt]) => `<option value="${val}" ${pItem.targetPreset === val ? 'selected' : ''}>${txt}</option>`).join('')}
+                      </select>
+                      <select class="mlrs-select" data-w30-mat-asp="${sk}" style="font-size:11px;padding:3px 5px;min-height:32px;">
+                        ${w30AspectList.map(([ak, al]) => `<option value="${ak}" ${curAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+            <details style="border:1px solid var(--mlrs-border);border-radius:12px;padding:6px 8px;background:var(--mlrs-bg);margin-bottom:8px;">
+              <summary style="font-size:12px;font-weight:800;cursor:pointer;min-height:28px;display:flex;align-items:center;">✎ ${zhNow ? '图标与贴膜短标签' : 'Icon & Stencil Label'} · ${friendlyCur}</summary>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0 4px;">
               <button type="button" class="w23-pill" id="w23PrevSlot" style="min-height:36px;padding:4px 10px;">←</button>
               <div style="flex:1;min-width:0;text-align:center;">
                 <div style="font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${friendlyCur}</div>
@@ -7188,8 +7276,56 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 }).join('')}
               </div>
             </div>
+            </details>
           </div>`;
           const jumpTo = (sk) => { selectedPadKey = sk; renderModal(); };
+          deckEl.querySelectorAll('[data-w30-mat-row]').forEach(row => {
+            row.onclick = (e) => { if (e.target && e.target.tagName === 'SELECT') return; jumpTo(row.getAttribute('data-w30-mat-row')); };
+          });
+          deckEl.querySelectorAll('[data-w30-mat-tgt]').forEach(sel => {
+            sel.onchange = () => {
+              pushUndo();
+              const sk = sel.getAttribute('data-w30-mat-tgt');
+              const val = sel.value;
+              if (!draft.pads) draft.pads = {};
+              const shortLbl = val.includes(':') ? shortHelper(val.split(':').slice(1).join(':'), 10) : '';
+              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { targetPreset: val, label: shortLbl || (draft.pads[sk] && draft.pads[sk].label) || '' });
+              selectedPadKey = sk;
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-w30-mat-asp]').forEach(sel => {
+            sel.onchange = () => {
+              pushUndo();
+              const sk = sel.getAttribute('data-w30-mat-asp');
+              if (!draft.pads) draft.pads = {};
+              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { aspect: sel.value });
+              selectedPadKey = sk;
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          const w30Auto = deckEl.querySelector('[data-w30-automap="1"]');
+          if (w30Auto) w30Auto.onclick = () => {
+            pushUndo();
+            if (!draft.pads) draft.pads = {};
+            const poolSrc = (Array.isArray(opts.selectedDevices) && opts.selectedDevices.length) ? opts.selectedDevices : [{ id: 'light', name: 'Lights' }, { id: 'blind', name: 'Blind' }, { id: 'fan', name: 'Fan' }];
+            slotListW23.forEach((sk, idx) => {
+              const d = poolSrc[idx % poolSrc.length];
+              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, {
+                targetPreset: `dev:${d.id}`,
+                label: shortHelper(d.name || d.id, 10),
+                aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle')
+              });
+            });
+            scheduleWipAutoSave(); renderModal();
+          };
+          const w30Clr = deckEl.querySelector('[data-w30-clearmap="1"]');
+          if (w30Clr) w30Clr.onclick = () => {
+            pushUndo();
+            if (!draft.pads) draft.pads = {};
+            slotListW23.forEach(sk => { draft.pads[sk] = { label: '', targetPreset: '', icon: 'none' }; });
+            scheduleWipAutoSave(); renderModal();
+          };
           deckEl.querySelector('#w23PrevSlot').onclick = () => jumpTo(slotListW23[(curSlotIdxW23 - 1 + slotListW23.length) % Math.max(1, slotListW23.length)] || selectedPadKey);
           deckEl.querySelector('#w23NextSlot').onclick = () => jumpTo(slotListW23[(curSlotIdxW23 + 1) % Math.max(1, slotListW23.length)] || selectedPadKey);
           deckEl.querySelectorAll('[data-w23-jump-slot]').forEach(b => { b.onclick = () => jumpTo(b.getAttribute('data-w23-jump-slot')); });
@@ -10597,13 +10733,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w24-depth-pill { background:rgba(15,23,42,.82); color:#7dd3fc; }
       .w24-guide-card { padding:10px 11px; border-radius:14px; background:linear-gradient(135deg,rgba(224,242,254,.75),rgba(240,249,255,.95)); border:1px solid rgba(2,132,199,.28); font-size:11.5px; line-height:1.35; color:#0c4a6e; }
       .w22-bd.mlrs-dark .w24-guide-card { background:linear-gradient(135deg,rgba(2,132,199,.22),rgba(15,23,42,.88)); color:#e0f2fe; border-color:rgba(56,189,248,.34); }
-      .w24-match-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-      .w24-svg-thumb { width:44px; height:58px; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; }
-      .w24-svg-thumb svg { width:100% !important; height:100% !important; max-width:44px !important; max-height:58px !important; display:block; }
-      .w22-hw-card { display:grid; grid-template-columns:44px minmax(0,1fr); gap:6px; padding:7px 7px; border-radius:13px; border:1.5px solid rgba(148,163,184,.34); background:rgba(255,255,255,.9); cursor:pointer; align-items:center; text-align:left; box-sizing:border-box; touch-action:manipulation; min-width:0; }
+      .w24-match-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+      .w24-svg-thumb { width:56px; height:72px; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; position:relative; border-radius:11px; background:rgba(240,249,255,.78); border:1px solid rgba(2,132,199,.22); padding:2px; box-sizing:border-box; cursor:zoom-in; }
+      .w22-bd.mlrs-dark .w24-svg-thumb { background:rgba(15,23,42,.82); border-color:rgba(56,189,248,.3); }
+      .w24-svg-thumb svg { width:100% !important; height:100% !important; max-width:100% !important; max-height:66px !important; display:block; object-fit:contain; }
+      .w29-zoom-btn { position:absolute; right:2px; bottom:2px; width:19px; height:19px; min-width:19px; min-height:19px; border-radius:999px; border:1px solid rgba(2,132,199,.42); background:rgba(255,255,255,.94); color:#0369a1; font-size:9px; line-height:1; display:flex; align-items:center; justify-content:center; padding:0; cursor:zoom-in; box-shadow:0 2px 5px rgba(15,23,42,.18); touch-action:manipulation; z-index:3; }
+      .w22-bd.mlrs-dark .w29-zoom-btn { background:rgba(15,23,42,.92); border-color:rgba(56,189,248,.48); color:#7dd3fc; }
+      .w22-hw-card { display:grid; grid-template-columns:56px minmax(0,1fr); gap:7px; padding:6px 7px; border-radius:13px; border:1.5px solid rgba(148,163,184,.34); background:rgba(255,255,255,.9); cursor:pointer; align-items:center; text-align:left; box-sizing:border-box; touch-action:manipulation; min-width:0; overflow:hidden; user-select:none; }
       .w22-hw-card.sel { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.92),rgba(255,255,255,.96)); box-shadow:0 4px 14px -6px rgba(2,132,199,.36); }
       .w22-bd.mlrs-dark .w22-hw-card { background:rgba(30,41,59,.8); color:#f8fafc; border-color:rgba(148,163,184,.28); }
       .w22-bd.mlrs-dark .w22-hw-card.sel { background:rgba(2,132,199,.28); border-color:#38bdf8; }
+      .w29-cap-tag { font-size:9.5px; font-weight:700; color:#0369a1; line-height:1.2; margin-top:2px; }
+      .w22-bd.mlrs-dark .w29-cap-tag { color:#7dd3fc; }
       .w24-verdict-box { padding:11px; border-radius:15px; border:1.5px solid rgba(2,132,199,.34); background:rgba(240,249,255,.9); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; }
       .w24-verdict-box.is-native { border-color:rgba(16,185,129,.48); background:rgba(236,253,245,.88); }
       .w22-bd.mlrs-dark .w24-verdict-box { background:rgba(14,165,233,.12); border-color:rgba(56,189,248,.38); }
@@ -10620,17 +10761,60 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w22-btn { background:rgba(30,41,59,.9); color:#f8fafc; }
       .w22-bd.mlrs-dark .w22-btn.pri { background:linear-gradient(135deg,#0284c7,#0ea5e9); border-color:#38bdf8; }
       .w22-bd.mlrs-dark .w22-btn.sub-cta { background:rgba(56,189,248,.14); border-color:rgba(125,211,252,.4); color:#bae6fd; }
-      .w24-browse-all { border-radius:13px; border:1px solid rgba(148,163,184,.32); background:rgba(241,245,249,.62); padding:4px 9px; }
+      .w24-browse-all { border-radius:13px; border:1px solid rgba(148,163,184,.32); background:rgba(241,245,249,.62); padding:4px 9px; box-sizing:border-box; max-width:100%; overflow:hidden; }
       .w22-bd.mlrs-dark .w24-browse-all { background:rgba(15,23,42,.58); }
       .w24-browse-all > summary { list-style:none; min-height:36px; display:flex; align-items:center; justify-content:space-between; font-size:11.5px; font-weight:800; color:#0369a1; cursor:pointer; }
       .w24-browse-all > summary::-webkit-details-marker { display:none; }
       .w22-bd.mlrs-dark .w24-browse-all > summary { color:#7dd3fc; }
-      .w24-all-chip-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:5px 0; }
-      @media (max-width:440px) { .w24-all-chip-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-      .w24-mini-mod { appearance:none; border:1px solid rgba(148,163,184,.32); background:rgba(255,255,255,.85); color:#0f172a; border-radius:10px; padding:6px 7px; font-size:10.5px; font-weight:800; text-align:left; cursor:pointer; min-height:38px; box-sizing:border-box; }
-      .w24-mini-mod.sel { border-color:#0284c7; background:rgba(224,242,254,.85); color:#0c4a6e; }
-      .w22-bd.mlrs-dark .w24-mini-mod { background:rgba(30,41,59,.8); color:#e2e8f0; }
-      @media (max-width:340px) { .w22-own-row { grid-template-columns:1fr; } .w24-three-col { grid-template-columns:1fr; } }
+      .w24-all-chip-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; padding:6px 0 4px; width:100%; box-sizing:border-box; }
+      @media (max-width:640px) { .w24-all-chip-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      .w24-mini-mod { display:grid; grid-template-columns:46px minmax(0,1fr); gap:6px; align-items:center; border:1.5px solid rgba(148,163,184,.32); background:rgba(255,255,255,.88); color:#0f172a; border-radius:11px; padding:5px 6px; font-size:10.5px; font-weight:800; text-align:left; cursor:pointer; min-height:68px; box-sizing:border-box; min-width:0; overflow:hidden; overflow-wrap:anywhere; user-select:none; touch-action:manipulation; }
+      .w24-mini-mod.sel { border-color:#0284c7; background:rgba(224,242,254,.88); color:#0c4a6e; box-shadow:0 3px 10px -5px rgba(2,132,199,.38); }
+      .w22-bd.mlrs-dark .w24-mini-mod { background:rgba(30,41,59,.84); color:#e2e8f0; border-color:rgba(148,163,184,.28); }
+      .w22-bd.mlrs-dark .w24-mini-mod.sel { background:rgba(2,132,199,.28); border-color:#38bdf8; color:#fff; }
+      .w29-mini-thumb { width:46px; height:58px; border-radius:9px; background:rgba(240,249,255,.76); border:1px solid rgba(148,163,184,.28); padding:2px; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; box-sizing:border-box; flex-shrink:0; cursor:zoom-in; }
+      .w22-bd.mlrs-dark .w29-mini-thumb { background:rgba(15,23,42,.82); border-color:rgba(56,189,248,.28); }
+      .w29-mini-thumb svg { width:100% !important; height:100% !important; max-width:42px !important; max-height:54px !important; display:block; object-fit:contain; }
+      .w29-ql-bd { position:fixed; inset:0; z-index:2147483550; background:rgba(15,23,42,.56); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:10px; box-sizing:border-box; font-family:var(--font-sans,"IBM Plex Sans",system-ui,sans-serif); }
+      .w29-ql-dlg { width:min(520px,100%); max-height:min(94dvh,860px); display:flex; flex-direction:column; border-radius:20px; background:rgba(248,252,255,.97); color:#0f172a; border:1px solid rgba(255,255,255,.86); box-shadow:0 26px 56px -12px rgba(15,23,42,.42); overflow:hidden; box-sizing:border-box; }
+      .w29-ql-bd.mlrs-dark .w29-ql-dlg { background:rgba(11,22,38,.97); color:#f8fafc; border-color:rgba(125,211,252,.28); }
+      .w29-ql-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:11px 12px; border-bottom:1px solid rgba(148,163,184,.24); flex-shrink:0; }
+      .w29-ql-nav { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; }
+      .w29-ql-navbtn { appearance:none; min-width:34px; height:34px; padding:0 8px; border-radius:999px; border:1px solid rgba(148,163,184,.36); background:rgba(255,255,255,.9); color:#0f172a; font-size:12px; font-weight:800; cursor:pointer; touch-action:manipulation; }
+      .w29-ql-bd.mlrs-dark .w29-ql-navbtn { background:rgba(30,41,59,.88); color:#e2e8f0; border-color:rgba(148,163,184,.34); }
+      .w29-ql-body { flex:1 1 auto; min-height:0; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:9px; box-sizing:border-box; }
+      .w29-ql-stage-toggles { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px; }
+      .w29-ql-stage { min-height:218px; max-height:256px; border-radius:16px; border:1px solid rgba(2,132,199,.24); background:linear-gradient(160deg,#eff8ff,#e0f2fe); display:flex; align-items:center; justify-content:center; padding:10px; box-sizing:border-box; overflow:hidden; transition:background .2s ease; }
+      .w29-ql-stage.is-night { background:linear-gradient(160deg,#040a14,#0b192c); border-color:rgba(56,189,248,.4); }
+      .w29-ql-stage svg { height:206px !important; max-height:232px !important; width:auto !important; max-width:100% !important; display:block; }
+      .w29-ql-hl { stroke:#0284c7 !important; stroke-width:2.6px !important; filter:drop-shadow(0 0 6px rgba(56,189,248,0.92)); }
+      .w29-ql-hl text, g.w29-ql-hl text { stroke:none !important; }
+      .w29-anat-chips { display:flex; flex-wrap:wrap; gap:5px; }
+      .w29-anat-chip { appearance:none; min-height:34px; padding:5px 9px; border-radius:999px; border:1px solid rgba(148,163,184,.38); background:rgba(255,255,255,.88); color:#0f172a; font-size:11px; font-weight:700; cursor:pointer; text-align:left; line-height:1.2; touch-action:manipulation; }
+      .w29-anat-chip.active { background:#0284c7; border-color:#0284c7; color:#fff; box-shadow:0 3px 9px -3px rgba(2,132,199,.45); }
+      .w29-ql-bd.mlrs-dark .w29-anat-chip { background:rgba(30,41,59,.84); color:#e2e8f0; border-color:rgba(148,163,184,.3); }
+      .w29-ql-bd.mlrs-dark .w29-anat-chip.active { background:#0284c7; border-color:#38bdf8; color:#fff; }
+      .w29-anat-desc { padding:8px 10px; border-radius:12px; background:rgba(2,132,199,.08); border:1px solid rgba(2,132,199,.24); font-size:11.5px; line-height:1.35; color:#0c4a6e; }
+      .w29-ql-bd.mlrs-dark .w29-anat-desc { background:rgba(56,189,248,.14); color:#e0f2fe; border-color:rgba(56,189,248,.34); }
+      .w29-spec-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+      .w29-spec-cell { padding:7px 9px; border-radius:11px; border:1px solid rgba(148,163,184,.28); background:rgba(255,255,255,.78); min-width:0; }
+      .w29-ql-bd.mlrs-dark .w29-spec-cell { background:rgba(30,41,59,.74); border-color:rgba(148,163,184,.26); }
+      .w29-spec-k { font-size:9.5px; font-weight:700; opacity:.68; text-transform:uppercase; letter-spacing:.03em; }
+      .w29-spec-v { font-size:11.5px; font-weight:800; margin-top:1px; line-height:1.25; word-break:break-word; }
+      .w29-fit-card { padding:9px 11px; border-radius:13px; border:1px solid rgba(2,132,199,.28); background:rgba(240,249,255,.86); font-size:11.5px; line-height:1.4; color:#0c4a6e; }
+      .w29-ql-bd.mlrs-dark .w29-fit-card { background:rgba(14,165,233,.12); color:#e0f2fe; border-color:rgba(56,189,248,.34); }
+      .w29-ql-ftr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px calc(10px + env(safe-area-inset-bottom,0px)); border-top:1px solid rgba(148,163,184,.24); background:rgba(248,252,255,.98); flex-shrink:0; }
+      .w29-ql-bd.mlrs-dark .w29-ql-ftr { background:rgba(11,22,38,.98); }
+      @media (max-width:340px) {
+        .w22-own-row { grid-template-columns:1fr; }
+        .w24-three-col { grid-template-columns:1fr; }
+        .w24-mini-mod { grid-template-columns:40px minmax(0,1fr); gap:4px; padding:4px; }
+        .w29-mini-thumb { width:40px; height:52px; }
+        .w29-mini-thumb svg { max-width:36px !important; max-height:48px !important; }
+        .w29-ql-stage { min-height:192px; }
+        .w29-ql-stage svg { height:186px !important; }
+        .w29-ql-ftr .w22-btn { font-size:11px; padding:6px 9px; }
+      }
     `;
     document.head.appendChild(st);
   }
@@ -10696,12 +10880,34 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return 'handheld';
   }
 
-  function w24SafeModelSvg(m) {
+  const _w29ThumbSvgCache = new Map();
+
+  function w24SafeModelSvg(m, renderOpts) {
     try {
       const Cat = root.MiBoxerCatalog;
+      const o = renderOpts || {};
+      const mId = String((m && m.id) || m || '').toUpperCase();
+      const hasCustomFacia = Boolean(o.facia || o.luminousPreview || o.touchZones);
+      const cacheKey = `${mId}|${o.size || 'c'}|${o.compact === false ? 'f' : 'c'}`;
+      if (!hasCustomFacia && mId && _w29ThumbSvgCache.has(cacheKey)) {
+        return _w29ThumbSvgCache.get(cacheKey);
+      }
       if (Cat && typeof Cat.renderModelSvg === 'function') {
-        const s = Cat.renderModelSvg(m, { compact: true, hideLabels: false });
-        if (s && s.includes('<svg')) return s;
+        const isRotaryComposite = /^(K0|K0S|K1|K2S|K2S-B|K3P)$/i.test(mId);
+        const effOpts = hasCustomFacia
+          ? o
+          : Object.assign(
+              { compact: o.compact !== false, hideLabels: false, uid: `w29t_${mId.replace(/[^a-z0-9]/gi, '_')}` },
+              isRotaryComposite
+                ? { facia: { enabled: true, theme: (m && m.finish === 'black') ? 'matte_black' : 'pure_white', rotaryKit: 'both', rotaryMode: 'dimmer', panelTitle: mId } }
+                : {},
+              o
+            );
+        const s = Cat.renderModelSvg(m, effOpts);
+        if (s && s.includes('<svg')) {
+          if (!hasCustomFacia && mId) _w29ThumbSvgCache.set(cacheKey, s);
+          return s;
+        }
       }
       if (Cat && typeof Cat.baseRenderModelSvg === 'function') {
         const s = Cat.baseRenderModelSvg(m, {});
@@ -10710,6 +10916,328 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     } catch (_) {}
     const isWall = w24ModelFormFactor(m).startsWith('wall');
     return `<div style="width:40px;height:${isWall ? 46 : 56}px;border-radius:${isWall ? 9 : 16}px;border:2px solid #0284c7;background:rgba(224,242,254,.55);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:#0369a1;">${(m && m.id) || ''}</div>`;
+  }
+
+  function w29ModelCapabilityTag(m, zh) {
+    const id = String((m && m.id) || m || '').toUpperCase().replace(/^CUST_/, '');
+    const zones = Math.max(1, Number((m && m.zones) || 1));
+    const ff = w24ModelFormFactor(m);
+    if (/^B3\b/i.test(id)) return zh ? '双滑条 · 4 分区' : '2 Sliders · 4 Zones';
+    if (/^(B4|T4)\b/i.test(id)) return zh ? '三滑条 · 4 分区' : '3 Sliders · 4 Zones';
+    if (/^B8\b/i.test(id)) return zh ? '色环 + 双滑条' : 'Color Ring + 2 Sliders';
+    if (/^B0\b/i.test(id)) return zh ? '色环 + 双滑条' : 'Color Ring + Slider';
+    if (/^(K0|K0S|K1|K3|K3P|K3S|FUT087)(-B)?$/i.test(id)) return zh ? '按压旋转旋钮' : 'Push & Turn Dial';
+    if (/^(K2|K2S)(-B)?$/i.test(id)) return zh ? '五键调光环' : '5-Key Rotary Ring';
+    if (/^(K5|K6)(-B)?$/i.test(id)) return zh ? `数显旋钮 · ${zones} 分区` : `LED Dial · ${zones} Zones`;
+    if (/^(S1|S2|S1W\+|S2W\+)/i.test(id)) return zh ? '触控环圆盘' : 'Touch-Ring Puck';
+    if (/^FUT092(-B)?$/i.test(id)) return zh ? '手持 · 三滑条' : 'Handheld · 3 Sliders';
+    if (/^(FUT089|FUT089S)/i.test(id)) return zh ? '手持 · 色环+双滑条' : 'Handheld · Color Wheel';
+    if (/^(B1|B2)\b/i.test(id)) return zh ? `${/^B2/.test(id) ? '双滑条' : '单滑条'} · ${zones} 分区` : `${/^B2/.test(id) ? '2 Sliders' : '1 Slider'} · ${zones} Zones`;
+    if (ff === 'wall') return zh ? `墙面玻璃 · ${zones} 分区` : `Wall Glass · ${zones} ${zones === 1 ? 'Zone' : 'Zones'}`;
+    if (ff === 'wall_rotary' || ff === 'rotary') return zh ? `旋钮圆盘 · ${zones} 分区` : `Rotary Puck · ${zones} ${zones === 1 ? 'Zone' : 'Zones'}`;
+    if (ff === 'desk') return zh ? `桌面底座 · ${zones} 分区` : `Desk Stand · ${zones} Zones`;
+    return zh ? `手持遥控 · ${zones} 分区` : `Handheld · ${zones} ${zones === 1 ? 'Zone' : 'Zones'}`;
+  }
+
+  function w29ModelHumanTitle(m, zh) {
+    const id = String((m && m.id) || m || '').toUpperCase();
+    const z = Math.max(1, Number((m && m.zones) || 1));
+    if (/^B3$/i.test(id)) return zh ? '4 区色温与亮度玻璃墙面面板' : '4-Zone CCT & Brightness Glass Wall Panel';
+    if (/^B4$/i.test(id)) return zh ? '4 区 RGB+CCT 三滑条玻璃面板' : '4-Zone RGB+CCT 3-Slider Glass Panel';
+    if (/^B8$/i.test(id)) return zh ? '8 区色环全能玻璃墙面面板' : '8-Zone Color-Ring Smart Wall Panel';
+    if (/^B0$/i.test(id)) return zh ? '单区极简色环玻璃面板' : '1-Zone Minimalist Glass Touch Panel';
+    if (/^K0S$/i.test(id)) return zh ? '4 区磁吸无线旋钮调光面板' : 'Magnetic Wireless Rotary Dial (4-Zone)';
+    if (/^K0$/i.test(id)) return zh ? '4 场景磁吸无线旋钮面板' : 'Magnetic Wireless Scene Dial (4-Scene)';
+    if (/^K1$/i.test(id)) return zh ? '极简方框磁吸旋钮开关' : 'Minimalist Magnetic Rotary Dial';
+    if (/^K2S(-B)?$/i.test(id)) return zh ? '86 型五键调光环壁挂底座' : '86mm 5-Key Wall Cradle Switch';
+    if (/^K2(-B)?$/i.test(id)) return zh ? '迷你圆形五键调光开关' : 'Compact Round 5-Key CCT Puck';
+    if (/^(K5|K6)(-B)?$/i.test(id)) return zh ? '数显铝合金旋转遥控器' : 'LED-Display Rotary Knob Remote';
+    if (/^FUT092(-B)?$/i.test(id)) return zh ? '4 区 RGB+CCT 三滑条手持遥控器' : '4-Zone RGB+CCT Handheld Remote';
+    if (/^FUT089$/i.test(id)) return zh ? '8 区色环旗舰手持遥控器' : '8-Zone Flagship Handheld Remote';
+    if (/^FUT089S$/i.test(id)) return zh ? '6 区 + 场景旗舰手持遥控器' : '6-Zone + Scene Handheld Remote';
+    if (/^S2/i.test(id)) return zh ? 'RGB+CCT 电容触控环圆盘遥控' : 'RGB+CCT Capacitive Touch-Ring Puck';
+    if (/^S1/i.test(id)) return zh ? 'CCT 色温电容触控环圆盘遥控' : 'CCT Capacitive Touch-Ring Puck';
+    const rawNm = String((m && m.name) || id).replace(new RegExp('^' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*', 'i'), '').trim();
+    return rawNm || (zh ? `${z} 分区智能遥控器` : `${z}-Zone Smart Remote`);
+  }
+
+  function w29ModelSpecs(m, zh) {
+    const Cat = root.MiBoxerCatalog;
+    const dimsObj = (Cat && typeof Cat.getPhysicalDims === 'function') ? Cat.getPhysicalDims(m) : { width_mm: 86, height_mm: 86 };
+    const id = String((m && m.id) || '').toUpperCase();
+    const ff = w24ModelFormFactor(m);
+    const z = Math.max(1, Number((m && m.zones) || 1));
+    const dims = (m && m.dimensionsMm) ? `${m.dimensionsMm} mm` : `${dimsObj.width_mm}×${dimsObj.height_mm} mm`;
+    const mount = ff === 'wall'
+      ? (zh ? '86型磁吸玻璃墙座' : 'Magnetic Wall Bracket')
+      : (ff === 'wall_rotary' ? (zh ? '磁吸圆盘壁挂底座' : 'Magnetic Wall Dock')
+        : (ff === 'rotary' ? (zh ? '磁吸底座 / 桌面随放' : 'Magnetic Puck / Desk')
+          : (ff === 'desk' ? (zh ? '桌面立式底座' : 'Desktop Stand') : (zh ? '手持 + 挂墙底座' : 'Handheld + Cradle'))));
+    const power = /^(K1|K2|K2S|K3|K3P|K3S|FUT087)/i.test(id) ? 'CR2032' : (zh ? '2× AAA 七号电池' : '2× AAA');
+    const rf = zh
+      ? `${z} 射频分区 + 无限网关智能联动`
+      : `${z} ${z === 1 ? 'Zone' : 'Zones'} + Unlimited Hub Bindings`;
+    return { dims, mount, power, rf };
+  }
+
+  function w29GetHardwareAnatomyCallouts(m, zh) {
+    const id = String((m && m.id) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
+    if (/^B3$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '冷暖色温触控条' : 'Warm–Cool Kelvin Touch Bar', desc: zh ? '左右顺滑滑动调节色温（2700K–6500K），也可映射为窗帘或空调温度。' : 'Smoothly scrubs Kelvin warmth (2700K–6500K), or maps cleanly to blinds or AC temp.', selectors: ['[data-act="kelvin"]', '[data-pad-key="cct_bar"]'] },
+        { num: '②', title: zh ? '顺滑亮度滑条' : 'Smooth Brightness Slider', desc: zh ? '支持 1–100% 无级调光，定制贴膜后也可分段为快捷档位。' : 'Continuous 1–100% dimmer bar — or split into discrete tap actions with a stencil.', selectors: ['[data-act="brightness"]', '[data-pad-key="bri_bar"]'] },
+        { num: '③', title: zh ? '总开 / 总关按键' : 'Master ON / OFF', desc: zh ? '顶部全开全关控制当前面板下全部绑定的灯光或设备。' : 'Top master controls switch all paired lights or assigned devices at once.', selectors: ['[data-act="on"]', '[data-act="off"]', '[data-pad-key="btn_on"]', '[data-pad-key="btn_off"]'] },
+        { num: '④', title: zh ? '4 组分区翘板' : '4 Zone / Scene Rockers', desc: zh ? '底部 4 组独立开/关翘板，直接掌控 4 个房间、灯组或智能场景。' : 'Four dedicated ON/OFF rockers for 4 rooms, zones, or multi-device smart scenes.', selectors: ['[data-zone-frame]', '[data-pad-key^="zone_"]'] }
+      ];
+    }
+    if (/^(K0S|K0|K1|K3|K3P|K3S|FUT087)$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '中央 360° 按压旋转旋钮' : 'Center 360° Push & Turn Knob', desc: zh ? '支持 4 种直觉手势：单击开关、旋转调光/调速、双击切场景、长按进夜灯或色温离合。' : 'Four tactile gestures: Push 1× (ON/OFF), Turn (dim/speed), Push 2× (cycle/scene), Hold (Night/CCT clutch).', selectors: ['[data-rotary-knob-puck="1"]', '[data-act="on"]'] },
+        { num: '②', title: zh ? '磁吸壁挂裙边底座' : 'Magnetic Wall-Dock Skirt', desc: zh ? '旋钮可磁吸上墙或随手取下；裙边仅作刻度/图例指示，可定制夜光裙边贴膜。' : 'Legend collar surrounds the puck (no extra moving buttons) — optionally dress it with a glow skirt decal.', selectors: ['[data-stencil-printable="1"]', '[data-rotary-scale]'] }
+      ];
+    }
+    if (/^(K2|K2S)$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '中央电源键' : 'Center Power Button', desc: zh ? '短按开关灯光，关灯状态下长按开启夜灯模式。' : 'Short-press to toggle ON/OFF; hold while OFF for Night Light.', selectors: ['[data-pad-key="btn_power"]', '[data-act="on"]'] },
+        { num: '②', title: zh ? '四向亮度/色温按键环' : '4-Way Bri & CCT Ring', desc: zh ? '上下键调亮度（DIM±），左右键调冷暖色温（CCT±）。' : 'Up/Down adjusts brightness (DIM±); Left/Right adjusts Kelvin warmth (CCT±).', selectors: ['[data-pad-key^="ring_"]'] }
+      ];
+    }
+    if (/^FUT092$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '彩色触控圆环' : 'Color Touch Wheel', desc: zh ? '指尖绕环滑动即刻切换 1600 万色，轻触即可直达目标色彩。' : 'Slide around the full RGB ring for instant color picking.', selectors: ['[data-act="hue"]', '[data-pad-key="hue_ring"]'] },
+        { num: '②', title: zh ? '3 条独立精调滑条' : '3 Independent Sliders (Bri · CCT · Sat)', desc: zh ? '亮度、色温、饱和度三条独立滑条互不干扰，响应干脆准确。' : 'Dedicated Brightness, Kelvin CCT, and Color Saturation bars with zero mode switching.', selectors: ['[data-act="brightness"]', '[data-act="kelvin"]', '[data-act="saturation"]'] },
+        { num: '③', title: zh ? '4 组分区开关 + 长按白光' : '4 Zone ON/OFF + Hold-ON White', desc: zh ? '4 组独立分区开/关；长按任意分区开键直达白光，长按关键直达夜灯。' : 'Four zone ON/OFF pairs; hold any ON key for White Mode or hold OFF for Night Light.', selectors: ['[data-zone]', '[data-act="zone_on"]', '[data-act="zone_off"]'] }
+      ];
+    }
+    if (/^(K5|K6)$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '外圈铝合金旋钮' : 'Center / Outer Rotary Ring', desc: zh ? '顺逆时针连续旋转，实时无级调节当前激活参数。' : 'Continuous machined rotary dial for smooth precision adjustments.', selectors: ['[data-pad-key="rotary_ring"]', '[data-act="rotary_ring"]'] },
+        { num: '②', title: zh ? '模式 / 分区触控键' : 'Mode & Zone Touch Pads', desc: zh ? '一键切换亮度、色温或 4 个房间/场景。' : 'Tap to cycle brightness/CCT modes or recall 4 zones and scenes.', selectors: ['[data-act="mode"]', '[data-zone]', '[data-scene]'] },
+        { num: '③', title: zh ? '3 位琥珀数显屏' : '3-Digit Live LED Display', desc: zh ? '实时显示亮度百分比（1–100%）、色温（27–65）或色相值（0–359）。' : 'Shows live percentage, Kelvin (27–65), or Hue (0–359) directly on the dial face.', selectors: ['[data-led-screen="1"]'] }
+      ];
+    }
+    if (/^(S1|S2)/.test(id)) {
+      return [
+        { num: '①', title: zh ? '外圈电容触控环' : 'Capacitive Touch Ring', desc: zh ? '轻滑外圈即可调节当前锁定的亮度、色温或色彩模式。' : 'Glide around the outer ring to steer the active Brightness, CCT, or Color mode.', selectors: ['[data-act="hue"]', '[data-act="brightness"]'] },
+        { num: '②', title: zh ? '模式切换按键' : 'Mode Touch Pads', desc: zh ? '太阳键锁亮度，W 键切色温，彩环键切色相/饱和度。' : 'Dedicated Sun (Brightness), W (Kelvin CCT), and Color keys switch the touch ring mode.', selectors: ['[data-act="set_white"]', '[data-act="on"]', '[data-act="off"]'] }
+      ];
+    }
+    if (/^B8$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '中央色环 + 白光键' : 'Color Ring & White Center', desc: zh ? '连续彩色触控环，定制贴膜后可切分为 4/6/8 个智能设备或场景瓣。' : 'Smooth color ring that splits into 4, 6, or 8 smart petals with a custom stencil.', selectors: ['[data-act="hue"]', '[data-act="set_white"]'] },
+        { num: '②', title: zh ? '双垂直精调滑条' : 'Dual Vertical Sliders', desc: zh ? '左侧色温/饱和度，右侧亮度 — 可分别映射为卷帘、风扇或空调。' : 'Left Kelvin/Sat and Right Brightness bars — independently mappable to blinds, fans, or AC.', selectors: ['[data-act="brightness"]', '[data-act="saturation"]', '[data-act="kelvin"]'] },
+        { num: '③', title: zh ? '8 组分区圆点键' : '8 Zone Selector Pads', desc: zh ? '直控 8 个房间或智能分区，支持整屋集中管理。' : 'Eight dedicated room/zone selector pads for whole-home control.', selectors: ['[data-zone]'] }
+      ];
+    }
+    if (/^B0$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '中央彩环与白光键' : 'Color Ring & W Key', desc: zh ? '单区精简布局，中心彩环与白光直达按钮。' : 'Clean 1-zone layout with central touch wheel and instant White mode.', selectors: ['[data-act="hue"]', '[data-act="set_white"]'] },
+        { num: '②', title: zh ? '左右双垂直滑条' : 'Dual Vertical Sliders', desc: zh ? '左侧色温/饱和度，右侧亮度 — 也可改为窗帘与风扇双滑条。' : 'Independent left and right bars ready for lighting or smart blinds/fan control.', selectors: ['[data-act="brightness"]', '[data-act="saturation"]'] },
+        { num: '③', title: zh ? '底部快捷功能键' : 'Bottom Quick Keys', desc: zh ? '开/关、红绿蓝快捷色及模式速度控制。' : 'ON/OFF, quick RGB presets, mode cycling, and timer speed controls.', selectors: ['[data-act="on"]', '[data-act="off"]', '[data-act="mode"]'] }
+      ];
+    }
+    if (/^(FUT089|FUT089S|FUT100)$/.test(id)) {
+      return [
+        { num: '①', title: zh ? '彩色触控圆环' : 'Color Touch Wheel', desc: zh ? '全彩触控环，单手即可快速选取色彩。' : 'Full-spectrum color ring designed for effortless one-hand dimming.', selectors: ['[data-act="hue"]'] },
+        { num: '②', title: zh ? '双功能模式滑条' : 'Brightness & Dual Slider', desc: zh ? '调节亮度、白光色温及色彩饱和度。' : 'Dedicated brightness bar paired with a dual Kelvin / Saturation slider.', selectors: ['[data-act="brightness"]', '[data-act="kelvin"]', '[data-act="saturation"]'] },
+        { num: '③', title: zh ? (/FUT089S/.test(id) ? '6 区摇杆 + 场景键' : '多区开关摇杆') : (/FUT089S/.test(id) ? '6 Zone Rockers + Scenes' : 'Multi-Zone Rockers'), desc: zh ? '独立分区开关按键，支持整屋多房间分组控制。' : 'Individual ON/OFF rockers for multi-room control and scene recall.', selectors: ['[data-zone]', '[data-scene]'] }
+      ];
+    }
+    // Blueprint-derived universal fallback for every remaining catalog remote
+    const out = [];
+    const z = Math.max(1, Number((m && m.zones) || 1));
+    out.push({ num: '①', title: zh ? '电源与模式控制' : 'Power & Mode Keys', desc: zh ? '直观的开关与模式按钮，出厂即配即用。' : 'Tactile ON/OFF and mode controls ready out of the box.', selectors: ['[data-act="on"]', '[data-act="off"]', '[data-act="mode"]'] });
+    if (/rgbcct|rgbw|rgb/i.test(String((m && m.cat) || ''))) {
+      out.push({ num: '②', title: zh ? '色彩与调光控制' : 'Color & Dimmer Surface', desc: zh ? '顺滑调节色彩、色温及亮度百分比。' : 'Smooth adjustment for RGB color, Kelvin warmth, or brightness.', selectors: ['[data-act="hue"]', '[data-act="brightness"]', '[data-act="kelvin"]'] });
+    } else {
+      out.push({ num: '②', title: zh ? '亮度/色温调节' : 'Brightness / Warmth Control', desc: zh ? '一键或滑动精调亮度与冷暖色温。' : 'Direct control over brightness level and warm-to-cool Kelvin.', selectors: ['[data-act="brightness"]', '[data-act="kelvin"]', '[data-act="brightness_up"]'] });
+    }
+    out.push({ num: '③', title: zh ? `${z} 分区掌控` : `${z}-Zone Capacity`, desc: zh ? `原生支持 ${z} 个分组，通过网关可绑定更多智能家居设备与场景。` : `Directly addresses ${z} ${z === 1 ? 'zone' : 'zones'}, plus unlimited Home Assistant / HomeKit smart bindings.`, selectors: ['[data-zone]', '[data-scene]'] });
+    return out;
+  }
+
+  function openRemoteCapabilityQuickLook(qlOpts) {
+    qlOpts = qlOpts || {};
+    w22InjectCss();
+    const Cat = root.MiBoxerCatalog;
+    const zh = Boolean(qlOpts.isZh !== undefined ? qlOpts.isZh : w22IsZh(qlOpts));
+    const list = Array.isArray(qlOpts.candidates) && qlOpts.candidates.length
+      ? qlOpts.candidates
+      : [{ id: String((qlOpts.model && qlOpts.model.id) || qlOpts.modelId || 'B8').toUpperCase(), mod: qlOpts.model || (Cat && Cat.MODELS && Cat.MODELS[0]) }];
+    let curIdx = Math.max(0, list.findIndex(x => String(x.id).toUpperCase() === String(qlOpts.modelId || (qlOpts.model && qlOpts.model.id) || '').toUpperCase()));
+    let viewMode = 'bare'; // 'bare' | 'stencil'
+    let glowOn = false;
+    let activeAnatIdx = 0;
+
+    const existing = document.querySelector('[data-w29-quicklook-modal="1"]');
+    if (existing) existing.remove();
+
+    const bd = document.createElement('div');
+    bd.className = 'w29-ql-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w29-quicklook-modal', '1');
+    const dlg = document.createElement('div');
+    dlg.className = 'w29-ql-dlg';
+    bd.appendChild(dlg);
+    document.body.appendChild(bd);
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeQl(); }
+      else if (e.key === 'ArrowLeft' && list.length > 1) { curIdx = (curIdx - 1 + list.length) % list.length; activeAnatIdx = 0; renderQl(); }
+      else if (e.key === 'ArrowRight' && list.length > 1) { curIdx = (curIdx + 1) % list.length; activeAnatIdx = 0; renderQl(); }
+    };
+    const closeQl = () => {
+      document.removeEventListener('keydown', onKeyDown);
+      bd.remove();
+      if (typeof qlOpts.onClose === 'function') qlOpts.onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    bd.onclick = (e) => { if (e.target === bd) closeQl(); };
+
+    const pickedDevs = Array.isArray(qlOpts.pickedDevices) ? qlOpts.pickedDevices : [];
+    const pickedScenes = Array.isArray(qlOpts.pickedScenes) ? qlOpts.pickedScenes : [];
+    const buildPreviewFacia = typeof qlOpts.buildPreviewFacia === 'function' ? qlOpts.buildPreviewFacia : null;
+
+    function applyAnatomyHighlight(anat) {
+      const stage = dlg.querySelector('[data-w29-ql-stage="1"]');
+      if (!stage) return;
+      stage.querySelectorAll('.w29-ql-hl').forEach(el => el.classList.remove('w29-ql-hl'));
+      if (!anat || !Array.isArray(anat.selectors)) return;
+      anat.selectors.forEach(sel => {
+        try {
+          stage.querySelectorAll(sel).forEach(el => el.classList.add('w29-ql-hl'));
+        } catch (_) {}
+      });
+    }
+
+    function renderQl() {
+      const entry = list[curIdx] || list[0];
+      const mod = entry.mod || (Cat && Cat.MODELS && Cat.MODELS.find(x => x.id === entry.id)) || { id: entry.id, name: entry.id, zones: 1 };
+      const mId = String(mod.id || entry.id).toUpperCase();
+      const stTier = (Cat && typeof Cat.getStencilSupportTier === 'function') ? Cat.getStencilSupportTier(mId) : (mod.stencilSupport || (mod.stencilCapable ? 'full' : 'none'));
+      const canStencil = stTier !== 'none';
+      if (!canStencil && viewMode === 'stencil') viewMode = 'bare';
+      const specs = w29ModelSpecs(mod, zh);
+      const anatList = w29GetHardwareAnatomyCallouts(mod, zh);
+      if (activeAnatIdx >= anatList.length) activeAnatIdx = 0;
+      const curAnat = anatList[activeAnatIdx] || anatList[0];
+
+      let stageSvg = '';
+      try {
+        if (viewMode === 'stencil' && canStencil && buildPreviewFacia) {
+          const built = buildPreviewFacia(mId);
+          stageSvg = Cat.renderModelSvg(mod, {
+            size: 'large', uid: `w29ql_st_${mId.replace(/[^a-z0-9]/gi, '_')}`,
+            facia: built && built.facia, touchZones: built && built.touchZones,
+            luminousPreview: glowOn
+          });
+        } else {
+          const isRot = /^(K0|K0S|K1|K2S|K2S-B|K3P)$/i.test(mId);
+          stageSvg = Cat.renderModelSvg(mod, Object.assign(
+            { size: 'large', uid: `w29ql_b_${mId.replace(/[^a-z0-9]/gi, '_')}`, luminousPreview: glowOn },
+            isRot ? { facia: { enabled: true, theme: mod.finish === 'black' ? 'matte_black' : 'pure_white', rotaryKit: 'both', rotaryMode: 'dimmer', panelTitle: mId } } : {}
+          ));
+        }
+      } catch (_) {
+        stageSvg = w24SafeModelSvg(mod, { size: 'large' });
+      }
+
+      const dCnt = pickedDevs.length;
+      const sCnt = pickedScenes.length;
+      const roomName = qlOpts.roomLabel || (zh ? '当前空间' : 'your space');
+      const fitBullets = [];
+      if (sCnt > 0 && dCnt === 0) {
+        fitBullets.push(zh
+          ? `极简场景匹配：单击/双击/长按可直接触发您选中的 ${sCnt} 个智能场景，旋转或滑条平滑调光。`
+          : `Minimalist Scene Fit: Tap, double-push, or hold triggers your ${sCnt} selected scene(s) while dimming smoothly.`);
+      } else if (dCnt > 0) {
+        const hasSlider = pickedDevs.some(d => d && d.continuous && d.kind !== 'switch' && d.kind !== 'gate' && d.kind !== 'water');
+        fitBullets.push(zh
+          ? `将您的 ${dCnt} 个${roomName}设备直接映射至 ${Math.max(1, Number(mod.zones || 1))} 个分区${hasSlider ? '，并支持顺滑调光/窗帘/风速控制' : ''}。`
+          : `Maps your ${dCnt} ${roomName} ${dCnt === 1 ? 'device' : 'devices'} directly onto ${Math.max(1, Number(mod.zones || 1))} ${Number(mod.zones || 1) === 1 ? 'zone' : 'zones'}${hasSlider ? ' with smooth dimmer/blind slider control' : ''}.`);
+      } else {
+        fitBullets.push(zh ? '可随时在配置器中绑定任意灯光、窗帘、风扇、空调与智能场景。' : 'Ready to bind lights, blinds, fans, AC units, and smart scenes anytime.');
+      }
+      const stNote = stTier === 'full'
+        ? (zh ? '贴膜与夜光：推荐（可定制专属图标与夜光标签）' : 'Stencil & Night-Glow: Recommended — full custom icon & glow overlay')
+        : (stTier === 'partial'
+          ? (zh ? '贴膜与夜光：可选（极简外框裙边 / 顶盖贴纸）' : 'Stencil & Night-Glow: Optional minimalist skirt / cap decal')
+          : (zh ? '贴膜与夜光：原生即用（出厂物理按键无需贴膜）' : 'Stencil & Night-Glow: Works Out-of-the-Box (no stencil needed)'));
+      fitBullets.push(stNote);
+
+      const isChooseContinue = typeof qlOpts.onChooseAndContinue === 'function';
+      dlg.innerHTML = `
+        <div class="w29-ql-hdr">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13.5px;font-weight:900;line-height:1.25;">
+              <span class="w28-model-code" style="color:#0284c7;">${mId}</span> · ${w29ModelHumanTitle(mod, zh)}
+            </div>
+            <div style="font-size:10.5px;opacity:.72;margin-top:2px;">${w29ModelCapabilityTag(mod, zh)} · ${curIdx + 1} / ${list.length}</div>
+          </div>
+          <div class="w29-ql-nav">
+            ${list.length > 1 ? `<button type="button" class="w29-ql-navbtn" data-w29-ql-prev="1" aria-label="${zh ? '上一个型号' : 'Previous'}">‹</button><button type="button" class="w29-ql-navbtn" data-w29-ql-next="1" aria-label="${zh ? '下一个型号' : 'Next'}">›</button>` : ''}
+            <button type="button" class="w29-ql-navbtn" data-w29-ql-close="1" aria-label="${zh ? '关闭' : 'Close'}">✕</button>
+          </div>
+        </div>
+        <div class="w29-ql-body">
+          <div class="w29-ql-stage-toggles">
+            <button type="button" class="w24-filter-pill ${viewMode === 'bare' ? 'active' : ''}" data-w29-ql-view="bare">☀️ ${zh ? '原生外观' : 'Bare Remote'}</button>
+            ${canStencil ? `<button type="button" class="w24-filter-pill ${viewMode === 'stencil' ? 'active' : ''}" data-w29-ql-view="stencil">✨ ${zh ? '定制贴膜预览' : 'Custom Stencil Preview'}</button>` : ''}
+            <button type="button" class="w24-filter-pill ${glowOn ? 'active' : ''}" data-w29-ql-glow="1">🌙 ${zh ? '夜光' : 'Glow'}</button>
+          </div>
+          <div class="w29-ql-stage ${glowOn ? 'is-night' : ''}" data-w29-ql-stage="1">${stageSvg}</div>
+          <div>
+            <div class="w24-q-lbl" style="margin-bottom:5px;"><span>${zh ? '物理按键与操控说明（点击高亮对应区域）' : 'What Every Part Does (Tap to Highlight)'}</span></div>
+            <div class="w29-anat-chips">
+              ${anatList.map((a, idx) => `<button type="button" class="w29-anat-chip ${idx === activeAnatIdx ? 'active' : ''}" data-w29-anatomy-chip="${idx}">${a.num} ${a.title}</button>`).join('')}
+            </div>
+            ${curAnat ? `<div class="w29-anat-desc" style="margin-top:6px;"><strong>${curAnat.num} ${curAnat.title}:</strong> ${curAnat.desc}</div>` : ''}
+          </div>
+          <div class="w29-spec-grid" data-w29-ql-specs="1">
+            <div class="w29-spec-cell"><div class="w29-spec-k">${zh ? '尺寸' : 'Dimensions'}</div><div class="w29-spec-v w28-model-code">${specs.dims}</div></div>
+            <div class="w29-spec-cell"><div class="w29-spec-k">${zh ? '安装方式' : 'Mounting'}</div><div class="w29-spec-v">${specs.mount}</div></div>
+            <div class="w29-spec-cell"><div class="w29-spec-k">${zh ? '供电电池' : 'Power'}</div><div class="w29-spec-v">${specs.power}</div></div>
+            <div class="w29-spec-cell"><div class="w29-spec-k">${zh ? '射频容量' : 'RF Capacity'}</div><div class="w29-spec-v">${specs.rf}</div></div>
+          </div>
+          <div class="w29-fit-card" data-w29-ql-fit="1">
+            <div style="font-weight:900;margin-bottom:3px;">✨ ${zh ? `您的方案在 ${mId} 上的使用方式` : `How Your Setup Works on ${mId}`}</div>
+            ${fitBullets.map(b => `<div style="margin-top:2px;">• ${b}</div>`).join('')}
+          </div>
+        </div>
+        <div class="w29-ql-ftr">
+          <button type="button" class="w22-btn" data-w29-ql-close="1" style="white-space:nowrap;">← ${zh ? '返回' : 'Back'}</button>
+          <button type="button" class="w22-btn pri" data-w29-ql-choose="1" style="white-space:nowrap;flex:1;min-width:0;">✓ ${isChooseContinue ? (zh ? `选择 ${mId} 并继续 →` : `Choose ${mId} →`) : (zh ? `选择 ${mId}` : `Select ${mId}`)}</button>
+        </div>
+      `;
+
+      applyAnatomyHighlight(curAnat);
+
+      dlg.querySelectorAll('[data-w29-ql-close="1"]').forEach(b => { b.onclick = closeQl; });
+      const prevB = dlg.querySelector('[data-w29-ql-prev="1"]');
+      if (prevB) prevB.onclick = () => { curIdx = (curIdx - 1 + list.length) % list.length; activeAnatIdx = 0; renderQl(); };
+      const nextB = dlg.querySelector('[data-w29-ql-next="1"]');
+      if (nextB) nextB.onclick = () => { curIdx = (curIdx + 1) % list.length; activeAnatIdx = 0; renderQl(); };
+      dlg.querySelectorAll('[data-w29-ql-view]').forEach(b => {
+        b.onclick = () => { viewMode = b.getAttribute('data-w29-ql-view') || 'bare'; renderQl(); };
+      });
+      const glowB = dlg.querySelector('[data-w29-ql-glow="1"]');
+      if (glowB) glowB.onclick = () => { glowOn = !glowOn; renderQl(); };
+      dlg.querySelectorAll('[data-w29-anatomy-chip]').forEach(b => {
+        b.onclick = () => {
+          activeAnatIdx = Number(b.getAttribute('data-w29-anatomy-chip') || 0);
+          renderQl();
+        };
+      });
+      const chB = dlg.querySelector('[data-w29-ql-choose="1"]');
+      if (chB) chB.onclick = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        bd.remove();
+        if (typeof qlOpts.onChooseAndContinue === 'function') qlOpts.onChooseAndContinue(mId, entry);
+        else if (typeof qlOpts.onSelect === 'function') qlOpts.onSelect(mId, entry);
+      };
+    }
+
+    renderQl();
+    return bd;
   }
 
   function scoreCatalogRemotesForConcierge(profile) {
@@ -10971,6 +11499,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let chosenModelId = seedModel || '';
     let userPickedModel = Boolean(seedModel);
     let browseSearch = '';
+    let browseFormFilter = 'all'; // 'all' | 'wall' | 'handheld' | 'rotary'
+    let browseOpen = false;
     let hardwareIntent = opts.alreadyOwned ? 'own' : 'try_virtual'; // 'try_virtual' | 'own' | 'buy_bundle'
     let chosenFinish = darkRoom ? 'obsidian_glow' : 'pure_white';
     let panelName = (seedRem && seedRem.name) ? `${seedRem.name.replace(/^\[Sample\]\s*/i, '')}` : (zh ? '我的智能遥控' : 'My Smart Remote');
@@ -11519,35 +12049,65 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       } else if (step === 3) {
         const isNativeFit = matchRes.verdict === 'optional_native_fit';
         const showBuyOwn = usageMode !== 'qr_only';
-        const browseFiltered = matchRes.allCompatible.filter(m => !browseSearch || m.id.toLowerCase().includes(browseSearch.toLowerCase()) || m.name.toLowerCase().includes(browseSearch.toLowerCase()));
-        bodyHtml = `<div data-concierge-step="3" style="display:flex;flex-direction:column;gap:9px;">
+        const ffMatches = (m) => {
+          if (browseFormFilter === 'all') return true;
+          if (browseFormFilter === 'wall') return m.formFactor === 'wall';
+          if (browseFormFilter === 'handheld') return m.formFactor === 'handheld' || m.formFactor === 'desk';
+          if (browseFormFilter === 'rotary') return m.formFactor === 'rotary' || m.formFactor === 'wall_rotary';
+          return true;
+        };
+        const ffCounts = {
+          all: matchRes.allCompatible.length,
+          wall: matchRes.allCompatible.filter(m => m.formFactor === 'wall').length,
+          handheld: matchRes.allCompatible.filter(m => m.formFactor === 'handheld' || m.formFactor === 'desk').length,
+          rotary: matchRes.allCompatible.filter(m => m.formFactor === 'rotary' || m.formFactor === 'wall_rotary').length
+        };
+        const browseFiltered = matchRes.allCompatible.filter(m => ffMatches(m) && (!browseSearch || m.id.toLowerCase().includes(browseSearch.toLowerCase()) || m.name.toLowerCase().includes(browseSearch.toLowerCase())));
+        bodyHtml = `<div data-concierge-step="3" style="display:flex;flex-direction:column;gap:8px;">
           ${matchRes.minimalistUnlocked ? `<div class="w26-min-unlock" data-w26-minimalist-unlock="1">✨ ${zh ? `极简面板已解锁 — 1 键运行 ${sceneDevCount || pickedScenes.length} 个设备` : `Simple Surface Unlocked — 1 Button Runs ${sceneDevCount || pickedScenes.length} Devices`}</div>` : ''}
           <div class="w24-match-grid" data-w24-matches="1">
-            ${matchRes.topMatches.slice(0, 4).map((rec, idx) => `<button type="button" class="w22-hw-card ${activeRec && activeRec.id === rec.id ? 'sel' : ''}" data-c-model="${rec.id}">
-              <div class="w24-svg-thumb">${w24SafeModelSvg(rec.mod)}</div>
+            ${matchRes.topMatches.slice(0, 4).map((rec, idx) => `<div role="button" tabindex="0" class="w22-hw-card ${activeRec && activeRec.id === rec.id ? 'sel' : ''}" data-c-model="${rec.id}">
+              <div class="w24-svg-thumb" data-w29-quicklook="${rec.id}" title="${zh ? '放大查看硬件与功能' : 'Inspect hardware & controls'}">
+                ${w24SafeModelSvg(rec.mod)}
+                <button type="button" class="w29-zoom-btn" data-w29-quicklook="${rec.id}" aria-label="${zh ? `放大查看 ${rec.id}` : `Inspect ${rec.id}`}">🔍</button>
+              </div>
               <div style="min-width:0;">
                 <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
-                  <strong style="font-size:12px;">${rec.id}</strong>
+                  <strong class="w28-model-code" style="font-size:12px;">${rec.id}</strong>
                   <span class="w22-badge ${idx === 0 ? '' : 'alt'}" style="font-size:8.5px;padding:1px 5px;">${idx === 0 ? (zh ? '最佳' : 'Best') : (zh ? rec.formLblZh : rec.formLbl)}</span>
                 </div>
-                <div style="font-size:9.5px;opacity:.78;margin-top:2px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${zh ? rec.whyZh : rec.why}</div>
+                <div class="w29-cap-tag">${w29ModelCapabilityTag(rec.mod, zh)}</div>
               </div>
-            </button>`).join('')}
+            </div>`).join('')}
           </div>
-          <details class="w24-browse-all" data-w24-browse-all="1">
+          <details class="w24-browse-all" data-w24-browse-all="1" ${browseOpen ? 'open' : ''}>
             <summary>${zh ? `浏览全部兼容型号 (${matchRes.allCompatible.length}) ▾` : `Browse All Compatible Remotes (${matchRes.allCompatible.length}) ▾`}</summary>
-            <input type="search" id="w24BrowseSearchInp" placeholder="${zh ? '搜索型号如 FUT092 / K1 / C3…' : 'Search model e.g. FUT092 / K1 / C3…'}" value="${browseSearch}" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.4);margin:5px 0;font-size:16px;"/>
-            <div class="w24-all-chip-grid">
-              ${browseFiltered.slice(0, 36).map(m => `<button type="button" class="w24-mini-mod ${activeRec && activeRec.id === m.id ? 'sel' : ''}" data-c-model="${m.id}">
-                <div>${m.id}</div>
-                <div style="font-size:9.5px;opacity:.7;font-weight:600;">${zh ? m.formLblZh : m.formLbl} · ${m.zones}Z</div>
-              </button>`).join('')}
+            <input type="search" id="w24BrowseSearchInp" placeholder="${zh ? '搜索型号如 FUT092 / K1 / C3…' : 'Search model e.g. FUT092 / K1 / C3…'}" value="${browseSearch}" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.4);margin:5px 0 6px;font-size:16px;"/>
+            <div class="w24-filter-wrap" data-w29-ff-filters="1" style="margin-bottom:5px;">
+              ${[
+                ['all', zh ? `全部 (${ffCounts.all})` : `All (${ffCounts.all})`],
+                ['wall', zh ? `🧱 墙壁面板 (${ffCounts.wall})` : `🧱 Wall Panels (${ffCounts.wall})`],
+                ['handheld', zh ? `📱 手持遥控 (${ffCounts.handheld})` : `📱 Handhelds (${ffCounts.handheld})`],
+                ['rotary', zh ? `🎛️ 旋钮开关 (${ffCounts.rotary})` : `🎛️ Rotary Dials (${ffCounts.rotary})`]
+              ].map(([fk, fl]) => `<button type="button" class="w24-filter-pill ${browseFormFilter === fk ? 'active' : ''}" data-w29-ff="${fk}">${fl}</button>`).join('')}
+            </div>
+            <div class="w24-all-chip-grid" data-w29-all-grid="1">
+              ${browseFiltered.map(m => `<div role="button" tabindex="0" class="w24-mini-mod ${activeRec && activeRec.id === m.id ? 'sel' : ''}" data-c-model="${m.id}">
+                <div class="w29-mini-thumb" data-w29-quicklook="${m.id}" title="${zh ? `放大查看 ${m.id}` : `Inspect ${m.id}`}">
+                  ${w24SafeModelSvg(m.mod)}
+                  <button type="button" class="w29-zoom-btn" data-w29-quicklook="${m.id}" aria-label="${zh ? `放大查看 ${m.id}` : `Inspect ${m.id}`}">🔍</button>
+                </div>
+                <div style="min-width:0;">
+                  <div class="w28-model-code" style="font-size:11px;font-weight:900;line-height:1.2;overflow-wrap:anywhere;">${String(m.id || '').replace(/^CUST_B3_LINEAR_SHOWCASE$/i,'B3 Linear').replace(/^CUST_B8_4ROOM_SWITCHER$/i,'B8 4-Room').replace(/^CUST_B8_SLIDER_SHOWCASE$/i,'B8 Slider')}</div>
+                  <div class="w29-cap-tag" style="margin-top:2px;">${w29ModelCapabilityTag(m.mod, zh)}</div>
+                </div>
+              </div>`).join('')}
             </div>
           </details>
           <div class="w24-verdict-box ${isNativeFit ? 'is-native' : ''}" data-w24-verdict="${matchRes.verdict}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
               <strong style="font-size:13px;">${isNativeFit ? (zh ? '✅ 原生即可使用 — 无需贴膜！' : '✅ Works Natively — No Stencil Needed!') : (zh ? '✨ 推荐：实体遥控 + 定制贴膜组合' : '✨ Remote + Custom Stencil Combo Recommended')}</strong>
-              <span class="w22-badge ${isNativeFit ? 'ok' : ''}">${activeRec.id}</span>
+              <button type="button" class="w24-depth-pill" data-w29-quicklook="${activeRec.id}">🔍 ${zh ? `放大查看 ${activeRec.id}` : `Inspect ${activeRec.id}`}</button>
             </div>
             <div class="w24-hint-bubble" style="background:${isNativeFit ? 'rgba(255,255,255,.7)' : ''};"><span>💡</span><span>${zh ? matchRes.verdictReasonZh : matchRes.verdictReason}</span></div>
             <div style="display:flex;align-items:center;gap:6px;">
@@ -11567,6 +12127,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </span>
             </div>` : ''}
             ${isNativeFit ? `<div style="display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="w22-btn pri" id="w30CustomizeSurfacesBtn" data-w30-open-surfaces="1">🎛️ ${zh ? `自定义 ${activeRec.id} 按键与旋钮表面 →` : `Customize My Control Surfaces →`}</button>
               <button type="button" class="w22-btn ok-pri" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? `立即创建我的 ${activeRec.id} — 完成！` : `Create My ${activeRec.id} Now — Done!`}</button>
               ${activeRec.stencilSupport !== 'none' && usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
             </div>` : `<div style="display:flex;flex-direction:column;gap:6px;">
@@ -11575,9 +12136,78 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             </div>`}
           </div>
         </div>`;
-        footerHtml = `<div class="w22-ftr-row">
+        footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
           <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
-          <span style="font-size:10.5px;opacity:.7;font-weight:700;">${zh ? `当前选择：${activeRec.id} · ${pickedScenes.length ? `${pickedScenes.length} 场景` : `${picked.length} 设备`}` : `${activeRec.id} · ${pickedScenes.length ? `${pickedScenes.length} scene(s)` : `${picked.length} devices`}`}</span>
+          <button type="button" class="w22-btn ${isNativeFit ? 'ok-pri' : 'pri'}" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${isNativeFit ? (zh ? `⚡ 创建 ${activeRec.id} →` : `⚡ Create ${activeRec.id} →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
+        </div>`;
+      } else if (step === 'SURFACES') {
+        const CatS = root.MiBoxerCatalog;
+        const shortFn = (CatS && CatS.mlrsSmartShortLabel) ? CatS.mlrsSmartShortLabel : (s => String(s || ''));
+        if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+        const isRotM = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+        const surfKeys = isRotM
+          ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+          : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4))));
+        const surfNames = {
+          rotary_turn_free: zh ? '○↻ 轻转调节' : '○↻ No-Push Turn',
+          rotary_turn_pushed: zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn',
+          rotary_push_1x: zh ? '👆 单击 1×' : '👆 Short Push 1×',
+          rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
+          rotary_hold: zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'
+        };
+        const aspOpts = [
+          ['brightness', zh ? '亮度 %' : 'Brightness %'],
+          ['kelvin', zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
+          ['hue', zh ? 'RGB 色相' : 'Hue Spectrum'],
+          ['blind', zh ? '卷帘位置 %' : 'Blind Position %'],
+          ['fan', zh ? '风扇档位 1–4' : 'Fan Speed 1–4'],
+          ['ac', zh ? '空调温度 °C' : 'AC Temp °C'],
+          ['toggle', zh ? '开关切换' : 'Toggle On/Off'],
+          ['scene', zh ? '运行智能场景' : 'Run Smart Scene']
+        ];
+        const devChoices = [['', zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —']]
+          .concat(picked.map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${shortFn(d.name || d.id, 14)}`]))
+          .concat(pickedScenes.map(sc => [`scene:${sc.id}`, `✨ ${sc.name || sc.id}`]));
+        bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:center;padding:8px;border-radius:14px;background:rgba(240,249,255,.8);border:1px solid rgba(2,132,199,.22);max-height:170px;overflow:hidden;">
+            <div style="height:150px;display:flex;align-items:center;justify-content:center;">${w24SafeModelSvg(activeRec.mod, { size: 'medium', facia: { enabled: true, rotaryKit: 'both', rotaryMode: 'compass', pads: opts._w30SurfacePads } })}</div>
+          </div>
+          <div class="w23-card" data-w30-surface-matrix="1" style="margin:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+              <strong style="font-size:12px;">🎛️ ${zh ? `自定义 ${activeRec.id} 操控表面` : `Customize ${activeRec.id} Control Surfaces`}</strong>
+              <span style="display:inline-flex;gap:4px;">
+                <button type="button" class="w24-filter-pill" data-w30-c-automap="1">✨ ${zh ? '智能自动分配' : 'Smart Auto-Map'}</button>
+                <button type="button" class="w24-filter-pill" data-w30-c-clear="1">🧹 ${zh ? '清空自选' : 'Clear All'}</button>
+              </span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              ${surfKeys.map((sk, idx) => {
+                const cur = opts._w30SurfacePads[sk] || {
+                  targetPreset: picked[idx] ? `dev:${picked[idx].id}` : '',
+                  aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle'),
+                  label: picked[idx] ? shortFn(picked[idx].name || picked[idx].id, 10) : ''
+                };
+                return `<div data-w30-mat-row="${sk}" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-radius:10px;border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.88);">
+                  <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#0c4a6e;">
+                    <span>${surfNames[sk] || (`Zone ${idx + 1}`)}</span>
+                    <span style="opacity:.72;">${shortFn(cur.label || '', 10)}</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:5px;">
+                    <select class="mlrs-select" data-w30-c-tgt="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
+                      ${devChoices.map(([v, l]) => `<option value="${v}" ${cur.targetPreset === v ? 'selected' : ''}>${l}</option>`).join('')}
+                    </select>
+                    <select class="mlrs-select" data-w30-c-asp="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
+                      ${aspOpts.map(([ak, al]) => `<option value="${ak}" ${cur.aspect === ak ? 'selected' : ''}>${al}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
+          <button type="button" class="w22-btn" id="w30SurfBackBtn">← ${zh ? '返回' : 'Back'}</button>
+          <button type="button" class="w22-btn pri" id="w30SurfSaveBtn" style="flex:1;">✅ ${zh ? '保存并完成 →' : 'Save & Launch →'}</button>
         </div>`;
       } else if (step === 'READY') {
         const vr = savedTryOutResult && savedTryOutResult.virtRem;
@@ -11744,20 +12374,99 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (depthBtn) depthBtn.onclick = () => { controlDepth = controlDepth === 'full' ? 'simple' : 'full'; userPickedModel = false; render(); };
 
       // Step 3
+      const detAll = dlg.querySelector('[data-w24-browse-all="1"]');
+      if (detAll) detAll.ontoggle = () => { browseOpen = detAll.open; };
+      const bodyScrollEl = dlg.querySelector('.w22-body');
+      const preserveAndRender = () => {
+        const sy = bodyScrollEl ? bodyScrollEl.scrollTop : 0;
+        render();
+        const nb = dlg.querySelector('.w22-body');
+        if (nb) nb.scrollTop = sy;
+      };
+      dlg.querySelectorAll('[data-w29-ff]').forEach(b => {
+        b.onclick = () => {
+          browseFormFilter = b.getAttribute('data-w29-ff') || 'all';
+          browseOpen = true;
+          preserveAndRender();
+        };
+      });
       dlg.querySelectorAll('[data-c-model]').forEach(b => {
-        b.onclick = () => { chosenModelId = b.getAttribute('data-c-model'); userPickedModel = true; render(); };
+        b.onclick = () => { chosenModelId = b.getAttribute('data-c-model'); userPickedModel = true; preserveAndRender(); };
+        b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chosenModelId = b.getAttribute('data-c-model'); userPickedModel = true; preserveAndRender(); } };
+      });
+      dlg.querySelectorAll('[data-w29-quicklook]').forEach(b => {
+        b.onclick = (e) => {
+          e.stopPropagation();
+          const mId = b.getAttribute('data-w29-quicklook');
+          const topList = matchRes.topMatches.slice(0, 4);
+          const candList = browseOpen
+            ? matchRes.allCompatible
+            : (topList.some(x => x.id === mId) ? topList : matchRes.allCompatible);
+          const rmObj = (sourceMode === 'virtual_3d' ? W24_VIRTUAL_ROOMS : realRooms).find(r => r.id === selectedRoom);
+          const rmLbl = scope === 'single_room' ? (rmObj ? (zh ? (rmObj.nameZh || rmObj.name) : rmObj.name) : '') : (zh ? '全屋' : 'Whole Home');
+          openRemoteCapabilityQuickLook({
+            modelId: mId,
+            candidates: candList,
+            isZh: zh,
+            roomLabel: rmLbl,
+            pickedDevices: picked,
+            pickedScenes,
+            buildPreviewFacia: (id) => buildAutoFaciaAndTz(id, picked, chosenFinish, hardwareIntent === 'buy_bundle', hardwareIntent === 'try_virtual', matchRes.topMatches.slice(0, 4).map(r => r.id), pickedScenes),
+            onSelect: (selId) => {
+              chosenModelId = selId;
+              userPickedModel = true;
+              preserveAndRender();
+            },
+            onChooseAndContinue: (selId) => {
+              chosenModelId = selId;
+              userPickedModel = true;
+              const recNow = matchRes.allCompatible.find(x => x.id === selId) || activeRec;
+              const stNow = recNow && recNow.stencilSupport !== 'none';
+              const recIsNative = !((usageMode !== 'qr_only') && stNow && (picked.some(d => d.kind !== 'light') || darkRoom || (scope === 'whole_home' && (picked.length + pickedScenes.length) >= 3)));
+              const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
+              if (recIsNative) {
+                savedTryOutResult = createAndSaveRemote(recNow, picked, chosenFinish, topCodes, usageMode === 'qr_only' || hardwareIntent === 'try_virtual', pickedScenes);
+                step = 'READY';
+                render();
+              } else {
+                const built = buildAutoFaciaAndTz(recNow.id, picked, chosenFinish, hardwareIntent === 'buy_bundle', hardwareIntent === 'try_virtual', topCodes, pickedScenes);
+                const cScope = built.conciergeScope;
+                if (hardwareIntent === 'try_virtual') createAndSaveRemote(recNow, picked, chosenFinish, topCodes, true, pickedScenes);
+                const snap = snapshotState();
+                bd.remove();
+                openFaciaDesigner(Object.assign({}, opts, {
+                  model: recNow.id,
+                  hexId: (seedRem && (seedRem.hexId || seedRem.hex)) || opts.hexId || '0x0000',
+                  remoteName: panelName || `${recNow.id} Stencil`,
+                  facia: built.facia,
+                  touchZones: built.touchZones,
+                  needsHardwarePurchase: hardwareIntent === 'buy_bundle',
+                  initialMode: 'edit',
+                  lockModel: true,
+                  conciergeScope: cScope,
+                  selectedDevices: picked,
+                  luminousPreview: false,
+                  defaultDarkRoomGlow: Boolean(darkRoom),
+                  litRoomsOnly: !darkRoom,
+                  bindRemoteByDefault: hardwareIntent === 'own',
+                  onLaunch3dFocused: (savedRem) => {
+                    if (typeof opts.onSaveVirtualTryOut === 'function') { try { opts.onSaveVirtualTryOut(savedRem); } catch (_) {} }
+                    if (typeof opts.onOpen3dLab === 'function') opts.onOpen3dLab(savedRem);
+                  },
+                  onBackToConcierge: () => openGuidedRemoteConcierge(Object.assign({}, opts, snap, { initialStep: 3 }))
+                }));
+              }
+            }
+          });
+        };
       });
       const brSrch = dlg.querySelector('#w24BrowseSearchInp');
       if (brSrch) brSrch.oninput = (e) => {
         browseSearch = e.target.value;
-        const det = dlg.querySelector('[data-w24-browse-all="1"]');
-        render();
-        if (det) {
-          const nd = dlg.querySelector('[data-w24-browse-all="1"]');
-          if (nd) nd.open = true;
-          const ni = dlg.querySelector('#w24BrowseSearchInp');
-          if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (_) {} }
-        }
+        browseOpen = true;
+        preserveAndRender();
+        const ni = dlg.querySelector('#w24BrowseSearchInp');
+        if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (_) {} }
       };
       const nmInp = dlg.querySelector('#w24PanelNameInp');
       if (nmInp) nmInp.oninput = (e) => { panelName = e.target.value; };
@@ -11807,6 +12516,55 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (ffBtn) ffBtn.onclick = fastFinish;
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
+      const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
+      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? fastFinish : launchDesigner;
+      const w30OpenSurf = dlg.querySelector('#w30CustomizeSurfacesBtn');
+      if (w30OpenSurf) w30OpenSurf.onclick = () => { step = 'SURFACES'; render(); };
+      const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
+      if (w30SurfBack) w30SurfBack.onclick = () => { step = 3; render(); };
+      const w30SurfSave = dlg.querySelector('#w30SurfSaveBtn');
+      if (w30SurfSave) w30SurfSave.onclick = () => {
+        const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
+        savedTryOutResult = createAndSaveRemote(activeRec, picked, chosenFinish, topCodes, usageMode === 'qr_only' || hardwareIntent === 'try_virtual', pickedScenes);
+        if (savedTryOutResult && savedTryOutResult.virtRem && opts._w30SurfacePads) {
+          savedTryOutResult.virtRem.facia = Object.assign({ enabled: true, pads: {} }, savedTryOutResult.virtRem.facia || {});
+          savedTryOutResult.virtRem.facia.pads = Object.assign({}, savedTryOutResult.virtRem.facia.pads || {}, opts._w30SurfacePads);
+          if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedTryOutResult.virtRem);
+        }
+        step = 'READY'; render();
+      };
+      dlg.querySelectorAll('[data-w30-c-tgt]').forEach(sel => {
+        sel.onchange = () => {
+          const sk = sel.getAttribute('data-w30-c-tgt');
+          if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+          const lbl = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.replace(/^[^\w\u4e00-\u9fa5]+/, '').trim() : '';
+          opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: sel.value, label: lbl });
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w30-c-asp]').forEach(sel => {
+        sel.onchange = () => {
+          const sk = sel.getAttribute('data-w30-c-asp');
+          if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+          opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { aspect: sel.value });
+          render();
+        };
+      });
+      const w30CAuto = dlg.querySelector('[data-w30-c-automap="1"]');
+      if (w30CAuto) w30CAuto.onclick = () => {
+        opts._w30SurfacePads = {};
+        const keysA = ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold', 'zone_1', 'zone_2', 'zone_3', 'zone_4'];
+        keysA.forEach((sk, idx) => {
+          const d = picked[idx % Math.max(1, picked.length)];
+          if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: d.name || d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle') };
+        });
+        render();
+      };
+      const w30CClear = dlg.querySelector('[data-w30-c-clear="1"]');
+      if (w30CClear) w30CClear.onclick = () => {
+        opts._w30SurfacePads = { rotary_turn_free: {}, rotary_turn_pushed: {}, rotary_push_1x: {}, rotary_push_2x: {}, rotary_hold: {}, zone_1: {}, zone_2: {}, zone_3: {}, zone_4: {} };
+        render();
+      };
 
       // READY screen actions
       const rqBtn = dlg.querySelector('#w24ReadyQrBtn');
@@ -12040,11 +12798,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     const renderPill = () => {
       const pill = document.createElement('div');
-      pill.className = 'mlrs-coach-pill' + (isHostDark() ? ' mlrs-dark' : '') + (isInline ? ' is-inline' : (posTop ? ' is-top' : ''));
+      const isCompactStrip = Boolean(opts.compactStrip);
+      pill.className = 'mlrs-coach-pill' + (isHostDark() ? ' mlrs-dark' : '') + (isInline ? ' is-inline' : (posTop ? ' is-top' : '')) + (isCompactStrip ? ' w30-focused-coach-strip' : '');
       pill.setAttribute('data-coach-stage', stageKey);
       pill.setAttribute('data-mlrs-coach-pill', '1');
       pill.setAttribute('data-coach-inline', isInline ? '1' : '0');
-      pill.innerHTML = `
+      pill.innerHTML = isCompactStrip
+        ? `<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;font-size:11px;font-weight:700;">${icon} ${tips[tipIdx]}</span><button type="button" class="mlrs-coach-x" data-coach-close="1" aria-label="${zh ? '收起提示' : 'Dismiss tip'}" style="width:22px;height:22px;min-width:22px;font-size:10px;">✕</button>`
+        : `
         <div class="mlrs-coach-hdr">
           <strong style="font-size:12px;">${icon} ${title}</strong>
           <button type="button" class="mlrs-coach-x" data-coach-close="1" aria-label="${zh ? '收起提示' : 'Dismiss tip'}">✕</button>
@@ -13623,6 +14384,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       openGuidedRemoteConcierge,
       openGuidedAddRemoteFork,
       openStencilDecisionConcierge,
+      openRemoteCapabilityQuickLook,
+      mlrsSmartShortLabel: (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) || (s => String(s || '')),
+      mlrsSyncK6DigitalDisplay: (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSyncK6DigitalDisplay) || (() => null),
       mlrsFriendlySlotReadout,
       w25SanitizeRawToken,
       mlrsShowCoachPrompt,
@@ -23258,6 +24022,27 @@ span > button {
         font: 700 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
         overflow: hidden; white-space: nowrap;
       }
+      /* Wave 30: Shadow-DOM-safe Focused 3D Context Bar, Coach Strip & Push+Turn Rotary Simulator */
+      .w25-focused-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) 34px 34px 34px; align-items: center; gap: 5px; height: 40px; min-height: 40px; max-height: 40px; padding: 3px 6px; border-radius: 999px; background: rgba(248,252,255,0.96); color: #0f172a; border: 1px solid rgba(2,132,199,0.34); box-sizing: border-box; width: 100%; position: relative; overflow: visible; flex-shrink: 0; }
+      .w25-focused-bar.is-dark { background: rgba(15,23,42,0.95); border-color: rgba(56,189,248,0.42); color: #f8fafc; }
+      .w25-fb-pill { appearance: none; height: 32px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.38); background: rgba(224,242,254,0.94); color: #0c4a6e; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+      .w25-fb-sel { width: 100%; min-width: 0; height: 32px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.42); background: rgba(255,255,255,0.96); color: #0f172a; font-size: 11.5px; font-weight: 800; padding: 0 8px; box-sizing: border-box; }
+      .w25-fb-ico { appearance: none; width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.96); color: #0f172a; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+      .w25-fb-menu { position: absolute; right: 4px; top: 44px; z-index: 950; min-width: 210px; padding: 6px; border-radius: 15px; background: rgba(248,252,255,0.98); color: #0f172a; border: 1px solid rgba(2,132,199,0.28); box-shadow: 0 18px 38px -10px rgba(15,23,42,0.36); display: flex; flex-direction: column; gap: 4px; }
+      .w25-fb-mitem { appearance: none; border: none; background: transparent; color: inherit; text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; min-height: 36px; cursor: pointer; }
+      .w30-focused-coach-slot { width: 100%; flex-shrink: 0; }
+      .w30-focused-coach-strip { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 6px !important; height: 30px !important; min-height: 30px !important; max-height: 30px !important; padding: 0 8px !important; border-radius: 10px !important; background: rgba(224,242,254,0.92) !important; border: 1px solid rgba(2,132,199,0.28) !important; color: #0c4a6e !important; box-sizing: border-box !important; margin: 0 !important; }
+      .w30-rotary-strip { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; flex-shrink: 0; padding: 4px 2px 2px; }
+      .w30-rot-pill { appearance: none; min-height: 30px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.34); background: rgba(255,255,255,0.9); color: #0c4a6e; font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+      .w30-rot-pill.active { background: linear-gradient(135deg,#0e7490,#0284c7); border-color: #0284c7; color: #ffffff; box-shadow: 0 2px 8px rgba(2,132,199,0.35); }
+      [data-rotary-pushed="1"] [data-rotary-knob-puck="1"] { transform: scale(0.93) !important; filter: drop-shadow(0 0 10px rgba(56,189,248,0.85)) !important; }
+      [data-rotary-pushed="1"] [data-rotary-pushed-collar="1"] { opacity: 1 !important; stroke: #22d3ee !important; stroke-width: 3px !important; }
+      [data-rotary-pushed="1"] [data-k6-halo="1"] { stroke-width: 3.4px !important; filter: drop-shadow(0 0 6px rgba(56,189,248,0.9)); }
+      .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] { gap: 5px !important; padding: 6px !important; }
+      .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .w22-vdev-ribbon,
+      .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-hdr,
+      .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .w22-vdev-custbtn,
+      .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-tel { display: none !important; }
       .mlrs-3d-vrm-tel .tel-left { overflow: hidden; text-overflow: ellipsis; color: #7dd3fc; min-width: 0; }
       .mlrs-3d-vrm-tel .tel-ack { flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; background: rgba(16,185,129,0.22); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45); font-size: 9.5px; }
       @media (max-width: 819px) {
@@ -23371,6 +24156,7 @@ span > button {
 
     containerEl.innerHTML = `
       <div class="mlrs-3d-vrm-dock" data-3d-vrm-dock="1">
+        <div class="w30-focused-coach-slot" data-w30-focused-coach="1"></div>
         <div class="w25-focused-bar" data-w25-focused-bar="1" style="display:none;">
           <button type="button" class="w25-fb-pill" data-w25-focus-pill="1">🎯 Focus</button>
           <select class="w25-fb-sel" data-w25-focused-sel="1" aria-label="Switch Remote"></select>
@@ -23402,6 +24188,7 @@ span > button {
           </div>
         </div>
         <div class="mlrs-3d-vrm-stage" data-3d-vrm-stage="1"></div>
+        <div class="w30-rotary-strip" data-w30-rotary-strip="1" style="display:none;"></div>
         <div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:0;" data-w26-scene-pill-row="1"></div>
         <div class="mlrs-3d-vrm-tel" data-3d-telemetry="1">
           <span class="tel-left" data-3d-tel-msg="1"></span>
@@ -23421,6 +24208,17 @@ span > button {
     const fMoreEl = containerEl.querySelector('[data-w25-focused-more="1"]');
     const fMenuEl = containerEl.querySelector('[data-w25-focused-menu="1"]');
     let wholeHouseOverride = false;
+    let rotaryPushedMode = false;
+    let rotaryValFree = 80;
+    let rotaryValPushed = 3200;
+    let rotaryHueDeg = 195;
+    let rotaryRingDeg = 0;
+    const coachSlotEl = containerEl.querySelector('[data-w30-focused-coach="1"]');
+    const rotStripEl = containerEl.querySelector('[data-w30-rotary-strip="1"]');
+    const vdevRibEl = containerEl.querySelector('[data-3d-vdev-ribbon="1"]');
+    const vrmHdrEl = containerEl.querySelector('.mlrs-3d-vrm-hdr');
+    const vrmCustEl = containerEl.querySelector('[data-3d-customize-btn="1"]');
+    const vrmTelEl = containerEl.querySelector('[data-3d-telemetry="1"]');
     const modeBtn = containerEl.querySelector('[data-3d-mode-toggle="1"]');
     const glowBtn = containerEl.querySelector('[data-3d-glow-btn="1"]');
     const qrBtn = containerEl.querySelector('[data-3d-qr-btn="1"]');
@@ -23511,8 +24309,12 @@ span > button {
       const scope = entry && entry.conciergeScope;
       const isFocusedEntry = Boolean(scope && scope.isReadyFor3d);
       if (dockRootEl) dockRootEl.setAttribute('data-3d-focused-mode', isFocusedEntry ? '1' : '0');
+      if (vdevRibEl) vdevRibEl.style.display = isFocusedEntry ? 'none' : '';
+      if (vrmHdrEl) vrmHdrEl.style.display = isFocusedEntry ? 'none' : '';
+      if (vrmCustEl) vrmCustEl.style.display = isFocusedEntry ? 'none' : '';
+      if (vrmTelEl) vrmTelEl.style.display = isFocusedEntry ? 'none' : '';
       if (fBarEl) {
-        fBarEl.style.display = isFocusedEntry ? 'flex' : 'none';
+        fBarEl.style.display = isFocusedEntry ? 'grid' : 'none';
         fBarEl.classList.toggle('is-dark', Boolean(document.documentElement.classList.contains('theme-evening') || document.body.classList.contains('dark')));
       }
       if (fSelEl && entry && entry._key && Array.from(fSelEl.options).some(o => o.value === entry._key)) {
@@ -23553,11 +24355,10 @@ span > button {
       }
       if (isFocusedEntry && typeof Studio.mlrsShowCoachPrompt === 'function') {
         Studio.mlrsShowCoachPrompt({
-          stageKey: 'focused_3d', icon: '🎯', top: true, isZh: zh,
-          title: zh ? '已聚焦您的设备' : 'Focused 3D View',
+          stageKey: 'focused_3d', icon: '🎯', inlineHost: coachSlotEl || undefined, compactStrip: true, isZh: zh,
+          title: zh ? '已聚焦' : 'Focused',
           tips: [
-            zh ? `已自动聚焦到您遥控器绑定的 ${(scope.deviceCount || 3)} 个设备！点击下方按键实时操控，或点 🔍 查看接线原理。` : `Focused on your ${(scope.deviceCount || 3)} devices! Tap any button on your remote below to watch them move live — or tap 🔍 to see how it works.`,
-            zh ? '点击顶部 🎯 胶囊可在「聚焦视角」与「全屋 18 设备」之间一键切换。' : 'Tap the 🎯 pill above anytime to zoom out to Whole House (18) or back to your room.'
+            zh ? `已聚焦 ${(scope.deviceCount || 3)} 个设备 · 点下方按键实时操控` : `Focused on ${(scope.deviceCount || 3)} devices · Tap any control below`
           ]
         });
       }
@@ -23650,6 +24451,101 @@ span > button {
       });
       if (sm && typeof sm.setSvgEl === 'function') {
         try { sm.setSvgEl(stageEl.querySelector('svg')); } catch (_) {}
+      }
+      // Wave 30: Dual-Mode Rotary Gesture Strip & Live K6/K5 Digital Display Sync
+      const isRotModel = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6|S1|S2)(-B|-W|\+)?$/i.test(String(baseMod.id || ''));
+      const isK6OrK5 = /^(K5|K6)(-B|-W)?$/i.test(String(baseMod.id || ''));
+      const syncRotUi = () => {
+        const sEl = stageEl.querySelector('svg');
+        if (sEl) {
+          sEl.setAttribute('data-rotary-pushed', rotaryPushedMode ? '1' : '0');
+          const ptr = sEl.querySelector('[data-rotary-pointer="1"]');
+          if (ptr && !isK6OrK5) ptr.style.transform = `rotate(${rotaryRingDeg}deg)`;
+          if (isK6OrK5 && Cat && typeof Cat.mlrsSyncK6DigitalDisplay === 'function') {
+            Cat.mlrsSyncK6DigitalDisplay(sEl, rotaryPushedMode
+              ? { mode: 'cct', kelvin: rotaryValPushed, zone: activeZone, ringDeg: rotaryRingDeg, on: true }
+              : { mode: 'bri', value: rotaryValFree, zone: activeZone, ringDeg: rotaryRingDeg, on: true });
+          }
+        }
+      };
+      if (rotStripEl) {
+        if (!isRotModel) {
+          rotStripEl.style.display = 'none';
+          rotStripEl.innerHTML = '';
+        } else {
+          rotStripEl.style.display = 'flex';
+          rotStripEl.innerHTML = `
+            <button type="button" class="w30-rot-pill ${!rotaryPushedMode ? 'active' : ''}" data-w30-rot-mode="free">${zh ? '○↻ 轻转' : '○↻ Free Turn'}</button>
+            <button type="button" class="w30-rot-pill ${rotaryPushedMode ? 'active' : ''}" data-w30-rot-mode="pushed">${zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn'}</button>
+            <button type="button" class="w30-rot-pill" data-w30-rot-btn="push1">👆 1×</button>
+            <button type="button" class="w30-rot-pill" data-w30-rot-btn="push2">👆👆 2×</button>
+            <button type="button" class="w30-rot-pill" data-w30-rot-btn="hold">⏱️ Hold</button>
+            <button type="button" class="w30-rot-pill" data-w30-rot-step="-1">↺ -</button>
+            <button type="button" class="w30-rot-pill" data-w30-rot-step="1">+ ↻</button>
+          `;
+          rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(b => {
+            b.onclick = () => {
+              rotaryPushedMode = b.getAttribute('data-w30-rot-mode') === 'pushed';
+              rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(x => x.classList.toggle('active', x === b));
+              syncRotUi();
+              if (telMsgEl) telMsgEl.textContent = rotaryPushedMode
+                ? `⬇↻ Push & Turn → ${rotaryValPushed}K`
+                : `○↻ Free Turn → ${rotaryValFree}%`;
+            };
+          });
+          rotStripEl.querySelectorAll('[data-w30-rot-step]').forEach(b => {
+            b.onclick = () => {
+              const dir = Number(b.getAttribute('data-w30-rot-step') || 1);
+              rotaryRingDeg = Math.max(-135, Math.min(135, rotaryRingDeg + dir * 24));
+              if (rotaryPushedMode) {
+                rotaryValPushed = Math.max(2700, Math.min(6500, rotaryValPushed + dir * 400));
+                if (telMsgEl) telMsgEl.textContent = `⬇↻ Push & Turn → ${rotaryValPushed}K`;
+                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'kelvin', value: Math.round(((rotaryValPushed - 2700) / 3800) * 100), label: `⬇↻ Push & Turn · ${rotaryValPushed}K` });
+              } else {
+                rotaryValFree = Math.max(0, Math.min(100, rotaryValFree + dir * 10));
+                if (telMsgEl) telMsgEl.textContent = `○↻ Free Turn → ${rotaryValFree}%`;
+                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'brightness', value: rotaryValFree, label: `○↻ Free Turn · ${rotaryValFree}%` });
+              }
+              syncRotUi();
+            };
+          });
+          rotStripEl.querySelectorAll('[data-w30-rot-btn]').forEach(b => {
+            b.onclick = () => {
+              const k = b.getAttribute('data-w30-rot-btn');
+              const act = k === 'push1' ? 'on' : (k === 'push2' ? 'scene' : 'night_mode');
+              if (telMsgEl) telMsgEl.textContent = `${k === 'push1' ? '👆 1×' : (k === 'push2' ? '👆👆 2×' : '⏱️ Hold')} → ${act}`;
+              if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: act, value: k === 'push2' ? 1 : undefined, label: k });
+              if (isK6OrK5 && Cat && typeof Cat.mlrsSyncK6DigitalDisplay === 'function') {
+                Cat.mlrsSyncK6DigitalDisplay(stageEl.querySelector('svg'), k === 'push2' ? { mode: 'scene', value: 1, zone: activeZone } : { mode: 'bri', value: rotaryValFree, zone: activeZone });
+              }
+            };
+          });
+          syncRotUi();
+        }
+      }
+      if (isRotModel) {
+        const sHost = stageEl.querySelector('svg');
+        if (sHost) {
+          let dragOn = false, startX = 0, holdTimer = null;
+          sHost.onpointerdown = (ev) => {
+            if (ev.shiftKey) { rotaryPushedMode = true; syncRotUi(); }
+            else { holdTimer = setTimeout(() => { rotaryPushedMode = true; syncRotUi(); }, 280); }
+            dragOn = true; startX = ev.clientX;
+          };
+          sHost.onpointermove = (ev) => {
+            if (!dragOn) return;
+            const dx = ev.clientX - startX;
+            if (Math.abs(dx) < 12) return;
+            clearTimeout(holdTimer);
+            const step = dx > 0 ? 1 : -1;
+            startX = ev.clientX;
+            const btn = rotStripEl && rotStripEl.querySelector(`[data-w30-rot-step="${step}"]`);
+            if (btn) btn.click();
+          };
+          const endDrag = () => { dragOn = false; clearTimeout(holdTimer); };
+          sHost.onpointerup = endDrag;
+          sHost.onpointercancel = endDrag;
+        }
       }
     }
 
@@ -23802,6 +24698,16 @@ span > button {
         telAckEl.textContent = ms !== null ? `ACK ${ms}ms` : '3D SYNC';
         if (ack.detail && telMsgEl) {
           telMsgEl.textContent = `${ack.label || ack.tid}: ${ack.detail}`;
+        }
+        // Wave 30: Bi-directional K6/K5 digital readout sync from external 3D/Scene ACKs
+        const sElAck = stageEl.querySelector('svg[data-k6-dial]');
+        if (sElAck && Cat && typeof Cat.mlrsSyncK6DigitalDisplay === 'function') {
+          const detStr = String(ack.detail || '');
+          const mPct = detStr.match(/(\d{1,3})\s*%/);
+          const mK = detStr.match(/(\d{4})\s*K/i);
+          if (/OFF/i.test(detStr)) Cat.mlrsSyncK6DigitalDisplay(sElAck, { mode: 'off', on: false });
+          else if (mK) { rotaryValPushed = Number(mK[1]); Cat.mlrsSyncK6DigitalDisplay(sElAck, { mode: 'cct', kelvin: rotaryValPushed, on: true }); }
+          else if (mPct) { rotaryValFree = Number(mPct[1]); Cat.mlrsSyncK6DigitalDisplay(sElAck, { mode: /blind|open/i.test(ack.label || '') ? 'blind' : 'bri', value: rotaryValFree, on: true }); }
         }
       },
       destroy: () => {
