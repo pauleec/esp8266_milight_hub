@@ -119,6 +119,46 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             text,
             count=1,
         )
+        # Wave 31 Option B: Keep full 19-cue MiBoxerCueEngine, haptics & Action HUD on ESP32;
+        # replace heavy 19-row audition popover HTML with a 1-tap profile cycler (< +4.5 KB gz total).
+        text, _ = replace_js_function_with_stub(
+            text,
+            "function openAuditionPopover(",
+            "function openAuditionPopover(){var a=['mechanical','glass','haptic_only','mute'];var n=a[(a.indexOf(profile)+1)%a.length];setProfile(n);play(n==='glass'?'temp_mode_arm':'button_tap_on',{force:true});return null;}",
+        )
+        text = re.sub(
+            r"var CATS = \[\[[\s\S]*?\]\];",
+            "var CATS = [];",
+            text,
+            count=1,
+        )
+        # Keep only terse HUD CSS rules on ESP32 flash copy (popover UI is stubbed to 1-tap profile cycler)
+        text = re.sub(
+            r"function ensureCss\(\) \{[\s\S]*?document\.head\.appendChild\(s\);\s*\}",
+            "function ensureCss(){if(!document.getElementById('mlrsCueCss')){var s=document.createElement('style');s.id='mlrsCueCss';s.textContent='.mc-t{border:1px solid #38bdf8;background:#fff;color:#0369a1;border-radius:99px;padding:0 6px;font:800 10px sans-serif}.mc-hud{position:relative;display:flex;align-items:center;gap:6px;min-height:26px;padding:0 8px;border-radius:99px;overflow:hidden;width:100%;box-sizing:border-box;font:800 10px sans-serif;border:1px solid #38bdf8;background:#f0f9ff;color:#0c4a6e}.mc-hud>span:first-child{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mc-hud.dk{background:#0f172a;color:#e0f2fe}.mc-bar{position:absolute;left:0;bottom:0;height:3px;width:0;background:#0284c7}.mc-sec{display:none;font:800 10px monospace;padding:1px 5px;border-radius:99px;background:#0284c7;color:#fff}';document.head.appendChild(s);}}",
+            text,
+            count=1,
+        )
+        # Drop unused audition-popover label strings on ESP32 flash copy (preserves all 19 cue IDs, recipes & haptics)
+        text = re.sub(
+            r"(\['(?:button_|zone_|mode_|dial_|slider_|wheel_|temp_mode_)[a-z_]+',\s*'[a-z_]+',\s*)'[^']*',\s*'[^']*'",
+            r"\1'',''",
+            text,
+        )
+        # Slim getProfileMeta long labels on ESP32 copy using brace-matched replacement
+        text, _ = replace_js_function_with_stub(
+            text,
+            "function getProfileMeta(",
+            "function getProfileMeta(p,zh){p=p||profile;var t=p==='glass'?['✨',zh?'晶润':'Glass']:p==='haptic_only'?['📳',zh?'震动':'Haptics']:p==='mute'?['🔇',zh?'静音':'Mute']:['🔊',zh?'机械':'Tactile'];return{id:p,icon:t[0],short:t[1],label:t[1]};}",
+        )
+        # Remove unused CATS declaration & duplicate CJK temp-mode hints on ESP32 flash copy
+        # (HA/HB/QR Twins retain full bilingual hints; ESP32 web2 keeps compact EN/icon HUD under +4.5 KB gz)
+        text = text.replace("var CATS = [];", "")
+        text = text.replace("'🎡 色温滚轮模式'", "'🎡 CCT Wheel'")
+        text = text.replace("'↩ 默认亮度模式'", "'↩ Brightness'")
+        text = text.replace("'🎡 色温触控环模式'", "'🎡 CCT Ring'")
+        text = text.replace("'🎨 彩光滑条模式'", "'🎨 RGB Slider'")
+        text = text.replace("'🎡 色温滑条模式'", "'🎡 CCT Slider'")
         text = collapse_svg_template_ws(text)
 
     if strip_ha_hb_workbench:

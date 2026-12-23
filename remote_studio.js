@@ -2487,10 +2487,52 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         opts.onWorkingModeChange(workingMode);
       }
     }
-    // Unified 1:1 Physical ↔ Virtual State Machine (Wave 18B)
+    // Unified 1:1 Physical ↔ Virtual State Machine (Wave 18B) + Wave 31 Tactile Audio/Haptic HUD
+    const cueEng = () => root.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine) || null;
+    const isZhStage = () => Boolean(opts.isZh || String((typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || '').startsWith('zh'));
+    let prevTempModeOn = false;
+    let actionHud = null;
+    let ownHudWrap = null;
+    if (!editMode) {
+      const ce0 = cueEng();
+      if (ce0 && typeof ce0.createActionHud === 'function') {
+        if (opts.actionHudHost) {
+          actionHud = ce0.createActionHud(opts.actionHudHost, { isZh: isZhStage, dark: Boolean(opts.luminousPreview), showProfileBtn: opts.showHudProfileBtn !== false });
+        } else if (!opts.suppressOwnHud) {
+          ownHudWrap = document.createElement('div');
+          ownHudWrap.style.cssText = 'position:absolute;left:6px;right:6px;bottom:4px;z-index:13;pointer-events:auto;';
+          if (getComputedStyle(stageEl).position === 'static') stageEl.style.position = 'relative';
+          stageEl.appendChild(ownHudWrap);
+          actionHud = ce0.createActionHud(ownHudWrap, { isZh: isZhStage, dark: Boolean(opts.luminousPreview), showProfileBtn: true });
+        }
+      }
+    }
+    const fmtHudVal = (act, val) => {
+      const a = String(act || '').toLowerCase();
+      if (a === 'kelvin' || a === 'color_temp' || a === 'temperature') {
+        const k = Number(val) > 200 ? Math.round(Number(val)) : Math.round(2700 + (Math.max(0, Math.min(100, Number(val || 0))) / 100) * 3800);
+        return `Kelvin ${k}K`;
+      }
+      if (a === 'hue') return `Hue ${Math.round(Number(val || 0))}°`;
+      if (a === 'saturation') return `Saturation ${Math.round(Number(val || 0))}%`;
+      if (a === 'brightness' || a === 'level') return `Brightness ${Math.round(Number(val || 0))}%`;
+      return `${a} ${val !== undefined ? val : ''}`.trim();
+    };
     const vsm = (Cat && Cat.createVirtualRemoteStateMachine && !editMode)
       ? Cat.createVirtualRemoteStateMachine(model, {
           svgEl,
+          onStateChange: (st) => {
+            if (!actionHud || !st) return;
+            const zh = isZhStage();
+            if (st.tempMode) {
+              prevTempModeOn = true;
+              const rem = Math.max(400, (st.tempMode.expiresAt || (Date.now() + 3000)) - Date.now());
+              actionHud.startCountdown(rem, zh ? st.tempMode.labelZh : st.tempMode.label, zh ? st.tempMode.revertLabelZh : st.tempMode.revertLabel);
+            } else if (prevTempModeOn) {
+              prevTempModeOn = false;
+              actionHud.clearCountdown(zh ? '↩ 默认亮度模式' : '↩ Default Brightness Mode');
+            }
+          },
           onEmit: (r) => {
             if (r && r.reason === 'u_timer_elapsed' && typeof opts.onAction === 'function') {
               opts.onAction('off', undefined, 0, '60S Timer → OFF (All)', { gesture: 'timer_elapsed', groupId: 0 });
@@ -2506,19 +2548,52 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       stageEl.appendChild(vsmBar);
       vsm.setSvgEl(svgEl);
     }
+    // Wave 32: Shared 1:1 Circular atan2 Rotary Twist Physics
+    const rotaryCtrl = (!editMode && Cat && typeof Cat.attachCircularRotaryTwist === 'function' && /K0|K1|K2|K3|K5|K6|FUT087/i.test(String(model.id || '')))
+      ? Cat.attachCircularRotaryTwist(svgEl, {
+          modelId: model.id,
+          vsm,
+          actionHud,
+          onStep: (dir, deg) => {
+            if (!vsm) return;
+            const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
+            const stNow = vsm.getState ? vsm.getState() : null;
+            const hLbl = (res && res.ledText)
+              ? `${model.id} · ${res.ledText}`
+              : (res && res.action === 'kelvin'
+                  ? `🎡 CCT ${res.kelvin || (2700 + Math.round((res.value || 0) * 38))}K`
+                  : (res && res.action === 'brightness' ? `○↻ Brightness ${res.value}%` : `${res && res.action || 'dial'}`));
+            if (actionHud && !(stNow && stNow.tempMode)) actionHud.show(hLbl);
+            if (res && res.emitRf && typeof opts.onAction === 'function') {
+              opts.onAction(res.action, res.value, res.groupId !== undefined ? res.groupId : activeZone, hLbl, { gesture: 'rotary_twist', dir, dialAngleDeg: deg, cuePlayed: true, hudText: hLbl });
+            }
+            if (typeof opts.onRotaryStep === 'function') opts.onRotaryStep(dir, deg, res, stNow);
+          }
+        })
+      : null;
 
     function notifyActionWithModeSync(actName, valNum, zNum, lblStr, metaObj) {
+      let vRes = null;
       if (vsm) {
         const m = metaObj || {};
-        const vRes = vsm.press(m.padKey || actName, valNum, zNum, { hold: m.gesture === 'long' || m.gesture === 'hold' });
+        vRes = vsm.press(m.padKey || actName, valNum, zNum, { hold: m.gesture === 'long' || m.gesture === 'hold' || m.gesture === 'long_hold', suppressCue: Boolean(m.cuePlayed) });
         if (vRes && !vRes.emitRf) {
+          if (actionHud && !(vsm.getState && vsm.getState().tempMode)) {
+            if (vRes.reason === 'zone_latch') actionHud.show(`🔘 Zone ${vRes.groupId === 0 ? 'All' : vRes.groupId} Armed · ${model.id}`);
+            else if (lblStr) actionHud.show(lblStr);
+          }
           if (typeof opts.onLocalLatch === 'function') opts.onLocalLatch(vRes);
-          return;
+          return vRes;
         }
         if (vRes && vRes.emitRf) {
           if (vRes.groupId !== undefined && vRes.groupId !== null && Number.isFinite(Number(vRes.groupId))) zNum = Number(vRes.groupId);
-          if (vRes.action && vRes.action !== actName && /^(temperature_up|temperature_down|kelvin_step|saturation_step|scene_\d+)/.test(vRes.action)) actName = vRes.action;
+          if (vRes.action && vRes.action !== actName && /^(temperature_up|temperature_down|kelvin_step|saturation_step|scene_\d+|kelvin|brightness|hue|saturation)/.test(vRes.action)) actName = vRes.action;
         }
+      }
+      if (actionHud && !(vsm && vsm.getState && vsm.getState().tempMode)) {
+        const m = metaObj || {};
+        const hudTxt = m.hudText || (m.gesture === 'long_hold' ? `⏱️ Hold Latched · ${lblStr || actName}` : (m.gesture === 'double_tap' ? `👆👆 2× Push · ${lblStr || actName}` : (m.gesture === 'slider' || m.gesture === 'scrub' ? fmtHudVal(actName, valNum) : (lblStr || `${actName} · Z${zNum}`))));
+        actionHud.show(hudTxt);
       }
       if (hasDualSliderEl) {
         const _a = String(actName || '');
@@ -2539,6 +2614,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (typeof opts.onAction === 'function') {
         opts.onAction(actName, valNum, zNum, lblStr, metaObj);
       }
+      return vRes;
     }
     updateDualSliderHueTint(lastRingHue);
     applyDualSliderWorkingMode(workingMode, true);
@@ -2872,7 +2948,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     function attachPadInteraction(el, pKey, baseAct, fixedZone, fixedVal) {
       const padCfg = (facia && facia.pads && facia.pads[pKey]) || {};
       const mf = padCfg.multifunc && padCfg.multifunc.enabled ? padCfg.multifunc : null;
-      let holdTimer = null, heldFired = false, sliderDragging = false, lastSlideTx = 0, pressActive = false, lastTapMs = 0;
+      let holdTimer = null, holdChargeTimer = null, heldFired = false, sliderDragging = false, lastSlideTx = 0, lastSegCueVal = -999, pressActive = false, lastTapMs = 0;
 
       if (padCfg.segmentMode === 'slider' && !/^(btn_|center_|zone_|stk_)/i.test(String(pKey || ''))) {
         const runSegScrub = (ev, forceTx) => {
@@ -2881,13 +2957,21 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const r = computeSegmentSliderValue(el, padCfg, ev.clientX, ev.clientY);
           const badge = `${padCfg.label || pKey}: ${r.mappedVal}% (${r.sMin}%\u2192${r.sMax}%)`;
           showFingerPuck(r.px, r.py, `${r.mappedVal}%`, false, 'ui_btn');
+          const ce = cueEng();
+          if (ce) {
+            if ((r.mappedVal <= r.sMin || r.mappedVal >= r.sMax) && r.mappedVal !== lastSegCueVal) {
+              ce.play('slider_rail_limit', { valuePct: r.mappedVal });
+              lastSegCueVal = r.mappedVal;
+            } else if (Math.abs(r.mappedVal - lastSegCueVal) >= 5) {
+              ce.play('slider_scrub_tick', { valuePct: r.mappedVal });
+              lastSegCueVal = r.mappedVal;
+            }
+          }
           const now = Date.now();
           if (forceTx || now - lastSlideTx >= 120) {
             lastSlideTx = now;
-            if (typeof opts.onAction === 'function') {
-              if (window.MiBoxerKineticTiles && r && Number.isFinite(r.ptX)) window.MiBoxerKineticTiles.renderSliderPlasma(svgEl, r.ptX, r.ptY, Math.round(r.mappedVal) + '%', '#0ea5e9');
-            opts.onAction(baseAct, r.mappedVal, zNext, badge, { gesture: 'slider', padKey: pKey });
-            }
+            if (window.MiBoxerKineticTiles && r && Number.isFinite(r.ptX)) window.MiBoxerKineticTiles.renderSliderPlasma(svgEl, r.ptX, r.ptY, Math.round(r.mappedVal) + '%', '#0ea5e9');
+            notifyActionWithModeSync(baseAct, r.mappedVal, zNext, badge, { gesture: 'slider', padKey: pKey, cuePlayed: true, hudText: `${padCfg.label || baseAct} ${r.mappedVal}%` });
           }
         };
         const onWinMove = (ev) => { if (sliderDragging) runSegScrub(ev, false); };
@@ -2957,8 +3041,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
         if (window.MiBoxerKineticTiles) { window.MiBoxerKineticTiles.attachCapacitiveSliderFx(svgEl); window.MiBoxerKineticTiles.startHoldCharge(svgEl, px, py, 550); }
         showFingerPuck(px, py, 'HOLD\u2026', false, 'ui_btn', { persist: true, color: '#0369a1' });
+        const ceP = cueEng();
+        if (ceP && typeof ceP.unlock === 'function') ceP.unlock();
+        holdChargeTimer = setTimeout(() => { if (pressActive && !heldFired && ceP) ceP.play('button_hold_charge'); }, 160);
 
         holdTimer = setTimeout(() => {
+          if (svgEl.getAttribute('data-rotary-twisting') === '1' || svgEl.getAttribute('data-rotary-suppress-click') === '1') return;
           heldFired = true;
           let zNext = activeZone;
           if (fixedZone !== null) {
@@ -2974,6 +3062,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const longRfAct = (baseAct === 'off' || baseAct === 'zone_off') ? 'night_mode'
             : (baseAct === 'on' || baseAct === 'zone_on' || baseAct === 'zone') ? 'set_white'
             : baseAct;
+          if (ceP) ceP.play('button_hold_latch');
 
           if (mf) {
             const st = stepCounters[pKey] || { step: 1, on: true };
@@ -2981,17 +3070,13 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             stepCounters[pKey] = st;
             const msg = `${padCfg.label || pKey}: ${st.on ? 'ON' : 'OFF'} (Long Hold Toggle)`;
             showFingerPuck(px, py, `HOLD: ${st.on ? 'ON' : 'OFF'}`, false, 'ui_btn', { isHold: true, durationMs: 5500 });
-            if (typeof opts.onAction === 'function') {
-              opts.onAction(baseAct, st.on ? 100 : 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct, holdToggleOn: st.on });
-            }
+            notifyActionWithModeSync(baseAct, st.on ? 100 : 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct, holdToggleOn: st.on, cuePlayed: true, hudText: `⏱️ Hold Latched · ${padCfg.label || pKey} ${st.on ? 'ON' : 'OFF'}` });
           } else {
             const niceName = padCfg.label || (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : pKey);
             const holdSub = (padCfg.sublabel && /hold/i.test(padCfg.sublabel)) ? padCfg.sublabel : 'Long Hold';
             const msg = `${niceName}: ${holdSub} (~0.6s)`;
             showFingerPuck(px, py, `HOLD: ${niceName}`, false, 'ui_btn', { isHold: true, durationMs: 5500 });
-            if (typeof opts.onAction === 'function') {
-              opts.onAction(baseAct, 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct });
-            }
+            notifyActionWithModeSync(baseAct, 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct, cuePlayed: true, hudText: `⏱️ Hold Latched · ${niceName}` });
           }
         }, 550);
       });
@@ -3027,10 +3112,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const zTag = zNext === 0 ? 'All' : ('Zone ' + zNext);
           const latchMsg = `Latched ${zTag} locally (no RF sent yet) — tap ON/OFF or slide to transmit`;
           showFingerPuck(px, py, zNext === 0 ? 'All Latch' : `Z${zNext} Latch`, false, 'ui_btn');
+          const ceL = cueEng(); if (ceL) ceL.play('zone_latch_pip', { stepIndex: zNext, stepCount: Number(model.zones || 8) });
           if (typeof opts.onStatus === 'function') opts.onStatus(latchMsg, { silentLocalLatch: true, zone: zNext });
-          if (typeof opts.onAction === 'function') {
-            opts.onAction(baseAct, 0, zNext, latchMsg, { gesture: 'local_latch', padKey: pKey, zoneSelectOnly: true, silentLocalLatch: true, noRfTx: true });
-          }
+          notifyActionWithModeSync(baseAct, 0, zNext, latchMsg, { gesture: 'local_latch', padKey: pKey, zoneSelectOnly: true, silentLocalLatch: true, noRfTx: true, cuePlayed: true, hudText: `🔘 ${zTag} Armed · ${model.id}` });
           return;
         }
         if (mf) {
@@ -3041,9 +3125,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           stepCounters[pKey] = st;
           const badge = `${padCfg.label || pKey}: ${mf.unit || 'Step'} ${st.step}/${maxS} (Tap)`;
           showFingerPuck(px, py, `${st.step}/${maxS}`, false, 'ui_btn');
-          if (typeof opts.onAction === 'function') {
-            opts.onAction(baseAct, Math.round((st.step / maxS) * 100), zNext, badge, { gesture: 'single_tap', padKey: pKey });
-          }
+          const ceM = cueEng(); if (ceM) ceM.play('mode_step_cycle', { stepIndex: st.step, stepCount: maxS });
+          notifyActionWithModeSync(baseAct, Math.round((st.step / maxS) * 100), zNext, badge, { gesture: 'single_tap', padKey: pKey, cuePlayed: true, hudText: badge });
           return;
         }
         const shortLbl = (padCfg && padCfg.label && !/(hue|sat|bri|cct)_seg_\d+|left_bar|right_bar/i.test(padCfg.label))
@@ -3053,13 +3136,16 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           ? mlrsFriendlySlotReadout(pKey, padCfg, baseAct, zNext, model, tz, false)
           : `${shortLbl} · ${gestBadge}`;
         showFingerPuck(px, py, shortLbl.slice(0, 10), false, 'ui_btn');
-        if (typeof opts.onAction === 'function') {
-          opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, niceMsg, { gesture: gestKey, tapCount: tapStreak, padKey: pKey, zoneSelectOnly: baseAct === 'zone' });
-        }
+        const ceT = cueEng();
+        let playedTap = false;
+        if (gestKey === 'double_tap' && ceT) { ceT.play('button_double_push'); playedTap = true; }
+        const hudTap = gestKey === 'double_tap' ? `👆👆 2× Push · ${shortLbl}` : (baseAct === 'zone' ? `🔘 Zone ${zNext === 0 ? 'All' : zNext} Armed · ${model.id}` : `👆 ${shortLbl}`);
+        notifyActionWithModeSync(baseAct, fixedVal !== null ? fixedVal : 100, zNext, niceMsg, { gesture: gestKey, tapCount: tapStreak, padKey: pKey, zoneSelectOnly: baseAct === 'zone', cuePlayed: playedTap, hudText: hudTap });
       };
 
       const clr = (ev) => {
         if (window.MiBoxerKineticTiles) window.MiBoxerKineticTiles.stopHoldCharge(svgEl);
+        if (holdChargeTimer) { clearTimeout(holdChargeTimer); holdChargeTimer = null; }
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
         if (ev && ev.pointerId !== undefined) {
           try { if (el.hasPointerCapture && el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId); } catch (_) {}
@@ -3069,6 +3155,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         const wasPress = pressActive;
         pressActive = false;
         clr(ev);
+        if (svgEl.getAttribute('data-rotary-suppress-click') === '1' || svgEl.getAttribute('data-rotary-twisting') === '1') return;
         if (wasPress && !heldFired) {
           ev.stopPropagation();
           fireShortTap(ev);
@@ -3082,6 +3169,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (el.getAttribute('data-blanked') === '1') return;
+        if (svgEl.getAttribute('data-rotary-suppress-click') === '1') { ev.preventDefault(); return; }
         if (heldFired) {
           ev.preventDefault();
           ev.stopImmediatePropagation();
@@ -3138,7 +3226,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       const fixedVal = el.hasAttribute('data-val') ? Number(el.getAttribute('data-val')) : null;
       const tag = el.tagName.toLowerCase();
       const isDiscreteRgbBtn = (act === 'hue' && (fixedVal === 0 || fixedVal === 120 || fixedVal === 240) && tag === 'rect');
-      const isDiscretePushBtn = isDiscreteRgbBtn
+      const isRotaryModeBtn = /_mode_rotate$/i.test(String(pKey || '')) || el.hasAttribute('data-rotary-ring');
+      const isDiscretePushBtn = isDiscreteRgbBtn || isRotaryModeBtn
         || /^(btn_|center_|zone_|stk_)/i.test(String(pKey || ''))
         || tag === 'text' || tag === 'polygon'
         || Boolean(el.querySelector && el.querySelector('polygon'))
@@ -3147,7 +3236,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       const isContinuous = (act === 'hue' || act === 'brightness' || act === 'kelvin' || act === 'saturation') && !isDiscretePushBtn && !hasCustomPadSlider;
 
       if (isContinuous) {
-        let dragging = false, lastTxMs = 0;
+        let dragging = false, lastTxMs = 0, lastCueVal = -999;
         const scrub = (ev, forceTx) => {
           if (el.getAttribute('data-blanked') === '1') return;
           const liveAct = el.getAttribute('data-dual-slider') === '1' ? (workingMode === 'color' ? 'saturation' : 'kelvin') : (el.getAttribute('data-act') || act);
@@ -3180,13 +3269,23 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             if (inv) frac = 1 - frac;
             outVal = Math.round(frac * 100); lbl = `${outVal}%`;
           }
+          const ceS = cueEng();
+          if (ceS) {
+            if (liveAct === 'hue') {
+              if (Math.abs(outVal - lastCueVal) >= 15) { ceS.play('wheel_hue_tick', { hueDeg: outVal }); lastCueVal = outVal; }
+            } else if ((outVal <= 0 || outVal >= 100) && outVal !== lastCueVal) {
+              ceS.play('slider_rail_limit', { valuePct: outVal }); lastCueVal = outVal;
+            } else if (Math.abs(outVal - lastCueVal) >= 5) {
+              ceS.play('slider_scrub_tick', { valuePct: outVal }); lastCueVal = outVal;
+            }
+          }
           lastLocalScrubMs = Date.now();
           showFingerPuck(px, py, lbl, false, 'ui');
           if (typeof opts.onScrubPreview === 'function') opts.onScrubPreview(liveAct, outVal);
           const now = Date.now();
           if (forceTx || now - lastTxMs >= 135) {
             lastTxMs = now;
-            if (typeof opts.onAction === 'function') opts.onAction(liveAct, outVal, fixedZ !== null ? fixedZ : activeZone);
+            notifyActionWithModeSync(liveAct, outVal, fixedZ !== null ? fixedZ : activeZone, fmtHudVal(liveAct, outVal), { gesture: 'scrub', padKey: pKey, cuePlayed: true });
           }
         };
         const onContMove = (ev) => { if (dragging) scrub(ev, false); };
@@ -3210,11 +3309,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         return;
       }
 
+      if (el.hasAttribute('data-rotary-ring')) return;
       attachPadInteraction(el, pKey, act, fixedZ, fixedVal);
     });
 
         const stageApi = {
       svgEl,
+      vsm,
+      rotaryCtrl,
+      actionHud,
       stageUid: String(opts.uid || ''),
       hexId: String(opts.hexId || (model && model.hex) || '').toUpperCase(),
       modelId: String((model && (model.baseModel || model.base || model.id)) || '').toUpperCase(),
@@ -3223,7 +3326,13 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       touchZones: tz,
       calibration: cal,
       pulseAction,
-      setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); }
+      setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); },
+      destroy: () => {
+        if (rotaryCtrl && typeof rotaryCtrl.destroy === 'function') { try { rotaryCtrl.destroy(); } catch (_) {} }
+        if (vsm && typeof vsm.destroy === 'function') { try { vsm.destroy(); } catch (_) {} }
+        if (actionHud && typeof actionHud.destroy === 'function') { try { actionHud.destroy(); } catch (_) {} }
+        if (ownHudWrap && ownHudWrap.parentNode) ownHudWrap.remove();
+      }
     };
     if (!window.__mlrsMountedStages) window.__mlrsMountedStages = new Set();
     window.__mlrsMountedStages.forEach(s => { if (!s.svgEl || !s.svgEl.isConnected) window.__mlrsMountedStages.delete(s); });
@@ -4601,6 +4710,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             <div style="font-size:10.5px;color:#94a3b8;font-family:monospace;line-height:1.1">${baseMod.id} · ${entry.hexId || 'Virtual'}</div>
           </div>
           <div style="display:flex;gap:5px;flex-shrink:0">
+            <button type="button" class="mlrs-btn" id="mlrsWebCueBtn" data-cue-profile-btn="1" data-cue-compact="1" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">🔊</button>
             <button type="button" class="mlrs-btn" id="mlrsWebNightBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">${nightGlow ? '☀️' : '🌙'}</button>
             <button type="button" class="mlrs-btn" id="mlrsWebQrBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">📱 QR</button>
             <button type="button" class="mlrs-btn" id="mlrsWebCloseBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">✕</button>
@@ -4608,6 +4718,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         </div>
 
         <div id="mlrsWebRemoteStage" style="flex:1;width:100%;max-width:none;display:flex;align-items:center;justify-content:center;min-height:0;padding:2px 0;overflow:hidden"></div>
+        <div id="mlrsWebHudHost" style="width:100%;max-width:540px;flex-shrink:0"></div>
 
         <div id="mlrsWebRemoteReadout" style="width:100%;max-width:540px;max-height:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;padding:5px 10px;border-radius:10px;background:rgba(24,24,27,0.9);border:1px solid #27272a;color:#e2e8f0;box-sizing:border-box">
           Ready — Tap, Hold, or Slide
@@ -4638,6 +4749,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         luminousPreview: nightGlow,
         hasBoundDevice: true,
         editMode: false,
+        actionHudHost: overlay.querySelector('#mlrsWebHudHost'),
+        showHudProfileBtn: false,
         onAction: async (act, val, z, customMsg, meta) => {
           const padCfg = (entry.facia && entry.facia.pads && meta && meta.padKey && entry.facia.pads[meta.padKey]) || null;
           if (padCfg && padCfg.smartBind && padCfg.smartBind.kind === 'scene' && typeof executeSmartScene === 'function') {
@@ -4667,6 +4780,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       });
       requestAnimationFrame(() => { fitWebRemoteSvg(); setTimeout(fitWebRemoteSvg, 80); });
 
+      const wCueBtn = overlay.querySelector('#mlrsWebCueBtn');
+      const ceW = root.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine);
+      if (wCueBtn && ceW) {
+        wCueBtn.textContent = ceW.getProfileMeta(undefined, false).icon;
+        wCueBtn.onclick = () => ceW.openAuditionPopover(wCueBtn, {});
+      }
       overlay.querySelector('#mlrsWebNightBtn').onclick = () => { nightGlow = !nightGlow; renderWebRemote(); };
       overlay.querySelector('#mlrsWebQrBtn').onclick = () => openPublishQrModal(entry, o);
       const isStandaloneQr = Boolean(o.standaloneQr || (typeof window !== 'undefined' && window.location && window.location.search.includes('mlrs_web_remote=')));
@@ -5987,6 +6106,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 </div>
                 <button type="button" class="mlrs-btn w23-mob-only" id="mlrsVersionsBtn" data-open-versions="1" style="padding:3px 8px;font-size:10.5px;font-weight:800;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(56,189,248,0.45);' : ''}">🗂️ ${verShortLbl} ▾</button>
                 <button type="button" class="mlrs-btn w23-mob-only" id="mlrsUndoBtn" data-undo-btn="1" style="padding:3px 8px;font-size:11px;font-weight:900;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(148,163,184,0.35);' : ''}" ${undoStack.length ? '' : 'disabled'} title="${zhNow ? '撤销' : 'Undo'}">↶</button>
+                <button type="button" class="mlrs-btn" id="mlrsStageCueBtn" data-cue-profile-btn="1" data-cue-compact="1" style="padding:3px 7px;font-size:11px;font-weight:800;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(56,189,248,0.45);' : ''}" title="${zhNow ? '触感音效与震动' : 'Sound & Haptics'}">${(window.MiBoxerCueEngine ? window.MiBoxerCueEngine.getProfileMeta(undefined, zhNow).icon : '🔊')}</button>
                 ${(returnToOrderStep && mobStep !== 'order') ? `<button type="button" class="mlrs-btn w23-mob-only" id="mlrsBackToReviewBtn" style="padding:3px 8px;font-size:10.5px;font-weight:800;background:#0284c7;color:#fff;border-color:#0284c7;">↩ ${zhNow ? '返回核对' : 'Review'}</button>` : ''}
               </div>
               <div class="mlrs-desk-only-hint" style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
@@ -8643,6 +8763,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       };
       const stPeelTg = backdrop.querySelector('#mlrsStagePeelToggleBtn');
       if (stPeelTg) stPeelTg.onclick = () => applyEditorPeel(editorPeelPct > 0 ? 0 : 58);
+      const stCueBtn = backdrop.querySelector('#mlrsStageCueBtn');
+      if (stCueBtn && window.MiBoxerCueEngine) stCueBtn.onclick = () => window.MiBoxerCueEngine.openAuditionPopover(stCueBtn, { isZh: zhNow });
       const stPeelRng = backdrop.querySelector('#mlrsStagePeelSlider');
       if (stPeelRng) stPeelRng.oninput = (e) => {
         const nextP = Number(e.target.value || 0);
@@ -24165,6 +24287,7 @@ span > button {
           <button type="button" class="w25-fb-ico" data-w25-focused-more="1" title="More">⋯</button>
           <div class="w25-fb-menu" data-w25-focused-menu="1" style="display:none;">
             <button type="button" class="w25-fb-mitem" data-w25-m-atm="1">☀️ / 🌙 Day / Night Lighting</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-cue="1">🔊 Sound &amp; Haptics</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-qr="1">📱 Phone QR Remote</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-tiles="1">🎛️ Browse All 18 Device Tiles</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-whole="1">🏠 Toggle Whole House View</button>
@@ -24188,6 +24311,7 @@ span > button {
           </div>
         </div>
         <div class="mlrs-3d-vrm-stage" data-3d-vrm-stage="1"></div>
+        <div data-3d-action-hud-host="1" style="width:100%;flex-shrink:0;"></div>
         <div class="w30-rotary-strip" data-w30-rotary-strip="1" style="display:none;"></div>
         <div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:0;" data-w26-scene-pill-row="1"></div>
         <div class="mlrs-3d-vrm-tel" data-3d-telemetry="1">
@@ -24223,6 +24347,8 @@ span > button {
     const glowBtn = containerEl.querySelector('[data-3d-glow-btn="1"]');
     const qrBtn = containerEl.querySelector('[data-3d-qr-btn="1"]');
     const stageEl = containerEl.querySelector('[data-3d-vrm-stage="1"]');
+    const hudHostEl = containerEl.querySelector('[data-3d-action-hud-host="1"]');
+    const cueEngDock = () => globalScope.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine) || null;
     const telMsgEl = containerEl.querySelector('[data-3d-tel-msg="1"]');
     const telAckEl = containerEl.querySelector('[data-3d-tel-ack="1"]');
 
@@ -24370,9 +24496,6 @@ span > button {
       const baseMod = resolveBaseModel(entry, Cat);
       const isFocusedEntry = Boolean(entry && entry.conciergeScope && entry.conciergeScope.isReadyFor3d);
       applyFocusedBarAndTwinFocus(entry);
-      const sm = typeof Cat.createVirtualRemoteStateMachine === 'function'
-        ? Cat.createVirtualRemoteStateMachine(baseMod.id, { facia: entry.facia || null, touchZones: entry.touchZones || entry.touch_zones || null })
-        : null;
       if (telMsgEl) telMsgEl.textContent = `${baseMod.id} · Z${activeZone} · ${zh ? '就绪' : 'Ready'}`;
       if (stageCtrl && typeof stageCtrl.destroy === 'function') { try { stageCtrl.destroy(); } catch (_) {} }
       stageCtrl = Studio.mountInteractiveStage(stageEl, {
@@ -24384,8 +24507,20 @@ span > button {
         luminousPreview: nightGlow,
         hasBoundDevice: true,
         editMode: false,
-        maxHeight: isFocusedEntry ? '260px' : '360px',
-        squareHeight: isFocusedEntry ? '245px' : '295px',
+        isZh: zh,
+        actionHudHost: hudHostEl,
+        maxHeight: isFocusedEntry ? '238px' : '340px',
+        squareHeight: isFocusedEntry ? '222px' : '280px',
+        onRotaryStep: (dir, deg, res, stNow) => {
+          rotaryRingDeg = deg;
+          if (stNow && Number.isFinite(Number(stNow.brightness))) rotaryValFree = Number(stNow.brightness);
+          if (stNow && Number.isFinite(Number(stNow.kelvin))) rotaryValPushed = Number(stNow.kelvin);
+          if (stNow && stNow.ringMode === 'cct') rotaryPushedMode = true;
+          else if (stNow && stNow.ringMode === 'brightness') rotaryPushedMode = false;
+          if (telMsgEl && res) {
+            telMsgEl.textContent = res.ledText ? `${baseMod.id} · ${res.ledText}` : (res.action === 'kelvin' ? `🎡 CCT ${stNow.kelvin}K` : `○↻ Brightness ${stNow.brightness}%`);
+          }
+        },
         onAction: async (act, val, z, customMsg, meta) => {
           const effZone = (z !== undefined && z !== null) ? Number(z) : activeZone;
           if (effZone > 0) activeZone = effZone;
@@ -24418,13 +24553,7 @@ span > button {
             const zPad = entry.facia.pads[`zone_${effZone}_on`] || entry.facia.pads[`z${effZone}_on`];
             if (zPad && zPad.targetHint) targetHint = zPad.targetHint;
           }
-          if (sm && typeof sm.press === 'function') {
-            try {
-              const smRes = sm.press(meta && meta.padKey ? meta.padKey : effAct, (meta && meta.gesture) || 'tap', effVal);
-              if (smRes && smRes.wireAction) effAct = String(smRes.wireAction).toLowerCase();
-            } catch (_) {}
-          }
-          const stHint = (sm && typeof sm.getState === 'function') ? sm.getState() : null;
+          const stHint = (stageCtrl && stageCtrl.vsm && typeof stageCtrl.vsm.getState === 'function') ? stageCtrl.vsm.getState() : null;
           const modeSuffix = stHint && stHint.ledText ? ` [${stHint.ledText}]` : (stHint && stHint.ringMode ? ` [${String(stHint.ringMode).toUpperCase()}]` : '');
           const reqId = 'v3d_' + Date.now() + '_' + Math.floor(Math.random() * 999);
           pendingReq.set(reqId, performance.now());
@@ -24449,9 +24578,6 @@ span > button {
           }
         }
       });
-      if (sm && typeof sm.setSvgEl === 'function') {
-        try { sm.setSvgEl(stageEl.querySelector('svg')); } catch (_) {}
-      }
       // Wave 30: Dual-Mode Rotary Gesture Strip & Live K6/K5 Digital Display Sync
       const isRotModel = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6|S1|S2)(-B|-W|\+)?$/i.test(String(baseMod.id || ''));
       const isK6OrK5 = /^(K5|K6)(-B|-W)?$/i.test(String(baseMod.id || ''));
@@ -24485,26 +24611,50 @@ span > button {
           `;
           rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(b => {
             b.onclick = () => {
-              rotaryPushedMode = b.getAttribute('data-w30-rot-mode') === 'pushed';
+              const nextPushed = b.getAttribute('data-w30-rot-mode') === 'pushed';
+              const changedP = nextPushed !== rotaryPushedMode;
+              rotaryPushedMode = nextPushed;
               rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(x => x.classList.toggle('active', x === b));
               syncRotUi();
-              if (telMsgEl) telMsgEl.textContent = rotaryPushedMode
-                ? `⬇↻ Push & Turn → ${rotaryValPushed}K`
-                : `○↻ Free Turn → ${rotaryValFree}%`;
+              const ce = cueEngDock();
+              if (ce && changedP) ce.play(rotaryPushedMode ? 'dial_push_engage' : 'dial_push_release');
+              const hMsg = rotaryPushedMode
+                ? `⬇↻ Push & Turn · Kelvin ${rotaryValPushed}K`
+                : `○↻ Free Turn · Brightness ${rotaryValFree}%`;
+              if (telMsgEl) telMsgEl.textContent = hMsg;
+              if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
             };
           });
           rotStripEl.querySelectorAll('[data-w30-rot-step]').forEach(b => {
             b.onclick = () => {
               const dir = Number(b.getAttribute('data-w30-rot-step') || 1);
+              const sym = dir > 0 ? '+' : '−';
+              const ce = cueEngDock();
               rotaryRingDeg = Math.max(-135, Math.min(135, rotaryRingDeg + dir * 24));
               if (rotaryPushedMode) {
+                const prevK = rotaryValPushed;
                 rotaryValPushed = Math.max(2700, Math.min(6500, rotaryValPushed + dir * 400));
-                if (telMsgEl) telMsgEl.textContent = `⬇↻ Push & Turn → ${rotaryValPushed}K`;
-                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'kelvin', value: Math.round(((rotaryValPushed - 2700) / 3800) * 100), label: `⬇↻ Push & Turn · ${rotaryValPushed}K` });
+                const atLim = rotaryValPushed === prevK || rotaryValPushed === 2700 || rotaryValPushed === 6500;
+                if (ce) {
+                  ce.play(dir > 0 ? 'dial_push_cw' : 'dial_push_ccw', { direction: dir > 0 ? 'cw' : 'ccw', valuePct: Math.round(((rotaryValPushed - 2700) / 3800) * 100) });
+                  if (atLim) ce.play('slider_rail_limit');
+                }
+                const hMsg = `⬇↻ Push & Turn ${sym} · Kelvin ${rotaryValPushed}K`;
+                if (telMsgEl) telMsgEl.textContent = hMsg;
+                if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
+                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'kelvin', value: Math.round(((rotaryValPushed - 2700) / 3800) * 100), label: hMsg });
               } else {
+                const prevB = rotaryValFree;
                 rotaryValFree = Math.max(0, Math.min(100, rotaryValFree + dir * 10));
-                if (telMsgEl) telMsgEl.textContent = `○↻ Free Turn → ${rotaryValFree}%`;
-                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'brightness', value: rotaryValFree, label: `○↻ Free Turn · ${rotaryValFree}%` });
+                const atLim = rotaryValFree === prevB || rotaryValFree === 0 || rotaryValFree === 100;
+                if (ce) {
+                  ce.play(dir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { direction: dir > 0 ? 'cw' : 'ccw', valuePct: rotaryValFree });
+                  if (atLim) ce.play('slider_rail_limit');
+                }
+                const hMsg = `○↻ Free Turn ${sym} · Brightness ${rotaryValFree}%`;
+                if (telMsgEl) telMsgEl.textContent = hMsg;
+                if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
+                if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: 'brightness', value: rotaryValFree, label: hMsg });
               }
               syncRotUi();
             };
@@ -24513,7 +24663,11 @@ span > button {
             b.onclick = () => {
               const k = b.getAttribute('data-w30-rot-btn');
               const act = k === 'push1' ? 'on' : (k === 'push2' ? 'scene' : 'night_mode');
-              if (telMsgEl) telMsgEl.textContent = `${k === 'push1' ? '👆 1×' : (k === 'push2' ? '👆👆 2×' : '⏱️ Hold')} → ${act}`;
+              const ce = cueEngDock();
+              if (ce) ce.play(k === 'push1' ? 'button_tap_on' : (k === 'push2' ? 'button_double_push' : 'button_hold_latch'));
+              const hMsg = k === 'push1' ? '👆 1× Push · Toggle' : (k === 'push2' ? '👆👆 2× Push · Scene 1' : '⏱️ Hold Latched · Night Light');
+              if (telMsgEl) telMsgEl.textContent = hMsg;
+              if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
               if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId: baseMod.id, zone: activeZone, action: act, value: k === 'push2' ? 1 : undefined, label: k });
               if (isK6OrK5 && Cat && typeof Cat.mlrsSyncK6DigitalDisplay === 'function') {
                 Cat.mlrsSyncK6DigitalDisplay(stageEl.querySelector('svg'), k === 'push2' ? { mode: 'scene', value: 1, zone: activeZone } : { mode: 'bri', value: rotaryValFree, zone: activeZone });
@@ -24526,25 +24680,26 @@ span > button {
       if (isRotModel) {
         const sHost = stageEl.querySelector('svg');
         if (sHost) {
-          let dragOn = false, startX = 0, holdTimer = null;
-          sHost.onpointerdown = (ev) => {
-            if (ev.shiftKey) { rotaryPushedMode = true; syncRotUi(); }
-            else { holdTimer = setTimeout(() => { rotaryPushedMode = true; syncRotUi(); }, 280); }
-            dragOn = true; startX = ev.clientX;
+          let shiftActive = false;
+          sHost.addEventListener('pointerdown', (ev) => {
+            const ce = cueEngDock();
+            if (ce) ce.unlock();
+            if (ev.shiftKey) {
+              if (!rotaryPushedMode && ce) ce.play('dial_push_engage');
+              rotaryPushedMode = true; shiftActive = true;
+              if (stageCtrl && stageCtrl.vsm && stageCtrl.vsm.press) stageCtrl.vsm.press('knob_center', undefined, activeZone, { hold: true });
+              syncRotUi();
+            }
+          }, true);
+          const endShift = () => {
+            if (shiftActive) {
+              const ce = cueEngDock();
+              if (ce) ce.play('dial_push_release');
+              shiftActive = false;
+            }
           };
-          sHost.onpointermove = (ev) => {
-            if (!dragOn) return;
-            const dx = ev.clientX - startX;
-            if (Math.abs(dx) < 12) return;
-            clearTimeout(holdTimer);
-            const step = dx > 0 ? 1 : -1;
-            startX = ev.clientX;
-            const btn = rotStripEl && rotStripEl.querySelector(`[data-w30-rot-step="${step}"]`);
-            if (btn) btn.click();
-          };
-          const endDrag = () => { dragOn = false; clearTimeout(holdTimer); };
-          sHost.onpointerup = endDrag;
-          sHost.onpointercancel = endDrag;
+          sHost.addEventListener('pointerup', endShift);
+          sHost.addEventListener('pointercancel', endShift);
         }
       }
     }
@@ -24574,6 +24729,8 @@ span > button {
     if (fMoreEl && fMenuEl) {
       fMoreEl.onclick = (e) => { e.stopPropagation(); fMenuEl.style.display = fMenuEl.style.display === 'none' ? 'flex' : 'none'; };
       fMenuEl.querySelector('[data-w25-m-atm="1"]').onclick = () => { fMenuEl.style.display = 'none'; nightGlow = !nightGlow; syncChrome(); renderStage(); };
+      const mCue = fMenuEl.querySelector('[data-w25-m-cue="1"]');
+      if (mCue) mCue.onclick = () => { fMenuEl.style.display = 'none'; const ce = cueEngDock(); if (ce) ce.openAuditionPopover(fMoreEl, { isZh: isZhFn }); };
       fMenuEl.querySelector('[data-w25-m-qr="1"]').onclick = () => { fMenuEl.style.display = 'none'; qrBtn.click(); };
       fMenuEl.querySelector('[data-w25-m-tiles="1"]').onclick = () => { fMenuEl.style.display = 'none'; if (typeof opts.onSwitchToTiles === 'function') opts.onSwitchToTiles(); };
       fMenuEl.querySelector('[data-w25-m-whole="1"]').onclick = () => { fMenuEl.style.display = 'none'; wholeHouseOverride = !wholeHouseOverride; applyFocusedBarAndTwinFocus(entriesMap.get(selectedKey)); };
