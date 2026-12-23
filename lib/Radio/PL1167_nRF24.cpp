@@ -259,3 +259,45 @@ static uint16_t calc_crc(uint8_t *data, size_t data_length) {
   }
   return state;
 }
+
+int PL1167_nRF24::receiveRaw(uint8_t channel, uint8_t* outBuf, size_t& outLen, bool& crcOk) {
+  outLen = 0;
+  crcOk = false;
+  if (channel != _channel) {
+    _channel = channel;
+    if (recalc_parameters() < 0) return -1;
+  }
+  _radio.startListening();
+  if (!_radio.available()) return 0;
+
+  uint8_t tmp[sizeof(_packet)];
+  memset(tmp, 0, sizeof(tmp));
+  _radio.read(tmp, _receive_length);
+  open();
+
+  uint8_t orAll = 0x00, andAll = 0xFF;
+  for (int inp = 0; inp < _receive_length; inp++) {
+    tmp[inp] = reverseBits(tmp[inp]);
+    orAll |= tmp[inp];
+    andAll &= tmp[inp];
+  }
+  if (_receive_length < 4 || orAll == 0x00 || andAll == 0xFF) return 0;
+
+  uint8_t dLen = tmp[0];
+  if (dLen >= 5 && dLen <= 11 && (size_t)(dLen + 3U) <= (size_t)_receive_length) {
+    size_t pLen = (size_t)dLen + 1U;
+    uint16_t crc = calc_crc(tmp, pLen);
+    uint16_t recvCrc = ((uint16_t)tmp[pLen + 1] << 8) | tmp[pLen];
+    if (crc == recvCrc) {
+      crcOk = true;
+      outLen = dLen;
+      memcpy(outBuf, tmp + 1, dLen);
+      return 1;
+    }
+  }
+  size_t rawCopy = (size_t)(_receive_length > 2 ? _receive_length - 2 : _receive_length);
+  if (rawCopy > 12) rawCopy = 12;
+  outLen = rawCopy;
+  memcpy(outBuf, tmp, rawCopy);
+  return 1;
+}

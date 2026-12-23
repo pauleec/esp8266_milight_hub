@@ -2666,7 +2666,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                       : "text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10"
                   }`}
                 >
-                  ✨ {isZh ? `灯光群组 (${visibleDashboardGroups.length})` : `Light Groups (${visibleDashboardGroups.length})`}
+                  ✨ {isZh ? `分区灯组 (${visibleDashboardGroups.length})` : `Zone Groups (${visibleDashboardGroups.length})`}
                 </button>
               </div>
             )}
@@ -2848,7 +2848,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     : "text-cyan-800 dark:text-cyan-300 hover:bg-cyan-500/10"
                 }`}
               >
-                ✨ {isZh ? `灯组 (${visibleDashboardGroups.length})` : `Groups (${visibleDashboardGroups.length})`}
+                ✨ {isZh ? `分区灯组 (${visibleDashboardGroups.length})` : `Zone Groups (${visibleDashboardGroups.length})`}
               </button>
             </div>
             {lights.length > 0 && (
@@ -2978,7 +2978,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                         <Layers size={12} />
                       </span>
                       <h2 className="text-xs sm:text-[13px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-                        {isZh ? "灯光群组总控" : "Light Groups"}
+                        {isZh ? "分区灯组" : "Zone Groups"}
                       </h2>
                       <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                         · {visibleDashboardGroups.length} {isZh ? "个群组 · 多分区同步总控" : "groups · multi-zone master control"}

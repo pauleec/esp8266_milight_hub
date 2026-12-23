@@ -33,6 +33,8 @@ class NRF24MiLightRadio : public MiLightRadio {
     int resend();
     int configure();
     const MiLightRadioConfig& config();
+    bool readRawSuperSniff(uint8_t chIx, uint8_t* outBuf, size_t& outLen, bool& crcOk, uint8_t& actualCh) override;
+    void restoreNormalChannel() override;
 
   private:
     const std::vector<RF24Channel>& channels;

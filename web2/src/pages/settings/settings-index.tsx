@@ -23,7 +23,13 @@ function RfDiagnosticsSection(_props: { navId: string }) {
 import { RadioSettings } from "./section-radio";
 import { StateSettings } from "./section-state";
 import { UDPSettings } from "./section-udp";
-import { debounce } from "lodash";
+function debounce<T extends (...args: any[]) => any>(fn: T, wait: number): (...args: Parameters<T>) => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (...args: Parameters<T>) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
 import { useSettings } from "@/lib/settings";
 
 type Settings = z.infer<typeof schemas.Settings>;

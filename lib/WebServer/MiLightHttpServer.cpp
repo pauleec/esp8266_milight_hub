@@ -334,6 +334,7 @@ void MiLightHttpServer::onGroupDeleted(GroupDeletedHandler handler) {
 }
 
 void MiLightHttpServer::handleAbout(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   AboutHelper::generateAboutObject(request.response.json);
 
   if (this->aboutHandler) {
@@ -387,6 +388,7 @@ void MiLightHttpServer::handleUpdateFile(const char* filename) {
 }
 
 void MiLightHttpServer::handleUpdateSettings(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   JsonObject parsedSettings = request.getJsonBody().as<JsonObject>();
 
   if (! parsedSettings.isNull()) {
@@ -593,6 +595,7 @@ void MiLightHttpServer::handleGetGroupAlias(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleGetGroup(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   const String _deviceId = request.pathVariables.get(GroupStateFieldNames::DEVICE_ID);
   uint8_t _groupId = atoi(request.pathVariables.get(GroupStateFieldNames::GROUP_ID));
   const MiLightRemoteConfig* _remoteType = MiLightRemoteConfig::fromType(request.pathVariables.get("type"));
@@ -839,6 +842,40 @@ void MiLightHttpServer::handlePacketSent(uint8_t *packet, const MiLightRemoteCon
   }
 }
 
+void MiLightHttpServer::broadcastWsText(const char* txt) {
+  if (wsServer.connectedClients() > 0 || numWsClients > 0) {
+    wsServer.broadcastTXT(txt);
+  }
+}
+
+void MiLightHttpServer::sendHttpJson(int code, const char* body) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", body);
+}
+
+void MiLightHttpServer::sendHttpOptions() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.send(204, "text/plain", "");
+}
+
+void MiLightHttpServer::streamHttpBegin(int code, const char* contentType) {
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, contentType);
+}
+
+void MiLightHttpServer::streamHttpChunk(const char* s) {
+  server.sendContent(s);
+}
+
+void MiLightHttpServer::streamHttpEnd() {
+  server.sendContent("");
+}
+
 void MiLightHttpServer::handleServe_P(const char* data, size_t length, const char* contentType) {
   const size_t CHUNK_SIZE = 4096; 
 
@@ -948,6 +985,7 @@ void MiLightHttpServer::handleCreateTransition(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleListAliases(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   uint8_t page = request.server.hasArg("page") ? request.server.arg("page").toInt() : 1;
 
   // at least 1 per page
@@ -1163,6 +1201,7 @@ void MiLightHttpServer::handleCreateBackup(RequestContext &request) {
 
 
 void MiLightHttpServer::handleListGroups() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   // ESP32_ATOMIC_LIST_GROUPS: avoid lwIP RST from server.client().stop() on chunked sockets
   this->stateStore->flush();
 #ifdef ESP32

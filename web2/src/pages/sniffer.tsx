@@ -159,9 +159,9 @@ export function PacketMessageDisplay() {
   const { lang } = useI18n();
   const isZh = lang === "zh-CN";
 
-  const exportRfLabCert = () => {
+  const exportDiagReport = () => {
     const cert = {
-      schema: "rf_lab_cert_v1",
+      schema: "remote_doctor_diag_v1",
       model: valModel,
       rf_verified: valComplete,
       latch_transition_z1_to_z2: valLatchVerified,
@@ -170,11 +170,11 @@ export function PacketMessageDisplay() {
     };
     const a = document.createElement("a");
     a.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(cert, null, 2))}`;
-    a.download = "rf_lab_cert.json";
+    a.download = "remote_doctor_diag.json";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    toast.toast({ title: isZh ? "已导出 rf_lab_cert.json" : "Exported rf_lab_cert.json" });
+    toast.toast({ title: isZh ? "已导出 remote_doctor_diag.json" : "Exported remote_doctor_diag.json" });
   };
 
   const refreshDiagnostics = () => {
@@ -578,7 +578,7 @@ export function PacketMessageDisplay() {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={exportRfLabCert}
+                onClick={exportDiagReport}
                 className="min-h-[38px] text-xs font-bold border-cyan-500/50 text-cyan-800 dark:text-cyan-200"
               >
                 📥 {isZh ? "导出诊断报告" : "Export Report"}

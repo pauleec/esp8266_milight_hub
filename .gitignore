@@ -33,3 +33,19 @@ tools/remote_test_ui.mjs
 tools/log_ios_remotes.mjs
 tools/iphone_photo_drop_tunnel.mjs
 tools/start-photo-drop.ps1
+
+# Secret, backup & build artifact guardrails (Waves 22-26)
+__pycache__/
+*.py[cod]
+tools/qr-photo-drop.mjs
+*settings_backup*.json
+*secret*
+*token*
+.env*
+*.pem
+*.key
+*credentials*
+*.elf
+*.tar*
+*.zip
+*.log

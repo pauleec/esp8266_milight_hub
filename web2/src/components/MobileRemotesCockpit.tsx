@@ -258,6 +258,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   const [studioMeta, setStudioMeta] = React.useState<any>({});
   const [selectedHex, setSelectedHex] = React.useState<string>("");
   const [search, setSearch] = React.useState<string>("");
+  const [lifecycleTab, setLifecycleTab] = React.useState<"lighting" | "wip" | "samples">("lighting");
 
   const [optimisticOnMap, setOptimisticOnMap] = React.useState<Record<string, boolean>>({});
   const [optimisticBriMap, setOptimisticBriMap] = React.useState<Record<string, number>>({});
@@ -340,19 +341,39 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   const gateways = liveGateways.length > 0 ? liveGateways : fallbackGateways;
   const L = isZh ? I18N_MAP.zh : I18N_MAP.en;
 
+  const classifyMobBucket = React.useCallback((r: RemoteItem): "lighting" | "wip" | "samples" => {
+    const nm = String(r.name || "");
+    const vm = String(r.visual_model || "");
+    const hx = String(r.hex_id || "").toUpperCase();
+    if (/^CUST_B[048]_3D_/i.test(vm) || /\[(hb\s+)?showcase\]|\[sample\]|示范|示例/i.test(nm) || /^0X(30D|3DB|4BB|S)/i.test(hx)) return "samples";
+    if (/virtual.*base|\(smart\s*home\)/i.test(nm) || hx === "0X4B80") return "wip";
+    return "lighting";
+  }, []);
+
+  const bucketCounts = React.useMemo(() => {
+    const c = { lighting: 0, wip: 0, samples: 0 };
+    remotes.forEach((r) => { c[classifyMobBucket(r)]++; });
+    return c;
+  }, [remotes, classifyMobBucket]);
+
+  const bucketRemotes = React.useMemo(() => {
+    const list = remotes.filter((r) => classifyMobBucket(r) === lifecycleTab);
+    return list.length ? list : remotes;
+  }, [remotes, lifecycleTab, classifyMobBucket]);
+
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return remotes;
-    return remotes.filter(r =>
+    if (!q) return bucketRemotes;
+    return bucketRemotes.filter(r =>
       r.name.toLowerCase().includes(q) ||
       r.hex_id.toLowerCase().includes(q) ||
       r.visual_model.toLowerCase().includes(q)
     );
-  }, [remotes, search]);
+  }, [bucketRemotes, search]);
 
   const activeRemote = React.useMemo(
-    () => remotes.find(r => r.hex_id === selectedHex) || filtered[0] || remotes[0] || null,
-    [remotes, filtered, selectedHex]
+    () => bucketRemotes.find(r => r.hex_id === selectedHex) || filtered[0] || bucketRemotes[0] || remotes[0] || null,
+    [bucketRemotes, remotes, filtered, selectedHex]
   );
 
   const findGatewayForZone = React.useCallback((rem: RemoteItem, zNum: number): GatewayItem | undefined => {
@@ -507,8 +528,8 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
 
   return (
     <div className={`w-full max-w-full min-w-0 rounded-2xl border overflow-hidden transition-colors ${crystalShell}`}><style>{`html,body{max-width:100vw;overflow-x:hidden;}`}</style>
-      {/* Slim Sub-Status Strip (No duplicate Language/Theme buttons — MainNav right above owns those!) */}
-      <div className={`px-3 py-2 border-b flex items-center justify-between gap-2 ${crystalBar}`}>
+      {/* Desktop/Tablet Sub-Status Strip (Hidden on <640px mobile so all 8 zones fit on one screen!) */}
+      <div className={`hidden sm:flex px-3 py-2 border-b items-center justify-between gap-2 ${crystalBar}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${
             isDark ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-300" : "bg-emerald-500/10 border-emerald-500/35 text-emerald-800"
@@ -516,11 +537,10 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             {radioBadge}
           </span>
-          <span className={`text-[10.5px] font-mono truncate hidden xs:inline ${txtMuted}`}>
+          <span className={`text-[10.5px] font-mono truncate ${txtMuted}`}>
             {about?.ip_address || "192.168.7.121"}
           </span>
         </div>
-
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -543,39 +563,66 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
         </div>
       </div>
 
-      {/* PHONE (<640px): HORIZONTAL REMOTE CAROUSEL STRIP SO ZONES & ROUTING STAY ABOVE THE FOLD! */}
-      <div className={`sm:hidden w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 border-b ${crystalBar}`}>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className={`text-[10.5px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
-            {L.remotesHdr} ({remotes.length})
-          </span>
-          <span className={`text-[10.5px] font-mono ${txtMuted}`}>
-            {activeRemote?.hex_id}
-          </span>
+      {/* PHONE (<640px) ROW 1: Compact 3-tab lifecycle bar + +Pair (<=36px) */}
+      <div className={`sm:hidden px-2 py-1.5 border-b flex items-center gap-1.5 ${crystalBar}`}>
+        <div className="grid grid-cols-3 gap-1 flex-1 min-w-0" data-mob-lifecycle-tabs="1">
+          {([
+            ["lighting", isZh ? "💡照明" : "💡Light", bucketCounts.lighting],
+            ["wip", isZh ? "🛠️草稿" : "🛠️WIP", bucketCounts.wip],
+            ["samples", isZh ? "🏡示例" : "🏡Demo", bucketCounts.samples],
+          ] as const).map(([k, lbl, cnt]) => {
+            const act = lifecycleTab === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  setLifecycleTab(k);
+                  const first = remotes.find((rr) => classifyMobBucket(rr) === k);
+                  if (first) setSelectedHex(first.hex_id);
+                }}
+                className={`h-[30px] px-1 rounded-lg border text-[10.5px] font-extrabold flex items-center justify-center gap-0.5 truncate cursor-pointer ${act ? crystalActiveCard : crystalCard}`}
+              >
+                <span className="truncate">{lbl}</span>
+                <span className="opacity-70 text-[9.5px]">{cnt}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="w-full max-w-full min-w-0 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" style={{ WebkitOverflowScrolling: "touch" }}>
-          {remotes.map(r => {
+        <button
+          type="button"
+          onClick={() => onOpenDesktopStudio && onOpenDesktopStudio("pair")}
+          className={`h-[30px] px-2.5 rounded-lg text-[10.5px] font-extrabold border shrink-0 whitespace-nowrap cursor-pointer ${crystalActionPill}`}
+        >
+          {isZh ? "+配对" : "+Pair"}
+        </button>
+      </div>
+
+      {/* PHONE (<640px) ROW 2: Slim 48px horizontal remote selector strip */}
+      <div className={`sm:hidden w-full max-w-full min-w-0 overflow-hidden px-2 py-1 border-b ${crystalBar}`}>
+        <div className="w-full max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar" style={{ WebkitOverflowScrolling: "touch" }}>
+          {bucketRemotes.map(r => {
             const sel = activeRemote?.hex_id === r.hex_id;
             return (
               <button
                 key={r.hex_id}
                 type="button"
                 onClick={() => setSelectedHex(r.hex_id)}
-                className={`shrink-0 w-[132px] p-2 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
+                className={`shrink-0 h-[40px] w-[124px] px-1.5 py-1 rounded-lg border text-left flex items-center gap-1.5 cursor-pointer transition ${
                   sel ? crystalActiveCard : crystalCard
                 }`}
               >
-                <div className={`w-8 h-10 rounded-lg flex items-center justify-center shrink-0 p-0.5 border ${
+                <div className={`w-6 h-8 rounded flex items-center justify-center shrink-0 p-0.5 border ${
                   isDark ? "bg-slate-950/80 border-slate-800" : "bg-slate-50 border-slate-200/70"
                 }`}>
-                  {renderCatalogThumb(r, 26, 34)}
+                  {renderCatalogThumb(r, 20, 26)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11.5px] font-extrabold leading-tight truncate">
-                    {r.name.replace(/^\[Showcase\]\s*/i, "")}
+                  <div className="text-[10.5px] font-extrabold leading-tight truncate">
+                    {r.name.replace(/^\[(?:HB )?Showcase\]\s*/i, "")}
                   </div>
-                  <div className={`text-[10px] font-mono truncate mt-0.5 ${txtMuted}`}>
-                    {Math.max(1, r.num_zones)}Z • {(r.visual_model || r.remote_type).replace(/^CUST_/, "").slice(0, 6)}
+                  <div className={`text-[9.5px] font-mono truncate ${txtMuted}`}>
+                    {Math.max(1, r.num_zones)}Z · {r.hex_id.replace(/^0x/i, "")}
                   </div>
                 </div>
               </button>
@@ -652,74 +699,80 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
           </div>
         </div>
 
-        {/* RIGHT INSPECTOR: ACTIVE REMOTE HEADER + COMPACT CRYSTAL ROUTING + ZONES (ABOVE THE FOLD!) */}
-        <div className="w-full max-w-full min-w-0 sm:col-span-7 p-3 space-y-3">
+        {/* RIGHT INSPECTOR: COMPACT HEADER + INLINE ROUTING + SINGLE-SCREEN 2×4 ZONES GRID! */}
+        <div className="w-full max-w-full min-w-0 sm:col-span-7 p-2 sm:p-3 space-y-2">
           {activeRemote ? (
             <>
-              {/* Selected Remote Identity Header */}
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`w-11 h-12 rounded-xl flex items-center justify-center shrink-0 p-1 border ${
-                    isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200 shadow-2xs"
-                  }`}>
-                    {renderCatalogThumb(activeRemote, 34, 40)}
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate">
-                      {activeRemote.name}
-                    </h2>
-                    <div className={`text-[11px] font-mono mt-0.5 truncate ${txtMuted}`}>
-                      {activeRemote.hex_id} • {activeRemote.remote_type.toUpperCase()} • {zoneCount} {L.zoneN}
+              {/* ROW 3 (<=74px combined): Selected Remote Identity + Actions + Inline Routing */}
+              <div className={`p-1.5 sm:p-2 rounded-xl border space-y-1.5 ${crystalBar}`}>
+                <div className="flex items-center justify-between gap-1.5 min-h-[32px]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className={`w-7 h-8 rounded-md flex items-center justify-center shrink-0 p-0.5 border ${
+                      isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"
+                    }`}>
+                      {renderCatalogThumb(activeRemote, 22, 28)}
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-[12.5px] sm:text-sm font-extrabold tracking-tight leading-none truncate">
+                        {activeRemote.name}
+                      </h2>
+                      <div className={`text-[9.5px] font-mono mt-0.5 truncate ${txtMuted}`}>
+                        {activeRemote.hex_id} · {activeRemote.remote_type.toUpperCase()} · {zoneCount}Z
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      title="QR Mobile Remote"
+                      onClick={() => {
+                        const fn = (window as any).MiLightRemoteStudio?.openUniversalRemoteQrModal;
+                        if (typeof fn === "function") fn(activeRemote, { platform: "esp32" });
+                      }}
+                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                    >
+                      📱
+                    </button>
+                    <button
+                      type="button"
+                      title="Open Full-Screen Web Remote"
+                      onClick={() => {
+                        const fn = (window as any).MiLightRemoteStudio?.openUniversalRemoteWebTwin;
+                        if (typeof fn === "function") fn(activeRemote, { platform: "esp32" });
+                      }}
+                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                    >
+                      ↗
+                    </button>
+                    <button
+                      type="button"
+                      title={L.stencils}
+                      onClick={() => { window.location.hash = `#/remotes?view=stencils&remote=${activeRemote.hex_id}`; }}
+                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-bold cursor-pointer ${crystalCard}`}
+                    >
+                      🪄
+                    </button>
+                    <button
+                      type="button"
+                      title={activeRemote.child_lock?.locked ? L.lockOn : L.lockOff}
+                      onClick={toggleChildLock}
+                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-bold cursor-pointer ${
+                        activeRemote.child_lock?.locked
+                          ? "bg-amber-500/18 border-amber-400/55 text-amber-800 dark:text-amber-200"
+                          : crystalCard
+                      }`}
+                    >
+                      {activeRemote.child_lock?.locked ? "🔒" : "🔓"}
+                    </button>
+                  </div>
                 </div>
 
-                {/* Quick 4-Icon Crystal Pill Strip */}
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    title={L.gestures}
-                    onClick={() => onOpenDesktopStudio && onOpenDesktopStudio("gestures", activeRemote.hex_id)}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${crystalCard}`}
-                  >
-                    👆 <span className="hidden md:inline">{L.gestures}</span>
-                  </button>
-                  <button
-                    type="button"
-                    title={L.stencils}
-                    onClick={() => { window.location.hash = `#/remotes?view=stencils&remote=${activeRemote.hex_id}`; }}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${crystalCard}`}
-                  >
-                    🪄 <span className="hidden md:inline">{L.stencils}</span>
-                  </button>
-                  <button
-                    type="button"
-                    title={activeRemote.child_lock?.locked ? L.lockOn : L.lockOff}
-                    onClick={toggleChildLock}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${
-                      activeRemote.child_lock?.locked
-                        ? "bg-amber-500/18 border-amber-400/55 text-amber-800 dark:text-amber-200"
-                        : crystalCard
-                    }`}
-                  >
-                    {activeRemote.child_lock?.locked ? "🔒" : "🔓"}
-                  </button>
-                </div>
-              </div>
-
-              {/* COMPACT 3-SEGMENT CRYSTAL OUTPUT ROUTING BAR (Takes 44px instead of 190px!) */}
-              <div className={`p-2 rounded-xl border ${crystalBar}`}>
-                <div className="flex items-center justify-between mb-1.5 px-0.5">
-                  <span className={`text-[10px] font-extrabold tracking-wider uppercase ${txtMuted}`}>{L.routingHdr}</span>
-                  <span className={`text-[10.5px] font-semibold ${txtMuted}`}>
-                    {curRoute === "live" ? L.liveDesc : curRoute === "virtual" ? L.virtDesc : L.bothDesc}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                {/* Inline Compact 3-Segment Routing Pill Row */}
+                <div className="grid grid-cols-3 gap-1">
                   {([
-                    ["live", L.liveShort],
-                    ["virtual", L.virtShort],
-                    ["both", L.bothShort],
+                    ["live", isZh ? "💡 仅射频" : "💡 RF"],
+                    ["virtual", isZh ? "🖥️ 虚拟" : "🖥️ Virtual"],
+                    ["both", isZh ? "✨ 双路" : "✨ Both"],
                   ] as const).map(([key, label]) => {
                     const active = curRoute === key;
                     return (
@@ -727,7 +780,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                         key={key}
                         type="button"
                         onClick={() => setRoutingMode(key)}
-                        className={`py-1.5 px-2 rounded-lg text-[11.5px] font-extrabold border text-center cursor-pointer transition ${
+                        className={`h-[26px] px-1.5 rounded-md text-[10.5px] font-extrabold border text-center cursor-pointer transition ${
                           active ? crystalActiveCard : crystalCard
                         }`}
                       >
@@ -738,15 +791,15 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                 </div>
               </div>
 
-              {/* LIVE COLOR-CODED CRYSTAL ZONES (1..N) WITH 0ms TOGGLE & TOUCH BRIGHTNESS SCRUBBER */}
+              {/* ROW 4: ALL 8 LIGHTING ZONES IN A COMPACT 2×4 GRID (Fits cleanly above bottom nav on 393×852 & 375×667!) */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className={`text-[10.5px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
+                <div className="flex items-center justify-between mb-1 px-0.5">
+                  <span className={`text-[10px] font-extrabold tracking-wider uppercase ${txtMuted}`}>
                     {L.zonesHdr} (1–{zoneCount})
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2">
+                <div className="grid grid-cols-2 gap-1.5" data-esp32-zones-grid="1">
                   {Array.from({ length: zoneCount }, (_, idx) => idx + 1).map(zNum => {
                     const gw = findGatewayForZone(activeRemote, zNum);
                     const effDevId = gw ? gw.device.device_id : activeRemote.device_id;
@@ -754,74 +807,37 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                     const vis = resolveZoneCrystal(gw?.state, optimisticOnMap[optKey], optimisticBriMap[optKey], isDark, L);
 
                     return (
-                      <div
+                      <button
                         key={zNum}
+                        type="button"
+                        data-esp32-zone-tile={zNum}
+                        onClick={() => sendZonePut(zNum, gw, { state: vis.isOn ? "OFF" : "ON", status: vis.isOn ? "OFF" : "ON" })}
                         style={{ ...vis.cardStyle, touchAction: "manipulation" }}
-                        className={`px-3 py-2 rounded-xl border transition ${crystalCard}`}
+                        className={`min-h-[42px] h-[44px] px-2 py-1 rounded-xl border text-left flex items-center justify-between gap-1.5 cursor-pointer transition ${crystalCard}`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div
-                            onClick={() => sendZonePut(zNum, gw, { state: vis.isOn ? "OFF" : "ON", status: vis.isOn ? "OFF" : "ON" })}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer select-none"
-                          >
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0 transition" style={vis.dotStyle} />
-                            <div className="min-w-0">
-                              <div className="text-[12.5px] font-extrabold leading-tight truncate">
-                                <span className={`font-mono mr-1 ${txtMuted}`}>{L.zPrefix}{zNum}</span>
-                                {gw?.device?.alias || `${L.zone1} ${zNum}`}
-                              </div>
-                              <div className={`text-[10.5px] mt-0.5 truncate ${vis.isOn ? (isDark ? "text-slate-300" : "text-slate-600") : txtMuted}`}>
-                                {vis.isOn
-                                  ? [ `${vis.pct}%`, vis.modeLabel, vis.kelvinText ].filter(Boolean).join(" · ")
-                                  : L.standby}
-                              </div>
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={vis.dotStyle} />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-extrabold leading-tight truncate">
+                              <span className={`font-mono text-[9.5px] mr-0.5 ${txtMuted}`}>Z{zNum}</span>
+                              {gw?.device?.alias || `${L.zone1} ${zNum}`}
+                            </div>
+                            <div className={`text-[9.5px] leading-tight truncate ${vis.isOn ? (isDark ? "text-slate-300" : "text-slate-600") : txtMuted}`}>
+                              {vis.isOn ? `${vis.pct}%` : L.standby}
                             </div>
                           </div>
-
-                          {/* Crystal Translucent ON/OFF Pill (Never heavy opaque rectangle!) */}
-                          <button
-                            type="button"
-                            onClick={() => sendZonePut(zNum, gw, { state: vis.isOn ? "OFF" : "ON", status: vis.isOn ? "OFF" : "ON" })}
-                            style={vis.isOn ? vis.pillStyle : undefined}
-                            className={`px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 cursor-pointer select-none transition ${
-                              vis.isOn
-                                ? "backdrop-blur-xs shadow-2xs"
-                                : (isDark ? "bg-slate-800/70 border-slate-700 text-slate-400" : "bg-slate-100/90 border-slate-200 text-slate-500")
-                            }`}
-                          >
-                            {vis.isOn ? L.on : L.off}
-                          </button>
                         </div>
-
-                        {/* Slim Inline Touch Brightness Slider when Zone is ON */}
-                        {vis.isOn && (
-                          <div className="mt-1.5 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                            <input
-                              type="range"
-                              min={1}
-                              max={100}
-                              value={vis.pct}
-                              onChange={e => {
-                                const v = Number(e.target.value);
-                                setOptimisticBriMap(prev => ({ ...prev, [optKey]: v }));
-                              }}
-                              onPointerUp={e => {
-                                const v = Number((e.currentTarget as HTMLInputElement).value);
-                                sendZonePut(zNum, gw, { state: "ON", status: "ON", level: v });
-                              }}
-                              onTouchEnd={e => {
-                                const v = Number((e.currentTarget as HTMLInputElement).value);
-                                sendZonePut(zNum, gw, { state: "ON", status: "ON", level: v });
-                              }}
-                              style={{ accentColor: vis.accentHex }}
-                              className="w-full h-1.5 rounded-lg cursor-pointer"
-                            />
-                            <span className={`text-[10px] font-mono font-bold w-8 text-right shrink-0 ${txtMuted}`}>
-                              {vis.pct}%
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                        <span
+                          style={vis.isOn ? vis.pillStyle : undefined}
+                          className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border shrink-0 ${
+                            vis.isOn
+                              ? ""
+                              : (isDark ? "bg-slate-800/70 border-slate-700 text-slate-400" : "bg-slate-100/90 border-slate-200 text-slate-500")
+                          }`}
+                        >
+                          {vis.isOn ? L.on : L.off}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -833,8 +849,8 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
         </div>
       </div>
 
-      {/* Slim Hardware Telemetry Footer */}
-      <div className={`px-3 py-1.5 border-t text-center text-[10.5px] font-mono ${txtMuted} ${crystalBar}`}>
+      {/* Slim Hardware Telemetry Footer (Desktop/Tablet only so mobile keeps 8 zones above the fold!) */}
+      <div className={`hidden sm:block px-3 py-1.5 border-t text-center text-[10.5px] font-mono ${txtMuted} ${crystalBar}`}>
         {`${L.snifferOn} CSN=${about?.radio2?.csn_pin ?? 15} CE=${about?.radio2?.ce_pin ?? 16}`}
         {" • "}
         {about?.queue_stats?.dropped_packets ?? 0} {L.dropped}

@@ -64,6 +64,14 @@ public:
   void onAbout(AboutHandler handler);
   void on(const char* path, HTTPMethod method, THandlerFunction handler);
   void handlePacketSent(uint8_t* packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result);
+  void broadcastWsText(const char* txt);
+  bool hasWsClients() { return wsServer.connectedClients() > 0 || numWsClients > 0; }
+  String httpArg(const char* name) { return server.arg(name); }
+  void sendHttpJson(int code, const char* body);
+  void sendHttpOptions();
+  void streamHttpBegin(int code, const char* contentType);
+  void streamHttpChunk(const char* s);
+  void streamHttpEnd();
   WiFiClient client();
 
 protected:

@@ -197,6 +197,29 @@ BulbId RgbCctPacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     result[GroupStateFieldNames::SATURATION] = constrain(arg - RGB_CCT_SATURATION_OFFSET, 0, 100);
   } else if (command == RGB_CCT_MODE) {
     result[GroupStateFieldNames::MODE] = (arg) + 1;
+  } else if (command == 0x11) {
+    // Long-press flag cmd=0x11 (button_id=17) parity with FUT089/FUT092:
+    // arg 0..4 -> White Mode, arg 5..9 -> Night Mode
+    if (arg < 5) {
+      bulbId.groupId = arg;
+      s_zones[slot].group = arg;
+      result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::SET_WHITE;
+    } else if (arg >= 5 && arg <= 9) {
+      bulbId.groupId = arg - 5;
+      s_zones[slot].group = bulbId.groupId;
+      result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::NIGHT_MODE;
+    } else if (arg == 18) {
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+      result[GroupStateFieldNames::COMMAND] = "delay_off_10m";
+    } else if (arg == 19) {
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+      result[GroupStateFieldNames::COMMAND] = "delay_off_60s";
+    } else {
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+    }
   } else {
     result["button_id"] = rawCmdByte;
     result["argument"] = arg;

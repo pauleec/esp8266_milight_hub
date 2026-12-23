@@ -139,3 +139,12 @@ int NRF24MiLightRadio::resend() {
 const MiLightRadioConfig& NRF24MiLightRadio::config() {
   return _config;
 }
+
+bool NRF24MiLightRadio::readRawSuperSniff(uint8_t chIx, uint8_t* outBuf, size_t& outLen, bool& crcOk, uint8_t& actualCh) {
+  actualCh = _config.channels[chIx % 3];
+  return _pl1167.receiveRaw(actualCh, outBuf, outLen, crcOk) > 0;
+}
+
+void NRF24MiLightRadio::restoreNormalChannel() {
+  configure();
+}

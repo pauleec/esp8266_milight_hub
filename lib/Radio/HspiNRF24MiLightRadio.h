@@ -25,6 +25,8 @@ public:
   int resend() override { return 0; }
   int configure() override;
   const MiLightRadioConfig& config() override { return _config; }
+  bool readRawSuperSniff(uint8_t chIx, uint8_t* outBuf, size_t& outLen, bool& crcOk, uint8_t& actualCh) override;
+  void restoreNormalChannel() override;
   static uint32_t rawFifoHits;
   static uint32_t crcPassCount;
   static uint32_t crcFailCount;
@@ -41,6 +43,7 @@ private:
 
   uint8_t _rxLen;
   uint8_t _chanCursor;
+  uint8_t _ssCh = 0xFF;
   uint32_t _lastHopUs;
   uint32_t _prevPacketId;
   uint32_t _prevPacketMs;

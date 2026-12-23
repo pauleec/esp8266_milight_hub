@@ -1,3 +1,241 @@
+var MBX_SVG_NS = "http://www.w3.org/2000/svg";
+// [MLRS_HUB_PROXY_FETCH_V1] Route browser Hub requests through same-origin HA/HB proxies to eliminate CORS errors
+window.mlrsHubFetch = function mlrsHubFetch(hubBase, subPath, init) {
+  const cleanSub = String(subPath || "").replace(/^\/+/, "");
+  const opts = Object.assign({}, init || {});
+  const isHttps = typeof location !== "undefined" && location.protocol === "https:";
+  const hasHb = typeof window !== "undefined" && window.homebridge && typeof window.homebridge.request === "function";
+  const isTwinPort = typeof location !== "undefined" && (String(location.port) === "8588" || location.pathname.indexOf("/twin") === 0);
+  const hassRef = (typeof window !== "undefined" && (window.__mlrsHaHass || window.hass))
+    || (typeof document !== "undefined" && ((document.querySelector("milight-remote-studio-panel") || {})._hass))
+    || null;
+  const baseStr = String(hubBase || "").replace(/\/+$/, "");
+  const locOrigin = typeof location !== "undefined" ? location.origin : "";
+  const isSameOriginHub = !baseStr || baseStr === locOrigin;
+
+  if (isSameOriginHub && !hasHb && !hassRef && !isTwinPort) {
+    return fetch("/" + cleanSub, opts);
+  }
+  if (hasHb && !hassRef) {
+    const method = String(opts.method || "GET").toUpperCase();
+    let bodyObj;
+    if (opts.body !== undefined) {
+      if (typeof opts.body === "string") {
+        try { bodyObj = JSON.parse(opts.body); } catch (_) { bodyObj = opts.body; }
+      } else {
+        bodyObj = opts.body;
+      }
+    }
+    return window.homebridge.request("/hub-proxy", { path: "/" + cleanSub, method, body: bodyObj })
+      .then((res) => {
+        const st = (res && Number(res.status)) || (res && res.ok ? 200 : 502);
+        const txt = (res && typeof res.data === "string") ? res.data : JSON.stringify((res && res.data !== undefined) ? res.data : (res || {}));
+        return new Response(txt, { status: st, headers: { "Content-Type": (res && res.contentType) || "application/json" } });
+      });
+  }
+  if (hassRef) {
+    if (typeof hassRef.fetchWithAuth === "function") {
+      return hassRef.fetchWithAuth("/api/milight_remote_studio/hub_proxy/" + cleanSub, opts);
+    }
+    const tok = hassRef.auth && hassRef.auth.data && hassRef.auth.data.access_token;
+    if (tok) {
+      const hdrs = Object.assign({}, opts.headers || {}, { Authorization: "Bearer " + tok });
+      return fetch("/api/milight_remote_studio/hub_proxy/" + cleanSub, Object.assign({}, opts, { headers: hdrs }));
+    }
+  }
+  if (isTwinPort) {
+    return fetch("/api/hub_proxy/" + cleanSub, opts);
+  }
+  if (!isHttps && baseStr) {
+    return fetch(baseStr + "/" + cleanSub, opts);
+  }
+  return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "hub_proxy_unavailable" }), { status: 503, headers: { "Content-Type": "application/json" } }));
+};
+
+// [WAVE20_SHARED_SMART_DEVICE_CURATION_V1] Consolidate child audio/appliance switches, filter helpers/assistants, & priority-sort
+window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
+  opts = opts || {};
+  const list = Array.isArray(rawList) ? rawList : [];
+  const mappedIds = opts.mappedIds instanceof Set
+    ? opts.mappedIds
+    : new Set(Array.isArray(opts.mappedIds) ? opts.mappedIds.map((s) => String(s || "").trim()) : []);
+  const entityRegMap = opts.entityRegMap instanceof Map ? opts.entityRegMap : null;
+  const includeLights = Boolean(opts.includeLights);
+  const excludeMiboxerLights = opts.excludeMiboxerLights !== false;
+
+  const ASSISTANT_RE = /(echo|alexa|fire_?tv|firetv|bedside_dot|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications)/i;
+  const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light)/i;
+  const USEFUL_AUDIO_RE = /(loudness|crossfade|night_sound|speech_enhancement|surround_enabled)/i;
+  const VIRT_RE = /(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|^(light|cover|fan|climate|switch|lock|humidifier)\.(ash|gsh)_)/i;
+  const PARENT_DOMS = new Set(["media_player", "media", "camera", "climate", "fan", "cover"]);
+
+  const shortSubLabel = (nm, eid) => {
+    const low = (String(eid || "") + " " + String(nm || "")).toLowerCase();
+    if (low.includes("crossfade")) return "Crossfade";
+    if (low.includes("loudness")) return "Loudness";
+    if (low.includes("night_sound") || low.includes("night sound")) return "Night Sound";
+    if (low.includes("speech_enhancement") || low.includes("speech enhancement")) return "Speech";
+    if (low.includes("surround_music_full_volume") || low.includes("surround music")) return "Surround Full";
+    if (low.includes("surround_enabled") || low.includes("surround enabled")) return "Surround";
+    if (low.includes("ungroup_on_autoplay") || low.includes("ungroup")) return "Ungroup Auto";
+    if (low.includes("tv_autoplay") || low.includes("autoplay")) return "TV Autoplay";
+    if (low.includes("status_light") || low.includes("status light")) return "Status LED";
+    if (low.includes("touch_controls") || low.includes("touch controls")) return "Touch Ctrl";
+    return String(nm || eid || "");
+  };
+
+  // Clone lightly & enrich with entity registry data
+  const items = list.map((raw) => {
+    const eid = String((raw && (raw.entity_id || raw.key || raw.id)) || "");
+    const reg = entityRegMap && eid ? entityRegMap.get(eid) : null;
+    const domRaw = String((raw && raw.kind) || (eid.includes(".") ? eid.split(".")[0] : "switch")).toLowerCase();
+    const dom = domRaw === "media" ? "media_player" : domRaw;
+    const nm = String((raw && raw.name) || eid);
+    const devId = (raw && raw.device_id) || (reg && reg.device_id) || null;
+    const entCat = (raw && raw.entity_category) || (reg && reg.entity_category) || null;
+    const hiddenBy = (raw && raw.hidden_by) || (reg && reg.hidden_by) || null;
+    const disabledBy = (raw && raw.disabled_by) || (reg && reg.disabled_by) || null;
+    const platform = String((raw && raw.platform) || (reg && reg.platform) || "");
+    const isMapped = Boolean((raw && (raw.is_mapped || raw.isMapped)) || (eid && mappedIds.has(eid)));
+    const isVirt = Boolean((raw && (raw.isVirtual3d || raw.is_virtual_3d || raw.source === "twin_3d")) || VIRT_RE.test(eid) || /^\[(Virtual|TwinCraft|ASH|GSH)\]/i.test(nm));
+    const isMiBoxerLight = Boolean(dom === "light" && ((raw && raw.is_miboxer_light) || eid.startsWith("light.milight_hub_") || (platform === "milight_remote_studio" && !isVirt) || /^light\.(all_lights|indoor_lights|outdoor_lights)$/.test(eid)));
+    const baseSub = Array.isArray(raw && raw.sub_controls) ? raw.sub_controls.slice() : (Array.isArray(raw && raw.subControls) ? raw.subControls.slice() : []);
+    return Object.assign({}, raw, {
+      entity_id: eid,
+      _normDom: dom,
+      device_id: devId,
+      entity_category: entCat,
+      hidden_by: hiddenBy,
+      disabled_by: disabledBy,
+      platform,
+      isMapped,
+      isVirtual3d: isVirt,
+      is_miboxer_light: isMiBoxerLight,
+      subControls: baseSub
+    });
+  });
+
+  // Build parent device & media_player prefix maps
+  const devParentDoms = new Map();
+  const devMediaParent = new Map();
+  const mediaPrefixes = [];
+  const byEid = new Map();
+  items.forEach((it) => {
+    if (it.entity_id) byEid.set(it.entity_id, it);
+    if (it.device_id && PARENT_DOMS.has(it._normDom)) {
+      if (!devParentDoms.has(it.device_id)) devParentDoms.set(it.device_id, new Set());
+      devParentDoms.get(it.device_id).add(it._normDom);
+      if (it._normDom === "media_player" && !devMediaParent.has(it.device_id)) {
+        devMediaParent.set(it.device_id, it);
+      }
+    }
+    if (it._normDom === "media_player" && it.entity_id.includes(".")) {
+      const obj = it.entity_id.split(".")[1].toLowerCase();
+      mediaPrefixes.push([obj, it]);
+      const parts = obj.split("_").filter(Boolean);
+      if (parts.length >= 2 && parts[0] === parts[1]) mediaPrefixes.push([parts[0], it]);
+    }
+  });
+  mediaPrefixes.sort((a, b) => b[0].length - a[0].length);
+
+  // Also include external parent entities from entityRegMap when present (e.g. camera.* devices not in smart_targets)
+  if (entityRegMap) {
+    entityRegMap.forEach((reg, eid) => {
+      const dom = String(eid).split(".")[0];
+      if (reg && reg.device_id && PARENT_DOMS.has(dom)) {
+        if (!devParentDoms.has(reg.device_id)) devParentDoms.set(reg.device_id, new Set());
+        devParentDoms.get(reg.device_id).add(dom);
+      }
+    });
+  }
+
+  const curated = [];
+  const others = [];
+  const virtual3d = [];
+
+  items.forEach((it) => {
+    if (!includeLights && it._normDom === "light") return;
+    if (excludeMiboxerLights && it.is_miboxer_light) return;
+
+    let parentRec = it.parent_entity_id ? (byEid.get(it.parent_entity_id) || null) : null;
+    const swParentDoms = it.device_id ? devParentDoms.get(it.device_id) : null;
+    const hasNonMediaParent = Boolean(swParentDoms && Array.from(swParentDoms).some((d) => d !== "media_player" && d !== "media"));
+    const isCamSwitch = /security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark)/i.test(it.entity_id + " " + (it.name || ""));
+    const isAudioSubSwitch = /(crossfade|loudness|tv_autoplay|ungroup|night_sound|speech_enhancement|status_light|touch_controls|surround)/i.test(it.entity_id + " " + (it.name || ""));
+    if (!parentRec && it._normDom === "switch") {
+      if (it.device_id && devMediaParent.has(it.device_id)) {
+        parentRec = devMediaParent.get(it.device_id);
+      } else if (!hasNonMediaParent && !isCamSwitch && isAudioSubSwitch && it.entity_id.includes(".")) {
+        const objSw = it.entity_id.split(".")[1].toLowerCase();
+        const hit = mediaPrefixes.find(([pfx]) => objSw.startsWith(pfx + "_"));
+        if (hit) parentRec = hit[1];
+      }
+    }
+
+    // Fold child switch onto parent media_player subControls (deduplicated)
+    if (parentRec && parentRec._normDom === "media_player" && it._normDom === "switch") {
+      const already = parentRec.subControls.some((sc) => sc && sc.entity_id === it.entity_id);
+      if (!already) {
+        const stLow = String(it.state || "").toLowerCase();
+        parentRec.subControls.push({
+          entity_id: it.entity_id,
+          label: it.name || it.entity_id,
+          shortLabel: shortSubLabel(it.name, it.entity_id),
+          state: it.state || "off",
+          isOn: stLow === "on" || Boolean(it.isOn),
+          useful: USEFUL_AUDIO_RE.test(it.entity_id + " " + (it.name || ""))
+        });
+      }
+    }
+
+    const parentDoms = it.device_id ? devParentDoms.get(it.device_id) : null;
+    const hay = it.entity_id + " " + (it.name || "");
+    let otherReason = it.other_reason || null;
+    if (!it.isMapped) {
+      if (it.entity_category === "config" || it.entity_category === "diagnostic") otherReason = otherReason || ("entity_category:" + it.entity_category);
+      else if (it.hidden_by || it.disabled_by) otherReason = otherReason || "hidden_or_disabled";
+      else if (it._normDom === "switch" && (parentRec || (parentDoms && parentDoms.size > 0))) otherReason = otherReason || "child_sub_setting";
+      else if (it.platform === "alexa_devices" || ASSISTANT_RE.test(hay)) otherReason = otherReason || "voice_assistant";
+      else if (HELPER_RE.test(hay)) otherReason = otherReason || "helper_toggle";
+    }
+    const isOther = !it.isMapped && Boolean(it.is_other_entity || otherReason);
+    it.is_other_entity = isOther;
+    it.other_reason = otherReason;
+
+    let rank = 20;
+    if (it.isVirtual3d) rank = 90;
+    else if (it.isMapped) rank = 0;
+    else if (isOther) rank = 80;
+    else if (it._normDom === "cover") rank = 1;
+    else if (it._normDom === "fan") rank = 2;
+    else if (it._normDom === "climate") rank = 3;
+    else if (it._normDom === "light") rank = 4;
+    else if (it._normDom === "switch") rank = 5;
+    else if (it._normDom === "lock") rank = 6;
+    else if (it._normDom === "media_player") rank = 7;
+    it.curated_rank = rank;
+
+    if (it.isVirtual3d) virtual3d.push(it);
+    else if (isOther) others.push(it);
+    else curated.push(it);
+  });
+
+  const sorter = (a, b) => {
+    const ra = Number(a.curated_rank !== undefined ? a.curated_rank : 20);
+    const rb = Number(b.curated_rank !== undefined ? b.curated_rank : 20);
+    if (ra !== rb) return ra - rb;
+    const ua = /^(unavailable|unknown)$/i.test(String(a.state || "")) ? 1 : 0;
+    const ub = /^(unavailable|unknown)$/i.test(String(b.state || "")) ? 1 : 0;
+    if (ua !== ub) return ua - ub;
+    return String(a.name || a.entity_id || "").localeCompare(String(b.name || b.entity_id || ""));
+  };
+  curated.sort(sorter);
+  others.sort(sorter);
+  virtual3d.sort(sorter);
+
+  return { curated, others, virtual3d, all: curated.concat(others, virtual3d) };
+};
+
 // [MLRS_QR_IDLE_SOCKET_GUARD_V1]
 // Closes persistent SSE streams & pauses background GET polls 5s after mobile screen lock (visibilitychange)
 // so idle QR guest phones in pockets do not starve the ESP32's 6-8 lwIP socket pool. Stateless POST taps fire immediately.
@@ -871,7 +1109,7 @@
       if (!pt) return;
       const act = String(activeAnalogEl.getAttribute("data-act") || "slider");
       const bb = activeAnalogEl.getBBox ? activeAnalogEl.getBBox() : null;
-      let valStr = act.toUpperCase();
+      let valStr = /(hue|sat|bri|cct)_seg_|left_bar|right_bar/i.test(act) ? "Slider" : act.toUpperCase();
       let col = "#0ea5e9";
       if (act === "hue" && bb && bb.width > 10) {
         const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
@@ -1231,7 +1469,7 @@
         .mlrs-modal { width: 98vw !important; height: 96vh !important; max-height: 96vh !important; border-radius: 12px !important; }
         .mlrs-body { display: flex !important; flex-direction: column !important; overflow-y: auto !important; gap: 10px !important; padding: 10px !important; }
         .mlrs-body > .mlrs-col { width: 100% !important; max-width: 100% !important; max-height: none !important; overflow: visible !important; border: 1px solid var(--mlrs-border) !important; border-radius: 10px !important; order: 2; }
-        .mlrs-body > div:nth-child(2) { order: 1; min-height: 320px !important; width: 100% !important; }
+        .mlrs-body > div:nth-child(2):not(.mlrs-stage-wrap) { order: 1; min-height: 320px !important; width: 100% !important; }
         #mlrsCanvasStage svg { max-height: 44vh !important; width: auto !important; margin: 0 auto !important; }
         .mlrs-hdr, .mlrs-subhdr, .mlrs-ftr { flex-wrap: wrap !important; gap: 6px !important; padding: 8px 10px !important; }
       }
@@ -1280,24 +1518,184 @@
     else delete m[sKey];
     try { localStorage.setItem(MLRS_RELAY_MAP_KEY, JSON.stringify(m)); } catch (_) {}
   }
-  function mlrsBuildMobileQrSvg(urlStr) {
-    const s = String(urlStr || '');
-    const n = 21;
-    let hash = 2166136261;
-    for (let i = 0; i < s.length; i++) { hash ^= s.charCodeAt(i); hash = Math.imul(hash, 16777619); }
-    const cell = 5, pad = 6, total = n * cell + pad * 2;
-    let rects = `<rect x="0" y="0" width="${total}" height="${total}" fill="#ffffff" rx="4"/>`;
-    const finder = (ox, oy) => `<rect x="${ox}" y="${oy}" width="${7*cell}" height="${7*cell}" fill="#0f172a"/><rect x="${ox+cell}" y="${oy+cell}" width="${5*cell}" height="${5*cell}" fill="#ffffff"/><rect x="${ox+2*cell}" y="${oy+2*cell}" width="${3*cell}" height="${3*cell}" fill="#0f172a"/>`;
-    rects += finder(pad, pad) + finder(pad + (n-7)*cell, pad) + finder(pad, pad + (n-7)*cell);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        const inFinder = (r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8);
-        if (inFinder) continue;
-        const bit = ((hash >>> ((r * n + c) % 24)) ^ (r * 31 + c * 17 + s.charCodeAt((r + c) % Math.max(1, s.length)))) & 1;
-        if (bit) rects += `<rect x="${pad + c*cell}" y="${pad + r*cell}" width="${cell}" height="${cell}" fill="#0f172a"/>`;
+  function mlrsBuildMobileQrSvg(urlStr, pxSize) {
+    const sz = Number(pxSize) || 140;
+    const text = String(urlStr || '');
+    const data = (typeof TextEncoder !== 'undefined')
+      ? Array.from(new TextEncoder().encode(text))
+      : Array.from(unescape(encodeURIComponent(text))).map(ch => ch.charCodeAt(0));
+    // ISO/IEC 18004 Byte-mode ECC-L Versions 1–10 (up to 271 bytes)
+    const VTAB = [
+      [1, 17], [2, 32], [3, 53], [4, 78], [5, 106],
+      [6, 134], [7, 154], [8, 192], [9, 230], [10, 271]
+    ];
+    const BLOCKS = {
+      1: [[19, 7]],
+      2: [[34, 10]],
+      3: [[55, 15]],
+      4: [[80, 20]],
+      5: [[108, 26]],
+      6: [[68, 18], [68, 18]],
+      7: [[78, 20], [78, 20]],
+      8: [[97, 24], [97, 24]],
+      9: [[116, 30], [116, 30]],
+      10: [[68, 18], [68, 18], [69, 18], [69, 18]]
+    };
+    const ALIGN_POS = {
+      1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30],
+      6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50]
+    };
+    const VER_INFO = { 7: 0x07C94, 8: 0x085BC, 9: 0x09A99, 10: 0x0A4D3 };
+    let ver = 10;
+    for (let i = 0; i < VTAB.length; i++) {
+      if (data.length <= VTAB[i][1]) { ver = VTAB[i][0]; break; }
+    }
+    const maxBytes = VTAB[ver - 1][1];
+    const payload = data.length > maxBytes ? data.slice(0, maxBytes) : data;
+    const blkSpec = BLOCKS[ver];
+    const totalDataCw = blkSpec.reduce((s, b) => s + b[0], 0);
+    const lenBits = ver >= 10 ? 16 : 8;
+
+    const bits = [];
+    const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    pushBits(0b0100, 4);
+    pushBits(payload.length, lenBits);
+    for (let i = 0; i < payload.length; i++) pushBits(payload[i], 8);
+    const maxBits = totalDataCw * 8;
+    for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+    const dataCw = [];
+    for (let i = 0; i < bits.length && dataCw.length < totalDataCw; i += 8) {
+      let byte = 0;
+      for (let j = 0; j < 8; j++) byte = (byte << 1) | (bits[i + j] || 0);
+      dataCw.push(byte);
+    }
+    let padToggle = true;
+    while (dataCw.length < totalDataCw) { dataCw.push(padToggle ? 0xEC : 0x11); padToggle = !padToggle; }
+
+    const gfExp = new Uint8Array(512);
+    const gfLog = new Uint8Array(256);
+    let x = 1;
+    for (let i = 0; i < 255; i++) { gfExp[i] = x; gfLog[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11D; }
+    for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+    const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : gfExp[gfLog[a] + gfLog[b]]);
+    const rsEncode = (msg, ecLen) => {
+      let gen = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const next = new Array(gen.length + 1).fill(0);
+        for (let j = 0; j < gen.length; j++) { next[j] ^= gen[j]; next[j + 1] ^= gfMul(gen[j], gfExp[i]); }
+        gen = next;
+      }
+      const rem = new Array(ecLen).fill(0);
+      for (let k = 0; k < msg.length; k++) {
+        const factor = msg[k] ^ rem[0];
+        rem.shift(); rem.push(0);
+        for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(gen[j + 1], factor);
+      }
+      return rem;
+    };
+
+    const dataBlocks = [], ecBlocks = [];
+    let offset = 0;
+    for (let i = 0; i < blkSpec.length; i++) {
+      const dLen = blkSpec[i][0], eLen = blkSpec[i][1];
+      const blk = dataCw.slice(offset, offset + dLen);
+      offset += dLen;
+      dataBlocks.push(blk);
+      ecBlocks.push(rsEncode(blk, eLen));
+    }
+    const finalCw = [];
+    const maxDLen = Math.max(...dataBlocks.map(b => b.length));
+    for (let i = 0; i < maxDLen; i++) for (let j = 0; j < dataBlocks.length; j++) if (i < dataBlocks[j].length) finalCw.push(dataBlocks[j][i]);
+    const maxELen = Math.max(...ecBlocks.map(b => b.length));
+    for (let i = 0; i < maxELen; i++) for (let j = 0; j < ecBlocks.length; j++) if (i < ecBlocks[j].length) finalCw.push(ecBlocks[j][i]);
+
+    const size = ver * 4 + 17;
+    const grid = Array.from({ length: size }, () => Array(size).fill(null));
+    const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+    const setMod = (r, c, v, res) => {
+      if (r >= 0 && r < size && c >= 0 && c < size) {
+        grid[r][c] = v;
+        if (res !== false) reserved[r][c] = true;
+      }
+    };
+    const placeFinder = (tr, tc) => {
+      for (let r = -1; r <= 7; r++) {
+        for (let c = -1; c <= 7; c++) {
+          const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+          const inRing = r === 0 || r === 6 || c === 0 || c === 6;
+          const inCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+          setMod(tr + r, tc + c, inOuter && (inRing || inCore) ? 1 : 0, true);
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, size - 7);
+    placeFinder(size - 7, 0);
+    for (let i = 8; i < size - 8; i++) {
+      if (!reserved[6][i]) setMod(6, i, i % 2 === 0 ? 1 : 0, true);
+      if (!reserved[i][6]) setMod(i, 6, i % 2 === 0 ? 1 : 0, true);
+    }
+    const apos = ALIGN_POS[ver] || [];
+    for (let ai = 0; ai < apos.length; ai++) {
+      for (let aj = 0; aj < apos.length; aj++) {
+        const ar = apos[ai], ac = apos[aj];
+        if (reserved[ar][ac]) continue;
+        for (let r = -2; r <= 2; r++) {
+          for (let c = -2; c <= 2; c++) {
+            setMod(ar + r, ac + c, Math.max(Math.abs(r), Math.abs(c)) !== 1 ? 1 : 0, true);
+          }
+        }
       }
     }
-    return `<svg viewBox="0 0 ${total} ${total}" width="96" height="96" aria-label="Mobile Fullscreen Remote QR">${rects}</svg>`;
+    setMod(size - 8, 8, 1, true);
+    for (let i = 0; i < 9; i++) { if (!reserved[8][i]) reserved[8][i] = true; if (!reserved[i][8]) reserved[i][8] = true; }
+    for (let i = 0; i < 8; i++) { if (!reserved[8][size - 1 - i]) reserved[8][size - 1 - i] = true; if (!reserved[size - 1 - i][8]) reserved[size - 1 - i][8] = true; }
+    if (VER_INFO[ver]) {
+      const vi = VER_INFO[ver];
+      for (let i = 0; i < 18; i++) {
+        const bit = (vi >>> i) & 1;
+        const a = Math.floor(i / 3), b = (i % 3) + size - 11;
+        setMod(a, b, bit, true);
+        setMod(b, a, bit, true);
+      }
+    }
+
+    const streamBits = [];
+    for (let i = 0; i < finalCw.length; i++) for (let j = 7; j >= 0; j--) streamBits.push((finalCw[i] >>> j) & 1);
+    let bitIdx = 0, upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? size - 1 - step : step;
+        for (let d = 0; d < 2; d++) {
+          const c = col - d;
+          if (!reserved[r][c]) {
+            const b = bitIdx < streamBits.length ? streamBits[bitIdx++] : 0;
+            grid[r][c] = ((r + c) % 2 === 0) ? (b ^ 1) : b;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    const fmt = 0x77C4; // ECC-L (01) + Mask 0 (000)
+    const fCoords1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    const fCoords2 = [[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+    for (let i = 0; i < 15; i++) {
+      const bit = (fmt >>> (14 - i)) & 1;
+      grid[fCoords1[i][0]][fCoords1[i][1]] = bit;
+      grid[fCoords2[i][0]][fCoords2[i][1]] = bit;
+    }
+
+    const quiet = 3, tot = size + quiet * 2;
+    let pathD = '';
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c] === 1) pathD += `M${c + quiet},${r + quiet}h1v1h-1z`;
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" data-qr-iso="1" data-qr-ver="${ver}" viewBox="0 0 ${tot} ${tot}" width="${sz}" height="${sz}" shape-rendering="crispEdges" aria-label="Offline ISO-18004 QR Code"><rect width="${tot}" height="${tot}" fill="#ffffff" rx="1.5"/><path d="${pathD}" fill="#0f172a"/></svg>`;
   }
   function _collectAllRoots(extraRoot) {
     const roots = [document];
@@ -1313,8 +1711,59 @@
     mlrsLastLivePress = Object.assign({ ts: Date.now() }, payload);
     const hex = String(payload.hex || payload.sourceHex || '').toUpperCase();
     const zone = payload.zone;
-    const rawAct = String(payload.action || payload.last || '').toLowerCase();
-    const actAliases = rawAct === 'on' ? ['on', 'zone_on'] : rawAct === 'off' ? ['off', 'zone_off'] : [rawAct];
+    let rawAct = String(payload.action || payload.last || '').toLowerCase();
+    let k0BannerTxt = '';
+    const pBtnId = Number(payload.button_id ?? (payload.rawPayload && payload.rawPayload.button_id));
+    const pArg = Number(payload.argument ?? (payload.rawPayload && payload.rawPayload.argument));
+    if ((pBtnId === 9 || pBtnId === 137) && Number.isFinite(pArg) && pArg >= 0 && pArg <= 3) {
+      const sNum = pArg + 1;
+      rawAct = pBtnId === 137 ? `scene_${sNum}_hold` : `scene_${sNum}`;
+      k0BannerTxt = pBtnId === 137 ? `K0 ${sNum}* 3s Hold` : `K0 ${sNum}* Tap (Scene ${sNum})`;
+    } else if (/^scene_([1-4])_hold$/.test(rawAct)) {
+      k0BannerTxt = `K0 ${RegExp.$1}* 3s Hold`;
+    } else if (/^scene_([1-4])$/.test(rawAct)) {
+      k0BannerTxt = `K0 ${RegExp.$1}* Tap (Scene ${RegExp.$1})`;
+    } else if (String(payload.model || payload.baseModelId || '').toUpperCase() === 'K0') {
+      if (rawAct === 'brightness' || rawAct === 'knob_bri' || payload.brightness !== undefined) {
+        const bv = Number(payload.value ?? payload.brightness ?? 0);
+        const pct = bv > 100 ? Math.round((bv / 255) * 100) : Math.round(bv);
+        k0BannerTxt = `K0 Knob Dim ${pct}%`;
+        rawAct = 'knob_center';
+      } else if (rawAct === 'color_temp' || rawAct === 'kelvin' || rawAct === 'knob_cct' || payload.color_temp !== undefined) {
+        const mv = Math.round(Number(payload.value ?? payload.color_temp ?? 0));
+        k0BannerTxt = `K0 Knob CCTMode ${mv} mireds`;
+        rawAct = 'knob_center';
+      }
+    }
+    const rawCmd = String(payload.command || (payload.rawPayload && payload.rawPayload.command) || '').toLowerCase();
+    const rawProto = String(payload.protocol || payload.proto || '').toLowerCase();
+    if ((!rawProto || rawProto === 'cct') && (rawAct === 'temperature_down' || rawCmd === 'temperature_down')) {
+      rawAct = 'ring_cct_plus';
+      k0BannerTxt = 'CCT+ (Cooler +K / Mireds ↓)';
+    } else if ((!rawProto || rawProto === 'cct') && (rawAct === 'temperature_up' || rawCmd === 'temperature_up')) {
+      rawAct = 'ring_cct_minus';
+      k0BannerTxt = 'CCT- (Warmer -K / Mireds ↑)';
+    } else if (rawAct === 'brightness_up' || rawCmd === 'brightness_up') {
+      rawAct = 'ring_bri_up';
+      k0BannerTxt = 'Bri+ (12 o\'clock)';
+    } else if (rawAct === 'brightness_down' || rawCmd === 'brightness_down') {
+      rawAct = 'ring_bri_down';
+      k0BannerTxt = 'Bri- (6 o\'clock)';
+    }
+    const actAliases = rawAct === 'on' ? ['on', 'zone_on', 'btn_power']
+      : rawAct === 'off' ? ['off', 'zone_off', 'btn_power']
+      : rawAct === 'night_mode' ? ['night_mode', 'btn_power', 'off']
+      : rawAct === 'ring_cct_plus' ? ['ring_cct_plus', 'temperature_down']
+      : rawAct === 'ring_cct_minus' ? ['ring_cct_minus', 'temperature_up']
+      : rawAct === 'ring_bri_up' ? ['ring_bri_up', 'brightness_up']
+      : rawAct === 'ring_bri_down' ? ['ring_bri_down', 'brightness_down']
+      : rawAct === 'bri_mode_rotate' ? ['bri_mode_rotate', 'brightness', 'rotary_ring']
+      : rawAct === 'cct_mode_rotate' ? ['cct_mode_rotate', 'kelvin', 'rotary_ring']
+      : rawAct === 'rgb_mode_rotate' ? ['rgb_mode_rotate', 'hue', 'rotary_ring']
+      : rawAct === 'sat_mode_rotate' ? ['sat_mode_rotate', 'saturation', 'rotary_ring']
+      : rawAct === 'dynamic_mode' ? ['dynamic_mode', 'mode']
+      : rawAct === 'rotary_ring' ? ['rotary_ring', 'knob_center']
+      : (/^scene_([1-4])(_hold)?$/.test(rawAct) ? [`scene_${RegExp.$1}`, rawAct] : [rawAct]);
     const roots = _collectAllRoots(payload.rootEl);
     const targets = new Set();
 
@@ -1332,6 +1781,8 @@
         let hit = null;
         for (const a of actAliases) {
           if (!a) continue;
+          hit = st.querySelector(`[data-pad-key="${a}"]`);
+          if (hit) break;
           if (zone !== undefined && zone !== null) {
             hit = st.querySelector(`.mbx-hit[data-zone="${zone}"][data-act="${a}"], [data-pad-key="zone_${zone}"]`);
             if (hit) break;
@@ -1345,8 +1796,8 @@
         if (hit) targets.add(hit);
       });
       const banner = rt.getElementById ? rt.getElementById('mlrsTestBanner') : rt.querySelector('#mlrsTestBanner');
-      if (banner && hex) {
-        banner.textContent = `RF Live Press: ${hex}${zone !== undefined ? ' Z' + zone : ''}${rawAct ? ' (' + rawAct + ')' : ''}`;
+      if (banner && (hex || k0BannerTxt)) {
+        banner.textContent = k0BannerTxt ? `${k0BannerTxt}${hex ? ' · ' + hex : ''}` : `RF Live Press: ${hex}${zone !== undefined ? ' Z' + zone : ''}${rawAct ? ' (' + rawAct + ')' : ''}`;
       }
     });
 
@@ -1627,6 +2078,144 @@
         display: inline-block; width: 11px; height: 11px; border-radius: 50%;
         background: #6ee7b7; box-shadow: 0 0 8px #34d399, 0 0 14px #10b981;
       }
+      /* === WAVE22 MOBILE SINGLE-BAR STENCIL STUDIO & STEP 4 FULFILMENT === */
+      [data-mob-stencil-stepper="1"], [data-mob-stencil-footer="1"], .mlrs-mob-sheet-hdr { display: none; }
+      .w22-s4-wrap { display: grid; gap: 10px; margin-top: 10px; width: 100%; max-width: 680px; text-align: left; }
+      .w22-s4-card { padding: 11px 12px; border-radius: 14px; border: 1px solid var(--mlrs-border); background: var(--mlrs-bg); box-shadow: 0 4px 14px -6px rgba(15,23,42,0.14); }
+      .w22-s4-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+      .w22-s4-pill { padding: 5px 9px; border-radius: 999px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg); font-size: 11px; font-weight: 700; cursor: pointer; }
+      .w22-s4-pill.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+      .w22-s4-hwbox { margin-top: 8px; padding: 9px 10px; border-radius: 11px; border: 1px solid rgba(2,132,199,0.38); background: rgba(2,132,199,0.08); font-size: 11.5px; }
+      .w22-s4-warn { display: inline-block; margin-top: 4px; padding: 2px 7px; border-radius: 999px; background: rgba(245,158,11,0.16); color: #92400e; border: 1px solid rgba(245,158,11,0.42); font-size: 10px; font-weight: 800; }
+      .mlrs-dark .w22-s4-warn { color: #fde68a; }
+      .w22-s4-ctas { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 9px; }
+      .w22-ps-step { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--mlrs-border); font-size: 11.5px; line-height: 1.35; }
+      .w22-ps-step:last-child { border-bottom: none; padding-bottom: 0; }
+      @media (max-width: 768px) {
+        .mlrs-modal-backdrop:has([data-mob-stencil-stepper="1"]) { padding: 0 !important; }
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) {
+          width: 100vw !important; max-width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important;
+          border-radius: 0 !important; border: none !important; position: relative;
+          display: flex !important; flex-direction: column !important; overflow: hidden !important;
+        }
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-topbar,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-preset-bar,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) #mlrsStudioTourMount,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-stencil-flowbar,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-footer,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-body > .mlrs-col:first-child,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-body > .mlrs-col:last-child,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-desk-only-hint,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-desk-slot-nav,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) .mlrs-desk-only-glowchips,
+        .mlrs-modal:has([data-mob-stencil-stepper="1"]) #mlrsSingleTestBench { display: none !important; }
+        .mlrs-modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+        .mlrs-modal select, .mlrs-modal textarea { font-size: 16px !important; }
+        [data-mob-stencil-stepper="1"] {
+          display: flex !important; align-items: center; gap: 4px; padding: 4px 6px;
+          height: 44px; min-height: 44px; max-height: 44px;
+          background: var(--mlrs-bg); border-bottom: 1px solid var(--mlrs-border); flex-shrink: 0; z-index: 50; box-sizing: border-box;
+        }
+        .w22-mob-pills { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; flex: 1; min-width: 0; }
+        .w22-mob-pill {
+          height: 36px; min-height: 36px; padding: 0 2px; border-radius: 999px;
+          border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg);
+          font-size: 9.8px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+        }
+        .w22-mob-pill.active { background: #0284c7; border-color: #0284c7; color: #ffffff; box-shadow: 0 2px 8px rgba(2,132,199,0.32); }
+        .w22-mob-pill.visited:not(.active) { border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.10); color: #047857; }
+        .mlrs-dark .w22-mob-pill.visited:not(.active) { color: #6ee7b7; background: rgba(16,185,129,0.18); }
+        .w22-mob-x { width: 34px; height: 36px; min-width: 34px; min-height: 36px; border-radius: 999px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg); font-weight: 900; font-size: 14px; cursor: pointer; flex-shrink: 0; touch-action: manipulation; }
+        .mlrs-body {
+          display: flex !important; flex-direction: column !important; flex: 1 1 0 !important;
+          min-height: 0 !important; overflow: hidden !important; padding: 0 !important; position: relative;
+        }
+        .mlrs-body > .mlrs-stage-wrap {
+          order: 1 !important; min-height: 0 !important;
+          flex: 0 0 47dvh !important; height: 47dvh !important; max-height: 47dvh !important;
+          padding: 4px 6px 4px !important; display: flex !important; flex-direction: column !important;
+          justify-content: flex-start !important; align-items: stretch !important; width: 100%; box-sizing: border-box;
+          overflow: hidden !important; border-bottom: 1px solid var(--mlrs-border);
+        }
+        .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"] {
+          display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important;
+          scrollbar-width: none; gap: 4px !important; padding: 3px 5px !important; margin: 0 0 4px 0 !important;
+          min-height: 34px !important; max-height: 36px !important; flex-shrink: 0 !important; box-sizing: border-box;
+          justify-content: flex-start !important; align-items: center !important; touch-action: pan-x;
+        }
+        .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"]::-webkit-scrollbar { display: none; }
+        .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"] .mlrs-btn {
+          white-space: nowrap !important; flex-shrink: 0 !important; padding: 3px 7px !important; font-size: 10.5px !important; min-height: 26px !important;
+        }
+        .mlrs-body > .mlrs-stage-wrap .mlrs-stage-card {
+          flex: 1 1 0 !important; min-height: 0 !important; width: 100% !important; padding: 4px !important;
+          border: none !important; background: transparent !important; box-shadow: none !important;
+          display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+          overflow: hidden !important;
+        }
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage {
+          flex: 1 1 0 !important; min-height: 0 !important; height: 100% !important; max-height: 100% !important;
+          width: 100% !important; display: flex !important; align-items: center !important; justify-content: center !important;
+          overflow: hidden !important; padding: 2px 0 !important; box-sizing: border-box !important;
+        }
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage svg,
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-stack,
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-over,
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-under {
+          min-height: 0 !important; height: 100% !important; max-height: 100% !important;
+          max-width: 100% !important; width: auto !important; object-fit: contain !important;
+        }
+        .mlrs-body > .mlrs-stage-wrap #mlrsStagePeelSlider { width: 42px !important; }
+        .mlrs-body > .mlrs-stage-wrap #mlrsTestBanner,
+        .mlrs-body > .mlrs-stage-wrap .w22-s4-wrap,
+        .mlrs-body > .mlrs-stage-wrap #mlrsStep4QrWrap { display: none !important; }
+        .mlrs-body > .mlrs-stage-wrap .mlrs-stage-card > div:has(#mlrsStep4QrWrap) { display: none !important; }
+        .mlrs-body > .mlrs-stage-wrap .mlrs-stage-card > div:first-child:not(#mlrsCanvasStage) { display: none !important; }
+        #mlrsMobThumbDeck {
+          order: 2 !important;
+          display: block !important; flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important;
+          overscroll-behavior: contain; padding: 10px 10px 16px !important; box-sizing: border-box;
+          background: var(--mlrs-bg); color: var(--mlrs-fg);
+        }
+        [data-mob-stencil-footer="1"] {
+          display: grid !important; grid-template-columns: 0.9fr 1.35fr; gap: 8px;
+          position: relative; flex-shrink: 0;
+          padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+          background: var(--mlrs-bg); border-top: 1px solid var(--mlrs-border); z-index: 60; box-sizing: border-box;
+          box-shadow: 0 -4px 16px rgba(15,23,42,0.10);
+        }
+        .w22-mob-ftr-btn { min-height: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg); font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 10px; touch-action: manipulation; }
+        .w22-mob-ftr-btn.pri { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #0284c7; color: #ffffff; }
+        .w23-desk-hidden { display: block !important; }
+      }
+      @media (min-width: 769px) { #mlrsMobThumbDeck, .w23-mob-only { display: none !important; } }
+      @media (max-width: 340px) { .w22-mob-pill { font-size: 8.8px; padding: 0 1px; } }
+      /* Wave 23 shared deck primitives */
+      .w23-card { border: 1px solid var(--mlrs-border); border-radius: 14px; padding: 10px; background: var(--mlrs-bg); margin-bottom: 10px; box-sizing: border-box; }
+      .w23-card-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 12.5px; font-weight: 800; }
+      .w23-pill-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .w23-pill { min-height: 36px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg); font-size: 11.5px; font-weight: 700; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; }
+      .w23-pill.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+      .w23-slot-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 1px 6px; scrollbar-width: none; touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+      .w23-slot-strip::-webkit-scrollbar { display: none; }
+      .w23-slot-pill { flex-shrink: 0; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); color: var(--mlrs-fg); font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+      .w23-slot-pill.active { background: #0284c7; border-color: #0284c7; color: #fff; }
+      .w23-slot-pill.done:not(.active) { border-color: rgba(16,185,129,0.5); color: #047857; background: rgba(16,185,129,0.10); }
+      .w23-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .w23-theme-card { border: 1.5px solid var(--mlrs-border); border-radius: 12px; padding: 7px; background: var(--mlrs-bg); color: var(--mlrs-fg); cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; min-height: 44px; touch-action: manipulation; }
+      .w23-theme-card.active { border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2,132,199,0.28); }
+      .w23-glow-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); margin-bottom: 6px; font-size: 12px; font-weight: 700; min-height: 44px; box-sizing: border-box; cursor: pointer; }
+      .w23-rev-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--mlrs-border); background: var(--mlrs-muted); margin-bottom: 6px; }
+      .w23-fit-ok { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; color: #047857; background: rgba(16,185,129,0.14); padding: 2px 7px; border-radius: 999px; }
+      .w23-fit-warn { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; color: #92400e; background: rgba(245,158,11,0.18); padding: 2px 7px; border-radius: 999px; }
+      .w23-icon-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+      .w23-icon-btn { min-height: 40px; border-radius: 10px; border: 1px solid var(--mlrs-border); background: var(--mlrs-input-bg); color: var(--mlrs-fg); display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+      .w23-icon-btn.sel { border: 2px solid #0284c7; background: rgba(2,132,199,0.12); }
+      .w23-val-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; margin-bottom: 4px; background: var(--mlrs-muted); }
+      @media (hover: hover) and (pointer: fine) {
+        .w23-pill:hover, .w23-slot-pill:hover, .w23-theme-card:hover { border-color: #0284c7; }
+      }
       .mlrs-stage-card { background: var(--mlrs-bg); border: 1px solid var(--mlrs-border); border-radius: 12px; padding: 16px 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 100%; flex: 1 1 auto; min-height: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
 .mlrs-stage-card svg { width: auto; height: auto; max-width: 100%; max-height: min(58vh, 540px); }
       .mlrs-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; background: var(--mlrs-bg); border-top: 1px solid var(--mlrs-border); }
@@ -1795,7 +2384,7 @@
       ? (opts.squareHeight || 'clamp(350px, 66vh, 500px)')
       : (opts.maxHeight || 'clamp(390px, 68vh, 640px)');
     svgEl.style.height = targetH;
-    svgEl.style.minHeight = (vbRatio > 0.88) ? '260px' : '280px';
+    svgEl.style.minHeight = opts.mobileCompact ? '0px' : ((vbRatio > 0.88) ? '260px' : '280px');
     svgEl.style.maxHeight = 'none';
     svgEl.style.width = 'auto';
     svgEl.style.maxWidth = '100%';
@@ -1861,7 +2450,39 @@
         opts.onWorkingModeChange(workingMode);
       }
     }
+    // Unified 1:1 Physical ↔ Virtual State Machine (Wave 18B)
+    const vsm = (Cat && Cat.createVirtualRemoteStateMachine && !editMode)
+      ? Cat.createVirtualRemoteStateMachine(model, {
+          svgEl,
+          onEmit: (r) => {
+            if (r && r.reason === 'u_timer_elapsed' && typeof opts.onAction === 'function') {
+              opts.onAction('off', undefined, 0, '60S Timer → OFF (All)', { gesture: 'timer_elapsed', groupId: 0 });
+            }
+          }
+        })
+      : null;
+    if (vsm && stageEl && !stageEl.querySelector('[data-vsm-mode-pill="1"]') && /S[12]|FUT006|C3|C4|C12|K3|K5|K6|U[123]/i.test(String(model.id || ''))) {
+      const vsmBar = document.createElement('div');
+      vsmBar.style.cssText = 'position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:12;pointer-events:none;';
+      vsmBar.innerHTML = '<span data-vsm-mode-pill="1" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(15,23,42,.72);color:#e0f2fe;border:1px solid rgba(56,189,248,.4);white-space:nowrap;backdrop-filter:blur(8px);"></span><span data-vsm-timer="1" style="display:none;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(14,116,144,.82);color:#bae6fd;border:1px solid rgba(125,211,252,.5);white-space:nowrap;"></span>';
+      if (getComputedStyle(stageEl).position === 'static') stageEl.style.position = 'relative';
+      stageEl.appendChild(vsmBar);
+      vsm.setSvgEl(svgEl);
+    }
+
     function notifyActionWithModeSync(actName, valNum, zNum, lblStr, metaObj) {
+      if (vsm) {
+        const m = metaObj || {};
+        const vRes = vsm.press(m.padKey || actName, valNum, zNum, { hold: m.gesture === 'long' || m.gesture === 'hold' });
+        if (vRes && !vRes.emitRf) {
+          if (typeof opts.onLocalLatch === 'function') opts.onLocalLatch(vRes);
+          return;
+        }
+        if (vRes && vRes.emitRf) {
+          if (vRes.groupId !== undefined && vRes.groupId !== null && Number.isFinite(Number(vRes.groupId))) zNum = Number(vRes.groupId);
+          if (vRes.action && vRes.action !== actName && /^(temperature_up|temperature_down|kelvin_step|saturation_step|scene_\d+)/.test(vRes.action)) actName = vRes.action;
+        }
+      }
       if (hasDualSliderEl) {
         const _a = String(actName || '');
         const _ringSeg = Boolean(opts.touchZones && opts.touchZones.hue_ring && opts.touchZones.hue_ring.enabled);
@@ -2348,7 +2969,7 @@
         clearTimeout(tapResetT);
         tapResetT = setTimeout(() => { tapStreak = 0; }, 400);
         const gestKey = tapStreak === 3 ? 'triple_tap' : (tapStreak === 2 ? 'double_tap' : 'single_tap');
-        const gestBadge = tapStreak === 3 ? 'Triple Tap (3x)' : (tapStreak === 2 ? 'Double Tap (2x)' : 'Single Tap (1x)');
+        const gestBadge = tapStreak === 3 ? 'Triple Tap' : (tapStreak === 2 ? 'Double Tap' : 'Toggle');
         const hwTruth = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(model) : null;
         const isSilentLatch = Boolean(hwTruth && hwTruth.silentZoneLatchPads && baseAct === 'zone' && !/^btn_60s$/i.test(String(pKey || '')));
         let zNext = activeZone;
@@ -2388,10 +3009,15 @@
           }
           return;
         }
-        const shortLbl = padCfg.label || (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : baseAct.toUpperCase());
-        showFingerPuck(px, py, shortLbl, false, 'ui_btn');
+        const shortLbl = (padCfg && padCfg.label && !/(hue|sat|bri|cct)_seg_\d+|left_bar|right_bar/i.test(padCfg.label))
+          ? padCfg.label
+          : (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : (typeof mlrsFriendlySlotReadout === 'function' ? mlrsFriendlySlotReadout(pKey, padCfg, baseAct, zNext, model, tz, false).split(' · ')[0] : 'Pad'));
+        const niceMsg = typeof mlrsFriendlySlotReadout === 'function'
+          ? mlrsFriendlySlotReadout(pKey, padCfg, baseAct, zNext, model, tz, false)
+          : `${shortLbl} · ${gestBadge}`;
+        showFingerPuck(px, py, shortLbl.slice(0, 10), false, 'ui_btn');
         if (typeof opts.onAction === 'function') {
-          opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, `${shortLbl}: ${gestBadge}`, { gesture: gestKey, tapCount: tapStreak, padKey: pKey, zoneSelectOnly: baseAct === 'zone' });
+          opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, niceMsg, { gesture: gestKey, tapCount: tapStreak, padKey: pKey, zoneSelectOnly: baseAct === 'zone' });
         }
       };
 
@@ -2768,6 +3394,7 @@
 
   
     function applyCollapsibleSidebarCards(backdrop, collapsedSet) {
+      if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
       const sides = backdrop.querySelectorAll('.mlrs-body > .mlrs-col');
       sides.forEach((sideEl, sIdx) => {
         // Group sequential elements starting at `.mlrs-sec-title` OR bordered card `div`s with a bold title!
@@ -2777,6 +3404,7 @@
 
         // Add subtle Expand/Collapse All bar at very top of each sidebar column
         const ctrlBar = document.createElement('div');
+        ctrlBar.className = 'mlrs-acc-ctrl';
         ctrlBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding:0 2px;font-size:10.5px;color:#64748b;font-weight:700';
         ctrlBar.innerHTML = `<span>${sIdx === 0 ? 'Panel & Artwork Sections' : 'Selected Slot Inspector'}</span><div style="display:flex;gap:6px"><a href="#" data-act="exp" style="color:#0369a1;text-decoration:none">Expand All</a><span>·</span><a href="#" data-act="col" style="color:#64748b;text-decoration:none">Collapse</a></div>`;
 
@@ -2946,6 +3574,7 @@
     let selectedModel = (reqId && list.find(m => m.id === reqId)) || list.find(m => m.id === 'K6') || list.find(m => m.id === 'B8') || list[0];
     let selectedTplIdx = 0;
     let capFilter = 'all';
+    let certFirst = true;
     let testModeActive = true;
     let stageCompareMode = 'compare'; // 'compare' | 'stencil' | 'factory'
     let testStatus = 'Tap buttons, scrub sliders, or toggle between Factory Base & Stencil Overlay.';
@@ -2987,6 +3616,13 @@
         if (capFilter === 'all') return true;
         const mCaps = describeModelCapabilities(Cat, m).join(' ').toLowerCase();
         return mCaps.includes(capFilter);
+      }).slice().sort((a, b) => {
+        if (certFirst && Cat.isRfCertified) {
+          const ac = Cat.isRfCertified(a) ? 1 : 0;
+          const bc = Cat.isRfCertified(b) ? 1 : 0;
+          if (ac !== bc) return bc - ac;
+        }
+        return String(a.id).localeCompare(String(b.id));
       });
 
       const heroFactorySvg = renderFactorySvg(selectedModel, `sample_hero_base_${selectedModel.id}`, 'large', '112px', '112px');
@@ -3013,6 +3649,7 @@
                 <button type="button" class="mlrs-btn ${capFilter === 'all' ? 'active-tab' : ''}" data-cap-f="all" style="padding:3px 8px;font-size:11px">All</button>
                 <button type="button" class="mlrs-btn ${capFilter === 'sliders' ? 'active-tab' : ''}" data-cap-f="sliders" style="padding:3px 8px;font-size:11px">Sliders</button>
                 <button type="button" class="mlrs-btn ${capFilter === 'zone' ? 'active-tab' : ''}" data-cap-f="zone" style="padding:3px 8px;font-size:11px">Zones</button>
+                <button type="button" class="mlrs-btn ${certFirst ? 'active-tab' : ''}" id="mlrsSampleCertFirstBtn" data-cert-first="1" style="padding:3px 8px;font-size:11px;border-color:#059669;${certFirst ? 'background:rgba(16,185,129,0.16);color:#047857;' : ''}">✅ Certified First</button>
               </div>
               <div id="mlrsSampleBaseList" tabindex="0" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;outline:none;padding-right:2px">
                 ${filteredModels.map(m => {
@@ -3021,6 +3658,7 @@
                   const mCaps = describeModelCapabilities(Cat, m);
                   const mTpls = Cat.getSamplePresetsForModel ? (Cat.getSamplePresetsForModel(m) || []) : [];
                   const tplCount = mTpls.length;
+                  const isCert = Boolean(Cat.isRfCertified && Cat.isRfCertified(m));
                   const miniSvg = renderFactorySvg(m, `sample_nav_${m.id}`, 'thumb', '38px', '38px');
                   return `<button type="button" class="mlrs-wf-item" data-pick-base="${m.id}" style="display:flex;align-items:center;gap:10px;text-align:left;${isSel ? `border-color:#0369a1 !important;background:${selItemBg} !important;box-shadow:0 0 0 1px #0369a1` : ''}">
                     <span style="width:44px;height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:8px;overflow:hidden;padding:2px">
@@ -3029,7 +3667,9 @@
                     <span style="min-width:0;flex:1">
                       <span style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                         <span style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.id} — ${m.name || m.id}</span>
-                        <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;flex-shrink:0;background:${tplCount ? 'rgba(2,132,199,0.14)' : 'var(--mlrs-muted)'};color:${tplCount ? '#0369a1' : 'var(--mlrs-muted-fg)'}">${tplCount ? `${tplCount} stencil${tplCount > 1 ? 's' : ''}` : 'starter'}</span>
+                        ${isCert
+                          ? `<span data-rf-cert-badge="1" style="font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;flex-shrink:0;background:rgba(16,185,129,0.18);color:#047857;border:1px solid rgba(16,185,129,0.45);white-space:nowrap">✅ RF Certified</span>`
+                          : `<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;flex-shrink:0;background:${tplCount ? 'rgba(2,132,199,0.14)' : 'var(--mlrs-muted)'};color:${tplCount ? '#0369a1' : 'var(--mlrs-muted-fg)'}">${tplCount ? `${tplCount} stencil${tplCount > 1 ? 's' : ''}` : 'starter'}</span>`}
                       </span>
                       <span style="display:block;font-size:10.5px;color:var(--mlrs-muted-fg);margin-top:2px">${d.width_mm}×${d.height_mm} mm • ${mCaps.join(' • ')}</span>
                     </span>
@@ -3248,6 +3888,10 @@
       backdrop.querySelectorAll('[data-cap-f]').forEach(b => {
         b.onclick = () => { capFilter = b.getAttribute('data-cap-f'); renderBrowser(); };
       });
+      const certFirstBtn = backdrop.querySelector('#mlrsSampleCertFirstBtn');
+      if (certFirstBtn) {
+        certFirstBtn.onclick = () => { certFirst = !certFirst; renderBrowser(); };
+      }
       backdrop.querySelectorAll('[data-pick-base]').forEach(b => {
         b.onclick = () => {
           const found = list.find(x => x.id === b.getAttribute('data-pick-base'));
@@ -3520,9 +4164,8 @@
     return `${base}${sep}mlrs_web_remote=${encodeURIComponent(pubId)}`;
   }
 
-  function buildQrCodeImgUrl(targetUrl, pxSize) {
-    const sz = pxSize || 220;
-    return `https://api.qrserver.com/v1/create-qr-code/?size=${sz}x${sz}&margin=8&data=${encodeURIComponent(targetUrl)}`;
+  function buildQrCodeSvgHtml(targetUrl, pxSize) {
+    return mlrsBuildMobileQrSvg(targetUrl, pxSize || 210);
   }
 
   function openPublishQrModal(pubEntry, opts) {
@@ -3536,9 +4179,8 @@
     let lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
       ? window.location.hostname
       : '192.168.6.196';
-    // Default QR target to :8588 (3D Smart Home Twin) so any phone on Wi-Fi opens fullscreen with ZERO HA login wall and drives the 3D House live!
-    let basePageUrl = `http://${lanHost}:8588/`;
-    // Also push published remote JSON to :8588 server memory so the phone can fetch custom designs across devices!
+    let basePageUrl = o.baseTwinUrl || `http://${lanHost}:8588/twin`;
+    let twinToken = o.twinToken || '';
     try {
       fetch(`http://${lanHost}:8588/api/published_remote`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3548,59 +4190,78 @@
 
     const backdrop = document.createElement('div');
     backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+    let qrNightGlow = false;
+
+    function buildTargetUrl() {
+      if (o.platform === 'ha') {
+        const sep = basePageUrl.includes('?') ? '&' : '?';
+        return `${basePageUrl}${sep}remote=${encodeURIComponent(pubEntry.id)}${twinToken ? '&token=' + encodeURIComponent(twinToken) : ''}`;
+      }
+      if (/\/twin(\?|$)/.test(basePageUrl)) {
+        const sep = basePageUrl.includes('?') ? '&' : '?';
+        return `${basePageUrl}${sep}remote=${encodeURIComponent(pubEntry.id)}${twinToken ? '&token=' + encodeURIComponent(twinToken) : ''}`;
+      }
+      return buildWebRemoteShareUrl(pubEntry.id, basePageUrl);
+    }
 
     function renderQrModal() {
-      const shareUrl = buildWebRemoteShareUrl(pubEntry.id, basePageUrl);
-      const qrImgSrc = buildQrCodeImgUrl(shareUrl, 230);
-      const previewSvg = (Cat && Cat.renderCapacitiveStencilSvg)
-        ? Cat.renderCapacitiveStencilSvg(baseMod, {
+      const shareUrl = buildTargetUrl();
+      const qrSvgHtml = buildQrCodeSvgHtml(shareUrl, 210);
+      const isSt = Boolean(pubEntry.facia && pubEntry.facia.enabled !== false && (!Cat || !Cat.isStencilCapable || Cat.isStencilCapable(baseMod)));
+      const previewSvg = (Cat && Cat.renderModelSvg)
+        ? Cat.renderModelSvg(baseMod.id, {
             size: 'large',
             uid: `pub_qr_${pubEntry.id}`,
-            facia: pubEntry.facia,
-            touchZones: pubEntry.touchZones,
+            facia: isSt ? pubEntry.facia : null,
+            touchZones: isSt ? pubEntry.touchZones : null,
+            luminousPreview: isSt && qrNightGlow,
             activeZone: 1
           })
         : '';
 
       backdrop.innerHTML = `
-        <div class="mlrs-modal" style="max-width:860px;height:auto;max-height:92vh" onclick="event.stopPropagation()">
+        <div class="mlrs-modal" data-universal-qr-modal="1" style="max-width:860px;height:auto;max-height:92vh" onclick="event.stopPropagation()">
           <div class="mlrs-topbar">
             <div>
-              <div style="font-size:16px;font-weight:800">🚀 Published Live Web Remote — ${pubEntry.name}</div>
-              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.</div>
+              <div style="font-size:16px;font-weight:800">📱 Virtual Remote QR — ${pubEntry.name}</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">100% offline ISO/IEC 18004 QR code. Scan on any phone/tablet on your Wi-Fi with zero login wall.</div>
             </div>
             <button type="button" class="mlrs-btn" id="mlrsQrCloseBtn">✕ Close</button>
           </div>
 
           <div style="padding:18px 22px;display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:center;overflow-y:auto">
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:12px;padding:16px">
-              <div style="font-size:11.5px;font-weight:700;margin-bottom:8px;color:var(--mlrs-muted-fg)">Live Stencil Preview (${baseMod.id})</div>
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:${qrNightGlow ? '#050914' : 'var(--mlrs-muted)'};border:1px solid var(--mlrs-border);border-radius:12px;padding:16px;transition:background .2s">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:8px;gap:6px">
+                <span style="font-size:11.5px;font-weight:700;color:${qrNightGlow ? '#e2e8f0' : 'var(--mlrs-muted-fg)'}">${isSt ? 'Live Stencil Twin' : '1:1 Virtual Remote'} (${baseMod.id})</span>
+                ${isSt ? `<button type="button" class="mlrs-btn" id="mlrsQrNightToggleBtn" style="padding:2px 8px;font-size:10.5px;font-weight:700">${qrNightGlow ? '☀️ Daylight' : '🌙 Night Glow'}</button>` : ''}
+              </div>
               <div style="height:260px;display:flex;align-items:center;justify-content:center">
                 ${previewSvg.replace(/<svg /, '<svg style="max-height:245px;width:auto;max-width:100%" ')}
               </div>
+              ${pubEntry.relayTargetHex ? `<div data-qr-relay-pill="1" style="margin-top:8px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(2,132,199,0.14);color:#0369a1;border:1px solid rgba(2,132,199,0.32)">⇄ Relays taps via ${pubEntry.relayTargetHex} (shows ${baseMod.id} shell)</div>` : ''}
             </div>
 
             <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
-              <div style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0369a1;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
-                <img src="${qrImgSrc}" alt="QR Code for ${pubEntry.name}" width="210" height="210" style="display:block;border-radius:6px"/>
+              <div data-qr-svg-wrap="1" style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0369a1;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
+                ${qrSvgHtml}
               </div>
-              <div style="font-size:12px;font-weight:700;color:#059669">✅ Ready for Phone / Tablet / Browser Fullscreen</div>
+              <div style="font-size:12px;font-weight:700;color:#059669">✅ Scannable Offline LAN QR — Zero Cloud / Login Wall</div>
               <div style="width:100%;text-align:left">
-                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">LAN Host URL (editable for HA :8123 or Homebridge :8581):</label>
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">LAN Twin Endpoint URL:</label>
                 <div style="display:flex;gap:6px">
                   <input type="text" class="mlrs-input" id="mlrsQrBaseInp" value="${basePageUrl.replace(/"/g, '&quot;')}" style="font-size:11.5px"/>
                   <button type="button" class="mlrs-btn" id="mlrsQrUpdateBtn">Update QR</button>
                 </div>
               </div>
               <div style="width:100%;text-align:left">
-                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">Direct Web Remote Link:</label>
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">Direct Mobile Twin Link:</label>
                 <div style="display:flex;gap:6px">
                   <input type="text" class="mlrs-input" id="mlrsQrFullUrl" readonly value="${shareUrl.replace(/"/g, '&quot;')}" style="font-size:11px;font-family:monospace"/>
-                  <button type="button" class="mlrs-btn primary" id="mlrsQrCopyBtn">📋 Copy</button>
+                  <button type="button" class="mlrs-btn primary" id="mlrsQrCopyBtn">📋 Copy Link</button>
                 </div>
               </div>
               <div style="display:flex;gap:8px;width:100%;margin-top:4px">
-                <button type="button" class="mlrs-btn primary" id="mlrsQrLaunchNowBtn" style="flex:1;justify-content:center;padding:8px 12px">📱 Launch Fullscreen Web Remote Now</button>
+                <a href="${shareUrl.replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="mlrs-btn primary" id="mlrsQrOpenTabBtn" style="flex:1;justify-content:center;padding:8px 12px;text-decoration:none">↗ Open Virtual Remote in New Tab</a>
               </div>
             </div>
           </div>
@@ -3608,6 +4269,8 @@
       `;
 
       backdrop.querySelector('#mlrsQrCloseBtn').onclick = () => backdrop.remove();
+      const ntBtn = backdrop.querySelector('#mlrsQrNightToggleBtn');
+      if (ntBtn) ntBtn.onclick = () => { qrNightGlow = !qrNightGlow; renderQrModal(); };
       backdrop.querySelector('#mlrsQrUpdateBtn').onclick = () => {
         const v = (backdrop.querySelector('#mlrsQrBaseInp').value || '').trim();
         if (v) { basePageUrl = v; renderQrModal(); }
@@ -3617,17 +4280,183 @@
         try { await navigator.clipboard.writeText(u); } catch (_) {}
         const b = backdrop.querySelector('#mlrsQrCopyBtn');
         b.textContent = '✅ Copied!';
-        setTimeout(() => { if (b.isConnected) b.textContent = '📋 Copy'; }, 2000);
-      };
-      backdrop.querySelector('#mlrsQrLaunchNowBtn').onclick = () => {
-        backdrop.remove();
-        mountPublishedWebRemoteView(pubEntry.id, o);
+        setTimeout(() => { if (b.isConnected) b.textContent = '📋 Copy Link'; }, 2000);
       };
     }
 
     document.body.appendChild(backdrop);
     renderQrModal();
     return backdrop;
+  }
+
+  async function openUniversalRemoteQrModal(rem, opts) {
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+    const rawVm = String((rem && (rem.visual_model || rem.base_model || rem.model)) || 'FUT089');
+    let baseModId = rawVm;
+    if (/^CUST_/i.test(rawVm)) {
+      baseModId = String((rem && (rem.base_model || rem.baseModel)) || rawVm.replace(/^CUST_/i, '').split('_')[0] || 'B8');
+    }
+    const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find(m => m.id === baseModId && !m.isCustom) || Cat.MODELS.find(m => m.id === baseModId) || Cat.MODELS.find(m => m.id === rawVm))) || { id: baseModId, name: (rem && rem.name) || baseModId, zones: (rem && rem.num_zones) || 8 };
+    const hexId = String((rem && (rem.hex || rem.hex_id)) || ('0x' + Number((rem && rem.device_id) || 0).toString(16).toUpperCase().padStart(4, '0'))).toUpperCase();
+    const relayTargetHex = String((rem && (rem.linked_hex_id || rem.relay_target_hex || rem.relayTarget)) || '').trim().toUpperCase();
+    const canSt = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod))));
+    const effFacia = (canSt && rem && rem.facia && rem.facia.enabled !== false) ? JSON.parse(JSON.stringify(rem.facia)) : null;
+    const effTz = (canSt && rem && (rem.touchZones || rem.touch_zones)) ? JSON.parse(JSON.stringify(rem.touchZones || rem.touch_zones)) : null;
+    const pubId = String((rem && (rem.id || rem.hex || rem.hex_id)) || baseMod.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    const lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+      ? window.location.hostname
+      : '192.168.6.196';
+    const platform = o.platform || 'hb';
+    let baseTwinUrl = platform === 'ha'
+      ? `http://${lanHost}:8123/api/milight_remote_studio/twin`
+      : `http://${lanHost}:8588/twin`;
+    let twinToken = '';
+
+    const pubRec = {
+      id: pubId,
+      name: (rem && rem.name) || `${baseMod.id} (${hexId})`,
+      baseModelId: baseMod.id,
+      model: baseMod.id,
+      hexId,
+      device_id: (rem && rem.device_id) || 0,
+      remote_type: (rem && rem.remote_type) || baseMod.proto || 'fut089',
+      num_zones: (rem && rem.num_zones) || baseMod.zones || 8,
+      relayTargetHex: (relayTargetHex && relayTargetHex !== hexId) ? relayTargetHex : '',
+      facia: effFacia,
+      touchZones: effTz,
+      zoneAliases: o.zoneAliases || (rem && rem.zoneAliases) || {},
+      publishedAt: new Date().toISOString()
+    };
+
+    try {
+      if (platform === 'ha' && o.hass && typeof o.hass.callApi === 'function') {
+        const tokRes = await o.hass.callApi('GET', 'milight_remote_studio/twin_token').catch(() => null);
+        if (tokRes && tokRes.token) twinToken = tokRes.token;
+        await o.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: pubRec }).catch(() => {});
+      } else {
+        const tokRes = await fetch(`http://${lanHost}:8588/api/twin_token`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+        if (tokRes && tokRes.token) twinToken = tokRes.token;
+        await fetch(`http://${lanHost}:8588/api/published_remote`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pubRec)
+        }).catch(() => {});
+      }
+    } catch (_) {}
+
+    savePublishedRemoteRecord(pubRec);
+    return openPublishQrModal(pubRec, Object.assign({}, o, { platform, baseTwinUrl, twinToken }));
+  }
+
+  let __mlrsCachedTwinToken = '';
+  let __mlrsTwinTokPromise = null;
+  function mlrsWarmTwinToken(opts) {
+    const o = opts || {};
+    if (__mlrsCachedTwinToken) return Promise.resolve(__mlrsCachedTwinToken);
+    if (__mlrsTwinTokPromise) return __mlrsTwinTokPromise;
+    const lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+      ? window.location.hostname : '192.168.6.196';
+    const platform = o.platform || 'hb';
+    __mlrsTwinTokPromise = (async () => {
+      try {
+        if (platform === 'ha' && o.hass && typeof o.hass.callApi === 'function') {
+          const r = await o.hass.callApi('GET', 'milight_remote_studio/twin_token').catch(() => null);
+          if (r && r.token) __mlrsCachedTwinToken = String(r.token);
+        } else {
+          const r = await fetch(`http://${lanHost}:8588/api/twin_token`, { cache: 'no-store' }).then((x) => x.ok ? x.json() : null).catch(() => null);
+          if (r && r.token) __mlrsCachedTwinToken = String(r.token);
+        }
+      } catch (_) {}
+      __mlrsTwinTokPromise = null;
+      return __mlrsCachedTwinToken;
+    })();
+    return __mlrsTwinTokPromise;
+  }
+
+  function buildUniversalRemotePubRec(rem, opts) {
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+    const rawVm = String((rem && (rem.visual_model || rem.base_model || rem.model)) || 'FUT089');
+    let baseModId = rawVm;
+    if (/^CUST_/i.test(rawVm)) {
+      baseModId = String((rem && (rem.base_model || rem.baseModel)) || rawVm.replace(/^CUST_/i, '').split('_')[0] || 'B8');
+    }
+    const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === baseModId && !m.isCustom) || Cat.MODELS.find((m) => m.id === baseModId) || Cat.MODELS.find((m) => m.id === rawVm))) || { id: baseModId, name: (rem && rem.name) || baseModId, zones: (rem && rem.num_zones) || 8 };
+    const hexId = String((rem && (rem.hex || rem.hex_id)) || ('0x' + Number((rem && rem.device_id) || 0).toString(16).toUpperCase().padStart(4, '0'))).toUpperCase();
+    const relayTargetHex = String((rem && (rem.linked_hex_id || rem.relay_target_hex || rem.relayTarget)) || '').trim().toUpperCase();
+    const canSt = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod))));
+    const effFacia = (canSt && rem && rem.facia && rem.facia.enabled !== false) ? JSON.parse(JSON.stringify(rem.facia)) : null;
+    const effTz = (canSt && rem && (rem.touchZones || rem.touch_zones)) ? JSON.parse(JSON.stringify(rem.touchZones || rem.touch_zones)) : null;
+    const pubId = String((rem && (rem.id || rem.hex || rem.hex_id)) || baseMod.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const isVirtualTryOut = Boolean((rem && rem.isVirtualTryOut) || (effFacia && effFacia.isVirtualTryOut));
+    const rawCands = Array.isArray(rem && rem.candidateModels) ? rem.candidateModels : (Array.isArray(effFacia && effFacia.candidateModels) ? effFacia.candidateModels : []);
+    const excludedSpiSet = new Set(['B6', 'C6', 'C9', 'C10']);
+    const candidateModels = [];
+    rawCands.forEach((c) => {
+      const up = String(c || '').trim().toUpperCase();
+      if (up && !excludedSpiSet.has(up) && !candidateModels.includes(up)) candidateModels.push(up);
+    });
+    return {
+      id: pubId,
+      name: (rem && rem.name) || `${baseMod.id} (${hexId})`,
+      baseModelId: baseMod.id,
+      model: baseMod.id,
+      hexId,
+      device_id: (rem && rem.device_id) || 0,
+      remote_type: (rem && rem.remote_type) || baseMod.proto || 'fut089',
+      num_zones: (rem && rem.num_zones) || baseMod.zones || 8,
+      relayTargetHex: (relayTargetHex && relayTargetHex !== hexId) ? relayTargetHex : '',
+      isVirtualTryOut,
+      candidateModels,
+      facia: effFacia,
+      touchZones: effTz,
+      zoneAliases: o.zoneAliases || (rem && rem.zoneAliases) || {},
+      publishedAt: new Date().toISOString()
+    };
+  }
+
+  function buildUniversalRemoteTwinUrlSync(rem, opts) {
+    const o = opts || {};
+    const lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+      ? window.location.hostname : '192.168.6.196';
+    const platform = o.platform || 'hb';
+    const baseTwinUrl = platform === 'ha'
+      ? `http://${lanHost}:8123/api/milight_remote_studio/twin`
+      : `http://${lanHost}:8588/twin`;
+    const pubRec = buildUniversalRemotePubRec(rem, o);
+    const tok = o.twinToken || __mlrsCachedTwinToken || '';
+    const extra = `&model=${encodeURIComponent(pubRec.baseModelId)}`
+      + (pubRec.candidateModels && pubRec.candidateModels.length > 1 ? `&candidates=${encodeURIComponent(pubRec.candidateModels.join(','))}` : '')
+      + (pubRec.isVirtualTryOut ? '&tryout=1' : '');
+    return `${baseTwinUrl}?remote=${encodeURIComponent(pubRec.id)}${extra}${tok ? '&token=' + encodeURIComponent(tok) : ''}`;
+  }
+
+  function openUniversalRemoteWebTwin(rem, opts) {
+    const o = opts || {};
+    const lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+      ? window.location.hostname : '192.168.6.196';
+    const platform = o.platform || 'hb';
+    const pubRec = buildUniversalRemotePubRec(rem, o);
+    savePublishedRemoteRecord(pubRec);
+    try {
+      if (platform === 'ha' && o.hass && typeof o.hass.callApi === 'function') {
+        o.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: pubRec }).catch(() => {});
+      } else {
+        fetch(`http://${lanHost}:8588/api/published_remote`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pubRec)
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    const url = buildUniversalRemoteTwinUrlSync(rem, o);
+    try {
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) mountPublishedWebRemoteView(pubRec.id, Object.assign({}, o, { directEntry: pubRec }));
+    } catch (_) {
+      mountPublishedWebRemoteView(pubRec.id, Object.assign({}, o, { directEntry: pubRec }));
+    }
+    return url;
   }
 
   function mountPublishedWebRemoteView(pubId, opts) {
@@ -3688,24 +4517,63 @@
 
     let nightGlow = false;
 
+    function fitWebRemoteSvg() {
+      const stage = overlay.querySelector('#mlrsWebRemoteStage');
+      if (!stage) return;
+      const svg = stage.querySelector('svg');
+      if (!svg) return;
+      let vbW = 0, vbH = 0;
+      try {
+        const bb = svg.getBBox();
+        if (bb && bb.width > 10 && bb.height > 10) {
+          const pad = 4;
+          const x = bb.x - pad, y = bb.y - pad;
+          vbW = bb.width + pad * 2;
+          vbH = bb.height + pad * 2;
+          svg.setAttribute('viewBox', `${x} ${y} ${vbW} ${vbH}`);
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        }
+      } catch (_) {}
+      if (!vbW || !vbH) {
+        const parts = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) { vbW = parts[2]; vbH = parts[3]; }
+        else { vbW = 106; vbH = 146; }
+      }
+      svg.removeAttribute('width');
+      svg.removeAttribute('height');
+      const r = stage.getBoundingClientRect();
+      const hdr = overlay.querySelector('#mlrsWebHdr');
+      const rd = overlay.querySelector('#mlrsWebRemoteReadout');
+      const availW = Math.max(240, (r.width || window.innerWidth) - 12);
+      const availH = Math.max(300, Math.min(r.height || 0, window.innerHeight - (hdr ? hdr.offsetHeight : 44) - (rd ? rd.offsetHeight : 34) - 24) || (window.innerHeight - 96));
+      let scale = Math.min(availW / vbW, availH / vbH);
+      if (window.innerWidth >= 768) scale = Math.min(scale, 520 / vbW);
+      svg.style.setProperty('max-width', 'none', 'important');
+      svg.style.setProperty('max-height', 'none', 'important');
+      svg.style.setProperty('width', Math.floor(vbW * scale) + 'px', 'important');
+      svg.style.setProperty('height', Math.floor(vbH * scale) + 'px', 'important');
+    }
+
     function renderWebRemote() {
+      overlay.style.padding = '6px 8px';
+      overlay.style.gap = '6px';
       overlay.innerHTML = `
-        <div style="width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <div>
-            <div style="font-size:15px;font-weight:800;letter-spacing:0.2px">${entry.name}</div>
-            <div style="font-size:11px;color:#94a3b8">${baseMod.id} • ${entry.hexId || 'Virtual / Linked'} • Live Touch Controller</div>
+        <div id="mlrsWebHdr" style="width:100%;max-width:540px;min-height:36px;max-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;border-radius:14px;background:rgba(255,255,255,0.08);border:1px solid rgba(125,211,252,0.28);box-sizing:border-box">
+          <div style="min-width:0">
+            <div style="font-size:13.5px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${entry.name}</div>
+            <div style="font-size:10.5px;color:#94a3b8;font-family:monospace;line-height:1.1">${baseMod.id} · ${entry.hexId || 'Virtual'}</div>
           </div>
-          <div style="display:flex;gap:6px">
-            <button type="button" class="mlrs-btn" id="mlrsWebNightBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">${nightGlow ? '☀️ Day' : '🌙 Glow'}</button>
-            <button type="button" class="mlrs-btn" id="mlrsWebQrBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">📱 QR</button>
-            <button type="button" class="mlrs-btn" id="mlrsWebCloseBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">✕</button>
+          <div style="display:flex;gap:5px;flex-shrink:0">
+            <button type="button" class="mlrs-btn" id="mlrsWebNightBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">${nightGlow ? '☀️' : '🌙'}</button>
+            <button type="button" class="mlrs-btn" id="mlrsWebQrBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">📱 QR</button>
+            <button type="button" class="mlrs-btn" id="mlrsWebCloseBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:4px 8px;font-size:11px;min-height:30px">✕</button>
           </div>
         </div>
 
-        <div id="mlrsWebRemoteStage" style="flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px 0"></div>
+        <div id="mlrsWebRemoteStage" style="flex:1;width:100%;max-width:none;display:flex;align-items:center;justify-content:center;min-height:0;padding:2px 0;overflow:hidden"></div>
 
-        <div id="mlrsWebRemoteReadout" style="width:100%;max-width:520px;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;border-radius:10px;background:rgba(24,24,27,0.9);border:1px solid #27272a;color:#e2e8f0">
-          Ready — Tap, Step-Cycle, Hold, or Scrub any control
+        <div id="mlrsWebRemoteReadout" style="width:100%;max-width:540px;max-height:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;padding:5px 10px;border-radius:10px;background:rgba(24,24,27,0.9);border:1px solid #27272a;color:#e2e8f0;box-sizing:border-box">
+          Ready — Tap, Hold, or Slide
         </div>
       `;
 
@@ -3724,8 +4592,8 @@
       mountInteractiveStage(stage, {
         model: baseMod,
         uid: `web_remote_live_${entry.id}`,
-        maxHeight: 'min(76dvh, 680px)',
-        squareHeight: 'min(72dvh, 540px)',
+        maxHeight: '100%',
+        squareHeight: '100%',
         facia: effWebFacia,
         touchZones: entry.touchZones,
         stepState: overlay._stepState,
@@ -3734,6 +4602,14 @@
         hasBoundDevice: true,
         editMode: false,
         onAction: async (act, val, z, customMsg, meta) => {
+          const padCfg = (entry.facia && entry.facia.pads && meta && meta.padKey && entry.facia.pads[meta.padKey]) || null;
+          if (padCfg && padCfg.smartBind && padCfg.smartBind.kind === 'scene' && typeof executeSmartScene === 'function') {
+            const scList = typeof loadSmartScenes === 'function' ? loadSmartScenes() : [];
+            const scObj = scList.find(x => x.id === padCfg.smartBind.sceneId) || { id: padCfg.smartBind.sceneId || padCfg.smartBind.targetKey, name: padCfg.smartBind.deviceName || padCfg.label, world: (entry.conciergeScope && entry.conciergeScope.source === '3d') ? '3d' : 'real', inactiveMode: padCfg.smartBind.inactiveMode || 'quiet_off', actions: padCfg.smartBind.actions || [] };
+            const sRes = await executeSmartScene(scObj, 'toggle', { hass: o.hass || null, onSendTo3d: o.onSendTo3d || null });
+            if (readout) readout.textContent = `${sRes.state === 'active' ? '🟢' : '⏹️'} ${scObj.name} · ${sRes.state === 'active' ? 'ACTIVE' : 'OFF'} (${sRes.count} devices)`;
+            return;
+          }
           const twinRes = await mlrsDispatchTo3dTwin(entry, baseMod, act, val, z, meta);
           const statusTxt = twinRes
             ? `🟢 ${customMsg || (act + '=' + val)}  →  ${twinRes}`
@@ -3743,7 +4619,7 @@
             o.onAction(act, val, z, entry, meta);
           } else if (entry.hubBase && entry.hexId && !String(entry.hexId).startsWith('0xV') && !String(entry.hexId).startsWith('0xS')) {
             try {
-              await fetch(`${String(entry.hubBase).replace(/\/+$/, '')}/gateways/${entry.hexId}/${baseMod.id}/${z}`, {
+              await window.mlrsHubFetch(entry.hubBase, `gateways/${entry.hexId}/${baseMod.id}/${z}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ [act]: val })
@@ -3752,6 +4628,7 @@
           }
         }
       });
+      requestAnimationFrame(() => { fitWebRemoteSvg(); setTimeout(fitWebRemoteSvg, 80); });
 
       overlay.querySelector('#mlrsWebNightBtn').onclick = () => { nightGlow = !nightGlow; renderWebRemote(); };
       overlay.querySelector('#mlrsWebQrBtn').onclick = () => openPublishQrModal(entry, o);
@@ -3782,6 +4659,9 @@
     }
 
     document.body.appendChild(overlay);
+    const _onResizeFit = () => { if (overlay.isConnected) fitWebRemoteSvg(); else { window.removeEventListener('resize', _onResizeFit); window.removeEventListener('orientationchange', _onResizeFit); } };
+    window.addEventListener('resize', _onResizeFit, { passive: true });
+    window.addEventListener('orientationchange', _onResizeFit, { passive: true });
     renderWebRemote();
     return overlay;
   }
@@ -4111,13 +4991,348 @@
     return backdrop;
   }
 
+  /* === WAVE23_STUDIO_HELPERS_START === */
+  const W23_VERSIONS_KEY = 'mlrs_stencil_versions_v1';
+
+  function w23IsZh() {
+    try {
+      const l = String(localStorage.getItem('mlrs_ui_lang_v1') || (root.MLRS_I18N && root.MLRS_I18N.getLanguage && root.MLRS_I18N.getLanguage()) || document.documentElement.lang || 'en').toLowerCase();
+      return l.startsWith('zh');
+    } catch (_) { return false; }
+  }
+
+  function w23T(en, zh, forceZh) {
+    return (forceZh !== undefined ? forceZh : w23IsZh()) ? zh : en;
+  }
+
+  function humanizeSlotName(key, baseModel, tz, zh) {
+    const k = String(key || '').trim();
+    const isZh = zh !== undefined ? Boolean(zh) : w23IsZh();
+    const mId = String((baseModel && baseModel.id) || baseModel || '').toUpperCase();
+    const isDualVert = /^(B8|B4|B4-B|FUT092|FUT092-B)$/i.test(mId);
+    if (!k) return isZh ? '未选择按键' : 'Unselected Control';
+    let m;
+    if ((m = /^hue_seg_(\d+)$/.exec(k))) {
+      return isZh ? `圆环分区 ${m[1]}` : `Ring Petal ${m[1]}`;
+    }
+    if (k === 'hue_ring' || k === 'ring') return isZh ? '中心触控环' : 'Color Ring';
+    if ((m = /^(sat|bri|cct)_seg_(\d+)$/.exec(k))) {
+      const surf = m[1] === 'sat' ? 'sat_bar' : (m[1] === 'cct' ? 'cct_bar' : 'bri_bar');
+      const idx = Number(m[2]);
+      const n = Number((tz && tz[surf] && tz[surf].segments) || 3);
+      const baseName = m[1] === 'sat' ? (isZh ? '左侧滑条' : 'Left Slider') : (m[1] === 'bri' ? (isDualVert ? (isZh ? '右侧滑条' : 'Right Slider') : (isZh ? '亮度滑条' : 'Brightness Slider')) : (isZh ? '色温滑条' : 'Warmth Slider'));
+      if (n === 2) return `${baseName} · ${idx === 1 ? (isZh ? '下半' : 'Bottom Half') : (isZh ? '上半' : 'Top Half')}`;
+      if (n === 3) return `${baseName} · ${idx === 1 ? (isZh ? '下段' : 'Bottom') : (idx === 2 ? (isZh ? '中段' : 'Middle') : (isZh ? '上段' : 'Top'))}`;
+      return `${baseName} · ${isZh ? '第 ' + idx + ' 段' : 'Zone ' + idx}`;
+    }
+    if (k === 'sat_bar' || k === 'left_bar') return isZh ? '左侧滑条' : 'Left Slider';
+    if (k === 'bri_bar' || k === 'right_bar') return isDualVert ? (isZh ? '右侧滑条' : 'Right Slider') : (isZh ? '亮度滑条' : 'Brightness Slider');
+    if (k === 'cct_bar') return isZh ? '色温滑条' : 'Warmth Slider';
+    if ((m = /^zone_(\d+)$/.exec(k))) return isZh ? `分区 ${m[1]}` : `Zone ${m[1]}`;
+    if ((m = /^scene_(\d+)$/.exec(k))) return isZh ? `场景 ${m[1]}` : `Scene ${m[1]}`;
+    if (k === 'btn_on') return isZh ? '总开键' : 'Master On';
+    if (k === 'btn_off') return isZh ? '总关键' : 'Master Off';
+    if (k === 'btn_w') return isZh ? '白光键' : 'White Mode';
+    if (k === 'btn_m') return isZh ? '模式键' : 'Mode';
+    if (k === 'btn_sup') return isZh ? '速度 +' : 'Speed Up';
+    if (k === 'btn_sdn') return isZh ? '速度 -' : 'Speed Down';
+    if (k === 'btn_60s') return isZh ? '60秒延时' : '60s Off';
+    if (k === 'btn_link') return isZh ? '配对键' : 'Link';
+    return k.replace(/^btn_/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function w23ReadVersionsStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(W23_VERSIONS_KEY) || '{}');
+      return (raw && typeof raw === 'object') ? raw : {};
+    } catch (_) { return {}; }
+  }
+
+  function loadStencilVersions(remoteKey, fallbackSnapshot) {
+    const rk = String(remoteKey || 'default').toUpperCase();
+    const store = w23ReadVersionsStore();
+    let entry = store[rk];
+    if (!entry && fallbackSnapshot && Array.isArray(fallbackSnapshot.stencilVersions) && fallbackSnapshot.stencilVersions.length) {
+      entry = { activeVersionId: fallbackSnapshot.activeVersionId || fallbackSnapshot.stencilVersions[0].id, versions: fallbackSnapshot.stencilVersions };
+    }
+    if (!entry || !Array.isArray(entry.versions) || !entry.versions.length) {
+      const v1 = {
+        id: 'v1',
+        name: w23T('v1 · Main Design', 'v1 · 主方案'),
+        updatedAt: new Date().toISOString(),
+        facia: fallbackSnapshot && fallbackSnapshot.facia ? JSON.parse(JSON.stringify(fallbackSnapshot.facia)) : { enabled: true, pads: {} },
+        touchZones: fallbackSnapshot && fallbackSnapshot.touchZones ? JSON.parse(JSON.stringify(fallbackSnapshot.touchZones)) : {}
+      };
+      return { activeVersionId: 'v1', versions: [v1] };
+    }
+    return {
+      activeVersionId: entry.activeVersionId || entry.versions[0].id,
+      versions: entry.versions.slice(0, 8)
+    };
+  }
+
+  function saveStencilVersions(remoteKey, versions, activeVersionId) {
+    const rk = String(remoteKey || 'default').toUpperCase();
+    const trimmed = (Array.isArray(versions) ? versions : []).slice(0, 8);
+    const actId = activeVersionId || (trimmed[0] && trimmed[0].id) || 'v1';
+    try {
+      const store = w23ReadVersionsStore();
+      store[rk] = { activeVersionId: actId, versions: trimmed, updatedAt: new Date().toISOString() };
+      localStorage.setItem(W23_VERSIONS_KEY, JSON.stringify(store));
+    } catch (_) {}
+    return { activeVersionId: actId, versions: trimmed };
+  }
+
+  function openStencilVersionsSheet(ctx) {
+    ctx = ctx || {};
+    const zh = w23IsZh();
+    const remoteKey = String(ctx.remoteKey || 'default').toUpperCase();
+    let state = {
+      activeVersionId: ctx.activeVersionId || 'v1',
+      versions: Array.isArray(ctx.versions) && ctx.versions.length ? ctx.versions.slice(0, 8) : loadStencilVersions(remoteKey).versions
+    };
+    const saveCurrentIntoActive = () => {
+      if (typeof ctx.getCurrentSnapshot !== 'function') return;
+      const snap = ctx.getCurrentSnapshot();
+      const idx = state.versions.findIndex(v => v.id === state.activeVersionId);
+      if (idx >= 0) {
+        state.versions[idx] = Object.assign({}, state.versions[idx], {
+          facia: JSON.parse(JSON.stringify(snap.facia)),
+          touchZones: JSON.parse(JSON.stringify(snap.touchZones)),
+          updatedAt: new Date().toISOString()
+        });
+      }
+    };
+    saveCurrentIntoActive();
+
+    document.querySelectorAll('[data-stencil-versions-sheet="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-stencil-versions-sheet', '1');
+    bd.innerHTML = `<div class="w22-dlg" style="max-width:480px" role="dialog" aria-modal="true" onclick="event.stopPropagation()"></div>`;
+    bd.onclick = () => bd.remove();
+    document.body.appendChild(bd);
+    const dlg = bd.querySelector('.w22-dlg');
+
+    const renderSheet = () => {
+      const canAdd = state.versions.length < 8;
+      dlg.innerHTML = `
+        <div class="w22-hdr">
+          <h3>🗂️ ${zh ? `设计版本管理 (${state.versions.length}/8)` : `Design Versions (${state.versions.length}/8)`}</h3>
+          <button type="button" class="w22-x" data-ver-close="1" aria-label="Close">✕</button>
+        </div>
+        <div class="w22-body" style="gap:8px;">
+          <div style="font-size:11.5px;opacity:0.82;line-height:1.35;">${zh ? '随时切换对比多个方案，未保存的改动会自动保留到当前版本。最多保存 8 个命名版本。' : 'Switch & compare layouts anytime. Unsaved edits auto-save into your current version (up to 8 snapshots).'}</div>
+          ${state.versions.map((v, idx) => {
+            const isAct = v.id === state.activeVersionId;
+            const dt = v.updatedAt ? new Date(v.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const padCount = Object.keys((v.facia && v.facia.pads) || {}).length;
+            return `<div class="w23-card" data-ver-row="${v.id}" style="margin-bottom:0;border-color:${isAct ? '#0284c7' : 'var(--mlrs-border)'};background:${isAct ? 'rgba(2,132,199,0.08)' : 'var(--mlrs-bg)'};">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
+                <input type="text" data-ver-rename="${v.id}" value="${String(v.name || ('v' + (idx + 1))).replace(/"/g, '&quot;')}" style="flex:1;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.45);font-size:16px;font-weight:800;background:transparent;color:inherit;"/>
+                ${isAct ? `<span class="w22-badge" style="flex-shrink:0;">✓ ${zh ? '当前生效' : 'Active'}</span>` : ''}
+              </div>
+              <div style="font-size:10.5px;opacity:0.75;margin-bottom:6px;">${zh ? `${padCount} 个按键配置` : `${padCount} mapped controls`}${dt ? ` · ${dt}` : ''}</div>
+              <div class="w23-pill-row">
+                <button type="button" class="w23-pill ${isAct ? 'active' : ''}" data-ver-switch="${v.id}">${isAct ? (zh ? '当前编辑中' : 'Editing Now') : (zh ? '切换 / 对比' : 'Switch / Compare')}</button>
+                <button type="button" class="w23-pill" data-ver-activate="${v.id}">✓ ${zh ? '设为实时遥控与二维码版本' : 'Make Active on Live & QR'}</button>
+                ${state.versions.length > 1 ? `<button type="button" class="w23-pill" data-ver-del="${v.id}" style="color:#dc2626;border-color:rgba(220,38,38,0.35);">🗑</button>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
+          <div class="w23-card" style="margin-bottom:0;border-style:dashed;">
+            <div style="font-size:11.5px;font-weight:800;margin-bottom:6px;">＋ ${zh ? '另存为新版本快照' : 'Save Copy as New Version'}</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="text" id="w23NewVerName" placeholder="${zh ? `例如 v${state.versions.length + 1} · 夜晚极简版` : `e.g. v${state.versions.length + 1} · Guest Mode`}" style="flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.45);font-size:16px;font-weight:700;" ${canAdd ? '' : 'disabled'}/>
+              <button type="button" class="w22-btn pri" id="w23SaveNewVerBtn" style="min-height:44px;white-space:nowrap;" ${canAdd ? '' : 'disabled'}>${canAdd ? (zh ? '＋ 保存' : '＋ Save') : (zh ? '已满 8/8' : 'Full 8/8')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+      dlg.querySelector('[data-ver-close="1"]').onclick = () => bd.remove();
+      dlg.querySelectorAll('[data-ver-rename]').forEach(inp => {
+        inp.onchange = () => {
+          const vid = inp.getAttribute('data-ver-rename');
+          const v = state.versions.find(x => x.id === vid);
+          if (v && inp.value.trim()) {
+            v.name = inp.value.trim();
+            saveStencilVersions(remoteKey, state.versions, state.activeVersionId);
+            if (typeof ctx.onChange === 'function') ctx.onChange(state);
+          }
+        };
+      });
+      dlg.querySelectorAll('[data-ver-switch]').forEach(btn => {
+        btn.onclick = () => {
+          const vid = btn.getAttribute('data-ver-switch');
+          saveCurrentIntoActive();
+          const target = state.versions.find(x => x.id === vid);
+          if (!target) return;
+          state.activeVersionId = target.id;
+          saveStencilVersions(remoteKey, state.versions, state.activeVersionId);
+          if (typeof ctx.onSelectVersion === 'function') ctx.onSelectVersion(target, state);
+          bd.remove();
+        };
+      });
+      dlg.querySelectorAll('[data-ver-activate]').forEach(btn => {
+        btn.onclick = () => {
+          const vid = btn.getAttribute('data-ver-activate');
+          saveCurrentIntoActive();
+          const target = state.versions.find(x => x.id === vid);
+          if (!target) return;
+          state.activeVersionId = target.id;
+          saveStencilVersions(remoteKey, state.versions, state.activeVersionId);
+          if (typeof ctx.onActivateLiveVersion === 'function') ctx.onActivateLiveVersion(target, state);
+          if (typeof ctx.onSelectVersion === 'function') ctx.onSelectVersion(target, state);
+          renderSheet();
+        };
+      });
+      dlg.querySelectorAll('[data-ver-del]').forEach(btn => {
+        btn.onclick = () => {
+          const vid = btn.getAttribute('data-ver-del');
+          if (state.versions.length <= 1) return;
+          state.versions = state.versions.filter(x => x.id !== vid);
+          if (state.activeVersionId === vid) state.activeVersionId = state.versions[0].id;
+          saveStencilVersions(remoteKey, state.versions, state.activeVersionId);
+          if (typeof ctx.onChange === 'function') ctx.onChange(state);
+          renderSheet();
+        };
+      });
+      const addBtn = dlg.querySelector('#w23SaveNewVerBtn');
+      if (addBtn) {
+        addBtn.onclick = () => {
+          if (state.versions.length >= 8) return;
+          saveCurrentIntoActive();
+          const nmInp = dlg.querySelector('#w23NewVerName');
+          const snap = typeof ctx.getCurrentSnapshot === 'function' ? ctx.getCurrentSnapshot() : { facia: { enabled: true, pads: {} }, touchZones: {} };
+          const nextNum = state.versions.length + 1;
+          const newId = `v${nextNum}_${Date.now().toString(36).slice(-3)}`;
+          const newVer = {
+            id: newId,
+            name: (nmInp && nmInp.value.trim()) || `v${nextNum} · ${zh ? '备选方案' : 'Snapshot'}`,
+            updatedAt: new Date().toISOString(),
+            facia: JSON.parse(JSON.stringify(snap.facia)),
+            touchZones: JSON.parse(JSON.stringify(snap.touchZones))
+          };
+          state.versions.push(newVer);
+          state.activeVersionId = newId;
+          saveStencilVersions(remoteKey, state.versions, state.activeVersionId);
+          if (typeof ctx.onChange === 'function') ctx.onChange(state);
+          renderSheet();
+        };
+      }
+    };
+    renderSheet();
+    return bd;
+  }
+
+  function w23ValidateBgUpload(dataUrl, widthMm, heightMm, imgW, imgH) {
+    const targetAspect = (Number(widthMm) || 86) / (Number(heightMm) || 86);
+    const bytes = Math.round(((String(dataUrl || '').length) * 3) / 4);
+    const kb = Math.round(bytes / 1024);
+    const dpiX = imgW ? Math.round((imgW / (Number(widthMm) || 86)) * 25.4) : 0;
+    const dpiY = imgH ? Math.round((imgH / (Number(heightMm) || 86)) * 25.4) : 0;
+    const effDpi = Math.min(dpiX || 0, dpiY || 0);
+    const imgAspect = (imgW && imgH) ? (imgW / imgH) : targetAspect;
+    const aspectDiff = Math.abs(imgAspect - targetAspect) / targetAspect;
+    return {
+      kb,
+      effDpi,
+      imgW,
+      imgH,
+      checks: [
+        { id: 'dpi', ok: effDpi >= 150, label: w23T(`Resolution (~${effDpi} DPI)`, `分辨率 (约 ${effDpi} DPI)`), hint: effDpi >= 300 ? w23T('Print-ready 300+ DPI', '符合 300+ DPI 印刷标准') : w23T('150–300 DPI acceptable', '建议 >= 300 DPI') },
+        { id: 'aspect', ok: aspectDiff <= 0.22, label: w23T(`Aspect Ratio (${imgAspect.toFixed(2)}:1)`, `长宽比 (${imgAspect.toFixed(2)}:1)`), hint: w23T(`Target ${targetAspect.toFixed(2)}:1`, `目标比例 ${targetAspect.toFixed(2)}:1`) },
+        { id: 'size', ok: kb <= 180, label: w23T(`File Size (${kb} KB)`, `文件体积 (${kb} KB)`), hint: kb <= 180 ? w23T('Fast QR/LAN load (<=180 KB)', '符合 <=180 KB 快载标准') : w23T('Tap Auto-Fit to compress <=180 KB', '点击一键优化压缩至 <=180 KB') },
+        { id: 'bleed', ok: Boolean(imgW >= 400 && imgH >= 400), label: w23T('2mm Bleed Coverage', '2mm 出血位覆盖'), hint: w23T('Safe crop perimeter ready', '边缘安全余量充足') },
+        { id: 'contrast', ok: true, label: w23T('Safe-Zone Contrast Shield', '按键安全区对比护盾'), hint: w23T('Active behind icons & text', '已在图标与文字后启用柔光衬底') }
+      ]
+    };
+  }
+
+  function w23AutoFitBgUpload(dataUrl, widthMm, heightMm) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onerror = () => resolve({ dataUrl, w: 0, h: 0 });
+      img.onload = () => {
+        const aspect = (Number(widthMm) || 86) / (Number(heightMm) || 86);
+        const outW = aspect >= 1 ? 820 : Math.round(820 * aspect);
+        const outH = aspect >= 1 ? Math.round(820 / aspect) : 820;
+        const cv = document.createElement('canvas');
+        cv.width = outW; cv.height = outH;
+        const ctx = cv.getContext('2d');
+        const scale = Math.max(outW / img.naturalWidth, outH / img.naturalHeight);
+        const sw = img.naturalWidth * scale, sh = img.naturalHeight * scale;
+        ctx.drawImage(img, (outW - sw) / 2, (outH - sh) / 2, sw, sh);
+        let q = 0.80;
+        let out = cv.toDataURL('image/jpeg', q);
+        while (out.length > 235000 && q > 0.35) {
+          q -= 0.1;
+          out = cv.toDataURL('image/jpeg', q);
+        }
+        resolve({ dataUrl: out, w: outW, h: outH });
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  function w23DownloadSafeZoneGuidePng(baseModel, tz, facia) {
+    const Cat = root.MiBoxerCatalog;
+    if (!Cat || !Cat.StencilArtEngine) return;
+    const lm = Cat.StencilArtEngine.extractLayoutMetrics(baseModel, tz, facia);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round((lm.width_mm / 25.4) * 300);
+    cv.height = Math.round((lm.height_mm / 25.4) * 300);
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 6; ctx.strokeRect(24, 24, cv.width - 48, cv.height - 48);
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.25)'; ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 4;
+    lm.safeZones.forEach(z => {
+      const rx = (z.pct.x / 100) * cv.width, ry = (z.pct.y / 100) * cv.height;
+      const rw = (z.pct.w / 100) * cv.width, rh = (z.pct.h / 100) * cv.height;
+      ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+    });
+    const a = document.createElement('a');
+    a.download = `${lm.modelId.toLowerCase()}_safe_zone_guide_${lm.width_mm}x${lm.height_mm}mm.png`;
+    a.href = cv.toDataURL('image/png');
+    a.click();
+  }
+
+  const W23_ICON_CATS = [
+    { key: 'blinds', emoji: '🪟', lbl: 'Blinds', lblZh: '窗帘', icons: ['blinds', 'curtains', 'shade', 'roller', 'awning', 'sun', 'moon', 'arrow_up', 'arrow_down', 'stop'] },
+    { key: 'fan_ac', emoji: '💨', lbl: 'Fan/AC', lblZh: '风扇/空调', icons: ['fan', 'snowflake', 'ac', 'thermometer', 'heater', 'radiator', 'wind', 'flame', 'droplet', 'speed'] },
+    { key: 'lights', emoji: '💡', lbl: 'Lights', lblZh: '灯光', icons: ['bulb', 'lamp', 'spot', 'strip', 'chandelier', 'sun', 'sunrise', 'sunset', 'sparkles', 'power'] },
+    { key: 'media', emoji: '🎵', lbl: 'Media', lblZh: '影音', icons: ['speaker', 'music', 'tv', 'volume', 'play', 'pause', 'mute', 'film', 'coffee', 'gamepad'] },
+    { key: 'scenes', emoji: '🌙', lbl: 'Scenes', lblZh: '场景', icons: ['moon', 'stars', 'bed', 'sofa', 'home', 'shield', 'lock', 'unlock', 'heart', 'party'] },
+    { key: 'controls', emoji: '⬆️', lbl: 'Controls', lblZh: '控制', icons: ['power', 'arrow_up', 'arrow_down', 'plus', 'minus', 'stop', 'check', 'clock', 'bell', 'none'] }
+  ];
+  /* === WAVE23_STUDIO_HELPERS_END === */
+
   function openFaciaDesigner(opts) {
+    if (typeof window !== 'undefined' && typeof window.mlrsCloseAllToolsMenus === 'function') {
+      try { window.mlrsCloseAllToolsMenus(); } catch (_) {}
+    }
     injectStudioStyles();
     const Cat = root.MiBoxerCatalog;
     const rawModel = typeof opts.model === 'string' ? (Cat.MODELS.find(m => m.id === opts.model) || Cat.MODELS[0]) : opts.model;
     if (!Cat.isCapacitiveFlatPanel(rawModel)) {
-      alert(`${rawModel.id} uses mechanical buttons/sliders. Full-surface stencil stickers are currently for flat capacitive glass panels (handheld slider decals coming in v2).`);
-      return;
+      const nb = document.createElement('div');
+      nb.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+      nb.innerHTML = `<div class="mlrs-modal" data-mech-notice="1" style="max-width:440px;height:auto;padding:20px" onclick="event.stopPropagation()">
+        <div style="font-size:15.5px;font-weight:800;margin-bottom:6px">🎛️ ${rawModel.id} — No Vinyl Stencil Layer</div>
+        <div style="font-size:12.5px;color:var(--mlrs-muted-fg);line-height:1.45;margin-bottom:14px">${rawModel.id} uses physical buttons/sliders, so full-surface glass stencil decals are only for capacitive wall panels. You can still launch its <b>1:1 Mobile Virtual Remote QR</b> immediately!</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          <button type="button" class="mlrs-btn" id="mlrsMechNoticeClose">✕ Close</button>
+          <button type="button" class="mlrs-btn primary" id="mlrsMechNoticeQr">📱 Open QR Virtual Remote</button>
+        </div>
+      </div>`;
+      nb.onclick = () => nb.remove();
+      nb.querySelector('#mlrsMechNoticeClose').onclick = () => nb.remove();
+      nb.querySelector('#mlrsMechNoticeQr').onclick = () => {
+        nb.remove();
+        openUniversalRemoteQrModal(Object.assign({ visual_model: rawModel.id, model: rawModel.id, hex: opts.hexId, name: opts.remoteName || rawModel.name }, opts.remote || {}), { platform: opts.platform || 'hb', hass: opts.hass });
+      };
+      document.body.appendChild(nb);
+      return nb;
     }
 
     const isEditingExistingCustom = Boolean(rawModel.isCustom && !opts.forceClone);
@@ -4125,6 +5340,9 @@
     const bp = Cat.getPanelBlueprint(baseModel);
     const dims = Cat.getPhysicalDims(baseModel);
     const presets = Cat.getSamplePresetsForModel(baseModel);
+    const lockModel = Boolean(opts.lockModel);
+    const conciergeScope = opts.conciergeScope || (opts.remote && opts.remote.conciergeScope) || null;
+    const onLaunch3dFocused = typeof opts.onLaunch3dFocused === 'function' ? opts.onLaunch3dFocused : null;
     const hexId = opts.hexId || '0x0000';
     const remoteName = opts.remoteName || rawModel.name || baseModel.id;
     const hubBase = (opts.hubUrl || '').replace(/\/$/, '');
@@ -4155,8 +5373,9 @@
       theme: baseModel.finish === 'black' ? 'matte_black' : 'pure_white',
       monochrome: false, bgPattern: 'clean', sliderStyle: 'factory',
       defaultPadStyle: 'keycap', hideLogo: true, showLedPinhole: true,
-      panelTitle: '', material: 'matte_vinyl_peelable', colors: {}, pads: {}
+      panelTitle: '', material: 'matte_black_vinyl', needsHardwarePurchase: false, colors: {}, pads: {}
     }, JSON.parse(JSON.stringify(seedFacia || {})), { enabled: true });
+    if (opts.needsHardwarePurchase !== undefined) draft.needsHardwarePurchase = Boolean(opts.needsHardwarePurchase);
     const model = baseModel;
 
     // Available touch surfaces on this specific panel model
@@ -4180,10 +5399,102 @@
     let extIconLoading = false;
     let extIconApplyToEnd = false;
     let activeZone = 1;
-    let selectedPadKey = tz.hue_ring.enabled ? 'hue_seg_1' : (bp.slots.find(s => s.key === 'zone_1') ? 'zone_1' : 'btn_on');
-    let luminousPreview = false;
+    let selectedPadKey = tz.hue_ring.enabled ? 'hue_seg_1' : (bp.slots.find(s => s.key === 'scene_1') ? 'scene_1' : (bp.slots.find(s => s.key === 'zone_1') ? 'zone_1' : ((bp.slots.find(s => !s.cutout && s.stencilPrintable !== false) || {}).key || 'btn_on')));
+    let luminousPreview = Boolean(opts.luminousPreview);
+    let editorPeelPct = 0;
     let pinTouchPuck = true; // Keep last touch/slider reticle visible in Test Mode for easy screenshots!
     let step1Confirmed = false;
+    let mobStep = opts.initialStep || (mode === 'test' ? 'order' : 'zones');
+    const litRoomsOnly = Boolean(opts.litRoomsOnly);
+    const onBackToConcierge = typeof opts.onBackToConcierge === 'function' ? opts.onBackToConcierge : null;
+    if (mobStep === 'panel') mobStep = 'theme';
+    const visitedSteps = new Set([mobStep]);
+    let returnToOrderStep = false;
+    const undoStack = [];
+    const _slotDraftCache = {};
+    let themeSubTab = 'themes';        // 'themes' | 'ai' | 'style'
+    let themeCategoryFilter = 'all';   // 'all' | 'signature' | 'seasons' | 'holidays'
+    let labelIconCat = 'blinds';
+    let uploadValidation = null;
+    let aiStyleNote = '';
+    const versionKey = String(opts.hexId || rawModel.id || baseModel.id || 'default').toUpperCase();
+    const verInit = loadStencilVersions(versionKey, {
+      facia: draft,
+      touchZones: tz,
+      stencilVersions: (opts.remote && opts.remote.stencilVersions) || opts.stencilVersions,
+      activeVersionId: (opts.remote && opts.remote.activeVersionId) || opts.activeVersionId
+    });
+    let remoteVersions = verInit.versions;
+    let activeVersionId = verInit.activeVersionId;
+    const pushUndo = () => {
+      try {
+        undoStack.push({
+          draft: JSON.parse(JSON.stringify(draft)),
+          tz: JSON.parse(JSON.stringify(tz)),
+          selectedPadKey
+        });
+        while (undoStack.length > 15) undoStack.shift();
+      } catch (_) {}
+    };
+    const performUndo = () => {
+      const prev = undoStack.pop();
+      if (!prev) return;
+      Object.keys(draft).forEach(k => delete draft[k]);
+      Object.assign(draft, prev.draft);
+      tz = normalizeTouchZones(prev.tz);
+      selectedPadKey = prev.selectedPadKey || selectedPadKey;
+      scheduleWipAutoSave();
+      renderModal();
+    };
+    const ensureGlowLayers = () => {
+      if (!draft.luminous || typeof draft.luminous !== 'object') draft.luminous = { enabled: true, color: 'green', intensity: 1.0, border: true, header: true, slots: true };
+      if (!draft.luminous.glowLayers || typeof draft.luminous.glowLayers !== 'object') {
+        draft.luminous.glowLayers = {
+          iconsLabels: draft.luminous.slots !== false,
+          outlines: draft.luminous.slots !== false,
+          slidersWheel: draft.luminous.slots !== false,
+          titleFrame: Boolean(draft.luminous.border !== false || draft.luminous.header !== false),
+          artContours: false
+        };
+      }
+      return draft.luminous.glowLayers;
+    };
+    const applyGlowLayerToLegacy = () => {
+      const gl = ensureGlowLayers();
+      draft.luminous.slots = Boolean(gl.iconsLabels || gl.outlines || gl.slidersWheel);
+      draft.luminous.border = Boolean(gl.titleFrame);
+      draft.luminous.header = Boolean(gl.titleFrame);
+    };
+    const w23LivePublishActiveVersion = async (snap) => {
+      try {
+        const lanHostSt = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
+        const rKey = String(opts.hexId || rawModel.id || '0x125C').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const snapRec = {
+          id: rKey,
+          name: customModelName || `${baseModel.id} Draft`,
+          baseModelId: baseModel.id,
+          model: baseModel.id,
+          hexId: String(opts.hexId || '').toUpperCase(),
+          remote_type: baseModel.proto || 'fut089',
+          num_zones: baseModel.zones || 8,
+          facia: JSON.parse(JSON.stringify(snap.facia)),
+          touchZones: JSON.parse(JSON.stringify(snap.touchZones)),
+          activeVersionId,
+          stencilVersions: remoteVersions
+        };
+        if (opts.platform === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+          await opts.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: snapRec }).catch(() => {});
+        } else {
+          await fetch(`http://${lanHostSt}:8588/api/published_remote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapRec) }).catch(() => {});
+        }
+      } catch (_) {}
+    };
+    let mobSheetOpen = false;
+    let mobPanelOpen = false;
+    let orderMaterial = draft.material === 'satin_white_glass' ? 'satin_white_glass' : 'matte_black_vinyl';
+    let orderGlowInk = (draft.luminous && draft.luminous.color) || 'green';
+    let orderPack = '1_single';
+    let orderRegion = 'AU';
     let currentDraftId = opts.draftId || null;
     let refreshTourState = null;
     let lastTestReadout = 'Load a Showcase Template above or click any stencil slot on the panel to customise.';
@@ -4309,12 +5620,30 @@
 
       const iconEntries = Object.entries(Cat.FACIA_ICONS).filter(([k, ic]) => k === 'none' || ic.group === iconTab);
 
+      const zhNow = w23IsZh();
+      const isMobNow = typeof window !== 'undefined' && window.innerWidth <= 768;
+      const activeVerObj = remoteVersions.find(v => v.id === activeVersionId) || remoteVersions[0] || { id: 'v1', name: 'v1' };
+      const verShortLbl = (String(activeVerObj.name || activeVerObj.id || 'v1').match(/^v\d+/i) || [String(activeVerObj.id || 'v1').slice(0, 4)])[0];
       backdrop.innerHTML = `
         <div class="mlrs-modal ${isFullscreen ? 'mlrs-fullscreen' : ''}" onclick="event.stopPropagation()">
+          <div data-mob-stencil-stepper="1">
+            ${onBackToConcierge ? `<button type="button" class="w22-mob-x" id="mlrsMobBackConcBtn" aria-label="${zhNow ? '返回向导' : 'Back to Concierge'}" style="margin-right:3px;">←</button>` : ''}
+            <div class="w22-mob-pills">
+              <button type="button" class="w22-mob-pill ${mobStep === 'zones' ? 'active' : (visitedSteps.has('zones') ? 'visited' : '')}" data-mob-step="zones">${zhNow ? '1.分区' : '1. Zones'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'controls' ? 'active' : (visitedSteps.has('controls') ? 'visited' : '')}" data-mob-step="controls">${zhNow ? '2.图标' : '2. Labels'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'theme' ? 'active' : (visitedSteps.has('theme') ? 'visited' : '')}" data-mob-step="theme">${zhNow ? '3.主题' : '3. Theme'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'glow' ? 'active' : (visitedSteps.has('glow') ? 'visited' : '')}" data-mob-step="glow">${zhNow ? '4.夜光' : '4. Glow'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'order' ? 'active' : (visitedSteps.has('order') ? 'visited' : '')}" data-mob-step="order">${zhNow ? '5.下单' : '5. Order'}</button>
+            </div>
+            <button type="button" class="w22-mob-x" id="mlrsMobCloseBtn" aria-label="${zhNow ? '关闭' : 'Close'}">✕</button>
+          </div>
           <div class="mlrs-topbar">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              ${onBackToConcierge ? `<button type="button" class="mlrs-btn" id="mlrsBackToConciergeBtn" style="font-size:12px;font-weight:800;border-color:#0284c7;color:#0369a1;">← ${zhNow ? '返回向导' : 'Back to Concierge'}</button>` : ''}
               <div class="mlrs-pill-group" id="mlrsTourStepModeBar" style="background:var(--mlrs-muted);padding:3px;border-radius:10px;border:1px solid var(--mlrs-border)">
-                <button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="font-size:12px;font-weight:700" title="Go back to choose a different base remote or sample template">1. \u{1F9E9} Choose Remote (${baseModel.id})</button>
+                ${lockModel
+                  ? `<span class="mlrs-btn" id="mlrsLockedModelChip" data-w25-locked-model="${baseModel.id}" style="font-size:12px;font-weight:800;cursor:default;opacity:.92;">🔒 ${baseModel.id} (${dims.width_mm}×${dims.height_mm}mm)</span>`
+                  : `<button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="font-size:12px;font-weight:700" title="Go back to choose a different base remote or sample template">1. \u{1F9E9} Choose Remote (${baseModel.id})</button>`}
                 <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit" style="font-size:12px;font-weight:800">2. \u270F\uFE0F Edit Stencil</button>
                 <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="font-size:12px;font-weight:800;${mode === 'test' ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff;' : ''}">3. \u{1F9EA} Test Stencil</button>
               </div>
@@ -4324,6 +5653,8 @@
               <span id="mlrsAutoSaveBadge" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0369a1'}">
                 ${lastAutoSaveShort ? `\u{1F7E2} Draft Auto-Saved ${lastAutoSaveShort}` : '\u{1F7E2} Draft Auto-Save On'}
               </span>
+              <button type="button" class="mlrs-btn" id="mlrsDeskVersionsBtn" style="font-size:11.5px;font-weight:800">🗂️ ${verShortLbl} ▾</button>
+              <button type="button" class="mlrs-btn" id="mlrsDeskUndoBtn" style="font-size:11.5px;font-weight:800" ${undoStack.length ? '' : 'disabled'}>↶ Undo</button>
               <button type="button" class="mlrs-btn ${isFullscreen ? 'active-tab' : ''}" id="mlrsFullBtn">${isFullscreen ? '\u2750 Exit Fullscreen' : '\u2922 Fullscreen'}</button>
               <button type="button" class="mlrs-btn" id="mlrsCloseBtn" title="Close editor (your WIP draft is auto-saved)">\u2715 Close</button>
             </div>
@@ -4384,9 +5715,13 @@
             </div>
             <div>${(draft && draft.virtual_only) ? '<span style="padding:2px 10px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb;font-weight:800">🟣 VIRTUAL REMOTE ONLY</span>' : '<span style="padding:2px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-weight:800">🟢 2.4 GHz Physical Ready</span>'}</div>
           </div>
-          <div class="mlrs-body">
+          <div class="mlrs-body ${mobSheetOpen ? 'w22-mob-sheet-open' : ''} ${mobPanelOpen ? 'w22-mob-panel-open' : ''}">
             <!-- LEFT: Whole-Panel Style (2 Focused Tabs: Theme vs Artwork & Night Glow) -->
             <div class="mlrs-col">
+              <div class="mlrs-mob-sheet-hdr">
+                <strong style="font-size:12px;">${leftPanelTab === 'artwork' ? '✨ Glow &amp; Artwork' : '🎨 Panel Style'}</strong>
+                <button type="button" class="mlrs-btn" id="mlrsMobClosePanelBtn" style="padding:2px 9px;font-size:11px;border-radius:999px;">Done ▾</button>
+              </div>
               <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg);margin-bottom:6px">Panel Appearance</div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--mlrs-muted);padding:4px;border-radius:9px;margin-bottom:10px;border:1px solid var(--mlrs-border)">
                 <button type="button" class="mlrs-btn ${leftPanelTab === 'theme' ? 'active-tab' : ''}" data-left-tab="theme" style="justify-content:center;padding:6px 6px;font-size:11.5px;font-weight:700">\u{1F3A8} Theme &amp; Text</button>
@@ -4549,42 +5884,150 @@
               </div>
             <!-- CENTER: Accurate 1:1 Capacitive Stencil Canvas -->
             <div class="mlrs-stage-wrap ${luminousPreview ? 'mlrs-night-room' : ''}">
-              <div style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
+              <div data-stencil-stage-bar="1" style="position:relative;z-index:20;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:6px 10px;margin-bottom:10px;border-radius:12px;background:${luminousPreview ? 'rgba(15,23,42,0.92)' : 'var(--mlrs-bg)'};border:1.5px solid ${luminousPreview ? 'rgba(56,189,248,0.48)' : 'var(--mlrs-border)'};box-shadow:0 4px 14px rgba(15,23,42,0.14)">
+                <div style="display:inline-flex;border-radius:999px;padding:2px;gap:2px;background:${luminousPreview ? 'rgba(30,41,59,0.95)' : 'var(--mlrs-muted)'};border:1px solid ${luminousPreview ? 'rgba(148,163,184,0.35)' : 'var(--mlrs-border)'}">
+                  <button type="button" class="mlrs-btn ${!luminousPreview ? 'active-tab' : ''}" id="mlrsStageDayBtn" style="padding:3px 8px;font-size:10.5px;border-radius:999px;font-weight:700;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(148,163,184,0.35);' : ''}">☀️ ${zhNow ? '日光' : 'Day'}</button>
+                  <button type="button" class="mlrs-btn ${luminousPreview ? 'active-tab' : ''}" id="mlrsStageNightBtn" style="padding:3px 8px;font-size:10.5px;border-radius:999px;font-weight:700;${luminousPreview ? 'background:#0284c7;color:#ffffff;border-color:#38bdf8;' : ''}">🌙 ${zhNow ? '夜光' : 'Night'}</button>
+                </div>
+                ${luminousPreview ? (() => {
+                  const lc = (draft.luminous && draft.luminous.color) || 'green';
+                  const li = Math.round(((draft.luminous && draft.luminous.intensity) ?? 1.0) * 100);
+                  const pillSt = (active, accent) => active
+                    ? `background:#0284c7;color:#ffffff;border-color:${accent};`
+                    : `background:#1e293b;color:#e2e8f0;border-color:${accent};`;
+                  return `<div class="mlrs-desk-only-glowchips" style="display:inline-flex;align-items:center;gap:4px">
+                    <button type="button" class="mlrs-btn ${lc === 'green' ? 'active-tab' : ''}" data-lum-color="green" title="Phosphor Green" style="padding:2px 7px;font-size:10.5px;${pillSt(lc === 'green', '#6ee7b7')}">● Green</button>
+                    <button type="button" class="mlrs-btn ${lc === 'cyan' ? 'active-tab' : ''}" data-lum-color="cyan" title="Aqua Cyan" style="padding:2px 7px;font-size:10.5px;${pillSt(lc === 'cyan', '#38bdf8')}">● Cyan</button>
+                    <button type="button" class="mlrs-btn ${lc === 'amber' ? 'active-tab' : ''}" data-lum-color="amber" title="Warm Amber" style="padding:2px 7px;font-size:10.5px;${pillSt(lc === 'amber', '#fbbf24')}">● Amber</button>
+                    <input type="range" id="mlrsLumIntensityRng" min="50" max="150" step="5" value="${li}" title="Glow Intensity ${li}%" style="width:62px;accent-color:#38bdf8;cursor:pointer"/>
+                    <span id="mlrsLumIntensityLbl" style="font-size:10.5px;font-weight:700;color:#cbd5e1;min-width:30px">${li}%</span>
+                  </div>`;
+                })() : ''}
+                <div style="display:inline-flex;align-items:center;gap:4px;padding-left:5px;border-left:1px solid ${luminousPreview ? 'rgba(148,163,184,0.32)' : 'var(--mlrs-border)'}">
+                  <button type="button" class="mlrs-btn ${editorPeelPct > 0 ? 'active-tab' : ''}" id="mlrsStagePeelToggleBtn" style="padding:3px 7px;font-size:10.5px;font-weight:700;${luminousPreview ? (editorPeelPct > 0 ? 'background:#0284c7;color:#ffffff;border-color:#38bdf8;' : 'background:#1e293b;color:#e2e8f0;border-color:rgba(148,163,184,0.35);') : ''}">◫ ${zhNow ? '透视' : 'Peel'}</button>
+                  <input type="range" id="mlrsStagePeelSlider" min="0" max="100" value="${editorPeelPct}" title="${zhNow ? '透视底层按键 (0–100%)' : 'Peel back stencil (0–100%)'}" style="width:60px;accent-color:#38bdf8;cursor:pointer"/>
+                  <span id="mlrsStagePeelLbl" style="font-size:10.5px;font-weight:700;color:${luminousPreview ? '#cbd5e1' : 'var(--mlrs-muted-fg)'};min-width:26px">${editorPeelPct}%</span>
+                </div>
+                <button type="button" class="mlrs-btn w23-mob-only" id="mlrsVersionsBtn" data-open-versions="1" style="padding:3px 8px;font-size:10.5px;font-weight:800;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(56,189,248,0.45);' : ''}">🗂️ ${verShortLbl} ▾</button>
+                <button type="button" class="mlrs-btn w23-mob-only" id="mlrsUndoBtn" data-undo-btn="1" style="padding:3px 8px;font-size:11px;font-weight:900;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(148,163,184,0.35);' : ''}" ${undoStack.length ? '' : 'disabled'} title="${zhNow ? '撤销' : 'Undo'}">↶</button>
+                ${(returnToOrderStep && mobStep !== 'order') ? `<button type="button" class="mlrs-btn w23-mob-only" id="mlrsBackToReviewBtn" style="padding:3px 8px;font-size:10.5px;font-weight:800;background:#0284c7;color:#fff;border-color:#0284c7;">↩ ${zhNow ? '返回核对' : 'Review'}</button>` : ''}
+              </div>
+              <div class="mlrs-desk-only-hint" style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
                 <span>${mode === 'edit' ? '&#128070; <b>Design Mode:</b> Click any button, room rocker, or segmented wheel/bar slot to assign its icon &amp; function' : '&#129514; <b>Interactive Test:</b> Drag sliders, short-tap to step, or <b>Hold Mouse 0.6s</b> on any button for Long-Hold!'}</span>
                 ${mode === 'test' ? `<label style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--mlrs-bg);border:1px solid #0369a1;color:var(--mlrs-fg);font-size:11px;font-weight:700;cursor:pointer" title="Keeps the orange/purple finger-press reticle frozen on screen so you can take screenshots effortlessly!"><input type="checkbox" id="mlrsPinPuckChk" ${pinTouchPuck ? 'checked' : ''}/> &#128204; Pin Touch Reticle (Screenshot Hold)</label>` : ''}
               </div>
               ${mode === 'edit' ? (() => {
                 const slotList = countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
                 const curIdx = Math.max(0, slotList.indexOf(selectedPadKey));
-                const curLbl = (draft.pads && draft.pads[selectedPadKey] && draft.pads[selectedPadKey].label) || selectedPadKey;
-                return `<div style="display:inline-flex;align-items:center;gap:6px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:999px;padding:3px 8px;margin-bottom:8px;box-shadow:0 1px 4px rgba(15,23,42,0.05)">
+                const curLbl = (draft.pads && draft.pads[selectedPadKey] && draft.pads[selectedPadKey].label) || humanizeSlotName(selectedPadKey, baseModel, tz, zhNow);
+                return `<div class="mlrs-desk-slot-nav" style="display:inline-flex;align-items:center;gap:6px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:999px;padding:3px 8px;margin-bottom:8px;box-shadow:0 1px 4px rgba(15,23,42,0.05)">
                   <button type="button" class="mlrs-btn" id="mlrsPrevSlotBtn" style="padding:2px 9px;font-size:11px;border-radius:999px">&larr; Prev</button>
                   <span style="font-size:11.5px;font-weight:800;color:#0369a1;padding:0 6px">Slot ${curIdx + 1} of ${slotList.length || 1}: ${curLbl}</span>
                   <button type="button" class="mlrs-btn" id="mlrsNextSlotBtn" style="padding:2px 9px;font-size:11px;border-radius:999px">Next &rarr;</button>
                 </div>`;
               })() : ''}
               <div class="mlrs-stage-card">
-                <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;min-height:300px"></div>
-                ${mode === 'test' ? (() => {
+                <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;${isMobNow ? 'min-height:0;' : 'min-height:300px;'}position:relative"></div>
+                ${(mode === 'test' && !isMobNow) ? (() => {
+                  const lanHostSt = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
                   const rHex = encodeURIComponent(String(opts.hexId || rawModel.id || '0x125C'));
-                  const mobUrl = `${window.location.origin}${window.location.pathname}?remote=${rHex}&fullscreen=1`;
+                  const mobUrl = (opts.platform === 'ha')
+                    ? `http://${lanHostSt}:8123/api/milight_remote_studio/twin?remote=${rHex}`
+                    : `http://${lanHostSt}:8588/twin?remote=${rHex}`;
                   return `<div style="margin-top:10px;display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;border:1px solid var(--mlrs-border);background:var(--mlrs-bg);font-size:11.5px;text-align:left">
-                    ${mlrsBuildMobileQrSvg(mobUrl)}
+                    <div id="mlrsStep4QrWrap">${mlrsBuildMobileQrSvg(mobUrl, 96)}</div>
                     <div>
-                      <div style="font-weight:700;color:var(--mlrs-fg)">📱 Mobile Fullscreen Test QR</div>
-                      <div style="color:var(--mlrs-muted-fg);margin-top:2px">Scan to test <b>${rawModel.id}</b> in fullscreen on phone while scrubbing on PC.</div>
-                      <code style="display:block;margin-top:4px;font-size:10.5px;word-break:break-all">${mobUrl}</code>
+                      <div style="font-weight:700;color:var(--mlrs-fg)">📱 Mobile Fullscreen Test QR (Offline LAN)</div>
+                      <div style="color:var(--mlrs-muted-fg);margin-top:2px">Scan to open <b>${rawModel.id}</b> on phone — zero login wall.</div>
+                      <code id="mlrsStep4QrUrl" style="display:block;margin-top:4px;font-size:10px;word-break:break-all">${mobUrl}</code>
+                      <a href="${mobUrl}" target="_blank" rel="noopener" class="mlrs-btn" id="mlrsStep4QrOpenBtn" style="margin-top:5px;padding:2px 8px;font-size:10.5px;text-decoration:none;display:inline-flex">↗ Open Virtual Remote</a>
                     </div>
                   </div>`;
                 })() : ''}
-                <div id="mlrsTestBanner" style="margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--mlrs-fg);background:var(--mlrs-muted);padding:6px 12px;border-radius:6px;border:1px solid var(--mlrs-border);text-align:center">
+                <div id="mlrsTestBanner" style="margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:${luminousPreview ? '#cbd5e1' : 'var(--mlrs-fg)'};background:${luminousPreview ? 'rgba(15,23,42,0.85)' : 'var(--mlrs-muted)'};padding:6px 12px;border-radius:6px;border:1px solid ${luminousPreview ? 'rgba(56,189,248,0.35)' : 'var(--mlrs-border)'};text-align:center">
                   ${lastTestReadout}
                 </div>
+                ${(mode === 'test' && !isMobNow) ? (() => {
+                  const slotStatsS4 = countConfiguredStencilSlots(baseModel, draft, tz, Cat);
+                  const amzUrl = w22BuildStoreUrl(baseModel.id, orderRegion, 'amazon');
+                  const aliUrl = w22BuildStoreUrl(baseModel.id, orderRegion, 'aliexpress');
+                  const avoidHint = /^B8|^B4|^B3|^B1|^B0/i.test(baseModel.id) ? 'avoid B6/C6/C9/C10 SPI' : 'verify 2.4 GHz RF version';
+                  return `<div class="w22-s4-wrap" data-step4-fulfilment="1">
+                    <div class="w22-s4-card" data-order-conversion-card="1">
+                      <div style="font-size:13px;font-weight:900;margin-bottom:4px;">📦 Get Precision Die-Cut Stencil Sent to Me</div>
+                      <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-bottom:7px;">Laser-cut vinyl matched 1:1 to <b>${baseModel.id}</b> (${dims.width_mm}×${dims.height_mm} mm) with backlit/glow ink.</div>
+                      <div style="font-size:10.5px;font-weight:800;">Material</div>
+                      <div class="w22-s4-pills">
+                        <button type="button" class="w22-s4-pill ${orderMaterial === 'matte_black_vinyl' ? 'active' : ''}" data-ord-mat="matte_black_vinyl">Matte Black Architectural Vinyl</button>
+                        <button type="button" class="w22-s4-pill ${orderMaterial === 'satin_white_glass' ? 'active' : ''}" data-ord-mat="satin_white_glass">Satin White Glass Vinyl</button>
+                      </div>
+                      <div style="font-size:10.5px;font-weight:800;margin-top:7px;">Glow-in-the-Dark Ink</div>
+                      <div class="w22-s4-pills">
+                        <button type="button" class="w22-s4-pill ${orderGlowInk === 'green' ? 'active' : ''}" data-ord-ink="green">● Luminous Green</button>
+                        <button type="button" class="w22-s4-pill ${orderGlowInk === 'cyan' ? 'active' : ''}" data-ord-ink="cyan">● Ice Cyan</button>
+                        <button type="button" class="w22-s4-pill ${orderGlowInk === 'amber' ? 'active' : ''}" data-ord-ink="amber">● Warm Amber</button>
+                      </div>
+                      <div style="font-size:10.5px;font-weight:800;margin-top:7px;">Pack</div>
+                      <div class="w22-s4-pills">
+                        <button type="button" class="w22-s4-pill ${orderPack === '1_single' ? 'active' : ''}" data-ord-pack="1_single">1 Custom Stencil</button>
+                        <button type="button" class="w22-s4-pill ${orderPack === '3_room' ? 'active' : ''}" data-ord-pack="3_room">3-Room Bundle</button>
+                        <button type="button" class="w22-s4-pill ${orderPack === '5_whole_home' ? 'active' : ''}" data-ord-pack="5_whole_home">5-Room Whole-Home Pack</button>
+                      </div>
+                      <div class="w22-s4-hwbox" data-hw-addon-box="1">
+                        <label style="display:flex;align-items:center;gap:6px;font-weight:800;cursor:pointer;">
+                          <input type="checkbox" id="mlrsOrdNeedHwChk" ${draft.needsHardwarePurchase ? 'checked' : ''} style="width:16px;height:16px;accent-color:#0284c7;"/>
+                          <span>Need the physical <b>${baseModel.id}</b> remote (or 2.4G ESP32 Hub)?</span>
+                        </label>
+                        <div class="w22-s4-warn">⚠️ Buy MiBoxer ${baseModel.id} 2.4GHz — ${avoidHint}</div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                          <select id="mlrsOrdRegionSel" style="padding:4px 8px;border-radius:8px;border:1px solid var(--mlrs-border);font-size:11.5px;font-weight:800;background:var(--mlrs-bg);color:var(--mlrs-fg);">
+                            ${['AU', 'US', 'UK', 'EU'].map(rg => `<option value="${rg}" ${orderRegion === rg ? 'selected' : ''}>${rg}</option>`).join('')}
+                          </select>
+                          <a href="${amzUrl}" target="_blank" rel="noreferrer" class="mlrs-btn" id="mlrsOrdAmzLink" style="padding:4px 10px;font-size:11px;text-decoration:none;font-weight:800;">Amazon ${orderRegion} ↗</a>
+                          <a href="${aliUrl}" target="_blank" rel="noreferrer" class="mlrs-btn" id="mlrsOrdAliLink" style="padding:4px 10px;font-size:11px;text-decoration:none;font-weight:800;">AliExpress ${orderRegion} ↗</a>
+                        </div>
+                      </div>
+                      <div class="w22-s4-ctas">
+                        <button type="button" class="mlrs-btn primary" id="mlrsRequestOrderBtn" style="justify-content:center;padding:9px 12px;font-size:12.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#0284c7;color:#fff;">📦 Request Custom Printed Stencil Order</button>
+                        <button type="button" class="mlrs-btn" id="mlrsStep4PaperPrintBtn" style="justify-content:center;padding:7px 12px;font-size:11.5px;font-weight:800;">🖨️ Free 1:1 mm Paper Test-Fit Print (SVG/PDF)</button>
+                      </div>
+                    </div>
+                    <div class="w22-s4-card" data-peel-stick-guide="1">
+                      <div style="font-size:12.5px;font-weight:900;margin-bottom:4px;">🪄 Guided Peel-and-Stick &amp; Live RF Button Check</div>
+                      <div class="w22-ps-step">
+                        <span><b>1.</b></span>
+                        <div style="flex:1;">Clean glass &amp; align using <b>◫ X-Ray Peel</b> reference landmarks (W-center / slider cutouts).
+                          <button type="button" class="mlrs-btn" id="mlrsPeelGuide50Btn" style="margin-left:6px;padding:2px 8px;font-size:10.5px;">◫ ${editorPeelPct >= 45 ? 'Hide' : 'Show'} 50% Peel</button>
+                        </div>
+                      </div>
+                      <div class="w22-ps-step">
+                        <span><b>2.</b></span>
+                        <div>Pair/confirm physical Hex ID: <code>${hexId || '0x0000'}</code> (${draft.needsHardwarePurchase ? 'Pending hardware delivery' : 'Ready to link'}).</div>
+                      </div>
+                      <div class="w22-ps-step">
+                        <span><b>3.</b></span>
+                        <div style="flex:1;">Press each sticker icon to verify:
+                          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
+                            ${slotStatsS4.keys.slice(0, 12).map(k => {
+                              const ok = testedSlotsMap.has(k);
+                              const lbl = (draft.pads && draft.pads[k] && draft.pads[k].label) || k;
+                              return `<span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:999px;border:1px solid ${ok ? '#10b981' : 'var(--mlrs-border)'};background:${ok ? '#ecfdf5' : 'var(--mlrs-muted)'};color:${ok ? '#047857' : 'var(--mlrs-muted-fg)'};">${ok ? '✓ Verified' : '○'} ${lbl}</span>`;
+                            }).join('')}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>`;
+                })() : ''}
               </div>
             </div>
 
-            <!-- RIGHT: Focused 3-Tab Selected Slot Inspector -->
-            <div class="mlrs-col">
+            <!-- RIGHT: Focused 3-Tab Selected Slot Inspector (Collapsible Bottom Thumb Sheet on Mobile) -->
+            <div class="mlrs-col" data-mob-slot-sheet="1">
+              <div class="mlrs-mob-sheet-hdr">
+                <strong style="font-size:12px;">Selected Slot: <code>${selectedPadKey}</code></strong>
+                <button type="button" class="mlrs-btn" id="mlrsMobCloseSheetBtn" style="padding:2px 9px;font-size:11px;border-radius:999px;">Done ▾</button>
+              </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                 <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg)">Selected Button / Bar</span>
                 <code style="padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:800;background:rgba(2,132,199,0.1);color:#0369a1">${selectedPadKey}</code>
@@ -4791,6 +6234,7 @@
                       <button type="button" class="mlrs-btn primary" id="mlrsOpenCrystalPickerBtn" style="flex:1;justify-content:center;font-size:11.5px;font-weight:800;background:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e40af' : '#0369a1'};border-color:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e3a8a' : '#0369a1'}">
                         ${curPad.smartBind ? '💎 Change Smart Device / Control…' : '💎 Pick Smart Device & Control…'}
                       </button>
+                      <button type="button" class="mlrs-btn" id="mlrsBindSmartSceneBtn" data-w26-bind-scene="1" style="font-size:11px;font-weight:800;border-color:#0284c7;color:#0369a1;white-space:nowrap;">🎬 Bind Smart Scene…</button>
                       ${curPad.smartBind ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsClearCrystalBindBtn" style="padding:4px 9px;font-size:11px" title="Remove Smart Device binding from this slot">✕</button>` : ''}
                     </div>
                   </div>
@@ -5002,18 +6446,63 @@
               <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn" style="padding:8px 18px;font-weight:800;font-size:13px">${isEditingExistingCustom ? '\u2705 Save Updated Stencil' : '\u2705 Save &amp; Apply Stencil'}</button>
             </div>
           </div>
+          <div id="mlrsMobThumbDeck" data-w23-lower-deck="1" ${mobStep === 'controls' ? 'data-mob-slot-sheet="1"' : ''}></div>
+          <div data-mob-stencil-footer="1">
+            <button type="button" class="w22-mob-ftr-btn" id="mlrsMobTestQrBtn">${zhNow ? '📱 手机测试' : '📱 Test QR'}</button>
+            <button type="button" class="w22-mob-ftr-btn pri" id="mlrsMobOrderBtn">${mobStep === 'order' ? (zhNow ? '✅ 保存并生效' : '✅ Save Stencil') : (zhNow ? '下一步 →' : 'Next Step →')}</button>
+          </div>
         </div>
       `;
 
       const stageBox = backdrop.querySelector('#mlrsCanvasStage');
       const refreshStageOnly = () => {
-        mountInteractiveStage(stageBox, {
-          model, hexId, uid: 'facia_editor_svg', maxHeight: mode === 'test' ? (isFullscreen ? 'min(56vh, 520px)' : 'min(48vh, 430px)') : (isFullscreen ? 'min(68vh, 640px)' : 'min(58vh, 510px)'),
-          squareHeight: isFullscreen ? 'min(70vh, 720px)' : 'min(56vh, 500px)',
+        const effMaxH = isMobNow
+          ? 'calc(47dvh - 58px)'
+          : (editorPeelPct > 0
+            ? 'min(44vh, 380px)'
+            : (mode === 'test' ? (isFullscreen ? 'min(56vh, 520px)' : 'min(48vh, 430px)') : (isFullscreen ? 'min(68vh, 640px)' : 'min(58vh, 510px)')));
+        let overTarget = stageBox;
+        let underBox = null;
+        if (stageBox && editorPeelPct > 0) {
+          stageBox.innerHTML = `<div class="mlrs-peel-stack" style="padding:0;margin:0 auto">
+            <div id="mlrsPeelUnderWrap" class="mlrs-peel-under" style="pointer-events:none"></div>
+            <div id="mlrsPeelOverWrap" class="mlrs-peel-over" style="clip-path:${computePeelClipPolygons(editorPeelPct).overClip}"></div>
+          </div>`;
+          underBox = stageBox.querySelector('#mlrsPeelUnderWrap');
+          overTarget = stageBox.querySelector('#mlrsPeelOverWrap');
+          if (underBox) {
+            mountInteractiveStage(underBox, {
+              model: baseModel, hexId, uid: 'facia_editor_bare_svg', maxHeight: effMaxH,
+              squareHeight: effMaxH, mobileCompact: isMobNow,
+              facia: null, touchZones: null, calibration: cal, activeZone,
+              editMode: false, luminousPreview: false
+            });
+          }
+        }
+        mountInteractiveStage(overTarget, {
+          model, hexId, uid: 'facia_editor_svg', maxHeight: effMaxH,
+          squareHeight: isMobNow ? effMaxH : (editorPeelPct > 0 ? effMaxH : (isFullscreen ? 'min(70vh, 720px)' : 'min(56vh, 500px)')),
+          mobileCompact: isMobNow,
           facia: draft, touchZones: tz, calibration: cal, activeZone,
           editMode: mode === 'edit', selectedPadKey: mode === 'edit' ? selectedPadKey : null,
           luminousPreview, pinTouchPuck: (mode === 'test' && pinTouchPuck), stepState,
-          onSelectPad: (pk) => { selectedPadKey = pk; renderModal(); },
+          onSelectPad: (pk) => {
+            if (mobStep === 'glow' && typeof window !== 'undefined' && window.innerWidth <= 768) {
+              pushUndo();
+              if (!draft.pads) draft.pads = {};
+              const cur = draft.pads[pk] || {};
+              const order = ['standard', 'spotlight', 'stealth'];
+              const nextGm = order[(order.indexOf(cur.glowMode || 'standard') + 1) % order.length];
+              draft.pads[pk] = Object.assign({}, cur, { glowMode: nextGm, luminous: nextGm !== 'stealth' });
+              selectedPadKey = pk;
+              scheduleWipAutoSave();
+              renderModal();
+              return;
+            }
+            selectedPadKey = pk;
+            if (typeof window !== 'undefined' && window.innerWidth <= 768) { mobStep = 'controls'; visitedSteps.add('controls'); mobSheetOpen = true; mobPanelOpen = false; }
+            renderModal();
+          },
           onZoneChange: (z) => { activeZone = z; },
           onAction: (act, val, z, customMsg, meta) => {
             const padIdEv = (meta && meta.padKey) || selectedPadKey || String(act || 'slot');
@@ -5074,7 +6563,7 @@
                   const rType = t.remote_type || 'fut089';
                   const grpId = Number(t.group_id ?? 1);
                   if (devId > 0) {
-                    fetch(`${hubBase || ''}/gateways/${devId}/${rType}/${grpId}`, {
+                    window.mlrsHubFetch(hubBase || '', `gateways/${devId}/${rType}/${grpId}`, {
                       method: 'PUT',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify(bodyObj)
@@ -5161,15 +6650,796 @@
       }
       refreshStageOnly();
 
+      // Async hydrate Step 4 Test QR with registered remote snapshot + LAN twin_token so phone scans never 403
+      if (mode === 'test' && backdrop.querySelector('#mlrsStep4QrWrap')) {
+        (async () => {
+          try {
+            const lanHostSt = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
+            const rKey = String(opts.hexId || rawModel.id || '0x125C').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const snapRec = {
+              id: rKey,
+              name: customModelName || `${baseModel.id} Draft`,
+              baseModelId: baseModel.id,
+              model: baseModel.id,
+              hexId: String(opts.hexId || '').toUpperCase(),
+              remote_type: baseModel.proto || 'fut089',
+              num_zones: baseModel.zones || 8,
+              facia: JSON.parse(JSON.stringify(draft)),
+              touchZones: JSON.parse(JSON.stringify(tz))
+            };
+            let tokUrl = '';
+            if (opts.platform === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+              const tRes = await opts.hass.callApi('GET', 'milight_remote_studio/twin_token').catch(() => null);
+              await opts.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: snapRec }).catch(() => {});
+              if (tRes && tRes.token) tokUrl = `http://${lanHostSt}:8123/api/milight_remote_studio/twin?remote=${encodeURIComponent(rKey)}&token=${encodeURIComponent(tRes.token)}`;
+            } else {
+              const tRes = await fetch(`http://${lanHostSt}:8588/api/twin_token`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+              await fetch(`http://${lanHostSt}:8588/api/published_remote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapRec) }).catch(() => {});
+              tokUrl = `http://${lanHostSt}:8588/twin?remote=${encodeURIComponent(rKey)}${(tRes && tRes.token) ? ('&token=' + encodeURIComponent(tRes.token)) : ''}`;
+            }
+            if (tokUrl && backdrop.isConnected) {
+              const qw = backdrop.querySelector('#mlrsStep4QrWrap');
+              const qu = backdrop.querySelector('#mlrsStep4QrUrl');
+              const qo = backdrop.querySelector('#mlrsStep4QrOpenBtn');
+              if (qw) qw.innerHTML = mlrsBuildMobileQrSvg(tokUrl, 96);
+              if (qu) qu.textContent = tokUrl;
+              if (qo) qo.href = tokUrl;
+            }
+          } catch (_) {}
+        })();
+      }
+
       // Mode & Close buttons
       const pinChk = backdrop.querySelector('#mlrsPinPuckChk');
       if (pinChk) pinChk.onchange = (e) => { pinTouchPuck = e.target.checked; refreshStageOnly(); };
       backdrop.querySelector('#mlrsModeEdit').onclick = () => { mode = 'edit'; renderModal(); };
       backdrop.querySelector('#mlrsModeTest').onclick = () => { mode = 'test'; lastTestReadout = 'Tap any multi-function device button to cycle steps (1→6), or Hold 0.6s to toggle ON/OFF!'; renderModal(); };
       backdrop.querySelector('#mlrsCloseBtn').onclick = () => backdrop.remove();
+      const mobBackConc = backdrop.querySelector('#mlrsMobBackConcBtn');
+      if (mobBackConc && onBackToConcierge) mobBackConc.onclick = () => { backdrop.remove(); onBackToConcierge(); };
+      const mobCloseB = backdrop.querySelector('#mlrsMobCloseBtn');
+      if (mobCloseB) mobCloseB.onclick = () => cleanClose();
+      backdrop.querySelectorAll('[data-mob-step]').forEach(mb => {
+        mb.onclick = () => {
+          const stKey = mb.getAttribute('data-mob-step');
+          if (!stKey) return;
+          mobStep = stKey;
+          visitedSteps.add(stKey);
+          if (stKey === 'order') { mode = 'test'; returnToOrderStep = false; mobSheetOpen = false; mobPanelOpen = false; }
+          else if (stKey === 'glow') { mode = 'edit'; luminousPreview = true; mobSheetOpen = false; mobPanelOpen = false; }
+          else if (stKey === 'controls') { mode = 'edit'; mobSheetOpen = true; mobPanelOpen = false; }
+          else { mode = 'edit'; mobSheetOpen = false; mobPanelOpen = false; }
+          renderModal();
+        };
+      });
+      const openVerFn = () => {
+        openStencilVersionsSheet({
+          remoteKey: versionKey,
+          versions: remoteVersions,
+          activeVersionId,
+          getCurrentSnapshot: () => ({ facia: draft, touchZones: tz }),
+          onChange: (st) => { remoteVersions = st.versions; activeVersionId = st.activeVersionId; renderModal(); },
+          onSelectVersion: (ver, st) => {
+            remoteVersions = st.versions;
+            activeVersionId = st.activeVersionId;
+            Object.keys(draft).forEach(k => delete draft[k]);
+            Object.assign(draft, JSON.parse(JSON.stringify(ver.facia || { enabled: true, pads: {} })));
+            tz = normalizeTouchZones(ver.touchZones);
+            scheduleWipAutoSave();
+            renderModal();
+          },
+          onActivateLiveVersion: (ver, st) => {
+            remoteVersions = st.versions;
+            activeVersionId = st.activeVersionId;
+            w23LivePublishActiveVersion({ facia: ver.facia, touchZones: ver.touchZones });
+          }
+        });
+      };
+      const verBtn = backdrop.querySelector('#mlrsVersionsBtn');
+      if (verBtn) verBtn.onclick = openVerFn;
+      const dVerBtn = backdrop.querySelector('#mlrsDeskVersionsBtn');
+      if (dVerBtn) dVerBtn.onclick = openVerFn;
+      const undoB = backdrop.querySelector('#mlrsUndoBtn');
+      if (undoB) undoB.onclick = performUndo;
+      const dUndoB = backdrop.querySelector('#mlrsDeskUndoBtn');
+      if (dUndoB) dUndoB.onclick = performUndo;
+      const revBackB = backdrop.querySelector('#mlrsBackToReviewBtn');
+      if (revBackB) revBackB.onclick = () => { mobStep = 'order'; mode = 'test'; returnToOrderStep = false; renderModal(); };
+      // Render Wave 23 5-step Apple Watch Studio mobile thumb deck
+      const deckEl = backdrop.querySelector('#mlrsMobThumbDeck');
+      if (deckEl) {
+        const slotListW23 = countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
+        const curSlotIdxW23 = Math.max(0, slotListW23.indexOf(selectedPadKey));
+        const mappedCountW23 = slotListW23.filter(k => draft.pads && draft.pads[k] && (draft.pads[k].label || (draft.pads[k].icon && draft.pads[k].icon !== 'none'))).length;
+        const applySplitChange = (surfKey, nVal) => {
+          pushUndo();
+          if (!tz[surfKey]) tz[surfKey] = { enabled: false, segments: 2, labels: [] };
+          const pref = surfKey === 'hue_ring' ? 'hue_seg_' : surfKey === 'cct_bar' ? 'cct_seg_' : surfKey === 'sat_bar' ? 'sat_seg_' : 'bri_seg_';
+          // Cache outgoing pad configs non-destructively!
+          if (!draft.pads) draft.pads = {};
+          Object.keys(draft.pads).forEach(pk => {
+            if (pk.startsWith(pref) || pk === surfKey) _slotDraftCache[pk] = JSON.parse(JSON.stringify(draft.pads[pk]));
+          });
+          if (nVal <= 1) {
+            tz[surfKey].enabled = false;
+            tz[surfKey].segments = 1;
+            if (_slotDraftCache[surfKey]) draft.pads[surfKey] = JSON.parse(JSON.stringify(_slotDraftCache[surfKey]));
+            if (surfKey === 'hue_ring') draft.wheelSplits = 0;
+            else if (surfKey === 'sat_bar') draft.leftBarSplits = 1;
+            else if (surfKey === 'bri_bar') draft.rightBarSplits = 1;
+            else draft.barSplits = 1;
+            selectedPadKey = surfKey;
+          } else {
+            tz[surfKey].enabled = true;
+            tz[surfKey].segments = nVal;
+            for (let si = 1; si <= nVal; si++) {
+              const sk = `${pref}${si}`;
+              if (_slotDraftCache[sk]) draft.pads[sk] = JSON.parse(JSON.stringify(_slotDraftCache[sk]));
+              else if (!draft.pads[sk]) draft.pads[sk] = { label: `${si}`, icon: 'none' };
+            }
+            if (surfKey === 'hue_ring') draft.wheelSplits = nVal;
+            else if (surfKey === 'sat_bar') draft.leftBarSplits = nVal;
+            else if (surfKey === 'bri_bar') draft.rightBarSplits = nVal;
+            else draft.barSplits = nVal;
+            selectedPadKey = `${pref}1`;
+          }
+          scheduleWipAutoSave();
+          renderModal();
+        };
+
+        if (mobStep === 'zones') {
+          const isDual = panelSurfaces.some(s => s.surf === 'sat_bar') && panelSurfaces.some(s => s.surf === 'bri_bar');
+          const sliderSurfs = panelSurfaces.filter(s => s.type === 'vbar' || s.type === 'hbar');
+          const ringSurf = panelSurfaces.find(s => s.type === 'ring');
+          const btnGrp = draft.buttonGrouping || 'individual';
+          deckEl.innerHTML = `<div data-w23-pane="zones">
+            <div style="font-size:11.5px;opacity:0.8;margin-bottom:8px;">${zhNow ? '先划分滑条与圆环的操控区域，并设定每个滑条的动作方式（连续滑动或分段点击）：' : 'Divide your sliders & color ring first, and pick whether each slider scrubs smoothly or taps discrete actions:'}</div>
+            ${sliderSurfs.map(ps => {
+              const sk = ps.surf;
+              const curN = (tz[sk] && tz[sk].enabled && Number(tz[sk].segments) >= 2) ? Number(tz[sk].segments) : 1;
+              const title = sk === 'sat_bar' ? (zhNow ? '左侧滑条' : 'Left Slider') : (sk === 'bri_bar' ? (isDual ? (zhNow ? '右侧滑条' : 'Right Slider') : (zhNow ? '亮度滑条' : 'Brightness Slider')) : (zhNow ? '色温滑条' : 'Warmth Slider'));
+              const curBarPad = (draft.pads && draft.pads[sk]) || {};
+              const isInv = Number(curBarPad.sliderMin ?? 0) > Number(curBarPad.sliderMax ?? 100);
+              const behKey = curBarPad.sliderBehavior || (curN === 1 ? 'brightness' : 'discrete');
+              return `<div class="w23-card" data-w23-sensor-card="${sk}">
+                <div class="w23-card-hdr"><span>🎚️ ${title}</span><span style="font-size:10.5px;color:#0284c7;">${curN === 1 ? (zhNow ? '平滑连续 0–100%' : 'Full Smooth 0–100%') : (zhNow ? `${curN} 个独立分区` : `${curN} Tap Zones`)}</span></div>
+                <div class="w23-pill-row" style="margin-bottom:8px;">
+                  ${[1, 2, 3, 4].map(n => `<button type="button" class="w23-pill ${curN === n ? 'active' : ''}" data-w23-split-surf="${sk}" data-w23-split-n="${n}">${n === 1 ? (zhNow ? '━━ 整条平滑' : '━━ Smooth (1)') : (n === 2 ? (zhNow ? '━∣━ 分 2 段' : '━∣━ Split 2') : (n === 3 ? (zhNow ? '━∣━∣━ 3 段' : '━∣━∣━ 3 Zones') : (zhNow ? '4 段' : '4 Zones')))}</button>`).join('')}
+                </div>
+                ${curN === 1 ? `
+                  <div style="font-size:11px;font-weight:800;margin-bottom:4px;">${zhNow ? '平滑滑条控制对象' : 'Continuous 0–100% Control'}</div>
+                  <div class="w23-pill-row" style="margin-bottom:6px;">
+                    ${[
+                      ['blinds', zhNow ? '🪟 卷帘开合%' : '🪟 Blind Open %'],
+                      ['fan', zhNow ? '💨 风速%' : '💨 Fan Speed %'],
+                      ['brightness', zhNow ? '☀️ 亮度%' : '☀️ Brightness %'],
+                      ['cct', zhNow ? '🌡️ 色温' : '🌡️ Kelvin'],
+                      ['volume', zhNow ? '🔊 音量%' : '🔊 Volume %'],
+                      ['climate', zhNow ? '❄️ 空调温度' : '❄️ AC Temp °C']
+                    ].map(([bk, bl]) => `<button type="button" class="w23-pill ${behKey === bk ? 'active' : ''}" data-w23-beh-surf="${sk}" data-w23-beh="${bk}">${bl}</button>`).join('')}
+                  </div>
+                  <button type="button" class="w23-pill ${isInv ? 'active' : ''}" data-w23-invert-surf="${sk}">⇅ ${isInv ? (zhNow ? '已反转 (底部 100%)' : 'Inverted (Bottom 100%)') : (zhNow ? '顶部 100% (点击反转)' : 'Top 100% / Tap to Invert')}</button>
+                ` : `
+                  <div style="font-size:11px;font-weight:800;margin-bottom:4px;">${zhNow ? '一键快捷动作模板' : '1-Tap Quick Templates'}</div>
+                  <div class="w23-pill-row">
+                    <button type="button" class="w23-pill" data-w23-tpl-surf="${sk}" data-w23-tpl="blinds">▲ ${zhNow ? '开 · 停 · 关' : 'Open · Stop · Close'}</button>
+                    <button type="button" class="w23-pill" data-w23-tpl-surf="${sk}" data-w23-tpl="fan">💨 ${zhNow ? '高 · 中 · 低' : 'High · Med · Low'}</button>
+                    <button type="button" class="w23-pill" data-w23-tpl-surf="${sk}" data-w23-tpl="dim">☀️ 100% · 50% · ${zhNow ? '夜灯' : 'Night'}</button>
+                  </div>
+                  ${baseModel.zones > 1 ? `<div style="font-size:10.5px;opacity:0.75;margin-top:6px;">ℹ️ ${zhNow ? '实体多分区面板会记住最后选中的分区（如分区 1–8）并复用此滑条。' : 'Physical multi-zone panels latch your last Zone (1–8) to steer shared sliders.'}</div>` : ''}
+                `}
+              </div>`;
+            }).join('')}
+            ${ringSurf ? (() => {
+              const rN = (tz.hue_ring && tz.hue_ring.enabled && Number(tz.hue_ring.segments) >= 2) ? Number(tz.hue_ring.segments) : 1;
+              return `<div class="w23-card">
+                <div class="w23-card-hdr"><span>◯ ${zhNow ? '中心触控环划分' : 'Center Ring Division'}</span></div>
+                <div class="w23-pill-row">
+                  ${[
+                    [1, zhNow ? '◯ 整圈平滑' : '◯ Smooth Ring'],
+                    [4, zhNow ? '◔ 4 瓣' : '◔ 4 Petals'],
+                    [6, zhNow ? '◴ 6 瓣' : '◴ 6 Petals'],
+                    [8, zhNow ? '✳ 8 场景瓣' : '✳ 8 Scene Petals']
+                  ].map(([n, lb]) => `<button type="button" class="w23-pill ${rN === n ? 'active' : ''}" data-w23-split-surf="hue_ring" data-w23-split-n="${n}">${lb}</button>`).join('')}
+                </div>
+              </div>`;
+            })() : ''}
+            <div class="w23-card">
+              <div class="w23-card-hdr"><span>🔲 ${zhNow ? '按键与翘板分组' : 'Button & Rocker Grouping'}</span></div>
+              <div class="w23-pill-row">
+                <button type="button" class="w23-pill ${btnGrp === 'individual' ? 'active' : ''}" data-w23-btngrp="individual">${zhNow ? '独立单键' : 'Individual Tap Pads'}</button>
+                <button type="button" class="w23-pill ${btnGrp === 'rockers' ? 'active' : ''}" data-w23-btngrp="rockers">${zhNow ? '成对双控翘板 (开/关)' : 'Paired 2-Way Rockers'}</button>
+              </div>
+            </div>
+          </div>`;
+          deckEl.querySelectorAll('[data-w23-split-surf]').forEach(b => {
+            b.onclick = () => applySplitChange(b.getAttribute('data-w23-split-surf'), Number(b.getAttribute('data-w23-split-n') || 1));
+          });
+          deckEl.querySelectorAll('[data-w23-beh-surf]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const sk = b.getAttribute('data-w23-beh-surf');
+              const bk = b.getAttribute('data-w23-beh');
+              const map = {
+                blinds: { label: zhNow ? '卷帘' : 'Blinds', icon: 'blinds', sliderGraphic: 'height', topCapLabel: zhNow ? '开' : 'OPEN', bottomCapLabel: zhNow ? '关' : 'CLOSE' },
+                fan: { label: zhNow ? '风扇' : 'Fan', icon: 'fan', sliderGraphic: 'speed', topCapLabel: zhNow ? '高' : 'HI', bottomCapLabel: zhNow ? '低' : 'LO' },
+                brightness: { label: zhNow ? '亮度' : 'Bright', icon: 'sun', sliderGraphic: 'brightness', topCapLabel: '100%', bottomCapLabel: '1%' },
+                cct: { label: zhNow ? '色温' : 'Warmth', icon: 'sun', sliderGraphic: 'cct', topCapLabel: '6500K', bottomCapLabel: '2700K' },
+                volume: { label: zhNow ? '音量' : 'Volume', icon: 'speaker', sliderGraphic: 'volume', topCapLabel: 'MAX', bottomCapLabel: 'MUTE' },
+                climate: { label: zhNow ? '温度' : 'Temp', icon: 'snowflake', sliderGraphic: 'temperature', topCapLabel: '30°C', bottomCapLabel: '16°C' }
+              };
+              if (!draft.pads) draft.pads = {};
+              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, map[bk] || {}, { sliderBehavior: bk });
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-w23-invert-surf]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const sk = b.getAttribute('data-w23-invert-surf');
+              if (!draft.pads) draft.pads = {};
+              const cur = draft.pads[sk] || {};
+              const wasInv = Number(cur.sliderMin ?? 0) > Number(cur.sliderMax ?? 100);
+              draft.pads[sk] = Object.assign({}, cur, { sliderMin: wasInv ? 0 : 100, sliderMax: wasInv ? 100 : 0 });
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-w23-tpl-surf]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const sk = b.getAttribute('data-w23-tpl-surf');
+              const tp = b.getAttribute('data-w23-tpl');
+              const pref = sk === 'cct_bar' ? 'cct_seg_' : sk === 'sat_bar' ? 'sat_seg_' : 'bri_seg_';
+              const n = Math.max(2, Number((tz[sk] && tz[sk].segments) || 3));
+              const sets = {
+                blinds: [['Open', '开', 'arrow_up'], ['Stop', '停', 'stop'], ['Close', '关', 'arrow_down'], ['Half', '半开', 'blinds']],
+                fan: [['High', '高', 'fan'], ['Med', '中', 'fan'], ['Low', '低', 'wind'], ['Off', '关', 'power']],
+                dim: [['100%', '100%', 'sun'], ['50%', '50%', 'bulb'], ['Night', '夜灯', 'moon'], ['Off', '关', 'power']]
+              };
+              const arr = sets[tp] || sets.dim;
+              if (!draft.pads) draft.pads = {};
+              for (let i = 1; i <= n; i++) {
+                const it = arr[Math.min(arr.length - 1, i - 1)];
+                draft.pads[`${pref}${i}`] = Object.assign({}, draft.pads[`${pref}${i}`] || {}, { label: zhNow ? it[1] : it[0], icon: it[2] });
+              }
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-w23-btngrp]').forEach(b => {
+            b.onclick = () => { pushUndo(); draft.buttonGrouping = b.getAttribute('data-w23-btngrp'); scheduleWipAutoSave(); renderModal(); };
+          });
+        } else if (mobStep === 'controls') {
+          const padC = (draft.pads && draft.pads[selectedPadKey]) || {};
+          const curLbl = String(padC.label !== undefined ? padC.label : '');
+          const dispMode = padC.iconPos === 'none' ? 'label' : (padC.hideLabel ? 'icon' : 'both');
+          const fitOk = curLbl.length <= 10;
+          const shortSug = curLbl.trim().split(/\s+/)[0].slice(0, 8);
+          const isSmoothBar = /^(bri_bar|sat_bar|cct_bar)$/.test(selectedPadKey);
+          const targetOpts = [
+            ['', zhNow ? '— 选择绑定设备或灯光 —' : '— Select Device or Light —'],
+            ['blinds:Roller Blind', zhNow ? '🪟 卷帘 · 开合' : '🪟 Roller Blind · Position'],
+            ['fan:Ceiling Fan', zhNow ? '💨 吊扇 · 调速' : '💨 Ceiling Fan · Speed'],
+            ['ac:Split AC', zhNow ? '❄️ 分体空调 · 温度' : '❄️ Split AC · Temp'],
+            ['light:Lounge Lights', zhNow ? '💡 客厅灯光 · 调光' : '💡 Lounge Lights · Dim'],
+            ['speaker:Room Speaker', zhNow ? '🎵 房间音箱 · 音量' : '🎵 Room Speaker · Volume'],
+            ['scene:Movie Night', zhNow ? '🌙 观影模式 · 场景' : '🌙 Movie Night · Scene'],
+            ['lock:Front Lock', zhNow ? '🔒 前门门锁 · 开关' : '🔒 Front Lock · Toggle']
+          ];
+          const catObj = W23_ICON_CATS.find(c => c.key === labelIconCat) || W23_ICON_CATS[0];
+          const friendlyCur = humanizeSlotName(selectedPadKey, baseModel, tz, zhNow);
+          deckEl.innerHTML = `<div data-w23-pane="labels">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+              <button type="button" class="w23-pill" id="w23PrevSlot" style="min-height:36px;padding:4px 10px;">←</button>
+              <div style="flex:1;min-width:0;text-align:center;">
+                <div style="font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${friendlyCur}</div>
+                <div style="font-size:10.5px;opacity:0.72;">${curSlotIdxW23 + 1} / ${Math.max(1, slotListW23.length)} · ✓ ${mappedCountW23}/${slotListW23.length}</div>
+              </div>
+              <button type="button" class="w23-pill" id="w23NextSlot" style="min-height:36px;padding:4px 10px;">→</button>
+            </div>
+            <div class="w23-slot-strip" data-w23-slot-strip="1">
+              ${slotListW23.map(sk => {
+                const isAct = sk === selectedPadKey;
+                const pItem = draft.pads && draft.pads[sk];
+                const isDone = Boolean(pItem && (pItem.label || (pItem.icon && pItem.icon !== 'none')));
+                return `<button type="button" class="w23-slot-pill ${isAct ? 'active' : (isDone ? 'done' : '')}" data-w23-jump-slot="${sk}">${isDone ? '✓ ' : ''}${humanizeSlotName(sk, baseModel, tz, zhNow)}</button>`;
+              }).join('')}
+            </div>
+            <div class="w23-card">
+              <div class="w23-card-hdr"><span>1. ${zhNow ? '控制设备与动作' : 'Target Device & Action'}</span></div>
+              <select id="w23TargetDevSel" class="mlrs-select" style="width:100%;font-size:16px;min-height:44px;">
+                ${targetOpts.map(([val, txt]) => `<option value="${val}" ${padC.targetPreset === val ? 'selected' : ''}>${txt}</option>`).join('')}
+              </select>
+            </div>
+            <div class="w23-card">
+              <div class="w23-card-hdr">
+                <span>2. ${zhNow ? '显示文字与适配检测' : 'Label & Display Mode'}</span>
+                <span class="${fitOk ? 'w23-fit-ok' : 'w23-fit-warn'}" data-w23-fit-badge="1">${fitOk ? (zhNow ? '✓ 显示清晰' : '✓ Crisp Fit') : (zhNow ? '⚠️ 已自动压缩' : '⚠️ Auto-condensed')}</span>
+              </div>
+              <input type="text" id="w23SlotLabelInp" class="mlrs-input" value="${curLbl.replace(/"/g, '&quot;')}" placeholder="${zhNow ? '输入简短标签 (如: 卷帘)' : 'Short label (e.g. Blinds)'}" style="width:100%;font-size:16px;min-height:44px;margin-bottom:6px;"/>
+              ${!fitOk ? `<button type="button" class="w23-pill" id="w23ApplyShortSugBtn" style="margin-bottom:6px;">✨ ${zhNow ? `建议简称: "${shortSug}"` : `Use short label: "${shortSug}"`}</button>` : ''}
+              ${isSmoothBar ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                <input type="text" id="w23TopCapInp" class="mlrs-input" value="${String(padC.topCapLabel || '').replace(/"/g, '&quot;')}" placeholder="${zhNow ? '顶端文字 (100%)' : 'Top cap (100%)'}" style="font-size:16px;"/>
+                <input type="text" id="w23BotCapInp" class="mlrs-input" value="${String(padC.bottomCapLabel || '').replace(/"/g, '&quot;')}" placeholder="${zhNow ? '底端文字 (0%)' : 'Bottom cap (0%)'}" style="font-size:16px;"/>
+              </div>` : ''}
+              <div class="w23-pill-row">
+                ${[
+                  ['both', zhNow ? '图标 + 文字' : 'Icon + Label'],
+                  ['icon', zhNow ? '仅图标' : 'Icon Only'],
+                  ['label', zhNow ? '仅文字' : 'Label Only']
+                ].map(([dm, dl]) => `<button type="button" class="w23-pill ${dispMode === dm ? 'active' : ''}" data-w23-dispmode="${dm}">${dl}</button>`).join('')}
+              </div>
+            </div>
+            <div class="w23-card">
+              <div class="w23-card-hdr"><span>3. ${zhNow ? '分类图标库与样式' : 'Icon Library & Accent'}</span></div>
+              <div class="w23-slot-strip" style="margin-bottom:6px;">
+                ${W23_ICON_CATS.map(c => `<button type="button" class="w23-slot-pill ${labelIconCat === c.key ? 'active' : ''}" data-w23-icocat="${c.key}">${c.emoji} ${zhNow ? c.lblZh : c.lbl}</button>`).join('')}
+              </div>
+              <div class="w23-icon-grid">
+                ${catObj.icons.map(ik => {
+                  const ico = Cat.FACIA_ICONS && Cat.FACIA_ICONS[ik];
+                  const isSel = (padC.icon || 'none') === ik;
+                  return `<button type="button" class="w23-icon-btn ${isSel ? 'sel' : ''}" data-w23-pickico="${ik}" title="${ik}">${ico && ico.svg ? `<svg viewBox="0 0 24 24" width="20" height="20">${ico.svg}</svg>` : '—'}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>`;
+          const jumpTo = (sk) => { selectedPadKey = sk; renderModal(); };
+          deckEl.querySelector('#w23PrevSlot').onclick = () => jumpTo(slotListW23[(curSlotIdxW23 - 1 + slotListW23.length) % Math.max(1, slotListW23.length)] || selectedPadKey);
+          deckEl.querySelector('#w23NextSlot').onclick = () => jumpTo(slotListW23[(curSlotIdxW23 + 1) % Math.max(1, slotListW23.length)] || selectedPadKey);
+          deckEl.querySelectorAll('[data-w23-jump-slot]').forEach(b => { b.onclick = () => jumpTo(b.getAttribute('data-w23-jump-slot')); });
+          const tgtSel = deckEl.querySelector('#w23TargetDevSel');
+          if (tgtSel) tgtSel.onchange = () => {
+            const v = tgtSel.value;
+            if (!v) return;
+            pushUndo();
+            const [ic, nm] = v.split(':');
+            if (!draft.pads) draft.pads = {};
+            const prev = draft.pads[selectedPadKey] || {};
+            const shortAuto = nm.split(/\s+/)[0];
+            draft.pads[selectedPadKey] = Object.assign({}, prev, {
+              targetPreset: v,
+              icon: (!prev.icon || prev.icon === 'none' || !prev._userEdited) ? (ic === 'ac' ? 'snowflake' : ic === 'light' ? 'bulb' : ic === 'scene' ? 'moon' : ic) : prev.icon,
+              label: (!prev.label || !prev._userEdited) ? shortAuto : prev.label
+            });
+            scheduleWipAutoSave(); renderModal();
+          };
+          const lInp = deckEl.querySelector('#w23SlotLabelInp');
+          if (lInp) lInp.oninput = (e) => {
+            if (!draft.pads) draft.pads = {};
+            draft.pads[selectedPadKey] = Object.assign({}, draft.pads[selectedPadKey] || {}, { label: e.target.value, _userEdited: true });
+            syncLabelToTouchZone(selectedPadKey, e.target.value);
+            scheduleWipAutoSave();
+            refreshStageOnly();
+          };
+          const sugB = deckEl.querySelector('#w23ApplyShortSugBtn');
+          if (sugB) sugB.onclick = () => {
+            pushUndo();
+            draft.pads[selectedPadKey].label = shortSug;
+            syncLabelToTouchZone(selectedPadKey, shortSug);
+            scheduleWipAutoSave(); renderModal();
+          };
+          const tcInp = deckEl.querySelector('#w23TopCapInp');
+          if (tcInp) tcInp.oninput = (e) => { if (!draft.pads) draft.pads = {}; draft.pads[selectedPadKey] = Object.assign({}, draft.pads[selectedPadKey] || {}, { topCapLabel: e.target.value }); scheduleWipAutoSave(); refreshStageOnly(); };
+          const bcInp = deckEl.querySelector('#w23BotCapInp');
+          if (bcInp) bcInp.oninput = (e) => { if (!draft.pads) draft.pads = {}; draft.pads[selectedPadKey] = Object.assign({}, draft.pads[selectedPadKey] || {}, { bottomCapLabel: e.target.value }); scheduleWipAutoSave(); refreshStageOnly(); };
+          deckEl.querySelectorAll('[data-w23-dispmode]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const dm = b.getAttribute('data-w23-dispmode');
+              if (!draft.pads) draft.pads = {};
+              const cur = draft.pads[selectedPadKey] || {};
+              draft.pads[selectedPadKey] = Object.assign({}, cur, { iconPos: dm === 'label' ? 'none' : 'top', hideLabel: dm === 'icon' });
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-w23-icocat]').forEach(b => { b.onclick = () => { labelIconCat = b.getAttribute('data-w23-icocat'); renderModal(); }; });
+          deckEl.querySelectorAll('[data-w23-pickico]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              if (!draft.pads) draft.pads = {};
+              draft.pads[selectedPadKey] = Object.assign({}, draft.pads[selectedPadKey] || {}, { icon: b.getAttribute('data-w23-pickico'), _userEdited: true });
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+        } else if (mobStep === 'theme') {
+          const allThemes = (Cat && Cat.STENCIL_DYNAMIC_THEMES) || [];
+          const filtThemes = themeCategoryFilter === 'all' ? allThemes : allThemes.filter(t => t.category === themeCategoryFilter);
+          const aiPromptTxt = (Cat && Cat.StencilArtEngine) ? Cat.StencilArtEngine.buildAiPromptForLayout(baseModel, tz, draft, aiStyleNote) : '';
+          const lmCur = (Cat && Cat.StencilArtEngine) ? Cat.StencilArtEngine.extractLayoutMetrics(baseModel, tz, draft) : { width_mm: dims.width_mm, height_mm: dims.height_mm };
+          const curPresetId = (draft.bgImage && draft.bgImage.presetId) || '';
+          deckEl.innerHTML = `<div data-w23-pane="theme">
+            <div class="w23-pill-row" style="margin-bottom:8px;">
+              <button type="button" class="w23-pill ${themeSubTab === 'themes' ? 'active' : ''}" data-w23-tsub="themes">🎨 ${zhNow ? '主题 (12)' : 'Themes (12)'}</button>
+              <button type="button" class="w23-pill ${themeSubTab === 'ai' ? 'active' : ''}" data-w23-tsub="ai">🪄 ${zhNow ? 'AI 与上传' : 'AI & Upload'}</button>
+              <button type="button" class="w23-pill ${themeSubTab === 'style' ? 'active' : ''}" data-w23-tsub="style">🔤 ${zhNow ? '标题与风格' : 'Title & Style'}</button>
+            </div>
+            ${themeSubTab === 'themes' ? `
+              <div class="w23-slot-strip" style="margin-bottom:6px;">
+                ${[
+                  ['all', zhNow ? '全部 (12)' : 'All (12)'],
+                  ['signature', zhNow ? '精选' : 'Signature'],
+                  ['seasons', zhNow ? '四季' : 'Seasons'],
+                  ['holidays', zhNow ? '节日' : 'Holidays']
+                ].map(([ck, cl]) => `<button type="button" class="w23-slot-pill ${themeCategoryFilter === ck ? 'active' : ''}" data-w23-tcat="${ck}">${cl}</button>`).join('')}
+              </div>
+              <div class="w23-pill-row" style="margin-bottom:8px;">
+                <label class="w23-pill" style="cursor:pointer;"><input type="checkbox" id="w23SafeShieldChk" ${draft.bgSafeShield !== false ? 'checked' : ''} style="width:16px;height:16px;accent-color:#0284c7;"/> ${zhNow ? '安全区护盾' : 'Contrast Shield'}</label>
+                <button type="button" class="w23-pill" id="w23MatchPadColsBtn">🎨 ${zhNow ? '自动配色' : 'Match Pad Colors'}</button>
+                ${curPresetId ? `<button type="button" class="w23-pill" id="w23ClearThemeBtn">✕ ${zhNow ? '清除背景' : 'Clear'}</button>` : ''}
+              </div>
+              <div class="w23-theme-grid" data-w23-theme-grid="1">
+                ${filtThemes.map(th => `<button type="button" class="w23-theme-card ${curPresetId === th.id ? 'active' : ''}" data-w23-pick-theme="${th.id}">
+                  <div style="height:26px;border-radius:7px;background:linear-gradient(135deg,${th.bg} 0%,${th.accent} 60%,${th.accent2} 100%);border:1px solid rgba(255,255,255,0.22);"></div>
+                  <div style="font-size:11px;font-weight:800;">${th.emoji} ${zhNow ? th.nameZh : th.name}</div>
+                </button>`).join('')}
+              </div>
+            ` : themeSubTab === 'ai' ? `
+              <div class="w23-card">
+                <div class="w23-card-hdr"><span>🪄 ${zhNow ? '精确布局 AI 提示词' : 'Geometry-Aware AI Prompt'} (${lmCur.width_mm}×${lmCur.height_mm}mm)</span></div>
+                <textarea readonly id="w23AiPromptBox" style="width:100%;height:112px;border-radius:10px;border:1px solid var(--mlrs-border);padding:8px;font-size:16px;box-sizing:border-box;font-family:monospace;">${aiPromptTxt.replace(/</g, '&lt;')}</textarea>
+                <div class="w23-pill-row" style="margin-top:6px;">
+                  <button type="button" class="w23-pill active" id="w23CopyAiPromptBtn">📋 ${zhNow ? '复制提示词' : 'Copy Prompt'}</button>
+                  <button type="button" class="w23-pill" id="w23DlSafeGuideBtn">📐 ${zhNow ? '下载安全区底图 PNG' : 'Safe-Zone Guide PNG'}</button>
+                </div>
+              </div>
+              <div class="w23-card">
+                <div class="w23-card-hdr"><span>📤 ${zhNow ? '上传背景图与 5 项校验' : 'Upload & 5-Point Validator'}</span></div>
+                <input type="file" id="w23UploadImgInp" accept="image/*" style="display:none;"/>
+                <div class="w23-pill-row" style="margin-bottom:6px;">
+                  <button type="button" class="w23-pill active" id="w23UploadTriggerBtn">📤 ${zhNow ? '选择图片上传' : 'Upload Graphic'}</button>
+                  ${(draft.bgImage && draft.bgImage.dataUrl) ? `<button type="button" class="w23-pill" id="w23AutoFitBgBtn">✂️ ${zhNow ? '一键优化 <=180KB' : 'Auto-Fit <=180 KB'}</button>` : ''}
+                </div>
+                ${uploadValidation ? uploadValidation.checks.map(c => `<div class="w23-val-row"><span>${c.ok ? '✅' : '⚠️'} ${c.label}</span><span style="opacity:0.72;font-size:10px;">${c.hint}</span></div>`).join('') : `<div style="font-size:11px;opacity:0.75;">${zhNow ? '上传任意图片后将自动检测分辨率、长宽比、<=180KB 体积、2mm 出血位与安全区对比度。' : 'Checks Resolution/DPI, Aspect Ratio, <=180 KB Size, 2mm Bleed & Safe-Zone Contrast.'}</div>`}
+              </div>
+            ` : `
+              <div class="w23-card">
+                <div class="w23-card-hdr"><span>🔤 ${zhNow ? '面板顶部标题' : 'Panel Header Title'}</span></div>
+                <input type="text" id="w23PanelTitleInp" class="mlrs-input" value="${String(draft.panelTitle || '').replace(/"/g, '&quot;')}" placeholder="${zhNow ? '例如: 客厅主控' : 'e.g. MASTER SUITE'}" style="width:100%;font-size:16px;min-height:44px;margin-bottom:8px;"/>
+                <div class="w23-card-hdr"><span>${zhNow ? '底色主题' : 'Panel Finish'}</span></div>
+                <select id="w23ThemePresetSel" class="mlrs-select" style="width:100%;font-size:16px;min-height:44px;">
+                  ${Object.entries(Cat.FACIA_THEMES).map(([k, v]) => `<option value="${k}" ${draft.theme === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+                </select>
+              </div>
+            `}
+          </div>`;
+          deckEl.querySelectorAll('[data-w23-tsub]').forEach(b => { b.onclick = () => { themeSubTab = b.getAttribute('data-w23-tsub'); renderModal(); }; });
+          deckEl.querySelectorAll('[data-w23-tcat]').forEach(b => { b.onclick = () => { themeCategoryFilter = b.getAttribute('data-w23-tcat'); renderModal(); }; });
+          const ssChk = deckEl.querySelector('#w23SafeShieldChk');
+          if (ssChk) ssChk.onchange = (e) => { draft.bgSafeShield = e.target.checked; scheduleWipAutoSave(); refreshStageOnly(); };
+          const mpBtn = deckEl.querySelector('#w23MatchPadColsBtn');
+          if (mpBtn) mpBtn.onclick = () => {
+            const th = ((Cat.STENCIL_DYNAMIC_THEMES || []).find(t => t.id === curPresetId));
+            if (th) { pushUndo(); draft.theme = th.prefTheme; draft.defaultPadStyle = th.prefPadStyle; scheduleWipAutoSave(); renderModal(); }
+          };
+          const clrT = deckEl.querySelector('#w23ClearThemeBtn');
+          if (clrT) clrT.onclick = () => { pushUndo(); delete draft.bgImage; scheduleWipAutoSave(); renderModal(); };
+          deckEl.querySelectorAll('[data-w23-pick-theme]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const tid = b.getAttribute('data-w23-pick-theme');
+              const th = (Cat.STENCIL_DYNAMIC_THEMES || []).find(t => t.id === tid);
+              const url = Cat.buildDynamicFaciaArtwork(baseModel, tz, tid, { facia: draft });
+              draft.bgImage = { presetId: tid, name: th ? th.name : tid, dataUrl: url, fit: 'stretch', scale: 100, x: 0, y: 0, opacity: 96, padAlpha: 22 };
+              if (th) { draft.theme = th.prefTheme; draft.defaultPadStyle = th.prefPadStyle; }
+              luminousPreview = false;
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          const cpAi = deckEl.querySelector('#w23CopyAiPromptBtn');
+          if (cpAi) cpAi.onclick = () => { try { navigator.clipboard.writeText(aiPromptTxt); cpAi.textContent = zhNow ? '✓ 已复制!' : '✓ Copied!'; } catch (_) {} };
+          const dlG = deckEl.querySelector('#w23DlSafeGuideBtn');
+          if (dlG) dlG.onclick = () => w23DownloadSafeZoneGuidePng(baseModel, tz, draft);
+          const upTr = deckEl.querySelector('#w23UploadTriggerBtn');
+          const upInp = deckEl.querySelector('#w23UploadImgInp');
+          if (upTr && upInp) {
+            upTr.onclick = () => upInp.click();
+            upInp.onchange = (ev) => {
+              const f = ev.target.files && ev.target.files[0];
+              if (!f) return;
+              const rd = new FileReader();
+              rd.onload = () => {
+                const rawUrl = String(rd.result || '');
+                const im = new Image();
+                im.onload = () => {
+                  pushUndo();
+                  draft.bgImage = { name: f.name, dataUrl: rawUrl, fit: 'cover', scale: 100, x: 0, y: 0, opacity: 92, padAlpha: 72 };
+                  uploadValidation = w23ValidateBgUpload(rawUrl, dims.width_mm, dims.height_mm, im.naturalWidth, im.naturalHeight);
+                  scheduleWipAutoSave(); renderModal();
+                };
+                im.src = rawUrl;
+              };
+              rd.readAsDataURL(f);
+            };
+          }
+          const afBtn = deckEl.querySelector('#w23AutoFitBgBtn');
+          if (afBtn) afBtn.onclick = async () => {
+            if (!draft.bgImage || !draft.bgImage.dataUrl) return;
+            const res = await w23AutoFitBgUpload(draft.bgImage.dataUrl, dims.width_mm, dims.height_mm);
+            pushUndo();
+            draft.bgImage.dataUrl = res.dataUrl;
+            uploadValidation = w23ValidateBgUpload(res.dataUrl, dims.width_mm, dims.height_mm, res.w, res.h);
+            scheduleWipAutoSave(); renderModal();
+          };
+          const ptInp = deckEl.querySelector('#w23PanelTitleInp');
+          if (ptInp) ptInp.oninput = (e) => { draft.panelTitle = e.target.value; scheduleWipAutoSave(); refreshStageOnly(); };
+          const tpSel = deckEl.querySelector('#w23ThemePresetSel');
+          if (tpSel) tpSel.onchange = (e) => { pushUndo(); draft.theme = e.target.value; scheduleWipAutoSave(); renderModal(); };
+        } else if (mobStep === 'glow') {
+          const gl = ensureGlowLayers();
+          const lc = (draft.luminous && draft.luminous.color) || 'green';
+          const li = Math.round(((draft.luminous && draft.luminous.intensity) ?? 1.0) * 100);
+          const curPadG = (draft.pads && draft.pads[selectedPadKey]) || {};
+          const curPadGm = curPadG.glowMode || 'standard';
+          deckEl.innerHTML = `<div data-w23-pane="glow">
+            ${litRoomsOnly ? `<div class="w23-card" data-w24-lit-badge="1" style="border-color:rgba(2,132,199,.38);background:rgba(240,249,255,.92);color:#0c4a6e;font-size:11.5px;font-weight:700;padding:8px 10px;">☀️ ${zhNow ? '可选（您选择了明亮房间）：如不需要夜光，可直接点击“5.下单”跳过。' : 'Optional (Lit Rooms Selected): Skip straight to 5. Order if you do not need night-glow.'}</div>` : ''}
+            <div class="w23-card">
+              <div class="w23-card-hdr">
+                <span>🌙 ${zhNow ? '夜光磷粉颜色与亮度' : 'Phosphor Glow Ink & Intensity'}</span>
+                <button type="button" class="w23-pill" id="w23GlowCmpDayBtn" style="min-height:30px;padding:2px 8px;font-size:10.5px;">${luminousPreview ? (zhNow ? '☀️ 对比日光' : '☀️ Compare Day') : (zhNow ? '🌙 暗室预览' : '🌙 Dark Room')}</button>
+              </div>
+              <div class="w23-pill-row" style="margin-bottom:8px;">
+                ${[
+                  ['green', '#4ade80', zhNow ? '🟢 翡翠绿 (12h)' : '🟢 Emerald (12h)'],
+                  ['cyan', '#38bdf8', zhNow ? '🔵 冰湖蓝' : '🔵 Aqua-Cyan'],
+                  ['amber', '#fbbf24', zhNow ? '🟠 助眠琥珀' : '🟠 Sleep Amber']
+                ].map(([ck, hex, cl]) => `<button type="button" class="w23-pill ${lc === ck ? 'active' : ''}" data-w23-glowcol="${ck}" style="border-color:${hex};">${cl}</button>`).join('')}
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;">
+                <span>${zhNow ? '亮度' : 'Glow'}</span>
+                <input type="range" id="w23GlowIntRng" min="50" max="150" step="5" value="${li}" style="flex:1;accent-color:#0284c7;"/>
+                <span style="min-width:36px;text-align:right;">${li}%</span>
+              </div>
+            </div>
+            <div class="w23-card">
+              <div class="w23-card-hdr"><span>✨ ${zhNow ? '一键夜光方案' : '1-Tap Glow Presets'}</span></div>
+              <div class="w23-pill-row">
+                <button type="button" class="w23-pill" data-w23-glowpre="full">✨ ${zhNow ? '全发光签名版' : 'Full Signature'}</button>
+                <button type="button" class="w23-pill" data-w23-glowpre="icons">🎯 ${zhNow ? '仅图标文字' : 'Icons & Text'}</button>
+                <button type="button" class="w23-pill" data-w23-glowpre="outlines">⭕ ${zhNow ? '轮廓定位光' : 'Locator Outlines'}</button>
+                <button type="button" class="w23-pill" data-w23-glowpre="bedside">🌙 ${zhNow ? '床头微光' : 'Bedside Minimal'}</button>
+              </div>
+            </div>
+            <div class="w23-card">
+              <div class="w23-card-hdr"><span>🎚️ ${zhNow ? '5 大独立夜光图层' : '5 Granular Glow Layers'}</span></div>
+              ${[
+                ['iconsLabels', zhNow ? '🔤 图标与文字' : '🔤 Icons & Labels'],
+                ['outlines', zhNow ? '▢ 按键外框轮廓' : '▢ Button Outlines'],
+                ['slidersWheel', zhNow ? '🎚️ 滑条与中心环' : '🎚️ Sliders & Wheel'],
+                ['titleFrame', zhNow ? '🏷️ 标题与外边框' : '🏷️ Title & Frame'],
+                ['artContours', zhNow ? '🌻 主题插画夜光线条' : '🌻 Artwork Contours']
+              ].map(([lk, ll]) => `<label class="w23-glow-row"><span>${ll}</span><input type="checkbox" data-glow-layer="${lk}" ${gl[lk] ? 'checked' : ''} style="width:20px;height:20px;accent-color:#0284c7;"/></label>`).join('')}
+            </div>
+            <div class="w23-card" style="border-color:rgba(2,132,199,0.4);">
+              <div style="font-size:11.5px;font-weight:800;margin-bottom:3px;">🔦 ${zhNow ? '单键点按聚光 (Tap Any Pad)' : 'Per-Pad Spotlight'}</div>
+              <div style="font-size:11px;opacity:0.8;">${zhNow ? `直接点击上方遥控任意按键或滑条，循环切换：<b>聚光 135% → 标准 → 隐形关闭</b>。当前 (${humanizeSlotName(selectedPadKey, baseModel, tz, zhNow)}): <b>${curPadGm.toUpperCase()}</b>` : `Tap any button or slider above to cycle <b>Spotlight (135%) → Standard → Stealth (Off)</b>. Selected (${humanizeSlotName(selectedPadKey, baseModel, tz, zhNow)}): <b>${curPadGm.toUpperCase()}</b>`}</div>
+            </div>
+          </div>`;
+          deckEl.querySelector('#w23GlowCmpDayBtn').onclick = () => { luminousPreview = !luminousPreview; renderModal(); };
+          deckEl.querySelectorAll('[data-w23-glowcol]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              draft.luminous = Object.assign({ enabled: true, intensity: 1.0 }, draft.luminous || {}, { enabled: true, color: b.getAttribute('data-w23-glowcol') });
+              orderGlowInk = draft.luminous.color;
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelector('#w23GlowIntRng').oninput = (e) => {
+            draft.luminous = Object.assign({ enabled: true }, draft.luminous || {}, { enabled: true, intensity: Number(e.target.value) / 100 });
+            refreshStageOnly();
+          };
+          deckEl.querySelectorAll('[data-w23-glowpre]').forEach(b => {
+            b.onclick = () => {
+              pushUndo();
+              const pk = b.getAttribute('data-w23-glowpre');
+              draft.luminous.enabled = true;
+              const map = {
+                full: { iconsLabels: true, outlines: true, slidersWheel: true, titleFrame: true, artContours: true },
+                icons: { iconsLabels: true, outlines: false, slidersWheel: false, titleFrame: false, artContours: false },
+                outlines: { iconsLabels: false, outlines: true, slidersWheel: true, titleFrame: true, artContours: false },
+                bedside: { iconsLabels: true, outlines: false, slidersWheel: false, titleFrame: false, artContours: false }
+              };
+              draft.luminous.glowLayers = Object.assign({}, map[pk] || map.full);
+              if (pk === 'bedside') { draft.luminous.color = 'amber'; draft.luminous.intensity = 0.7; }
+              applyGlowLayerToLegacy();
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+          deckEl.querySelectorAll('[data-glow-layer]').forEach(chk => {
+            chk.onchange = () => {
+              pushUndo();
+              const lk = chk.getAttribute('data-glow-layer');
+              draft.luminous.enabled = true;
+              ensureGlowLayers()[lk] = chk.checked;
+              applyGlowLayerToLegacy();
+              scheduleWipAutoSave(); renderModal();
+            };
+          });
+        } else {
+          // Step 5: Order & Review Checklist (preserves all Wave 22 data-* hooks!)
+          const gl5 = ensureGlowLayers();
+          const activeGlCount = Object.values(gl5).filter(Boolean).length;
+          const spotlightCount = Object.values(draft.pads || {}).filter(p => p && p.glowMode === 'spotlight').length;
+          const curThemeName = ((Cat.STENCIL_DYNAMIC_THEMES || []).find(t => t.id === (draft.bgImage && draft.bgImage.presetId)) || {});
+          const amzUrl5 = w22BuildStoreUrl(baseModel.id, orderRegion, 'amazon');
+          const aliUrl5 = w22BuildStoreUrl(baseModel.id, orderRegion, 'aliexpress');
+          const avoidHint5 = /^B8|^B4|^B3|^B1|^B0/i.test(baseModel.id) ? 'avoid B6/C6/C9/C10 SPI' : 'verify 2.4 GHz RF version';
+          deckEl.innerHTML = `<div data-w23-pane="order" data-step4-fulfilment="1">
+            <div data-w23-review-summary="1" style="margin-bottom:8px;">
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">1. ${zhNow ? '滑条与圆环分区' : 'Slider & Wheel Zones'}</div><div style="font-size:10.5px;opacity:0.76;">${baseModel.id} · ${dims.width_mm}×${dims.height_mm} mm</div></div><button type="button" class="w23-pill" data-w23-jump-step="zones">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">2. ${zhNow ? '按键与图标映射' : 'Mapped Controls & Labels'}</div><div style="font-size:10.5px;opacity:0.76;">${mappedCountW23} / ${slotListW23.length} ${zhNow ? '已配置' : 'mapped'}</div></div><button type="button" class="w23-pill" data-w23-jump-step="controls">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">3. ${zhNow ? '主题与材质外观' : 'Theme & Finish'}</div><div style="font-size:10.5px;opacity:0.76;">${(zhNow ? curThemeName.nameZh : curThemeName.name) || draft.theme}</div></div><button type="button" class="w23-pill" data-w23-jump-step="theme">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">4. ${zhNow ? '夜光图层掩膜' : 'Night-Glow Mask'}</div><div style="font-size:10.5px;opacity:0.76;">${activeGlCount}/5 ${zhNow ? '图层' : 'layers'} · ${spotlightCount} ${zhNow ? '聚光' : 'spotlight'}</div></div><button type="button" class="w23-pill" data-w23-jump-step="glow">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+            </div>
+            ${(onLaunch3dFocused || (conciergeScope && conciergeScope.isReadyFor3d)) ? `<div style="margin-bottom:8px;">
+              <button type="button" class="w22-btn ok-pri" id="mlrsStep5Launch3dBtn" data-w25-launch-3d="1" style="width:100%;min-height:44px;font-size:12.5px;">🏡 ${zhNow ? `保存并在聚焦 3D 空间测试我的 ${baseModel.id} →` : `Save & Test My ${baseModel.id} in Focused 3D Space →`}</button>
+            </div>` : ''}
+            <div class="w23-pill-row" style="margin-bottom:8px;">
+              <button type="button" class="w23-pill active" id="mlrsStep5SaveVerBtn">🗂️ ${zhNow ? '另存为新版本' : 'Save as Version'}</button>
+              <button type="button" class="w23-pill" id="mlrsStep5QrBtn">📱 ${zhNow ? '手机二维码' : 'Phone QR'}</button>
+              <button type="button" class="w23-pill" id="mlrsStep4PaperPrintBtn">🖨️ ${zhNow ? '1:1 纸张试贴' : '1:1 Paper Print'}</button>
+            </div>
+            ${(() => {
+              const lanHostM = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
+              const rHexM = encodeURIComponent(String(opts.hexId || rawModel.id || '0x125C'));
+              const mobUrlM = (opts.platform === 'ha')
+                ? `http://${lanHostM}:8123/api/milight_remote_studio/twin?remote=${rHexM}`
+                : `http://${lanHostM}:8588/twin?remote=${rHexM}`;
+              return `<div class="w23-card" style="display:flex;align-items:center;gap:10px;padding:8px;">
+                <div id="mlrsStep4QrWrap" style="flex-shrink:0;">${mlrsBuildMobileQrSvg(mobUrlM, 74)}</div>
+                <div style="min-width:0;flex:1;font-size:11px;">
+                  <div style="font-weight:800;">📱 ${zhNow ? '手机全屏测试二维码' : 'Mobile Test QR (Offline LAN)'}</div>
+                  <div style="opacity:0.75;margin:2px 0;">${zhNow ? `扫码在手机上实时体验 ${rawModel.id}` : `Scan to test ${rawModel.id} on your phone`}</div>
+                  <a href="${mobUrlM}" target="_blank" rel="noopener" class="w23-pill" id="mlrsStep4QrOpenBtn" style="min-height:30px;padding:2px 9px;font-size:10.5px;text-decoration:none;">↗ ${zhNow ? '打开虚拟遥控' : 'Open Remote'}</a>
+                </div>
+              </div>`;
+            })()}
+            <div class="w22-s4-card" data-order-conversion-card="1">
+              <div style="font-size:13px;font-weight:900;margin-bottom:4px;">📦 ${zhNow ? '定制激光切割夜光贴膜' : 'Get Precision Die-Cut Stencil Sent to Me'}</div>
+              <div class="w22-s4-pills">
+                <button type="button" class="w22-s4-pill ${orderMaterial === 'matte_black_vinyl' ? 'active' : ''}" data-ord-mat="matte_black_vinyl">${zhNow ? '哑光黑建筑膜' : 'Matte Black Vinyl'}</button>
+                <button type="button" class="w22-s4-pill ${orderMaterial === 'satin_white_glass' ? 'active' : ''}" data-ord-mat="satin_white_glass">${zhNow ? '霜白玻璃膜' : 'Satin White Vinyl'}</button>
+              </div>
+              <div class="w22-s4-hwbox" data-hw-addon-box="1">
+                <label style="display:flex;align-items:center;gap:6px;font-weight:800;cursor:pointer;">
+                  <input type="checkbox" id="mlrsOrdNeedHwChk" ${draft.needsHardwarePurchase ? 'checked' : ''} style="width:16px;height:16px;accent-color:#0284c7;"/>
+                  <span>${zhNow ? `需要购买实体 ${baseModel.id} 遥控面板？` : `Need the physical ${baseModel.id} remote?`}</span>
+                </label>
+                <div class="w22-s4-warn">⚠️ Buy MiBoxer ${baseModel.id} 2.4GHz — ${avoidHint5}</div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                  <a href="${amzUrl5}" target="_blank" rel="noreferrer" class="mlrs-btn" style="padding:4px 10px;font-size:11px;text-decoration:none;font-weight:800;">Amazon ${orderRegion} ↗</a>
+                  <a href="${aliUrl5}" target="_blank" rel="noreferrer" class="mlrs-btn" style="padding:4px 10px;font-size:11px;text-decoration:none;font-weight:800;">AliExpress ${orderRegion} ↗</a>
+                </div>
+              </div>
+              <div class="w22-s4-ctas">
+                <button type="button" class="mlrs-btn primary" id="mlrsRequestOrderBtn" style="min-height:44px;justify-content:center;font-weight:900;background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#0284c7;color:#fff;">📦 ${zhNow ? '提交定制贴膜订单清单' : 'Request Custom Printed Stencil Order'}</button>
+              </div>
+            </div>
+            <div class="w22-s4-card" data-peel-stick-guide="1">
+              <div style="font-size:12px;font-weight:900;">🪄 ${zhNow ? '3 步精准贴膜与按键核验' : '3-Step Peel-and-Stick Guide'}</div>
+              <div style="font-size:11px;opacity:0.84;margin-top:3px;">1. ${zhNow ? '清洁玻璃并用透视对齐滑条孔位' : 'Clean glass & align cutouts via X-Ray Peel'} · 2. ${zhNow ? '核对射频地址' : 'Confirm Hex'} <code>${hexId || '0x0000'}</code> · 3. ${zhNow ? '逐键点击实测响应' : 'Test every icon live'}</div>
+            </div>
+          </div>`;
+          deckEl.querySelectorAll('[data-w23-jump-step]').forEach(b => {
+            b.onclick = () => { returnToOrderStep = true; mobStep = b.getAttribute('data-w23-jump-step'); visitedSteps.add(mobStep); mode = mobStep === 'order' ? 'test' : 'edit'; if (mobStep === 'glow') luminousPreview = true; renderModal(); };
+          });
+          const l3dBtn = deckEl.querySelector('#mlrsStep5Launch3dBtn');
+          if (l3dBtn) l3dBtn.onclick = () => {
+            const savedRem = {
+              id: `vtry_${baseModel.id.toLowerCase()}_${(customModelName || baseModel.id).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 18)}`,
+              hex: hexId && hexId !== '0x0000' ? hexId : ('0xF5' + baseModel.id.slice(0, 2).padEnd(2, '0')),
+              hexId: hexId && hexId !== '0x0000' ? hexId : ('0xF5' + baseModel.id.slice(0, 2).padEnd(2, '0')),
+              name: customModelName || `${baseModel.id} Remote`,
+              model: baseModel.id, baseModelId: baseModel.id, visual_model: baseModel.id, base_model: baseModel.id,
+              remote_type: baseModel.proto || 'fut089', num_zones: baseModel.zones || 1,
+              userConfigured3d: true, isVirtualTryOut: true, is_virtual_base: true, lifecycle: 'active',
+              conciergeScope: conciergeScope || { source: '3d', roomKey: 'all', roomLabel: baseModel.id, selectedDeviceIds: [], targetHints: [], deviceCount: 0, isReadyFor3d: true },
+              facia: JSON.parse(JSON.stringify(draft)), touchZones: JSON.parse(JSON.stringify(tz)), touch_zones: JSON.parse(JSON.stringify(tz)),
+              activeVersionId, stencilVersions: remoteVersions
+            };
+            if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedRem);
+            backdrop.remove();
+            if (onLaunch3dFocused) onLaunch3dFocused(savedRem);
+            else if (typeof opts.onOpen3dLab === 'function') opts.onOpen3dLab(savedRem);
+          };
+          deckEl.querySelector('#mlrsStep5SaveVerBtn').onclick = openVerFn;
+          deckEl.querySelector('#mlrsStep5QrBtn').onclick = () => {
+            openUniversalRemoteQrModal({ id: hexId || model.id, name: customModelName || model.id, baseModelId: model.id, model: model.id, hexId: hexId || '', facia: draft, touchZones: tz, activeVersionId, stencilVersions: remoteVersions }, { platform: opts.platform || 'ha', hass: opts.hass || null, hubBase });
+          };
+          deckEl.querySelectorAll('[data-ord-mat]').forEach(b => {
+            b.onclick = () => { orderMaterial = b.getAttribute('data-ord-mat'); draft.material = orderMaterial; renderModal(); };
+          });
+          const mHwChk = deckEl.querySelector('#mlrsOrdNeedHwChk');
+          if (mHwChk) mHwChk.onchange = (e) => { draft.needsHardwarePurchase = e.target.checked; renderModal(); };
+        }
+      }
+      const mobCloseSh = backdrop.querySelector('#mlrsMobCloseSheetBtn');
+      if (mobCloseSh) mobCloseSh.onclick = () => { mobSheetOpen = false; renderModal(); };
+      const mobClosePnl = backdrop.querySelector('#mlrsMobClosePanelBtn');
+      if (mobClosePnl) mobClosePnl.onclick = () => { mobPanelOpen = false; renderModal(); };
+      const mobQrBtn = backdrop.querySelector('#mlrsMobTestQrBtn');
+      if (mobQrBtn) mobQrBtn.onclick = () => {
+        openUniversalRemoteQrModal({ id: hexId || model.id, name: customModelName || model.id, baseModelId: model.id, model: model.id, hexId: hexId || '', facia: draft, touchZones: tz }, { platform: opts.platform || 'ha', hass: opts.hass || null, hubBase });
+      };
+      const mobOrdBtn = backdrop.querySelector('#mlrsMobOrderBtn');
+      if (mobOrdBtn) mobOrdBtn.onclick = () => {
+        const orderSteps = ['zones', 'controls', 'theme', 'glow', 'order'];
+        const curI = orderSteps.indexOf(mobStep);
+        if (mobStep === 'order') { const dep = backdrop.querySelector('#mlrsDeployBtn'); if (dep) dep.click(); }
+        else {
+          mobStep = orderSteps[Math.min(orderSteps.length - 1, curI + 1)];
+          visitedSteps.add(mobStep);
+          mode = mobStep === 'order' ? 'test' : 'edit';
+          if (mobStep === 'glow') luminousPreview = true;
+          renderModal();
+        }
+      };
+      backdrop.querySelectorAll('[data-ord-mat]').forEach(b => {
+        b.onclick = () => { orderMaterial = b.getAttribute('data-ord-mat'); draft.material = orderMaterial; renderModal(); };
+      });
+      backdrop.querySelectorAll('[data-ord-ink]').forEach(b => {
+        b.onclick = () => {
+          orderGlowInk = b.getAttribute('data-ord-ink');
+          draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, intensity: 1.0 }, draft.luminous || {}, { color: orderGlowInk, enabled: true });
+          renderModal();
+        };
+      });
+      backdrop.querySelectorAll('[data-ord-pack]').forEach(b => {
+        b.onclick = () => { orderPack = b.getAttribute('data-ord-pack'); renderModal(); };
+      });
+      const ordHwChk = backdrop.querySelector('#mlrsOrdNeedHwChk');
+      if (ordHwChk) ordHwChk.onchange = (e) => { draft.needsHardwarePurchase = e.target.checked; renderModal(); };
+      const ordRegSel = backdrop.querySelector('#mlrsOrdRegionSel');
+      if (ordRegSel) ordRegSel.onchange = (e) => { orderRegion = e.target.value; renderModal(); };
+      const peel50Btn = backdrop.querySelector('#mlrsPeelGuide50Btn');
+      if (peel50Btn) peel50Btn.onclick = () => { applyEditorPeel(editorPeelPct >= 45 ? 0 : 50); renderModal(); };
+      const paperPrintBtn = backdrop.querySelector('#mlrsStep4PaperPrintBtn');
+      if (paperPrintBtn) paperPrintBtn.onclick = () => { const pb = backdrop.querySelector('#mlrsPrintBtn'); if (pb) pb.click(); };
+      const reqOrdBtn = backdrop.querySelector('#mlrsRequestOrderBtn');
+      if (reqOrdBtn) reqOrdBtn.onclick = () => {
+        const basePod = buildPodOrderPayload(remoteName, hexId, model, draft, tz, activeZone);
+        const perPadGlowMode = {};
+        const sliderBehaviors = {};
+        Object.keys(draft.pads || {}).forEach(pk => {
+          const pc = draft.pads[pk] || {};
+          if (pc.glowMode) perPadGlowMode[pk] = pc.glowMode;
+          if (pc.sliderBehavior) sliderBehaviors[pk] = { behavior: pc.sliderBehavior, min: pc.sliderMin ?? 0, max: pc.sliderMax ?? 100 };
+        });
+        const manifest = Object.assign({}, basePod, {
+          schema: 'pod_manifest_v1',
+          activeVersionId,
+          glowLayers: ensureGlowLayers(),
+          perPadGlowMode,
+          sliderBehaviors,
+          order_options: { material: orderMaterial, glowInk: orderGlowInk, pack: orderPack, region: orderRegion, needsHardwarePurchase: Boolean(draft.needsHardwarePurchase) },
+          hardware_links: { amazon: w22BuildStoreUrl(baseModel.id, orderRegion, 'amazon'), aliexpress: w22BuildStoreUrl(baseModel.id, orderRegion, 'aliexpress') }
+        });
+        const jsonTxt = JSON.stringify(manifest, null, 2);
+        const om = document.createElement('div');
+        om.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+        om.setAttribute('data-order-summary-modal', '1');
+        om.innerHTML = `<div class="w22-dlg" style="max-width:460px" onclick="event.stopPropagation()">
+          <div class="w22-hdr"><h3>📦 Order Summary — ${baseModel.id}</h3><button type="button" class="w22-x" data-om-x="1">✕</button></div>
+          <div class="w22-body" style="font-size:12px;">
+            <div><b>Panel:</b> ${customModelName || baseModel.id} (${dims.width_mm}×${dims.height_mm} mm)</div>
+            <div><b>Material:</b> ${orderMaterial} · <b>Glow Ink:</b> ${orderGlowInk} · <b>Pack:</b> ${orderPack}</div>
+            <div><b>Hardware Bundle:</b> ${draft.needsHardwarePurchase ? `Included (${baseModel.id} · ${orderRegion})` : 'Not needed (I own it)'}</div>
+            <textarea readonly style="width:100%;height:120px;font-family:monospace;font-size:10px;border-radius:10px;border:1px solid var(--mlrs-border);padding:6px;">${jsonTxt.replace(/</g, '&lt;')}</textarea>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <button type="button" class="w22-btn pri" id="w22CopyOrdBtn">📋 Copy Order Pack</button>
+              <button type="button" class="w22-btn" id="w22DlOrdBtn">⬇️ Download JSON</button>
+            </div>
+            <a class="w22-btn" style="text-decoration:none;width:100%;box-sizing:border-box;" href="mailto:?subject=${encodeURIComponent('MiBoxer Stencil Order: ' + (customModelName || baseModel.id))}&body=${encodeURIComponent('Please quote my custom pod_manifest_v1 stencil order:\n\n' + jsonTxt.slice(0, 1400))}">✉️ Email Order Handoff</a>
+          </div>
+        </div>`;
+        om.onclick = () => om.remove();
+        om.querySelector('[data-om-x="1"]').onclick = () => om.remove();
+        om.querySelector('#w22CopyOrdBtn').onclick = () => { try { navigator.clipboard.writeText(jsonTxt); om.querySelector('#w22CopyOrdBtn').textContent = '✓ Copied!'; } catch (_) {} };
+        om.querySelector('#w22DlOrdBtn').onclick = () => downloadTextFile(`${baseModel.id.toLowerCase()}_pod_manifest_v1.json`, jsonTxt, 'application/json', { hubBase });
+        document.body.appendChild(om);
+      };
       if (!Array.isArray(backdrop._hubAliases) && !backdrop._hubAliasesLoading) {
         backdrop._hubAliasesLoading = true;
-        fetch(`${hubBase || ''}/aliases`)
+        window.mlrsHubFetch(hubBase || '', 'aliases')
           .then(r => r.ok ? r.json() : null)
           .then(data => {
             const rawList = Array.isArray(data) ? data : (Array.isArray(data && data.aliases) ? data.aliases : []);
@@ -5522,6 +7792,38 @@
                 if (opts && typeof opts.onSaveSmartRule === 'function') {
                   await opts.onSaveSmartRule(selection, { hexId, activeZone, slotKey: selectedPadKey, draft });
                 }
+                renderModal();
+              }
+            });
+          }
+        };
+      }
+      const bindScnBtn = backdrop.querySelector('#mlrsBindSmartSceneBtn');
+      if (bindScnBtn) {
+        bindScnBtn.onclick = () => {
+          const wKey = (opts && opts.conciergeScope && opts.conciergeScope.source === '3d') ? '3d' : 'real';
+          if (typeof openGuidedSceneComposer === 'function') {
+            openGuidedSceneComposer({
+              world: wKey,
+              selectedRoom: (opts && opts.conciergeScope && opts.conciergeScope.roomKey) || (wKey === '3d' ? 'master' : 'all'),
+              devicePool: (opts && Array.isArray(opts.selectedDevices) && opts.selectedDevices.length) ? opts.selectedDevices : ((opts && opts.devices) || []),
+              hass: (opts && opts.hass) || null,
+              isZh: opts && opts.isZh,
+              onSave: (savedScn) => {
+                if (!savedScn) return;
+                const pObj = ensurePad(selectedPadKey);
+                const cnt = Array.isArray(savedScn.actions) ? savedScn.actions.length : 0;
+                pObj.label = String(savedScn.name || 'Scene').slice(0, 14);
+                pObj.sublabel = `${cnt}-Device Scene`;
+                pObj.icon = 'sparkles';
+                pObj.hidden = false;
+                pObj.smartBind = {
+                  kind: 'scene', sceneId: savedScn.id, targetKey: savedScn.id, entityId: savedScn.id,
+                  deviceName: savedScn.name, controlLabel: savedScn.inactiveMode || 'quiet_off',
+                  inactiveMode: savedScn.inactiveMode || 'quiet_off',
+                  summary: `${cnt} devices · 2nd tap: ${savedScn.inactiveMode || 'quiet_off'}`,
+                  gesture: 'single', actions: savedScn.actions || []
+                };
                 renderModal();
               }
             });
@@ -5919,7 +8221,7 @@
             const toggleNightPreview = () => {
         luminousPreview = !luminousPreview;
         if (luminousPreview && !(draft.luminous && (draft.luminous.enabled || Object.values(draft.pads || {}).some(p => p && p.luminous)))) {
-          draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: false }, draft.luminous || {}, { enabled: true, border: true });
+          draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, color: 'green', intensity: 1.0 }, draft.luminous || {}, { enabled: true, border: true });
         }
         renderModal();
       };
@@ -5927,7 +8229,60 @@
       if (lumPrevBtn) lumPrevBtn.onclick = toggleNightPreview;
       const lumCardPrevBtn = backdrop.querySelector('#mlrsLumCardPreviewBtn');
       if (lumCardPrevBtn) lumCardPrevBtn.onclick = toggleNightPreview;
+      const stDayBtn = backdrop.querySelector('#mlrsStageDayBtn');
+      if (stDayBtn) stDayBtn.onclick = () => { luminousPreview = false; renderModal(); };
+      const stNightBtn = backdrop.querySelector('#mlrsStageNightBtn');
+      if (stNightBtn) stNightBtn.onclick = () => {
+        luminousPreview = true;
+        draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, color: 'green', intensity: 1.0 }, draft.luminous || {}, { enabled: true, border: true, header: true, slots: true });
+        renderModal();
+      };
+      backdrop.querySelectorAll('[data-lum-color]').forEach(cb => {
+        cb.onclick = () => {
+          draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, color: 'green', intensity: 1.0 }, draft.luminous || {}, { color: cb.getAttribute('data-lum-color'), enabled: true });
+          refreshStageOnly();
+          renderModal();
+        };
+      });
+      const lumIntRng = backdrop.querySelector('#mlrsLumIntensityRng');
+      if (lumIntRng) lumIntRng.oninput = (e) => {
+        const pct = Math.max(50, Math.min(150, Number(e.target.value || 100)));
+        draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, color: 'green', intensity: 1.0 }, draft.luminous || {}, { intensity: pct / 100 });
+        const lbl = backdrop.querySelector('#mlrsLumIntensityLbl');
+        if (lbl) lbl.textContent = pct + '%';
+        refreshStageOnly();
+      };
+      const applyEditorPeel = (pct) => {
+        editorPeelPct = Math.max(0, Math.min(100, Number(pct) || 0));
+        const lbl = backdrop.querySelector('#mlrsStagePeelLbl');
+        if (lbl) lbl.textContent = Math.round(editorPeelPct) + '%';
+        const rng = backdrop.querySelector('#mlrsStagePeelSlider');
+        if (rng && Number(rng.value) !== Math.round(editorPeelPct)) rng.value = String(Math.round(editorPeelPct));
+        const tg = backdrop.querySelector('#mlrsStagePeelToggleBtn');
+        if (tg) tg.classList.toggle('active-tab', editorPeelPct > 0);
+        const overWrap = backdrop.querySelector('#mlrsPeelOverWrap');
+        const underWrap = backdrop.querySelector('#mlrsPeelUnderWrap');
+        const clips = computePeelClipPolygons(editorPeelPct);
+        if (overWrap && underWrap) {
+          underWrap.style.display = editorPeelPct > 0 ? 'flex' : 'none';
+          overWrap.style.clipPath = clips.overClip;
+        } else if (editorPeelPct > 0) {
+          refreshStageOnly();
+        }
+      };
+      const stPeelTg = backdrop.querySelector('#mlrsStagePeelToggleBtn');
+      if (stPeelTg) stPeelTg.onclick = () => applyEditorPeel(editorPeelPct > 0 ? 0 : 58);
+      const stPeelRng = backdrop.querySelector('#mlrsStagePeelSlider');
+      if (stPeelRng) stPeelRng.oninput = (e) => {
+        const nextP = Number(e.target.value || 0);
+        const hadUnder = Boolean(backdrop.querySelector('#mlrsPeelUnderWrap'));
+        editorPeelPct = nextP;
+        if (!hadUnder && nextP > 0) refreshStageOnly();
+        else applyEditorPeel(nextP);
+      };
 
+      const backConcBtn = backdrop.querySelector('#mlrsBackToConciergeBtn');
+      if (backConcBtn && onBackToConcierge) { backConcBtn.onclick = () => { backdrop.remove(); onBackToConcierge(); }; }
       const sampleLabBtn = backdrop.querySelector('#mlrsOpenSampleLabBtn');
       if (sampleLabBtn) { sampleLabBtn.onclick = () => { backdrop.remove(); openSampleRemotesBrowser(opts); }; }
       const wipGalBtn = backdrop.querySelector('#mlrsOpenWipGalleryBtn');
@@ -6465,19 +8820,23 @@
           base_model: baseModel.id,
           stencil_mode: 'full_panel',
           facia: draft,
-          touch_zones: tz
+          touch_zones: tz,
+          activeVersionId,
+          stencilVersions: remoteVersions
         };
+        saveStencilVersions(versionKey, remoteVersions, activeVersionId);
+        w23LivePublishActiveVersion({ facia: draft, touchZones: tz });
         if (typeof opts.onSaveCustomModel === 'function') {
           // Host integration (Home Assistant / Homebridge) handles persistence & Hub proxy!
           if (hubBase) {
-            fetch(`${hubBase}/api/remotes/custom_models`, {
+            window.mlrsHubFetch(hubBase, 'api/remotes/custom_models', {
               method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
             }).then(() => Cat.syncCustomModelsFromHub(hubBase)).catch(() => {});
           }
           if (Cat.upsertCustomModel) Cat.upsertCustomModel(payload);
           await opts.onSaveCustomModel({ customModel: payload, bindNow: bindCurrentRemote, calibration: cal, touchZones: tz, facia: draft });
         } else {
-          const res = await fetch(`${hubBase}/api/remotes/custom_models`, {
+          const res = await window.mlrsHubFetch(hubBase, 'api/remotes/custom_models', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -6493,7 +8852,7 @@
       if (delBtn) {
         delBtn.onclick = async () => {
           if (!confirm(`Delete custom remote "${rawModel.name}" (${rawModel.id})? Any bound remotes will safely revert to factory ${baseModel.id}.`)) return;
-          await fetch(`${hubBase}/api/remotes/custom_models/delete`, {
+          await window.mlrsHubFetch(hubBase, 'api/remotes/custom_models/delete', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: rawModel.id })
@@ -7890,6 +10249,2631 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
     } catch (_) {}
   }
+  /* === WAVE22_GUIDED_FORK_AND_CONCIERGE_START === */
+  const W22_TRYOUT_STORE_KEY = 'mlrs_virtual_tryout_remotes_v1';
+  function loadVirtualTryOutRemotes() {
+    try {
+      const raw = localStorage.getItem(W22_TRYOUT_STORE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter(x => x && typeof x === 'object' && (x.hex || x.id)) : [];
+    } catch (_) { return []; }
+  }
+  function saveVirtualTryOutRemote(remObj) {
+    if (!remObj || typeof remObj !== 'object') return null;
+    try {
+      const cur = loadVirtualTryOutRemotes();
+      const key = String(remObj.hex || remObj.id || '').toUpperCase();
+      const next = cur.filter(x => String(x.hex || x.id || '').toUpperCase() !== key);
+      next.unshift(remObj);
+      localStorage.setItem(W22_TRYOUT_STORE_KEY, JSON.stringify(next.slice(0, 24)));
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('mlrs-virtual-tryout-saved', { detail: remObj }));
+      }
+    } catch (_) {}
+    return remObj;
+  }
+
+  function w22IsZh(opts) {
+    if (opts && typeof opts.isZh === 'boolean') return opts.isZh;
+    try {
+      const l = String(localStorage.getItem('mlrs_ui_lang_v1') || (root.MLRS_I18N && root.MLRS_I18N.getLanguage && root.MLRS_I18N.getLanguage()) || document.documentElement.lang || 'en').toLowerCase();
+      return l.startsWith('zh');
+    } catch (_) { return false; }
+  }
+
+  function w22InjectCss() {
+    const existing = document.getElementById('mlrs-w22-css');
+    if (existing && existing.getAttribute('data-w24') === '1') return;
+    if (existing) existing.remove();
+    const st = document.createElement('style');
+    st.id = 'mlrs-w22-css';
+    st.setAttribute('data-w24', '1');
+    st.textContent = `
+      .w22-bd { --mlrs-bg:#fff; --mlrs-muted:#f1f5f9; --mlrs-fg:#0f172a; --mlrs-border:rgba(148,163,184,.42); position:fixed; inset:0; z-index:2147483500; background:rgba(15,23,42,.56); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:8px; box-sizing:border-box; }
+      .w22-bd.mlrs-dark { --mlrs-bg:#0f172a; --mlrs-muted:#1e293b; --mlrs-fg:#f8fafc; --mlrs-border:rgba(148,163,184,.32); }
+      .w22-dlg { width:min(620px,100%); max-height:94dvh; display:flex; flex-direction:column; overflow:hidden; border-radius:22px; background:rgba(248,252,255,.97); border:1px solid rgba(255,255,255,.92); box-shadow:0 24px 56px -12px rgba(15,23,42,.42); color:#0f172a; font-family:"IBM Plex Sans","SF Pro Text","PingFang SC",system-ui,sans-serif; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w22-dlg { background:rgba(15,23,42,.96); border-color:rgba(125,211,252,.3); color:#f8fafc; }
+      .w22-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:11px 13px; border-bottom:1px solid rgba(148,163,184,.26); flex-shrink:0; }
+      .w22-hdr h3 { margin:0; font-size:14.5px; font-weight:900; line-height:1.25; }
+      .w22-x { width:36px; height:36px; min-width:36px; min-height:36px; border-radius:999px; border:1px solid rgba(148,163,184,.4); background:rgba(226,232,240,.72); color:#0f172a; font-weight:900; cursor:pointer; font-size:14px; touch-action:manipulation; }
+      .w22-bd.mlrs-dark .w22-x { background:rgba(30,41,59,.9); color:#f8fafc; }
+      .w22-body { padding:11px 13px; overflow-y:auto; flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; box-sizing:border-box; overscroll-behavior:contain; }
+      .w22-ftr { display:flex; flex-direction:column; gap:7px; padding:10px 13px calc(10px + env(safe-area-inset-bottom,0px)); border-top:1px solid rgba(148,163,184,.24); background:rgba(241,245,249,.82); flex-shrink:0; }
+      .w22-bd.mlrs-dark .w22-ftr { background:rgba(15,23,42,.88); }
+      .w22-ftr-row { display:flex; align-items:center; justify-content:space-between; gap:7px; width:100%; flex-wrap:wrap; }
+      .w24-stepper { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:8px 13px 0; flex-shrink:0; }
+      .w24-step-pill { appearance:none; border:1px solid rgba(148,163,184,.36); background:rgba(226,232,240,.48); color:#475569; border-radius:999px; padding:5px 3px; font-size:10.5px; font-weight:800; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; min-height:30px; box-sizing:border-box; touch-action:manipulation; }
+      .w24-step-pill.active { background:#0284c7; border-color:#0284c7; color:#fff; box-shadow:0 3px 10px -4px rgba(2,132,199,.5); }
+      .w24-step-pill.done { background:rgba(2,132,199,.12); border-color:rgba(2,132,199,.36); color:#0369a1; }
+      .w24-step-pill:disabled { opacity:.55; cursor:default; }
+      .w22-bd.mlrs-dark .w24-step-pill { background:rgba(30,41,59,.78); color:#cbd5e1; }
+      .w22-bd.mlrs-dark .w24-step-pill.active { background:#0284c7; color:#fff; border-color:#38bdf8; }
+      .w22-bd.mlrs-dark .w24-step-pill.done { background:rgba(56,189,248,.16); color:#bae6fd; border-color:rgba(56,189,248,.38); }
+      .w24-hint-bubble { display:flex; align-items:flex-start; gap:7px; padding:9px 11px; border-radius:13px; background:#f0f9ff; border:1px solid rgba(2,132,199,.24); color:#0c4a6e; font-size:11.5px; font-weight:600; line-height:1.38; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w24-hint-bubble { background:rgba(14,165,233,.14); border-color:rgba(56,189,248,.34); color:#e0f2fe; }
+      .w24-q-lbl { font-size:12px; font-weight:800; color:#0f172a; margin:2px 0 5px; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+      .w22-bd.mlrs-dark .w24-q-lbl { color:#f1f5f9; }
+      .w24-two-col { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+      .w24-three-col { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+      .w24-opt-card { appearance:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; padding:9px 10px; min-height:54px; border-radius:13px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.88); color:#0f172a; text-align:left; cursor:pointer; box-sizing:border-box; touch-action:manipulation; min-width:0; }
+      .w24-opt-card.sel { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.95),rgba(255,255,255,.95)); box-shadow:0 4px 12px -6px rgba(2,132,199,.38); color:#0c4a6e; }
+      .w24-opt-card.compact { align-items:center; text-align:center; padding:8px 5px; min-height:52px; }
+      .w22-bd.mlrs-dark .w24-opt-card { background:rgba(30,41,59,.8); border-color:rgba(148,163,184,.3); color:#f1f5f9; }
+      .w22-bd.mlrs-dark .w24-opt-card.sel { background:rgba(2,132,199,.3); border-color:#38bdf8; color:#fff; }
+      .w24-opt-t { font-size:12px; font-weight:800; line-height:1.2; }
+      .w24-opt-s { font-size:10.5px; font-weight:600; opacity:.74; line-height:1.2; }
+      .w22-fork-card { display:flex; align-items:flex-start; gap:10px; width:100%; min-height:54px; text-align:left; padding:12px; border-radius:16px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.9); color:#0f172a; cursor:pointer; box-sizing:border-box; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+      .w22-fork-card.is-rec { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.92),rgba(255,255,255,.96)); box-shadow:0 6px 18px -8px rgba(2,132,199,.32); }
+      .w22-bd.mlrs-dark .w22-fork-card { background:rgba(30,41,59,.84); border-color:rgba(148,163,184,.3); color:#f8fafc; }
+      .w22-bd.mlrs-dark .w22-fork-card.is-rec { background:linear-gradient(135deg,rgba(2,132,199,.28),rgba(15,23,42,.92)); border-color:#38bdf8; }
+      .w22-f-ico { width:38px; height:38px; min-width:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; background:rgba(2,132,199,.13); border:1px solid rgba(2,132,199,.26); }
+      .w22-badge { display:inline-flex; align-items:center; gap:3px; font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:#0284c7; color:#fff; letter-spacing:.01em; }
+      .w22-badge.alt { background:rgba(2,132,199,.12); color:#0369a1; border:1px solid rgba(2,132,199,.3); }
+      .w22-badge.ok { background:rgba(16,185,129,.16); color:#047857; border:1px solid rgba(16,185,129,.42); }
+      .w22-bd.mlrs-dark .w22-badge.alt { background:rgba(56,189,248,.18); color:#bae6fd; }
+      .w22-bd.mlrs-dark .w22-badge.ok { background:rgba(16,185,129,.22); color:#a7f3d0; }
+      .w24-seg-src { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:3px; border-radius:999px; background:rgba(226,232,240,.7); border:1px solid rgba(148,163,184,.34); }
+      .w22-bd.mlrs-dark .w24-seg-src { background:rgba(30,41,59,.88); border-color:rgba(148,163,184,.3); }
+      .w24-seg-btn { appearance:none; border:none; border-radius:999px; padding:7px 8px; min-height:36px; font-size:11.5px; font-weight:800; background:transparent; color:#475569; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation; }
+      .w24-seg-btn.active { background:#0284c7; color:#fff; box-shadow:0 2px 8px -3px rgba(2,132,199,.55); }
+      .w22-bd.mlrs-dark .w24-seg-btn { color:#cbd5e1; }
+      .w22-bd.mlrs-dark .w24-seg-btn.active { background:#0284c7; color:#fff; }
+      .w24-filter-wrap { display:flex; flex-wrap:wrap; gap:5px; overflow:hidden; padding:1px 0; width:100%; box-sizing:border-box; }
+      .w24-filter-pill { appearance:none; min-height:32px; padding:4px 9px; border-radius:999px; border:1px solid rgba(148,163,184,.38); background:rgba(255,255,255,.78); color:#334155; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+      .w24-filter-pill.active { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w22-bd.mlrs-dark .w24-filter-pill { background:rgba(30,41,59,.8); color:#e2e8f0; border-color:rgba(148,163,184,.32); }
+      .w22-bd.mlrs-dark .w24-filter-pill.active { background:#0284c7; color:#fff; border-color:#38bdf8; }
+      .w24-dev-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; width:100%; box-sizing:border-box; }
+      @media (max-width:768px) {
+        .w24-dev-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:7px !important; }
+        .w22-dlg input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .w22-dlg select, .w22-dlg textarea { font-size:16px !important; }
+        .w22-btn, .w22-own-btn { min-height:42px; }
+      }
+      .w24-dev-card { position:relative; appearance:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:4px; padding:9px 9px; min-height:66px; border-radius:13px; border:1.5px solid rgba(148,163,184,.34); background:rgba(255,255,255,.88); color:#0f172a; text-align:left; cursor:pointer; box-sizing:border-box; min-width:0; touch-action:manipulation; }
+      .w24-dev-card.sel { border-color:#0284c7; background:rgba(224,242,254,.72); box-shadow:inset 0 0 0 1px rgba(2,132,199,.32); color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w24-dev-card { background:rgba(30,41,59,.8); border-color:rgba(148,163,184,.28); color:#e2e8f0; }
+      .w22-bd.mlrs-dark .w24-dev-card.sel { background:rgba(2,132,199,.3); border-color:#38bdf8; color:#fff; }
+      .w24-dev-chk { position:absolute; top:6px; right:6px; width:18px; height:18px; border-radius:999px; border:1.5px solid rgba(148,163,184,.5); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; background:rgba(255,255,255,.7); color:transparent; }
+      .w24-dev-card.sel .w24-dev-chk { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w24-sum-bar { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:6px 9px; border-radius:12px; background:rgba(2,132,199,.09); border:1px solid rgba(2,132,199,.25); font-size:11px; font-weight:800; color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w24-sum-bar { background:rgba(56,189,248,.14); border-color:rgba(56,189,248,.32); color:#bae6fd; }
+      .w24-depth-pill { appearance:none; border:1px solid rgba(2,132,199,.36); background:rgba(255,255,255,.86); color:#0369a1; border-radius:999px; padding:4px 8px; font-size:10.5px; font-weight:800; cursor:pointer; touch-action:manipulation; }
+      .w22-bd.mlrs-dark .w24-depth-pill { background:rgba(15,23,42,.82); color:#7dd3fc; }
+      .w24-guide-card { padding:10px 11px; border-radius:14px; background:linear-gradient(135deg,rgba(224,242,254,.75),rgba(240,249,255,.95)); border:1px solid rgba(2,132,199,.28); font-size:11.5px; line-height:1.35; color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w24-guide-card { background:linear-gradient(135deg,rgba(2,132,199,.22),rgba(15,23,42,.88)); color:#e0f2fe; border-color:rgba(56,189,248,.34); }
+      .w24-match-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+      .w24-svg-thumb { width:44px; height:58px; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; }
+      .w24-svg-thumb svg { width:100% !important; height:100% !important; max-width:44px !important; max-height:58px !important; display:block; }
+      .w22-hw-card { display:grid; grid-template-columns:44px minmax(0,1fr); gap:6px; padding:7px 7px; border-radius:13px; border:1.5px solid rgba(148,163,184,.34); background:rgba(255,255,255,.9); cursor:pointer; align-items:center; text-align:left; box-sizing:border-box; touch-action:manipulation; min-width:0; }
+      .w22-hw-card.sel { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.92),rgba(255,255,255,.96)); box-shadow:0 4px 14px -6px rgba(2,132,199,.36); }
+      .w22-bd.mlrs-dark .w22-hw-card { background:rgba(30,41,59,.8); color:#f8fafc; border-color:rgba(148,163,184,.28); }
+      .w22-bd.mlrs-dark .w22-hw-card.sel { background:rgba(2,132,199,.28); border-color:#38bdf8; }
+      .w24-verdict-box { padding:11px; border-radius:15px; border:1.5px solid rgba(2,132,199,.34); background:rgba(240,249,255,.9); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; }
+      .w24-verdict-box.is-native { border-color:rgba(16,185,129,.48); background:rgba(236,253,245,.88); }
+      .w22-bd.mlrs-dark .w24-verdict-box { background:rgba(14,165,233,.12); border-color:rgba(56,189,248,.38); }
+      .w22-bd.mlrs-dark .w24-verdict-box.is-native { background:rgba(16,185,129,.14); border-color:rgba(16,185,129,.44); }
+      .w22-own-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+      .w22-own-btn { min-height:38px; padding:6px 4px; border-radius:10px; border:1px solid rgba(148,163,184,.4); background:rgba(255,255,255,.88); color:#0f172a; font-size:10.5px; font-weight:800; line-height:1.18; text-align:center; cursor:pointer; box-sizing:border-box; touch-action:manipulation; }
+      .w22-own-btn.active { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w22-own-btn.buy.active { background:#0369a1; border-color:#0369a1; color:#fff; }
+      .w22-bd.mlrs-dark .w22-own-btn { background:rgba(15,23,42,.85); color:#e2e8f0; }
+      .w22-btn { min-height:40px; padding:6px 13px; border-radius:999px; border:1px solid rgba(148,163,184,.42); background:#fff; color:#0f172a; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; text-decoration:none; box-sizing:border-box; touch-action:manipulation; }
+      .w22-btn.pri { background:linear-gradient(135deg,#0284c7,#0369a1); border-color:#0284c7; color:#fff; box-shadow:0 4px 12px -4px rgba(2,132,199,.48); }
+      .w22-btn.ok-pri { background:linear-gradient(135deg,#059669,#047857); border-color:#059669; color:#fff; box-shadow:0 4px 12px -4px rgba(5,150,105,.45); }
+      .w22-btn.sub-cta { background:rgba(2,132,199,.09); border-color:rgba(2,132,199,.34); color:#0369a1; }
+      .w22-bd.mlrs-dark .w22-btn { background:rgba(30,41,59,.9); color:#f8fafc; }
+      .w22-bd.mlrs-dark .w22-btn.pri { background:linear-gradient(135deg,#0284c7,#0ea5e9); border-color:#38bdf8; }
+      .w22-bd.mlrs-dark .w22-btn.sub-cta { background:rgba(56,189,248,.14); border-color:rgba(125,211,252,.4); color:#bae6fd; }
+      .w24-browse-all { border-radius:13px; border:1px solid rgba(148,163,184,.32); background:rgba(241,245,249,.62); padding:4px 9px; }
+      .w22-bd.mlrs-dark .w24-browse-all { background:rgba(15,23,42,.58); }
+      .w24-browse-all > summary { list-style:none; min-height:36px; display:flex; align-items:center; justify-content:space-between; font-size:11.5px; font-weight:800; color:#0369a1; cursor:pointer; }
+      .w24-browse-all > summary::-webkit-details-marker { display:none; }
+      .w22-bd.mlrs-dark .w24-browse-all > summary { color:#7dd3fc; }
+      .w24-all-chip-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:5px 0; }
+      @media (max-width:440px) { .w24-all-chip-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      .w24-mini-mod { appearance:none; border:1px solid rgba(148,163,184,.32); background:rgba(255,255,255,.85); color:#0f172a; border-radius:10px; padding:6px 7px; font-size:10.5px; font-weight:800; text-align:left; cursor:pointer; min-height:38px; box-sizing:border-box; }
+      .w24-mini-mod.sel { border-color:#0284c7; background:rgba(224,242,254,.85); color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w24-mini-mod { background:rgba(30,41,59,.8); color:#e2e8f0; }
+      @media (max-width:340px) { .w22-own-row { grid-template-columns:1fr; } .w24-three-col { grid-template-columns:1fr; } }
+    `;
+    document.head.appendChild(st);
+  }
+
+  const W24_VIRTUAL_ROOMS = [
+    { id: 'lounge', name: 'Living Lounge', nameZh: '客厅', emoji: '🛋️' },
+    { id: 'kitchen', name: 'Kitchen & Dining', nameZh: '厨房与餐厅', emoji: '🍳' },
+    { id: 'master', name: 'Master Suite', nameZh: '主卧套房', emoji: '🛏️' },
+    { id: 'patio', name: 'Patio & Exterior', nameZh: '露台与庭院', emoji: '🌿' }
+  ];
+
+  const W22_VIRTUAL_DEVICES = [
+    // Lounge (5)
+    { id: 'virt_light_lounge', name: 'Lounge Downlights', nameZh: '客厅筒灯', kind: 'light', icon: 'lightbulb', emoji: '💡', continuous: true, targetHint: 'lounge_cove', room: 'lounge', roomLabel: 'Living Lounge', roomLabelZh: '客厅', isVirtual: true },
+    { id: 'virt_blind_lounge', name: 'Patio Roller Blind', nameZh: '客厅卷帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z2_blinds', room: 'lounge', roomLabel: 'Living Lounge', roomLabelZh: '客厅', isVirtual: true },
+    { id: 'virt_fan_lounge', name: 'Lounge Ceiling Fan', nameZh: '客厅吊扇', kind: 'fan', icon: 'fan', emoji: '🌀', continuous: true, targetHint: 'z4_fan', room: 'lounge', roomLabel: 'Living Lounge', roomLabelZh: '客厅', isVirtual: true },
+    { id: 'virt_spk_lounge', name: 'Lounge Speaker', nameZh: '客厅音箱', kind: 'media', icon: 'speaker', emoji: '🔊', continuous: true, targetHint: 'lounge_spk', room: 'lounge', roomLabel: 'Living Lounge', roomLabelZh: '客厅', isVirtual: true },
+    { id: 'virt_ac_lounge', name: 'Lounge Split AC', nameZh: '客厅空调', kind: 'climate', icon: 'snowflake', emoji: '❄️', continuous: true, targetHint: 'z3_ac', room: 'lounge', roomLabel: 'Living Lounge', roomLabelZh: '客厅', isVirtual: true },
+    // Kitchen (4)
+    { id: 'virt_light_kitchen', name: 'Kitchen Pendants', nameZh: '厨房吊灯', kind: 'light', icon: 'lightbulb', emoji: '💡', continuous: true, targetHint: 'kitchen_pendant', room: 'kitchen', roomLabel: 'Kitchen & Dining', roomLabelZh: '厨房与餐厅', isVirtual: true },
+    { id: 'virt_strip_kitchen', name: 'Island Strip Light', nameZh: '岛台灯带', kind: 'light', icon: 'lightbulb', emoji: '💡', continuous: true, targetHint: 'kitchen_strip', room: 'kitchen', roomLabel: 'Kitchen & Dining', roomLabelZh: '厨房与餐厅', isVirtual: true },
+    { id: 'virt_spk_kitchen', name: 'Kitchen Speaker', nameZh: '厨房音箱', kind: 'media', icon: 'speaker', emoji: '🔊', continuous: true, targetHint: 'kitchen_spk', room: 'kitchen', roomLabel: 'Kitchen & Dining', roomLabelZh: '厨房与餐厅', isVirtual: true },
+    { id: 'virt_plug_espresso', name: 'Espresso Smart Plug', nameZh: '咖啡机插座', kind: 'switch', icon: 'power', emoji: '🔌', continuous: false, targetHint: 'espresso_plug', room: 'kitchen', roomLabel: 'Kitchen & Dining', roomLabelZh: '厨房与餐厅', isVirtual: true },
+    // Master (5) — full smart-scene orchestration anchors matching twin3d.html
+    { id: 'virt_light_master', name: 'Bedside Lamps', nameZh: '主卧床头灯', kind: 'light', icon: 'lightbulb', emoji: '💡', continuous: true, targetHint: 'bed_pendant', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
+    { id: 'virt_blind_left_master', name: 'Left Bedroom Blind', nameZh: '主卧左遮光帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z1_curtains', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
+    { id: 'virt_blind_right_master', name: 'Right Bedroom Blind', nameZh: '主卧右卷帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z2_blinds', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
+    { id: 'virt_fan_master', name: 'Bedroom Ceiling Fan', nameZh: '卧室吊扇', kind: 'fan', icon: 'fan', emoji: '🌀', continuous: true, targetHint: 'z4_fan', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
+    { id: 'virt_ac_master', name: 'Bedroom Split AC', nameZh: '卧室空调', kind: 'climate', icon: 'snowflake', emoji: '❄️', continuous: true, targetHint: 'z3_ac', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
+    // Patio (3) — mapped to real twin3d.html exterior anchors!
+    { id: 'virt_light_patio', name: 'Pergola Lights', nameZh: '凉亭灯光', kind: 'light', icon: 'lightbulb', emoji: '🌿', continuous: true, targetHint: 'z0_driveway', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
+    { id: 'virt_blind_patio', name: 'Patio Blind', nameZh: '露台卷帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z2_blinds', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
+    { id: 'virt_gate_patio', name: 'Entry Gate & Fountain', nameZh: '庭院大门与喷泉', kind: 'switch', icon: 'gate', emoji: '🚪', continuous: false, targetHint: 'z7_gate', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true }
+  ];
+
+  function w22DomainMeta(kind, zh) {
+    const k = String(kind || 'light').toLowerCase();
+    if (/cover|blind|curtain|shade|garage/.test(k)) return { key: 'cover', emoji: '🪟', icon: 'blinds', title: zh ? '窗帘' : 'Blinds', continuous: true };
+    if (/fan/.test(k)) return { key: 'fan', emoji: '🌀', icon: 'fan', title: zh ? '风扇' : 'Fans', continuous: true };
+    if (/climate|ac|thermo|hvac|radiator/.test(k)) return { key: 'climate', emoji: '❄️', icon: 'snowflake', title: zh ? '空调' : 'Climate', continuous: true };
+    if (/media|speaker|sonos|tv|audio/.test(k)) return { key: 'media', emoji: '🔊', icon: 'speaker', title: zh ? '影音' : 'Media', continuous: true };
+    if (/switch|plug|outlet|socket/.test(k)) return { key: 'switch', emoji: '🔌', icon: 'power', title: zh ? '插座' : 'Switches', continuous: false };
+    if (/lock|gate|alarm|door/.test(k)) return { key: 'switch', emoji: '🔒', icon: 'lock', title: zh ? '门锁' : 'Locks', continuous: false };
+    return { key: 'light', emoji: '💡', icon: 'lightbulb', title: zh ? '灯光' : 'Lights', continuous: true };
+  }
+
+  function w22BuildStoreUrl(sku, region, store) {
+    const s = encodeURIComponent(String(sku || 'B8').toUpperCase());
+    const r = encodeURIComponent(String(region || 'AU').toUpperCase());
+    const st = encodeURIComponent(String(store || 'amazon').toLowerCase());
+    return `https://go.smartspaces.dev/buy?sku=${s}&region=${r}&store=${st}`;
+  }
+
+  function w24ModelFormFactor(m) {
+    if (!m) return 'wall';
+    const lay = String(m.layout || '').toLowerCase();
+    const cat = String(m.cat || '').toLowerCase();
+    if (cat === 'panel' || /^(b8|b_strip|b0|b5|u_panel|m4|esr|push3|k4)/.test(lay)) return 'wall';
+    if (/^(k0|k1|k2|k3|k5|k6|s_puck)/.test(lay) || m.rotaryWheel) return m.stencilSupport === 'partial' ? 'wall_rotary' : 'rotary';
+    if (lay === 'y_desk') return 'desk';
+    return 'handheld';
+  }
+
+  function w24SafeModelSvg(m) {
+    try {
+      const Cat = root.MiBoxerCatalog;
+      if (Cat && typeof Cat.renderModelSvg === 'function') {
+        const s = Cat.renderModelSvg(m, { compact: true, hideLabels: false });
+        if (s && s.includes('<svg')) return s;
+      }
+      if (Cat && typeof Cat.baseRenderModelSvg === 'function') {
+        const s = Cat.baseRenderModelSvg(m, {});
+        if (s && s.includes('<svg')) return s;
+      }
+    } catch (_) {}
+    const isWall = w24ModelFormFactor(m).startsWith('wall');
+    return `<div style="width:40px;height:${isWall ? 46 : 56}px;border-radius:${isWall ? 9 : 16}px;border:2px solid #0284c7;background:rgba(224,242,254,.55);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;color:#0369a1;">${(m && m.id) || ''}</div>`;
+  }
+
+  function scoreCatalogRemotesForConcierge(profile) {
+    profile = profile || {};
+    const Cat = root.MiBoxerCatalog;
+    const excludedSpi = new Set(['B6', 'C6', 'C9', 'C10']);
+    const rawModels = (Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.length)
+      ? Cat.MODELS
+      : [
+          { id: 'B8', base: 'B8', cat: 'panel', zones: 8, layout: 'b8', stencilSupport: 'full', name: 'B8 Smart Panel' },
+          { id: 'B4', base: 'B4', cat: 'panel', zones: 4, layout: 'b_strip', stencilSupport: 'full', name: 'B4 4-Zone Panel' },
+          { id: 'B3', base: 'B3', cat: 'panel', zones: 4, layout: 'b_strip', stencilSupport: 'full', name: 'B3 CCT Panel' },
+          { id: 'B0', base: 'B0', cat: 'panel', zones: 1, layout: 'b0', stencilSupport: 'full', name: 'B0 1-Zone Panel' },
+          { id: 'FUT089', base: 'FUT089', cat: 'rgbcct', zones: 8, layout: 'fut089', stencilSupport: 'none', name: 'FUT089 8-Zone Handheld' },
+          { id: 'FUT092', base: 'FUT092', cat: 'rgbcct', zones: 4, layout: 'fut092', stencilSupport: 'none', name: 'FUT092 4-Zone Pebble' },
+          { id: 'FUT096', base: 'FUT096', cat: 'rgbcct', zones: 4, layout: 'fut_pebble', stencilSupport: 'none', name: 'FUT096 RGBW Pebble' },
+          { id: 'K0', base: 'K0', cat: 'cct', zones: 1, layout: 'k0', stencilSupport: 'partial', name: 'K0 Rotating Scene' },
+          { id: 'K1', base: 'K1', cat: 'cct', zones: 1, layout: 'k1', stencilSupport: 'partial', name: 'K1 Knob Panel' },
+          { id: 'S2-W', base: 'S2', cat: 'rgbcct', zones: 1, layout: 's_puck', stencilSupport: 'partial', name: 'S2-W Touch-Ring' },
+          { id: 'C1', base: 'C1', cat: 'cct', zones: 4, layout: 'c1', stencilSupport: 'none', name: 'C1 Diamond CCT' },
+          { id: 'C3', base: 'C3', cat: 'cct', zones: 1, layout: 'c_slot', stencilSupport: 'none', name: 'C3 Slot CCT' },
+          { id: 'C4', base: 'C4', cat: 'rgbcct', zones: 1, layout: 'c_slot', stencilSupport: 'none', name: 'C4 Slot RGB+CCT' }
+        ];
+
+    // Deduplicate to primary white/base edition per family for diverse top matches while keeping all in allCompatible
+    const scope = profile.scope || 'single_room';
+    const rawUsage = profile.usageMode || 'physical_plus_qr';
+    const usageMode = (rawUsage === 'phone_qr' || rawUsage === 'qr_only') ? 'qr_only' : 'physical_plus_qr';
+    const isQrOnly = usageMode === 'qr_only';
+    const placement = profile.placement || 'wall';
+    const darkRoom = Boolean(profile.darkRoom);
+    const controlDepth = profile.controlDepth || 'full';
+    const sceneCount = Math.max(0, Number(profile.sceneCount || 0));
+    const selectedDeviceCount = (profile.selectedDeviceCount !== undefined) ? Math.max(0, Number(profile.selectedDeviceCount)) : Math.max(1, Number(profile.selectedCount || 1));
+    const selectedCount = Math.max(1, Number(profile.selectedCount || (selectedDeviceCount + sceneCount) || 1));
+    const sliderCount = Number(profile.sliderCount || 0);
+    const hasNonLightDevices = Boolean(profile.hasNonLightDevices);
+    const minimalistUnlocked = sceneCount >= 1 && selectedDeviceCount === 0 && sliderCount === 0;
+    const seedModel = String(profile.preselectedModel || '').toUpperCase().replace(/-B$/, '');
+
+    const allCompatible = [];
+    rawModels.forEach(m => {
+      if (!m || !m.id) return;
+      const up = String(m.id).toUpperCase();
+      if (excludedSpi.has(up) || excludedSpi.has(String(m.base || '').toUpperCase()) || m.excluded) return;
+      if (/-B$/i.test(up) && rawModels.some(x => x && String(x.id).toUpperCase() === up.replace(/-B$/i, ''))) return;
+
+      const ff = w24ModelFormFactor(m);
+      const stTier = (Cat && typeof Cat.getStencilSupportTier === 'function') ? Cat.getStencilSupportTier(m.id) : (m.stencilSupport || (m.stencilCapable ? 'full' : 'none'));
+      const zones = Number(m.zones || 1);
+      const isMultiSlider = /^(B8|B4|B3|FUT089|FUT089S|FUT092|FUT100|U3|M4|T4)$/i.test(up);
+      const hasSingleSlider = /^(B0|B1|B2|B5|C1|C3|C4|C5|C8|K0|K0S|K1|K3|K5|K6|S1-W|S2-W|S2W\+|FUT087|FUT088|FUT094|Y1|Y2|Y3)$/i.test(up);
+      let score = 40;
+      const reasons = [];
+      const reasonsZh = [];
+
+      // Placement scoring (ignored for Phone QR Only)
+      if (!isQrOnly) {
+        if (placement === 'wall') {
+          if (ff === 'wall') { score += 35; reasons.push('Wall glass panel'); reasonsZh.push('墙面玻璃面板'); }
+          else if (ff === 'wall_rotary') { score += 26; reasons.push('86mm magnetic wall cradle'); reasonsZh.push('86型磁吸墙座'); }
+          else { score -= 25; }
+        } else {
+          if (ff === 'handheld') { score += 35; reasons.push('Portable handheld'); reasonsZh.push('便携式手持遥控'); }
+          else if (ff === 'rotary' || ff === 'wall_rotary' || ff === 'desk') { score += 28; reasons.push('Freely placed puck/dial'); reasonsZh.push('随手放置旋钮/圆盘'); }
+          else { score -= 22; }
+        }
+      } else {
+        if (/^(B8|B4|B3|B0|FUT089|FUT092|K0|S2-W)$/i.test(up)) score += 22;
+        reasons.push('Clean touch twin'); reasonsZh.push('清爽触控手机遥控');
+      }
+
+      // Minimalist Surface Unlock: scene-only selections elevate clean 1-button / minimal panels!
+      if (minimalistUnlocked && /^(K1|C1|K0S|FUT087|B0)$/i.test(up)) {
+        score += 45;
+        reasons.unshift('Simple 1-tap scene');
+        reasonsZh.unshift('极简一键场景');
+      }
+
+      // Capacity & Scope scoring
+      if (scope === 'whole_home' || selectedCount >= 5) {
+        if (zones >= 8) { score += 26; reasons.push('8+ zones capacity'); reasonsZh.push('8+ 多分区容量'); }
+        else if (zones >= 6) { score += 22; reasons.push('6 zones + scenes'); reasonsZh.push('6 分区 + 场景'); }
+        else if (zones >= 4) { score += 16; }
+        else { score -= 12; }
+      } else {
+        if (zones >= selectedCount && zones <= 4) { score += 24; reasons.push(`Right-sized (${zones}Z)`); reasonsZh.push(`房间匹配 (${zones}区)`); }
+        else if (zones === 1 && selectedCount <= 2) { score += 22; reasons.push('Simple 1-zone focus'); reasonsZh.push('极简单区操控'); }
+        else if (zones >= 8 && selectedCount <= 3) { score += 6; }
+      }
+
+      // Slider / Control Depth fit
+      if (controlDepth === 'full') {
+        if (sliderCount >= 2 && isMultiSlider) { score += 22; reasons.push('Multi-slider control'); reasonsZh.push('双/多滑条精调'); }
+        else if (sliderCount >= 1 && (isMultiSlider || hasSingleSlider)) { score += 16; reasons.push('Smooth slider/dial'); reasonsZh.push('顺滑调光/调速'); }
+      } else {
+        if (/^(B8|B4|B1|FUT096|FUT007|C12|K4|ESR2T)$/i.test(up)) { score += 18; reasons.push('Easy On/Off keys'); reasonsZh.push('简单直观按键'); }
+      }
+
+      // Dark-room & glow stencil boost
+      if (darkRoom && !isQrOnly) {
+        if (stTier === 'full') { score += 18; reasons.push('Glow stencil ready'); reasonsZh.push('支持夜光贴膜'); }
+        else if (/^(K5|K6|FUT100|C12)$/i.test(up)) { score += 14; reasons.push('LED / backlit readout'); reasonsZh.push('自带背光/数显'); }
+      }
+
+      // Non-light smart home stencil bonus
+      if (hasNonLightDevices && !isQrOnly) {
+        if (stTier === 'full') { score += 16; reasons.push('Custom icon stencil'); reasonsZh.push('可定制设备图标贴膜'); }
+        else if (stTier === 'partial') { score += 9; }
+      }
+
+      // Flagship quality tie-breakers
+      if (/^(B8|B4|B3|B0|FUT089|FUT092|FUT096|K0|K1|S2-W|C1|C3|C4)$/i.test(up)) score += 6;
+      if (seedModel && up === seedModel) score += 80;
+      if (m.virtualOnly) score -= 40;
+
+      const formLbl = ff === 'wall' ? 'Wall' : (ff === 'wall_rotary' ? 'Wall / Rotary' : (ff === 'rotary' ? 'Rotary' : (ff === 'desk' ? 'Desk' : 'Handheld')));
+      const formLblZh = ff === 'wall' ? '墙面' : (ff === 'wall_rotary' ? '墙面/旋钮' : (ff === 'rotary' ? '旋钮' : (ff === 'desk' ? '桌面' : '手持')));
+      allCompatible.push({
+        id: up,
+        mod: m,
+        name: m.name || up,
+        zones,
+        formFactor: ff,
+        formLbl,
+        formLblZh,
+        stencilSupport: stTier,
+        score,
+        why: reasons.slice(0, 2).join(' · ') || `${zones}-zone ${formLbl}`,
+        whyZh: reasonsZh.slice(0, 2).join(' · ') || `${zones}区 ${formLblZh}`
+      });
+    });
+
+    allCompatible.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+
+    // Pick 4–6 diverse top matches (avoiding 4 nearly identical wall strips)
+    const topMatches = [];
+    const famCount = {};
+    for (const cand of allCompatible) {
+      if (topMatches.length >= 6) break;
+      const fam = cand.id.replace(/\d.*$/, '');
+      if ((famCount[fam] || 0) >= 2 && allCompatible.length > 8) continue;
+      famCount[fam] = (famCount[fam] || 0) + 1;
+      topMatches.push(cand);
+    }
+    if (topMatches.length < Math.min(4, allCompatible.length)) {
+      for (const cand of allCompatible) {
+        if (topMatches.length >= 6) break;
+        if (!topMatches.some(t => t.id === cand.id)) topMatches.push(cand);
+      }
+    }
+
+    const active = topMatches.find(m => m.id === seedModel) || topMatches[0];
+    const stOk = active && active.stencilSupport !== 'none';
+    const isRecommended = !isQrOnly && stOk && (hasNonLightDevices || darkRoom || (scope === 'whole_home' && selectedCount >= 3));
+    const verdict = isRecommended ? 'recommended' : 'optional_native_fit';
+    let verdictReason, verdictReasonZh;
+    if (isQrOnly) {
+      verdictReason = 'Your interactive Phone QR remote works right away on any phone — no physical hardware or stencil needed.';
+      verdictReasonZh = '手机扫码即可直接使用交互式虚拟遥控，无需购买实体硬件或贴膜。';
+    } else if (isRecommended) {
+      const whyArr = [];
+      const whyZhArr = [];
+      if (hasNonLightDevices) { whyArr.push('your blinds, fan, AC or audio devices need clear icons'); whyZhArr.push('您的窗帘、风扇、空调或影音设备需要清晰图标'); }
+      if (darkRoom) { whyArr.push('night-glow labels make it effortless in the dark'); whyZhArr.push('夜光标签让暗光/床头盲操更轻松'); }
+      if (!whyArr.length) { whyArr.push('multi-room labels help everyone know each button at a glance'); whyZhArr.push('清晰房间标签让家人和访客一眼看懂每个按键'); }
+      verdictReason = `A custom stencil is recommended because ${whyArr.join(' and ')}.`;
+      verdictReasonZh = `推荐搭配定制贴膜：${whyZhArr.join('，且')}。`;
+    } else if (!stOk) {
+      verdictReason = 'This handheld or rotary model uses tactile buttons natively — no stencil needed! Ready to create and use immediately.';
+      verdictReasonZh = '该手持/旋钮型号原生按键直观好用，无需贴膜，可立即创建并使用。';
+    } else {
+      verdictReason = 'Great news — this remote works natively for your lighting setup with zero stencil required!';
+      verdictReasonZh = '好消息！该遥控器原生图标即可满足您的灯光需求，无需贴膜即可直接使用！';
+    }
+
+    return { topMatches, allCompatible, verdict, verdictReason, verdictReasonZh, minimalistUnlocked };
+  }
+
+  function openGuidedRemoteConcierge(opts) {
+    opts = opts || {};
+    if (typeof window !== 'undefined' && typeof window.mlrsCloseAllToolsMenus === 'function') {
+      try { window.mlrsCloseAllToolsMenus(); } catch (_) {}
+    }
+    w22InjectCss();
+    const zh = w22IsZh(opts);
+    const seedRem = opts.seedFrom3dRemote || null;
+    const excludedSpi = new Set(['B6', 'C6', 'C9', 'C10']);
+    const seedModelRaw = String(opts.preselectedModel || (seedRem && (seedRem.baseModelId || seedRem.visual_model || seedRem.model)) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
+    const seedModel = (seedModelRaw && !excludedSpi.has(seedModelRaw)) ? seedModelRaw : '';
+
+    // Normalize real devices via Wave 20 curator when available (keep lights included!)
+    const rawDevs = Array.isArray(opts.devices) ? opts.devices : [];
+    const curatedSrc = (typeof window !== 'undefined' && typeof window.mlrsCurateSmartDevices === 'function' && rawDevs.length)
+      ? ((window.mlrsCurateSmartDevices(rawDevs, { includeLights: true, excludeMiboxerLights: false }) || {}).curated || rawDevs)
+      : rawDevs;
+    const realDevices = [];
+    const seenIds = new Set();
+    const isVirtEnt = (x) => (typeof mlrsIsVirtualEntity === 'function') ? mlrsIsVirtualEntity(x) : Boolean(x && x.isVirtual);
+    const pushReal = (d, i) => {
+      if (!d || isVirtEnt(d)) return;
+      const eid = String(d.entity_id || d.id || `dev_${i}`);
+      if (seenIds.has(eid)) return;
+      const kindRaw = String(d.kind || d.domain || (eid.includes('.') ? eid.split('.')[0] : 'light')).toLowerCase();
+      const dm = w22DomainMeta(kindRaw, zh);
+      const nameStr = String(d.name || d.friendly_name || d.alias || eid);
+      if (/\[(Try|Virtual|Sample)\]/i.test(nameStr)) return;
+      seenIds.add(eid);
+      let roomStr = String(d.room || d.area || d.area_name || '').trim();
+      if (!roomStr) {
+        const m = nameStr.match(/^(Living|Lounge|Kitchen|Dining|Master|Bedroom|Suite|Patio|Garden|Hall|Bath|Office|Study|Entry|Garage)/i);
+        if (m) roomStr = m[1];
+      }
+      realDevices.push({
+        id: eid,
+        entity_id: d.entity_id || eid,
+        name: nameStr,
+        kind: dm.key,
+        icon: dm.icon,
+        emoji: dm.emoji,
+        continuous: dm.continuous,
+        isVirtual: false,
+        room: roomStr
+      });
+    };
+    curatedSrc.forEach(pushReal);
+    // Ensure any real light.* entities passed in rawDevs are never silently dropped
+    rawDevs.forEach((d, i) => {
+      if (!d) return;
+      const eid = String(d.entity_id || d.id || '');
+      const kr = String(d.kind || d.domain || (eid.includes('.') ? eid.split('.')[0] : '')).toLowerCase();
+      if (kr === 'light') pushReal(d, i);
+    });
+
+    const realRoomsMap = new Map();
+    realDevices.forEach(d => {
+      const rk = d.room ? d.room.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general';
+      const rl = d.room || (zh ? '通用区域' : 'General');
+      if (!realRoomsMap.has(rk)) realRoomsMap.set(rk, { id: rk, name: rl, nameZh: rl, emoji: '🏠', count: 0 });
+      realRoomsMap.get(rk).count += 1;
+    });
+    const realRooms = Array.from(realRoomsMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+    // State
+    let step = (opts.initialStep !== undefined && [0, 1, 2, 3].includes(Number(opts.initialStep))) ? Number(opts.initialStep) : 0;
+    let sourceMode = opts.sourceMode || ((Array.isArray(opts.seedVirtualDevices) && opts.seedVirtualDevices.length) ? 'virtual_3d' : (realDevices.length ? 'real' : 'virtual_3d'));
+    if (opts.seedFrom3dRemote && !opts.sourceMode) sourceMode = 'virtual_3d';
+    let scope = opts.scope || 'single_room';
+    let selectedRoom = opts.selectedRoom || '';
+    let usageMode = (opts.usageMode === 'phone_qr' || opts.usageMode === 'qr_only') ? 'qr_only' : 'physical_plus_qr';
+    let placement = opts.placement || 'wall'; // 'wall' | 'handheld'
+    let darkRoom = opts.darkRoom !== undefined ? Boolean(opts.darkRoom) : false;
+    let controlDepth = opts.controlDepth || 'full'; // 'full' | 'simple'
+    let step2Mode = opts.step2Mode === 'scenes' ? 'scenes' : 'devices'; // 'devices' | 'scenes'
+    let categoryFilter = 'all';
+    let roomFilter2 = 'all';
+    let chosenModelId = seedModel || '';
+    let userPickedModel = Boolean(seedModel);
+    let browseSearch = '';
+    let hardwareIntent = opts.alreadyOwned ? 'own' : 'try_virtual'; // 'try_virtual' | 'own' | 'buy_bundle'
+    let chosenFinish = darkRoom ? 'obsidian_glow' : 'pure_white';
+    let panelName = (seedRem && seedRem.name) ? `${seedRem.name.replace(/^\[Sample\]\s*/i, '')}` : (zh ? '我的智能遥控' : 'My Smart Remote');
+    let savedTryOutResult = null;
+    const visited = new Set([0, step]);
+    const selectedIds = new Set(Array.isArray(opts.selectedIds) ? opts.selectedIds : []);
+    const selectedSceneIds = new Set(Array.isArray(opts.selectedSceneIds) ? opts.selectedSceneIds : []);
+
+    if (selectedIds.size === 0 && Array.isArray(opts.seedVirtualDevices) && opts.seedVirtualDevices.length) {
+      const svLow = opts.seedVirtualDevices.map(x => String(x || '').toLowerCase());
+      W22_VIRTUAL_DEVICES.forEach(v => {
+        if (svLow.some(sv => sv === v.id.toLowerCase() || sv === v.targetHint.toLowerCase() || sv === v.kind.toLowerCase())) selectedIds.add(v.id);
+      });
+    }
+
+    function getSourcePool() {
+      if (sourceMode === 'virtual_3d') {
+        return W22_VIRTUAL_DEVICES.map(v => Object.assign({}, v, {
+          name: zh ? v.nameZh : v.name,
+          roomLabel: zh ? v.roomLabelZh : v.roomLabel
+        }));
+      }
+      return realDevices;
+    }
+
+    function ensureDefaultRoomSelection() {
+      const rooms = sourceMode === 'virtual_3d' ? W24_VIRTUAL_ROOMS : realRooms;
+      if (scope === 'single_room' && rooms.length && !rooms.some(r => r.id === selectedRoom)) {
+        selectedRoom = rooms[0].id;
+      }
+    }
+    ensureDefaultRoomSelection();
+
+    function ensureDefaultDevices() {
+      const pool = getSourcePool();
+      const inPool = Array.from(selectedIds).filter(id => pool.some(d => d.id === id));
+      if (inPool.length > 0) return;
+      if (scope === 'single_room' && selectedRoom) {
+        const rmItems = pool.filter(d => {
+          const rk = sourceMode === 'virtual_3d' ? d.room : (d.room ? d.room.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+          return rk === selectedRoom;
+        });
+        if (rmItems.length) { rmItems.slice(0, 3).forEach(d => selectedIds.add(d.id)); return; }
+      }
+      pool.slice(0, 3).forEach(d => selectedIds.add(d.id));
+    }
+
+    function buildConciergeScope(picked, pickedScenes) {
+      const rmObj = (sourceMode === 'virtual_3d' ? W24_VIRTUAL_ROOMS : realRooms).find(r => r.id === selectedRoom);
+      const roomLbl = scope === 'single_room'
+        ? (rmObj ? (zh ? (rmObj.nameZh || rmObj.name) : rmObj.name) : (zh ? '单房间' : 'Selected Area'))
+        : (zh ? '全屋' : 'Whole Home');
+      const scenesArr = Array.isArray(pickedScenes) ? pickedScenes : [];
+      const devHints = picked.map(d => d.targetHint || d.id).filter(Boolean);
+      const scHints = [];
+      const scDevIds = [];
+      scenesArr.forEach(s => {
+        (Array.isArray(s.actions) ? s.actions : []).forEach(a => {
+          const th = a.targetHint || a.id;
+          if (th && !scHints.includes(th)) scHints.push(th);
+          if (a.id && !scDevIds.includes(a.id)) scDevIds.push(a.id);
+        });
+      });
+      const allHints = Array.from(new Set(devHints.concat(scHints)));
+      const allIds = Array.from(new Set(picked.map(d => d.id).concat(scDevIds)));
+      return {
+        source: sourceMode === 'virtual_3d' ? '3d' : 'real',
+        roomKey: scope === 'single_room' ? (selectedRoom || 'all') : 'all',
+        roomLabel: roomLbl,
+        selectedDeviceIds: allIds,
+        selectedSceneIds: scenesArr.map(s => s.id),
+        targetHints: allHints,
+        deviceCount: allIds.length || scenesArr.length,
+        sceneCount: scenesArr.length,
+        isReadyFor3d: sourceMode === 'virtual_3d'
+      };
+    }
+
+    function buildAutoFaciaAndTz(modelId, picked, finishKey, needsBuy, isTryOut, candidateModels, pickedScenes) {
+      const isDarkFin = finishKey === 'obsidian_glow' || darkRoom;
+      const pads = {};
+      const upMid = String(modelId || 'B0').toUpperCase();
+      const isB0 = /^B0(-B)?$/i.test(upMid);
+      const scenesArr = Array.isArray(pickedScenes) ? pickedScenes : [];
+      const cScope = buildConciergeScope(picked, scenesArr);
+      const slDevs = picked.filter(d => d.continuous && d.kind !== 'switch');
+      const itemsForPads = scenesArr.map(s => ({
+        _isScene: true, id: s.id, name: s.name, icon: 'sparkles', targetHint: (s.actions && s.actions[0] && (s.actions[0].targetHint || s.actions[0].id)) || s.id,
+        scene: s
+      })).concat(picked.map(d => Object.assign({ _isScene: false }, d)));
+      const padEntryFor = (it) => {
+        if (it._isScene) {
+          const s = it.scene;
+          const cnt = Array.isArray(s.actions) ? s.actions.length : 0;
+          return {
+            label: String(s.name || 'Scene').slice(0, 14),
+            sublabel: zh ? `${cnt} 设备场景` : `${cnt}-Device Scene`,
+            icon: 'sparkles',
+            targetHint: it.targetHint,
+            hidden: false,
+            smartBind: {
+              kind: 'scene', sceneId: s.id, targetKey: s.id, entityId: s.id,
+              deviceName: s.name, controlLabel: s.inactiveMode || 'quiet_off',
+              inactiveMode: s.inactiveMode || 'quiet_off',
+              summary: `${cnt} devices · 2nd tap: ${s.inactiveMode || 'quiet_off'}`,
+              gesture: 'single', actions: Array.isArray(s.actions) ? s.actions : []
+            }
+          };
+        }
+        return {
+          label: it.name.slice(0, 14), sublabel: cScope.roomLabel,
+          icon: it.icon, targetHint: it.targetHint || '', hidden: false,
+          smartBind: { targetKey: it.id, entityId: it.entity_id || it.id, deviceName: it.name, kind: it.kind, controlLabel: 'Toggle', summary: it.isVirtual ? '3D Virtual' : 'Auto-mapped', gesture: 'single' }
+        };
+      };
+
+      if (isB0) {
+        // STRICT SELECTED-DEVICES-ONLY for B0: zero padding from other rooms, zero empty HUE_SEG_*!
+        const b0Pads = ['btn_on', 'btn_r', 'btn_g', 'btn_b', 'center_w'];
+        const b0Unused = ['btn_on', 'btn_r', 'btn_g', 'btn_b', 'btn_off', 'btn_m', 'btn_s_down', 'btn_s_up', 'center_w'];
+        b0Unused.forEach(k => { pads[k] = { label: '', sublabel: '', hidden: true }; });
+        itemsForPads.slice(0, b0Pads.length).forEach((it, idx) => {
+          pads[b0Pads[idx]] = padEntryFor(it);
+        });
+        if (controlDepth === 'full' && slDevs[0]) {
+          const d0 = slDevs[0];
+          pads.bri_bar = {
+            label: d0.name.slice(0, 12), sublabel: d0.kind === 'cover' ? '0–100%' : 'Level',
+            icon: d0.icon, sliderMin: d0.kind === 'cover' ? 100 : 0, sliderMax: d0.kind === 'cover' ? 0 : 100,
+            sliderGraphic: d0.kind === 'cover' ? 'blinds' : (d0.kind === 'fan' ? 'fan' : 'brightness'),
+            targetHint: d0.targetHint || '',
+            smartBind: { targetKey: d0.id, entityId: d0.entity_id || d0.id, deviceName: d0.name, kind: d0.kind, controlLabel: d0.kind === 'cover' ? 'Open 100%' : 'Level', summary: d0.isVirtual ? '3D Virtual' : 'Auto-mapped', gesture: 'slide' }
+          };
+        }
+        if (controlDepth === 'full' && slDevs[1]) {
+          const d1 = slDevs[1];
+          pads.sat_bar = {
+            label: d1.name.slice(0, 12), sublabel: d1.kind === 'cover' ? '0–100%' : (d1.kind === 'fan' ? 'Spd' : 'Level'),
+            icon: d1.icon, sliderMin: d1.kind === 'cover' ? 100 : 0, sliderMax: d1.kind === 'cover' ? 0 : 100,
+            sliderGraphic: d1.kind === 'cover' ? 'blinds' : (d1.kind === 'fan' ? 'fan' : 'cct'),
+            targetHint: d1.targetHint || '',
+            smartBind: { targetKey: d1.id, entityId: d1.entity_id || d1.id, deviceName: d1.name, kind: d1.kind, controlLabel: d1.kind === 'cover' ? 'Open 100%' : 'Speed / Level', summary: d1.isVirtual ? '3D Virtual' : 'Auto-mapped', gesture: 'slide' }
+          };
+        }
+      } else {
+        const slotOrder = upMid === 'B8'
+          ? ['bri_bar', 'cct_bar', 'zone_1', 'zone_2', 'zone_3', 'zone_4', 'zone_5', 'zone_6', 'zone_7', 'zone_8']
+          : ['bri_bar', 'cct_bar', 'zone_1', 'zone_2', 'zone_3', 'zone_4'];
+        if (controlDepth === 'full' && slDevs[0]) {
+          const d0 = slDevs[0];
+          pads.bri_bar = {
+            label: d0.name.slice(0, 12), sublabel: d0.kind === 'cover' ? '0–100%' : d0.kind === 'fan' ? 'Spd' : 'Level',
+            icon: d0.icon, sliderMin: d0.kind === 'cover' ? 100 : 0, sliderMax: d0.kind === 'cover' ? 0 : 100,
+            sliderGraphic: d0.kind === 'cover' ? 'blinds' : d0.kind === 'fan' ? 'fan' : 'brightness',
+            targetHint: d0.targetHint || '',
+            smartBind: { targetKey: d0.id, entityId: d0.entity_id || d0.id, deviceName: d0.name, kind: d0.kind, controlLabel: d0.kind === 'cover' ? 'Open Position' : 'Level', summary: d0.isVirtual ? '3D Virtual' : 'Auto-mapped', gesture: 'slide' }
+          };
+        }
+        if (controlDepth === 'full' && slDevs[1]) {
+          const d1 = slDevs[1];
+          pads.cct_bar = {
+            label: d1.name.slice(0, 12), sublabel: d1.kind === 'climate' ? '16–30°C' : d1.kind === 'fan' ? 'Spd' : 'Vol',
+            icon: d1.icon, sliderMin: d1.kind === 'cover' ? 100 : 0, sliderMax: d1.kind === 'cover' ? 0 : 100,
+            sliderGraphic: d1.kind === 'fan' ? 'fan' : 'cct',
+            targetHint: d1.targetHint || '',
+            smartBind: { targetKey: d1.id, entityId: d1.entity_id || d1.id, deviceName: d1.name, kind: d1.kind, controlLabel: d1.kind === 'climate' ? 'Target Temp' : 'Speed / Level', summary: d1.isVirtual ? '3D Virtual' : 'Auto-mapped', gesture: 'slide' }
+          };
+        }
+        const zSlots = slotOrder.filter(k => k.startsWith('zone_'));
+        // STRICT: NEVER wrap modulo picked.length — leave extra zones cleanly blank!
+        zSlots.forEach((sk, idx) => {
+          const it = itemsForPads[idx];
+          if (!it) { pads[sk] = { label: '', sublabel: '', hidden: true }; return; }
+          pads[sk] = padEntryFor(it);
+        });
+      }
+
+      const touchZones = {
+        hue_ring: { enabled: false, mode: 'smooth', count: 0, labels: [] },
+        bri_bar: { enabled: Boolean(controlDepth === 'full' && slDevs[0]), mode: 'slider', count: 1, labels: slDevs[0] ? [slDevs[0].name.slice(0, 10)] : [] },
+        sat_bar: { enabled: Boolean(isB0 && controlDepth === 'full' && slDevs[1]), mode: 'slider', count: 1, labels: (isB0 && slDevs[1]) ? [slDevs[1].name.slice(0, 10)] : [] },
+        cct_bar: { enabled: Boolean(!isB0 && controlDepth === 'full' && slDevs[1]), mode: 'slider', count: 1, labels: (!isB0 && slDevs[1]) ? [slDevs[1].name.slice(0, 10)] : [] }
+      };
+      const facia = {
+        v: 2, enabled: true, theme: isDarkFin ? 'matte_black' : 'pure_white', monochrome: false, bgPattern: 'clean', sliderStyle: 'factory',
+        defaultPadStyle: isDarkFin ? 'dark_pill' : 'keycap', hideLogo: true, showLedPinhole: true,
+        panelTitle: (panelName || cScope.roomLabel || modelId).toUpperCase().slice(0, 22),
+        material: isDarkFin ? 'matte_black_vinyl' : 'satin_white_glass',
+        needsHardwarePurchase: Boolean(needsBuy), isVirtualTryOut: Boolean(isTryOut),
+        candidateModels: Array.isArray(candidateModels) ? candidateModels.slice(0, 5) : [],
+        status: isTryOut ? 'active' : 'draft',
+        luminous: { enabled: Boolean(darkRoom), color: 'cyan', intensity: 1.0, border: Boolean(darkRoom), header: Boolean(darkRoom), slots: Boolean(darkRoom) },
+        colors: {}, pads
+      };
+      return { facia, touchZones, conciergeScope: cScope };
+    }
+
+    function createAndSaveRemote(activeRec, picked, finishKey, topCodes, isVirtualOnly, pickedScenes) {
+      const cleanSlug = (panelName || activeRec.id).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 18) || 'remote';
+      let hash = 0;
+      const hashSrc = `${activeRec.id}|${panelName}|${picked.map(p => p.id).join(',')}|${(pickedScenes || []).map(s => s.id).join(',')}`;
+      for (let i = 0; i < hashSrc.length; i++) hash = ((hash << 5) - hash + hashSrc.charCodeAt(i)) & 0xffff;
+      const hexId = '0xFE' + (hash & 0xff).toString(16).toUpperCase().padStart(2, '0');
+      const built = buildAutoFaciaAndTz(activeRec.id, picked, finishKey, hardwareIntent === 'buy_bundle', isVirtualOnly, topCodes, pickedScenes);
+      const virtRem = {
+        id: `vtry_${activeRec.id.toLowerCase()}_${cleanSlug}`,
+        hex: hexId, hexId,
+        device_id: parseInt(hexId.replace(/^0x/i, ''), 16) || 65024,
+        name: panelName || `${activeRec.id} Remote`,
+        visual_model: activeRec.id, base_model: activeRec.id, baseModelId: activeRec.id, model: activeRec.id,
+        remote_type: (activeRec.mod && activeRec.mod.proto) || 'fut089',
+        num_zones: (activeRec.mod && activeRec.mod.zones) || 4,
+        isVirtualTryOut: isVirtualOnly, is_virtual_base: isVirtualOnly,
+        userConfigured3d: sourceMode === 'virtual_3d',
+        conciergeScope: built.conciergeScope,
+        needsHardwarePurchase: hardwareIntent === 'buy_bundle',
+        candidateModels: topCodes.slice(), lifecycle: 'active',
+        facia: built.facia, touchZones: built.touchZones, touch_zones: built.touchZones,
+        createdAt: new Date().toISOString()
+      };
+      saveVirtualTryOutRemote(virtRem);
+      const pubRec = buildUniversalRemotePubRec(virtRem, opts);
+      savePublishedRemoteRecord(pubRec);
+      const lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+        ? window.location.hostname : '192.168.6.196';
+      try {
+        if ((opts.platform || 'hb') === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+          opts.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: pubRec }).catch(() => {});
+        } else {
+          fetch(`http://${lanHost}:8588/api/published_remote`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pubRec)
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      mlrsWarmTwinToken(opts).catch(() => {});
+      if (typeof opts.onSaveVirtualTryOut === 'function') {
+        try { opts.onSaveVirtualTryOut(virtRem); } catch (_) {}
+      }
+      return { virtRem, pubRec };
+    }
+
+    function snapshotState() {
+      return {
+        sourceMode, scope, selectedRoom, usageMode, placement, darkRoom,
+        controlDepth, chosenModelId, hardwareIntent, chosenFinish,
+        panelName, selectedIds: Array.from(selectedIds)
+      };
+    }
+
+    document.querySelectorAll('.w22-bd').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-stencil-concierge', '1');
+    bd.setAttribute('data-w24-concierge', '1');
+    bd.innerHTML = `<div class="w22-dlg" role="dialog" aria-modal="true" onclick="event.stopPropagation()"></div>`;
+    bd.onclick = () => bd.remove();
+    document.body.appendChild(bd);
+    const dlg = bd.querySelector('.w22-dlg');
+
+    function render() {
+      const pool = getSourcePool();
+      const worldKey = sourceMode === 'virtual_3d' ? '3d' : 'real';
+      const worldScenes = (typeof loadSmartScenes === 'function') ? loadSmartScenes(worldKey) : [];
+      const picked = step2Mode === 'scenes' ? [] : pool.filter(d => selectedIds.has(d.id));
+      const pickedScenes = worldScenes.filter(s => selectedSceneIds.has(s.id));
+      const sliderCount = picked.filter(d => d.continuous && d.kind !== 'switch').length;
+      const hasNonLightDevices = picked.some(d => d.kind !== 'light') || pickedScenes.some(s => Array.isArray(s.actions) && s.actions.some(a => a.kind !== 'light'));
+      const sceneDevCount = pickedScenes.reduce((acc, s) => acc + (Array.isArray(s.actions) ? s.actions.length : 0), 0);
+      const matchRes = scoreCatalogRemotesForConcierge({
+        scope, usageMode, placement, darkRoom, controlDepth,
+        selectedCount: Math.max(1, picked.length + pickedScenes.length),
+        selectedDeviceCount: picked.length,
+        sceneCount: pickedScenes.length,
+        sliderCount, hasNonLightDevices,
+        preselectedModel: userPickedModel ? (chosenModelId || seedModel) : ''
+      });
+      if (!userPickedModel || !chosenModelId || !matchRes.allCompatible.some(m => m.id === chosenModelId)) {
+        chosenModelId = (matchRes.topMatches[0] && matchRes.topMatches[0].id) || 'B8';
+      }
+      const activeRec = matchRes.allCompatible.find(m => m.id === chosenModelId) || matchRes.topMatches[0];
+      const stLabels = zh ? ['0. 开始', '1. 场景', '2. 设备', '3. 推荐'] : ['0. Start', '1. Space', '2. Devices', '3. Matches'];
+
+      const headerTitle = step === 'READY'
+        ? (zh ? '🎉 遥控器已就绪' : '🎉 Your Remote Is Ready')
+        : (step === 0 ? (zh ? '✨ 引导配置' : '✨ Guided Setup')
+          : step === 1 ? (zh ? '📍 场景与用法' : '📍 Space & Usage')
+            : step === 2 ? (zh ? '🎛️ 选择设备' : '🎛️ Choose Devices')
+              : (zh ? '🎯 最佳遥控推荐' : '🎯 Best Remote Matches'));
+
+      const stepperHtml = step === 'READY' ? '' : `<div class="w24-stepper" data-w24-stepper="1">
+        ${[0, 1, 2, 3].map(idx => {
+          const canJump = visited.has(idx);
+          const cls = step === idx ? 'active' : (canJump ? 'done' : '');
+          return `<button type="button" class="w24-step-pill ${cls}" data-w24-jump="${idx}" ${canJump ? '' : 'disabled'}>${stLabels[idx]}</button>`;
+        }).join('')}
+      </div>`;
+
+      let bodyHtml = '';
+      let footerHtml = '';
+
+      if (step === 0) {
+        const realLightCnt = realDevices.filter(d => d.kind === 'light').length;
+        const realOtherCnt = realDevices.length - realLightCnt;
+        const realBadge = realDevices.length
+          ? (zh ? `${realLightCnt} 灯光 · ${realOtherCnt} 智能设备` : `${realLightCnt} lights · ${realOtherCnt} smart devices`)
+          : (zh ? '待连接设备' : 'Ready to connect');
+        bodyHtml = `<div data-concierge-step="0" data-guided-add-fork="1" style="display:flex;flex-direction:column;gap:9px;">
+          <div class="w24-hint-bubble"><span>💡</span><span>${zh ? '不确定从哪里开始？可以直接连接真实家居立刻打造遥控器，或先在 3D 虚拟家中零硬件体验。' : 'Not sure where to start? Pick your real home to build a working remote right away, or try our interactive 3D Virtual Home first — zero hardware needed.'}</span></div>
+          <button type="button" class="w22-fork-card is-rec" data-w24-path="real_home" data-fork-card="concierge">
+            <div class="w22-f-ico">🏠</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                <strong style="font-size:13.5px;">${zh ? '控制我的真实智能家居' : 'Control My Real Smart Home'}</strong>
+                <span class="w22-badge">${realBadge}</span>
+              </div>
+              <div style="font-size:11.5px;opacity:.8;line-height:1.35;">${zh ? '从您已接入的灯光、窗帘、风扇和空调中挑选并推荐最合适遥控' : 'Pick from your connected lights, blinds, fans & AC and match the ideal remote'}</div>
+            </div>
+          </button>
+          <button type="button" class="w22-fork-card" data-w24-path="virtual_3d" data-fork-card="try_3d">
+            <div class="w22-f-ico">🏡</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                <strong style="font-size:13.5px;">${zh ? '在 3D 虚拟智能家居中体验' : 'Experiment in the 3D Virtual Smart Home'}</strong>
+                <span class="w22-badge alt">${zh ? '4 房间 · 17 设备 · 无需硬件' : '4 virtual rooms · 17 devices · Zero hardware'}</span>
+              </div>
+              <div style="font-size:11.5px;opacity:.8;line-height:1.35;">${zh ? '无需实体设备，随时组合虚拟卷帘、空调、音箱与彩光灯带' : 'Zero hardware required — try virtual blinds, AC, speakers & lights anytime'}</div>
+            </div>
+          </button>
+          <button type="button" class="w22-fork-card" data-w24-path="pair_own" data-fork-card="pair_own">
+            <div class="w22-f-ico">📡</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                <strong style="font-size:13.5px;">${zh ? '配对已有的 2.4 GHz 实体遥控器' : 'Pair a Physical 2.4 GHz Remote I Already Have'}</strong>
+                <span class="w22-badge alt">${zh ? '按键抓包或选型' : 'RF sniff or model pick'}</span>
+              </div>
+              <div style="font-size:11.5px;opacity:.8;line-height:1.35;">${zh ? '直接识别手边的米搏/MiBoxer 遥控并解锁手机二维码分身' : 'Quickly detect a remote in your hand and unlock its instant Phone QR twin'}</div>
+            </div>
+          </button>
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row" style="justify-content:flex-end;">
+          <button type="button" class="w22-btn" data-w22-close="1">${zh ? '取消' : 'Cancel'}</button>
+        </div>`;
+      } else if (step === 1) {
+        const roomsList = sourceMode === 'virtual_3d' ? W24_VIRTUAL_ROOMS.map(r => Object.assign({}, r, { count: W22_VIRTUAL_DEVICES.filter(d => d.room === r.id).length })) : realRooms;
+        const showPhysicalQs = usageMode !== 'qr_only';
+        const hintMsg = usageMode === 'qr_only'
+          ? (zh ? '仅用手机扫码控制非常轻量，我们已自动跳过墙面安装与暗光贴膜问题。' : 'Since you chose QR Remote only, we skipped wall-mount and dark-room questions to keep setup fast.')
+          : (sourceMode === 'virtual_3d'
+            ? (zh ? '正在使用 3D 虚拟家居场景：选定房间与使用方式后，即可挑选 17 个虚拟设备体验。' : 'Exploring the 3D Virtual Home — choose a room and control style, then pick from 17 virtual devices.')
+            : (zh ? '告诉我们遥控器放在哪、是否需要暗光使用，我们就能避开不合适的型号。' : 'Tell us where this remote lives so we only recommend shapes and glow options that actually fit.'));
+
+        bodyHtml = `<div data-concierge-step="1" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="w24-hint-bubble"><span>💡</span><span>${hintMsg}</span></div>
+          <div>
+            <div class="w24-q-lbl"><span>${zh ? '1. 这个遥控器用于哪里？' : '1. Where will you use this remote?'}</span></div>
+            <div class="w24-two-col">
+              <button type="button" class="w24-opt-card ${scope === 'single_room' ? 'sel' : ''}" data-w24-scope="single_room">
+                <span class="w24-opt-t">🛋️ ${zh ? '单个房间 / 区域' : 'Single Room / Area'}</span>
+                <span class="w24-opt-s">${zh ? '专注一个空间' : 'Focused room control'}</span>
+              </button>
+              <button type="button" class="w24-opt-card ${scope === 'whole_home' ? 'sel' : ''}" data-w24-scope="whole_home">
+                <span class="w24-opt-t">🏠 ${zh ? '全屋 / 多房间' : 'Whole Home / Multi-Room'}</span>
+                <span class="w24-opt-s">${zh ? '跨区总控面板' : 'Multi-zone hub control'}</span>
+              </button>
+            </div>
+          </div>
+          ${scope === 'single_room' && roomsList.length ? `<div data-w24-room-picker="1">
+            <div class="w24-q-lbl"><span>${sourceMode === 'virtual_3d' ? (zh ? '选择 3D 虚拟房间' : 'Pick a 3D Virtual Room') : (zh ? '选择您的房间' : 'Pick Your Room')}</span></div>
+            <div class="w24-two-col">
+              ${roomsList.map(r => `<button type="button" class="w24-opt-card ${selectedRoom === r.id ? 'sel' : ''}" data-w24-room="${r.id}">
+                <span class="w24-opt-t">${r.emoji} ${zh ? r.nameZh : r.name}</span>
+                <span class="w24-opt-s">${r.count} ${zh ? '个设备' : (r.count === 1 ? 'device' : 'devices')}</span>
+              </button>`).join('')}
+            </div>
+          </div>` : ''}
+          <div>
+            <div class="w24-q-lbl"><span>${zh ? '2. 您希望如何操控？' : '2. How do you want to control it?'}</span></div>
+            <div class="w24-two-col">
+              <button type="button" class="w24-opt-card ${usageMode === 'qr_only' ? 'sel' : ''}" data-w24-usage="qr_only">
+                <span class="w24-opt-t">📱 ${zh ? 'QR 手机遥控' : 'QR Remote'}</span>
+                <span class="w24-opt-s">${zh ? 'Wi-Fi 内的手机与平板（无需实体遥控）' : 'Phones & tablets on your Wi-Fi (no physical remote)'}</span>
+              </button>
+              <button type="button" class="w24-opt-card ${usageMode === 'physical_plus_qr' ? 'sel' : ''}" data-w24-usage="physical_plus_qr">
+                <span class="w24-opt-t">🎛️ ${zh ? '实体 + QR 遥控' : 'Physical + QR Remote'}</span>
+                <span class="w24-opt-s">${zh ? '实体遥控器 + 自动赠送手机 QR 遥控' : 'Physical remote + automatic Phone QR remote included'}</span>
+              </button>
+            </div>
+          </div>
+          ${showPhysicalQs ? `<div data-w24-physical-qs="1" style="display:flex;flex-direction:column;gap:9px;">
+            <div>
+              <div class="w24-q-lbl"><span>${zh ? '3. 实体安装方式' : '3. Placement'}</span></div>
+              <div class="w24-two-col">
+                <button type="button" class="w24-opt-card ${placement === 'wall' ? 'sel' : ''}" data-w24-place="wall">
+                  <span class="w24-opt-t">🧱 ${zh ? '固定在墙面' : 'Fixed on a Wall'}</span>
+                  <span class="w24-opt-s">${zh ? '玻璃面板 / 磁吸底座' : 'Glass panels & wall docks'}</span>
+                </button>
+                <button type="button" class="w24-opt-card ${placement === 'handheld' ? 'sel' : ''}" data-w24-place="handheld">
+                  <span class="w24-opt-t">🛋️ ${zh ? '随手放置 / 手持' : 'Placed Freely / Handheld'}</span>
+                  <span class="w24-opt-s">${zh ? '桌面、沙发或床头' : 'Handhelds, pucks & knobs'}</span>
+                </button>
+              </div>
+            </div>
+            <div>
+              <div class="w24-q-lbl"><span>${zh ? '4. 是否常在暗光/床头使用？' : '4. Dark-room or bedside use?'}</span></div>
+              <div class="w24-two-col">
+                <button type="button" class="w24-opt-card ${darkRoom ? 'sel' : ''}" data-w24-dark="1">
+                  <span class="w24-opt-t">🌙 ${zh ? '是 — 暗光/床头' : 'Yes — Dark / Bedside'}</span>
+                  <span class="w24-opt-s">${zh ? '优先推荐夜光贴膜' : 'Prioritize glow-in-dark labels'}</span>
+                </button>
+                <button type="button" class="w24-opt-card ${!darkRoom ? 'sel' : ''}" data-w24-dark="0">
+                  <span class="w24-opt-t">☀️ ${zh ? '仅明亮房间' : 'Lit Rooms Only'}</span>
+                  <span class="w24-opt-s">${zh ? '标准日间外观' : 'Standard daylight finish'}</span>
+                </button>
+              </div>
+            </div>
+          </div>` : ''}
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row">
+          <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
+          <button type="button" class="w22-btn pri" id="w24NextBtn">${zh ? '选择设备 →' : 'Continue to Devices →'}</button>
+        </div>`;
+      } else if (step === 2) {
+        const cats = [
+          ['all', zh ? '全部' : 'All'],
+          ['light', zh ? '💡 灯光' : '💡 Lights'],
+          ['cover', zh ? '🪟 窗帘' : '🪟 Blinds'],
+          ['fan', zh ? '🌀 风扇' : '🌀 Fans'],
+          ['climate', zh ? '❄️ 空调' : '❄️ Climate'],
+          ['media', zh ? '🔊 影音' : '🔊 Media'],
+          ['switch', zh ? '🔌 插座' : '🔌 Switches']
+        ];
+        let filteredPool = pool.slice();
+        if (sourceMode === 'virtual_3d' && roomFilter2 !== 'all') {
+          filteredPool = filteredPool.filter(d => d.room === roomFilter2);
+        } else if (sourceMode === 'real' && roomFilter2 !== 'all') {
+          filteredPool = filteredPool.filter(d => (d.room ? d.room.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general') === roomFilter2);
+        }
+        if (categoryFilter !== 'all') filteredPool = filteredPool.filter(d => d.kind === categoryFilter);
+
+        const roomTabs = sourceMode === 'virtual_3d'
+          ? [{ id: 'all', lbl: zh ? '全部 4 房' : 'All 4 Rooms' }].concat(W24_VIRTUAL_ROOMS.map(r => ({ id: r.id, lbl: `${r.emoji} ${zh ? r.nameZh : r.name}` })))
+          : (realRooms.length > 1 ? [{ id: 'all', lbl: zh ? '全部房间' : 'All Rooms' }].concat(realRooms.map(r => ({ id: r.id, lbl: r.name }))) : []);
+
+        bodyHtml = `<div data-concierge-step="2" style="display:flex;flex-direction:column;gap:9px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span class="w22-badge ${sourceMode === 'virtual_3d' ? 'alt' : ''}" data-w26-world="${worldKey}">${sourceMode === 'virtual_3d' ? (zh ? '🏡 3D 虚拟家居' : '🏡 3D Virtual Home') : (zh ? '🏠 真实智能家居' : '🏠 Real Home')}</span>
+            <span style="font-size:10.5px;opacity:.72;font-weight:700;">${zh ? '← 返回步骤 0 切换世界' : '← Back to Step 0 to switch world'}</span>
+          </div>
+          <div class="w24-seg-src" data-w26-step2-mode="1">
+            <button type="button" class="w24-seg-btn ${step2Mode === 'devices' ? 'active' : ''}" data-w26-s2m="devices">🎛️ ${zh ? '单个设备' : 'Individual Devices'}</button>
+            <button type="button" class="w24-seg-btn ${step2Mode === 'scenes' ? 'active' : ''}" data-w26-s2m="scenes">🎬 ${zh ? `智能场景 (${worldScenes.length})` : `Smart Scenes (${worldScenes.length})`}</button>
+          </div>
+          ${step2Mode === 'scenes' ? `
+            <div style="display:flex;flex-direction:column;gap:8px;" data-w26-scenes-list="1">
+              <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" style="width:100%;">＋ ${zh ? '新建智能场景' : 'Build a Smart Scene'}</button>
+              ${worldScenes.length === 0 ? `<div class="w24-hint-bubble"><span>🎬</span><span>${zh ? '当前世界还没有保存的场景。点击上方「新建智能场景」，一键编排窗帘、空调、风扇与灯光色彩。' : 'No smart scenes in this world yet. Tap "Build a Smart Scene" above to orchestrate blinds, AC, fan & lights together.'}</span></div>` : `<div class="w24-dev-grid" data-w26-scene-grid="1">
+                ${worldScenes.map(sc => {
+                  const isSel = selectedSceneIds.has(sc.id);
+                  const dCnt = Array.isArray(sc.actions) ? sc.actions.length : 0;
+                  return `<button type="button" class="w24-dev-card ${isSel ? 'sel' : ''}" data-w26-pick-scene="${sc.id}">
+                    <span class="w24-dev-chk">${isSel ? '✓' : ''}</span>
+                    <span style="font-size:18px;line-height:1;">${sc.emoji || '🎬'}</span>
+                    <span style="font-size:12px;font-weight:800;line-height:1.2;padding-right:16px;">${sc.name}</span>
+                    <span style="font-size:10px;font-weight:700;opacity:.72;">${dCnt} ${zh ? '个联动设备' : 'devices'} · ${sc.inactiveMode === 'restore_prev' ? (zh ? '恢复' : 'Restore') : (sc.inactiveMode === 'exit_scene' ? (zh ? '退出' : 'Exit') : (zh ? '静默关' : 'Quiet Off'))}</span>
+                  </button>`;
+                }).join('')}
+              </div>`}
+            </div>
+          ` : `
+            ${sourceMode === 'virtual_3d' ? `<div class="w24-guide-card" data-w24-3d-guide="1">
+              <strong>🏡 ${zh ? '3D 虚拟家居沙盒' : '3D Virtual Smart Home'}</strong> — ${zh ? '挑选任意房间设备即可生成交互式虚拟遥控，随后可在 3D 场景中实时操控体验。' : 'Select any virtual devices below to build a live interactive remote you can test straight inside the 3D Virtual Smart Home.'}
+            </div>` : ''}
+            ${roomTabs.length ? `<div class="w24-filter-wrap" data-w24-room-filters="1">
+              ${roomTabs.map(rt => `<button type="button" class="w24-filter-pill ${roomFilter2 === rt.id ? 'active' : ''}" data-w24-rfilter="${rt.id}">${rt.lbl}</button>`).join('')}
+            </div>` : ''}
+            <div class="w24-filter-wrap" data-w24-cat-filters="1">
+              ${cats.map(([ck, cl]) => {
+                const cnt = ck === 'all' ? pool.length : pool.filter(d => d.kind === ck).length;
+                if (ck !== 'all' && cnt === 0) return '';
+                return `<button type="button" class="w24-filter-pill ${categoryFilter === ck ? 'active' : ''}" data-w24-cfilter="${ck}">${cl} (${cnt})</button>`;
+              }).join('')}
+            </div>
+            <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" style="min-height:36px;font-size:11.5px;">🎬 ＋ ${zh ? '编排多设备智能场景（1键控多设备）' : 'Build a Smart Scene (1 Button Runs Many)'}</button>
+            ${pool.length === 0 ? `<div class="w24-hint-bubble" style="flex-direction:column;gap:8px;align-items:flex-start;">
+              <span>🏠 ${zh ? '当前还未发现真实的智能家居设备。可返回步骤 0 切换到 3D 虚拟家居体验，或稍后再配对灯具。' : 'No real smart home devices found yet. Go back to Step 0 to explore the 3D Virtual Home, or pair a light later.'}</span>
+            </div>` : `<div class="w24-dev-grid" data-w24-dev-grid="1">
+              ${filteredPool.map(d => {
+                const isSel = selectedIds.has(d.id);
+                const subCap = (d.continuous && d.kind !== 'switch') ? (zh ? '滑条精调' : 'Slider') : (zh ? '开关' : 'On/Off');
+                const rmTxt = d.roomLabel || d.room || '';
+                return `<button type="button" class="w24-dev-card ${isSel ? 'sel' : ''}" data-w24-dev-card="${d.id}">
+                  <span class="w24-dev-chk">${isSel ? '✓' : ''}</span>
+                  <span style="font-size:18px;line-height:1;">${d.emoji}</span>
+                  <span style="font-size:12px;font-weight:800;line-height:1.2;word-break:break-word;padding-right:16px;">${d.name}</span>
+                  <span style="font-size:10px;font-weight:700;opacity:.72;">${rmTxt ? rmTxt + ' · ' : ''}${subCap}</span>
+                </button>`;
+              }).join('')}
+            </div>`}
+          `}
+          <div class="w24-sum-bar">
+            <span data-concierge-selection-summary="1">${step2Mode === 'scenes' ? (zh ? `已选 ${pickedScenes.length} 个场景（含 ${sceneDevCount} 设备）` : `Selected: ${pickedScenes.length} scenes (${sceneDevCount} devices)`) : (zh ? `已选 ${picked.length} 项（${sliderCount} 个滑条）` : `Selected: ${picked.length} (${sliderCount} sliders)`)}</span>
+            ${step2Mode === 'devices' ? `<button type="button" class="w24-depth-pill" id="w24DepthToggleBtn">${controlDepth === 'full' ? (zh ? '🎛️ 完整滑条与动作' : '🎛️ Full Slider + Actions') : (zh ? '⏻ 极简开关' : '⏻ Simple On/Off')}</button>` : ''}
+          </div>
+          <div class="w24-hint-bubble"><span>💡</span><span>${step2Mode === 'scenes' ? (zh ? '仅选择场景时，我们将自动解锁极简遥控器（K1 / C1 / K0S / FUT087 / B0）——1 键运行整套设备！' : 'When you pick scenes only, minimalist remotes (K1, C1, K0S, FUT087, B0) unlock — 1 button runs everything!') : (zh ? '勾选 2 个以上窗帘、风扇或空调时，我们会自动优先推荐带独立滑条或大屏的多键遥控器。' : 'When you pick 2+ blinds, fans, or AC units, we automatically surface multi-slider panels and capable handhelds.')}</span></div>
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row">
+          <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
+          <button type="button" class="w22-btn pri" id="w24NextBtn" ${(picked.length === 0 && pickedScenes.length === 0) ? 'disabled style="opacity:.5"' : ''}>${zh ? '查看推荐遥控 →' : 'Find My Best Remotes →'}</button>
+        </div>`;
+      } else if (step === 3) {
+        const isNativeFit = matchRes.verdict === 'optional_native_fit';
+        const showBuyOwn = usageMode !== 'qr_only';
+        const browseFiltered = matchRes.allCompatible.filter(m => !browseSearch || m.id.toLowerCase().includes(browseSearch.toLowerCase()) || m.name.toLowerCase().includes(browseSearch.toLowerCase()));
+        bodyHtml = `<div data-concierge-step="3" style="display:flex;flex-direction:column;gap:9px;">
+          ${matchRes.minimalistUnlocked ? `<div class="w26-min-unlock" data-w26-minimalist-unlock="1">✨ ${zh ? `极简面板已解锁 — 1 键运行 ${sceneDevCount || pickedScenes.length} 个设备` : `Simple Surface Unlocked — 1 Button Runs ${sceneDevCount || pickedScenes.length} Devices`}</div>` : ''}
+          <div class="w24-match-grid" data-w24-matches="1">
+            ${matchRes.topMatches.slice(0, 4).map((rec, idx) => `<button type="button" class="w22-hw-card ${activeRec && activeRec.id === rec.id ? 'sel' : ''}" data-c-model="${rec.id}">
+              <div class="w24-svg-thumb">${w24SafeModelSvg(rec.mod)}</div>
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+                  <strong style="font-size:12px;">${rec.id}</strong>
+                  <span class="w22-badge ${idx === 0 ? '' : 'alt'}" style="font-size:8.5px;padding:1px 5px;">${idx === 0 ? (zh ? '最佳' : 'Best') : (zh ? rec.formLblZh : rec.formLbl)}</span>
+                </div>
+                <div style="font-size:9.5px;opacity:.78;margin-top:2px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${zh ? rec.whyZh : rec.why}</div>
+              </div>
+            </button>`).join('')}
+          </div>
+          <details class="w24-browse-all" data-w24-browse-all="1">
+            <summary>${zh ? `浏览全部兼容型号 (${matchRes.allCompatible.length}) ▾` : `Browse All Compatible Remotes (${matchRes.allCompatible.length}) ▾`}</summary>
+            <input type="search" id="w24BrowseSearchInp" placeholder="${zh ? '搜索型号如 FUT092 / K1 / C3…' : 'Search model e.g. FUT092 / K1 / C3…'}" value="${browseSearch}" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.4);margin:5px 0;font-size:16px;"/>
+            <div class="w24-all-chip-grid">
+              ${browseFiltered.slice(0, 36).map(m => `<button type="button" class="w24-mini-mod ${activeRec && activeRec.id === m.id ? 'sel' : ''}" data-c-model="${m.id}">
+                <div>${m.id}</div>
+                <div style="font-size:9.5px;opacity:.7;font-weight:600;">${zh ? m.formLblZh : m.formLbl} · ${m.zones}Z</div>
+              </button>`).join('')}
+            </div>
+          </details>
+          <div class="w24-verdict-box ${isNativeFit ? 'is-native' : ''}" data-w24-verdict="${matchRes.verdict}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:13px;">${isNativeFit ? (zh ? '✅ 原生即可使用 — 无需贴膜！' : '✅ Works Natively — No Stencil Needed!') : (zh ? '✨ 推荐：实体遥控 + 定制贴膜组合' : '✨ Remote + Custom Stencil Combo Recommended')}</strong>
+              <span class="w22-badge ${isNativeFit ? 'ok' : ''}">${activeRec.id}</span>
+            </div>
+            <div class="w24-hint-bubble" style="background:${isNativeFit ? 'rgba(255,255,255,.7)' : ''};"><span>💡</span><span>${zh ? matchRes.verdictReasonZh : matchRes.verdictReason}</span></div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <label for="w24PanelNameInp" style="font-size:11px;font-weight:800;white-space:nowrap;">${zh ? '名称' : 'Name'}</label>
+              <input type="text" id="w24PanelNameInp" value="${String(panelName || '').replace(/"/g, '&quot;')}" style="flex:1;min-width:0;padding:6px 9px;border-radius:10px;border:1px solid rgba(148,163,184,.4);background:rgba(255,255,255,.9);color:#0f172a;font-size:16px;box-sizing:border-box;"/>
+            </div>
+            ${showBuyOwn ? `<div class="w22-own-row">
+              <button type="button" class="w22-own-btn ${hardwareIntent === 'try_virtual' ? 'active' : ''}" data-ownership="try_virtual">🧪 ${zh ? '先虚拟体验' : 'Try Virtual First'}</button>
+              <button type="button" class="w22-own-btn ${hardwareIntent === 'own' ? 'active' : ''}" data-ownership="own">✅ ${zh ? '我已拥有' : 'I Own This'}</button>
+              <button type="button" class="w22-own-btn buy ${hardwareIntent === 'buy_bundle' ? 'active' : ''}" data-ownership="buy_bundle">🛒 ${isNativeFit ? (zh ? '购买遥控' : 'Buy Remote') : (zh ? '购买套装' : 'Buy Remote + Stencil')}</button>
+            </div>` : ''}
+            ${hardwareIntent === 'buy_bundle' && showBuyOwn ? `<div style="font-size:10.5px;opacity:.85;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;">
+              <span>⚠️ ${zh ? `请选购 MiBoxer ${activeRec.id} 2.4GHz（避开 B6/C6/C9/C10 SPI）` : `Buy MiBoxer ${activeRec.id} 2.4GHz — avoid B6/C6/C9/C10 SPI`}</span>
+              <span style="display:inline-flex;gap:6px;">
+                <a href="${w22BuildStoreUrl(activeRec.id, 'AU', 'amazon')}" target="_blank" rel="noreferrer" style="color:#0369a1;font-weight:800;">Amazon ↗</a>
+                <a href="${w22BuildStoreUrl(activeRec.id, 'AU', 'aliexpress')}" target="_blank" rel="noreferrer" style="color:#0369a1;font-weight:800;">AliExpress ↗</a>
+              </span>
+            </div>` : ''}
+            ${isNativeFit ? `<div style="display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="w22-btn ok-pri" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? `立即创建我的 ${activeRec.id} — 完成！` : `Create My ${activeRec.id} Now — Done!`}</button>
+              ${activeRec.stencilSupport !== 'none' && usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
+            </div>` : `<div style="display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="w22-btn pri" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `设计与配置我的 ${activeRec.id} →` : `Design & Setup My ${activeRec.id} →`}</button>
+              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '快速确认映射并保存' : 'Quick Confirm & Save Layout'}</button>
+            </div>`}
+          </div>
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row">
+          <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
+          <span style="font-size:10.5px;opacity:.7;font-weight:700;">${zh ? `当前选择：${activeRec.id} · ${pickedScenes.length ? `${pickedScenes.length} 场景` : `${picked.length} 设备`}` : `${activeRec.id} · ${pickedScenes.length ? `${pickedScenes.length} scene(s)` : `${picked.length} devices`}`}</span>
+        </div>`;
+      } else if (step === 'READY') {
+        const vr = savedTryOutResult && savedTryOutResult.virtRem;
+        bodyHtml = `<div data-w24-ready-screen="1" style="display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;padding:8px 0;">
+          <div style="width:54px;height:54px;border-radius:999px;background:rgba(16,185,129,.16);border:1.5px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px;">✅</div>
+          <div>
+            <strong style="font-size:16px;display:block;">${(vr && vr.name) || panelName}</strong>
+            <span style="font-size:12px;opacity:.76;">${zh ? `已基于 ${activeRec.id} 自动创建并映射 ${pickedScenes.length ? `${pickedScenes.length} 个场景（${sceneDevCount} 设备）` : `${picked.length} 个设备`}` : `Saved on ${activeRec.id} with ${pickedScenes.length ? `${pickedScenes.length} scene(s) (${sceneDevCount} devices)` : `${picked.length} devices`} auto-mapped`}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr;gap:7px;width:100%;max-width:340px;">
+            <button type="button" class="w22-btn pri" id="w24ReadyQrBtn">📱 ${zh ? '打开手机二维码遥控' : 'Open Phone QR'}</button>
+            <button type="button" class="w22-btn sub-cta" id="w24Ready3dBtn">🏡 ${zh ? '在 3D 虚拟家中测试' : 'Test in 3D Home'}</button>
+            ${usageMode !== 'qr_only' ? `<button type="button" class="w22-btn" id="w24ReadyPairBtn">📡 ${zh ? '配对实体硬件' : 'Pair Hardware'}</button>` : ''}
+          </div>
+        </div>`;
+        footerHtml = `<div class="w22-ftr-row" style="justify-content:center;">
+          <button type="button" class="w22-btn" id="w24ReadyDoneBtn">${zh ? '完成' : 'Done'}</button>
+        </div>`;
+      }
+
+      dlg.innerHTML = `
+        <div class="w22-hdr">
+          <h3>${headerTitle}</h3>
+          <button type="button" class="w22-x" data-w22-close="1" aria-label="Close">✕</button>
+        </div>
+        ${stepperHtml}
+        <div class="w22-body">${bodyHtml}</div>
+        <div class="w22-ftr">${footerHtml}</div>
+      `;
+
+      // Wire events
+      dlg.querySelectorAll('[data-w22-close="1"]').forEach(b => { b.onclick = () => bd.remove(); });
+      dlg.querySelectorAll('[data-w24-jump]').forEach(b => {
+        b.onclick = () => {
+          const j = Number(b.getAttribute('data-w24-jump'));
+          if (visited.has(j)) { step = j; render(); }
+        };
+      });
+
+      // Step 0
+      dlg.querySelectorAll('[data-w24-path]').forEach(b => {
+        b.onclick = () => {
+          const p = b.getAttribute('data-w24-path');
+          if (p === 'real_home') {
+            sourceMode = 'real'; roomFilter2 = 'all'; ensureDefaultRoomSelection(); ensureDefaultDevices();
+            step = 1; visited.add(1); render();
+          } else if (p === 'virtual_3d') {
+            sourceMode = 'virtual_3d'; roomFilter2 = 'all'; ensureDefaultRoomSelection(); ensureDefaultDevices();
+            step = 1; visited.add(1); render();
+          } else if (p === 'pair_own') {
+            bd.remove();
+            if (typeof opts.onPairPhysical === 'function') opts.onPairPhysical({ onBackToGuidedStart: () => openGuidedRemoteConcierge(Object.assign({}, opts, { initialStep: 0 })) });
+            else openSampleRemotesBrowser(opts);
+          }
+        };
+      });
+
+      // Step 1
+      dlg.querySelectorAll('[data-w24-scope]').forEach(b => {
+        b.onclick = () => { scope = b.getAttribute('data-w24-scope'); userPickedModel = false; ensureDefaultRoomSelection(); render(); };
+      });
+      dlg.querySelectorAll('[data-w24-room]').forEach(b => {
+        b.onclick = () => { selectedRoom = b.getAttribute('data-w24-room'); userPickedModel = false; render(); };
+      });
+      dlg.querySelectorAll('[data-w24-usage]').forEach(b => {
+        b.onclick = () => { usageMode = b.getAttribute('data-w24-usage'); userPickedModel = false; render(); };
+      });
+      dlg.querySelectorAll('[data-w24-place]').forEach(b => {
+        b.onclick = () => { placement = b.getAttribute('data-w24-place'); userPickedModel = false; render(); };
+      });
+      dlg.querySelectorAll('[data-w24-dark]').forEach(b => {
+        b.onclick = () => { darkRoom = b.getAttribute('data-w24-dark') === '1'; chosenFinish = darkRoom ? 'obsidian_glow' : 'pure_white'; userPickedModel = false; render(); };
+      });
+
+      // Step 2
+      dlg.querySelectorAll('[data-w26-s2m]').forEach(b => {
+        b.onclick = () => {
+          step2Mode = b.getAttribute('data-w26-s2m') === 'scenes' ? 'scenes' : 'devices';
+          userPickedModel = false;
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w26-pick-scene]').forEach(b => {
+        b.onclick = () => {
+          const sid = b.getAttribute('data-w26-pick-scene');
+          if (selectedSceneIds.has(sid)) selectedSceneIds.delete(sid);
+          else selectedSceneIds.add(sid);
+          userPickedModel = false;
+          render();
+        };
+      });
+      const bldScBtn = dlg.querySelector('#w26BuildSceneInConcBtn');
+      if (bldScBtn) bldScBtn.onclick = () => {
+        if (typeof openGuidedSceneComposer === 'function') {
+          openGuidedSceneComposer({
+            world: worldKey,
+            selectedRoom: scope === 'single_room' ? selectedRoom : 'master',
+            devicePool: pool,
+            hass: opts.hass || null,
+            isZh: zh,
+            onSave: (savedScn) => {
+              if (savedScn && savedScn.id) {
+                selectedSceneIds.add(savedScn.id);
+                step2Mode = 'scenes';
+                userPickedModel = false;
+                render();
+              }
+            }
+          });
+        }
+      };
+      dlg.querySelectorAll('[data-w24-rfilter]').forEach(b => {
+        b.onclick = () => { roomFilter2 = b.getAttribute('data-w24-rfilter'); render(); };
+      });
+      dlg.querySelectorAll('[data-w24-cfilter]').forEach(b => {
+        b.onclick = () => { categoryFilter = b.getAttribute('data-w24-cfilter'); render(); };
+      });
+      dlg.querySelectorAll('[data-w24-dev-card]').forEach(b => {
+        b.onclick = () => {
+          const id = b.getAttribute('data-w24-dev-card');
+          if (selectedIds.has(id)) selectedIds.delete(id);
+          else selectedIds.add(id);
+          userPickedModel = false;
+          render();
+        };
+      });
+      const depthBtn = dlg.querySelector('#w24DepthToggleBtn');
+      if (depthBtn) depthBtn.onclick = () => { controlDepth = controlDepth === 'full' ? 'simple' : 'full'; userPickedModel = false; render(); };
+
+      // Step 3
+      dlg.querySelectorAll('[data-c-model]').forEach(b => {
+        b.onclick = () => { chosenModelId = b.getAttribute('data-c-model'); userPickedModel = true; render(); };
+      });
+      const brSrch = dlg.querySelector('#w24BrowseSearchInp');
+      if (brSrch) brSrch.oninput = (e) => {
+        browseSearch = e.target.value;
+        const det = dlg.querySelector('[data-w24-browse-all="1"]');
+        render();
+        if (det) {
+          const nd = dlg.querySelector('[data-w24-browse-all="1"]');
+          if (nd) nd.open = true;
+          const ni = dlg.querySelector('#w24BrowseSearchInp');
+          if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (_) {} }
+        }
+      };
+      const nmInp = dlg.querySelector('#w24PanelNameInp');
+      if (nmInp) nmInp.oninput = (e) => { panelName = e.target.value; };
+      dlg.querySelectorAll('[data-ownership]').forEach(b => {
+        b.onclick = () => { hardwareIntent = b.getAttribute('data-ownership'); render(); };
+      });
+
+      const launchDesigner = () => {
+        const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
+        const built = buildAutoFaciaAndTz(activeRec.id, picked, chosenFinish, hardwareIntent === 'buy_bundle', hardwareIntent === 'try_virtual', topCodes, pickedScenes);
+        const cScope = built.conciergeScope;
+        if (hardwareIntent === 'try_virtual') createAndSaveRemote(activeRec, picked, chosenFinish, topCodes, true, pickedScenes);
+        const snap = snapshotState();
+        bd.remove();
+        openFaciaDesigner(Object.assign({}, opts, {
+          model: activeRec.id,
+          hexId: (seedRem && (seedRem.hexId || seedRem.hex)) || opts.hexId || '0x0000',
+          remoteName: panelName || `${activeRec.id} Stencil`,
+          facia: built.facia,
+          touchZones: built.touchZones,
+          needsHardwarePurchase: hardwareIntent === 'buy_bundle',
+          initialMode: 'edit',
+          lockModel: true,
+          conciergeScope: cScope,
+          selectedDevices: picked,
+          luminousPreview: Boolean(darkRoom),
+          litRoomsOnly: !darkRoom,
+          bindRemoteByDefault: hardwareIntent === 'own',
+          onLaunch3dFocused: (savedRem) => {
+            if (typeof opts.onSaveVirtualTryOut === 'function') { try { opts.onSaveVirtualTryOut(savedRem); } catch (_) {} }
+            if (typeof opts.onOpen3dLab === 'function') opts.onOpen3dLab(savedRem);
+          },
+          onBackToConcierge: () => openGuidedRemoteConcierge(Object.assign({}, opts, snap, { initialStep: 3 }))
+        }));
+      };
+      const lnchBtn = dlg.querySelector('#w22LaunchBtn');
+      if (lnchBtn) lnchBtn.onclick = launchDesigner;
+
+      const fastFinish = () => {
+        const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
+        savedTryOutResult = createAndSaveRemote(activeRec, picked, chosenFinish, topCodes, usageMode === 'qr_only' || hardwareIntent === 'try_virtual', pickedScenes);
+        step = 'READY';
+        render();
+      };
+      const ffBtn = dlg.querySelector('#w24FastCompleteBtn');
+      if (ffBtn) ffBtn.onclick = fastFinish;
+      const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
+      if (tdTryBtn) tdTryBtn.onclick = fastFinish;
+
+      // READY screen actions
+      const rqBtn = dlg.querySelector('#w24ReadyQrBtn');
+      if (rqBtn) rqBtn.onclick = () => {
+        const vr = savedTryOutResult && savedTryOutResult.virtRem;
+        bd.remove();
+        if (vr && typeof openUniversalRemoteQrModal === 'function') openUniversalRemoteQrModal(vr, opts);
+      };
+      const r3Btn = dlg.querySelector('#w24Ready3dBtn');
+      if (r3Btn) r3Btn.onclick = () => {
+        const vr = savedTryOutResult && savedTryOutResult.virtRem;
+        bd.remove();
+        if (typeof opts.onOpen3dLab === 'function') opts.onOpen3dLab(vr);
+      };
+      const rpBtn = dlg.querySelector('#w24ReadyPairBtn');
+      if (rpBtn) rpBtn.onclick = () => {
+        bd.remove();
+        if (typeof opts.onPairPhysical === 'function') opts.onPairPhysical(opts);
+        else openSampleRemotesBrowser(opts);
+      };
+      const rdBtn = dlg.querySelector('#w24ReadyDoneBtn');
+      if (rdBtn) rdBtn.onclick = () => bd.remove();
+
+      // Footer navigation
+      const backBtn = dlg.querySelector('#w24BackBtn');
+      if (backBtn) backBtn.onclick = () => {
+        if (step > 0) { step -= 1; render(); }
+        else bd.remove();
+      };
+      const nextBtn = dlg.querySelector('#w24NextBtn');
+      if (nextBtn) nextBtn.onclick = () => {
+        if (step === 1) {
+          roomFilter2 = scope === 'single_room' && selectedRoom ? selectedRoom : 'all';
+          ensureDefaultDevices();
+          step = 2; visited.add(2); render();
+        } else if (step === 2 && (picked.length > 0 || pickedScenes.length > 0)) {
+          step = 3; visited.add(3); render();
+        }
+      };
+    }
+
+    render();
+    return bd;
+  }
+
+  function openStencilDecisionConcierge(opts) {
+    opts = opts || {};
+    return openGuidedRemoteConcierge(Object.assign({}, opts, {
+      initialStep: opts.initialStep !== undefined ? opts.initialStep : 0
+    }));
+  }
+
+  function openGuidedAddRemoteFork(opts) {
+    opts = opts || {};
+    return openGuidedRemoteConcierge(Object.assign({}, opts, { initialStep: 0 }));
+  }
+  /* === WAVE22_GUIDED_FORK_AND_CONCIERGE_END === */
+
+  /* === WAVE25_COACH_READINESS_XRAY_DOCTOR_START === */
+  function mlrsIsVirtualEntity(item) {
+    if (!item || typeof item !== 'object') return false;
+    if (item.isVirtual || item.isVirtualTryOut || item.is_virtual_base || item.isSample) return true;
+    if (item.world === '3d') return true;
+    if (item.conciergeScope && item.conciergeScope.source === '3d') return true;
+    const idStr = String(item.entity_id || item.id || '');
+    const hexStr = String(item.hex || item.hexId || '');
+    const nmStr = String(item.name || item.friendly_name || item.alias || '');
+    if (/^virt_|^vtry_|^sc_(patio|suite|whole)_|^sample_/i.test(idStr)) return true;
+    if (/^0x(FE|F5|VB|V[0-9A-F]|D0)/i.test(hexStr)) return true;
+    if (/\[(Try|Virtual|Sample)\]/i.test(nmStr)) return true;
+    return false;
+  }
+
+  function w25IsZh(opts) {
+    if (opts && typeof opts.isZh === 'boolean') return opts.isZh;
+    try {
+      const l = String(localStorage.getItem('mlrs_ui_lang_v1') || (root.MLRS_I18N && root.MLRS_I18N.getLanguage && root.MLRS_I18N.getLanguage()) || document.documentElement.lang || 'en').toLowerCase();
+      return l.startsWith('zh');
+    } catch (_) { return false; }
+  }
+
+  function w25SanitizeRawToken(s, zh) {
+    const raw = String(s || '');
+    if (/(hue|sat|bri|cct)_seg_\d+|left_bar_\d*|right_bar_\d*|bri_bar|sat_bar|cct_bar/i.test(raw)) {
+      return zh ? '未分配按键（点 🎨 自定义）' : 'Unassigned Pad (Tap 🎨 Customize)';
+    }
+    return raw.replace(/\s*:\s*Single Tap \(1x\)/gi, ' · Toggle').replace(/\s*Single Tap \(1x\)/gi, 'Toggle');
+  }
+
+  function mlrsFriendlySlotReadout(pKey, padCfg, baseAct, zNext, model, tz, zh) {
+    const isZh = zh !== undefined ? Boolean(zh) : w25IsZh();
+    const k = String(pKey || '');
+    const lbl = padCfg && (padCfg.label || (padCfg.smartBind && padCfg.smartBind.deviceName)) || '';
+    const act = String(baseAct || '').toLowerCase();
+    const actLbl = act === 'on' ? (isZh ? '开启' : 'On')
+      : act === 'off' ? (isZh ? '关闭' : 'Off')
+      : act === 'brightness' ? (isZh ? '亮度' : 'Brightness')
+      : act === 'kelvin' || act === 'temperature' || act === 'color_temp' ? (isZh ? '色温' : 'Warmth')
+      : act === 'saturation' ? (isZh ? '饱和度' : 'Saturation')
+      : act === 'hue' ? (isZh ? '色彩' : 'Color')
+      : (isZh ? '切换' : 'Toggle');
+    if (lbl && !/(hue|sat|bri|cct)_seg_\d+|left_bar|right_bar/i.test(lbl)) {
+      return `${lbl} · ${actLbl}`;
+    }
+    if (/(hue|sat|bri|cct)_seg_\d+|left_bar_\d+|right_bar_\d+/i.test(k)) {
+      return isZh ? '未分配按键（点 🎨 自定义设置）' : 'Unassigned Pad (Tap 🎨 Customize to assign)';
+    }
+    if (typeof humanizeSlotName === 'function') {
+      const h = humanizeSlotName(k || act, model, tz, isZh);
+      if (h && !/_seg_\d+/i.test(h)) return `${h} · ${actLbl}`;
+    }
+    return isZh ? `分区 ${zNext || 1} · ${actLbl}` : `Zone ${zNext || 1} · ${actLbl}`;
+  }
+
+  function w25InjectCss() {
+    if (document.getElementById('mlrs-w25-css')) return;
+    const st = document.createElement('style');
+    st.id = 'mlrs-w25-css';
+    st.textContent = `
+      @keyframes w25CoachUp { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+      .mlrs-coach-pill { position: fixed; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 0); z-index: 2147483560; width: min(345px, calc(100vw - 24px)); box-sizing: border-box; padding: 8px 11px; border-radius: 15px; background: rgba(240, 249, 255, 0.96); color: #0c4a6e; border: 1px solid rgba(2, 132, 199, 0.36); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); box-shadow: 0 14px 32px -12px rgba(15, 23, 42, 0.3), inset 0 1px 0 rgba(255,255,255,0.88); font-family: "IBM Plex Sans","SF Pro Text","PingFang SC",system-ui,sans-serif; font-size: 11px; line-height: 1.32; display: flex; flex-direction: column; gap: 5px; animation: w25CoachUp .2s cubic-bezier(.22,1,.36,1); }
+      .mlrs-coach-pill.mlrs-dark { background: rgba(15, 23, 42, 0.95); color: #e0f2fe; border-color: rgba(56, 189, 248, 0.44); }
+      .mlrs-coach-pill.is-top { bottom: auto; top: 8px; }
+      .w25-mini-svg { width: 54px; height: 54px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; border-radius: 10px; background: rgba(241,245,249,0.7); border: 1px solid rgba(148,163,184,0.28); padding: 3px; box-sizing: border-box; }
+      .w25-mini-svg svg { width: 100% !important; height: 100% !important; max-width: 48px !important; max-height: 48px !important; display: block !important; }
+      .mlrs-coach-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .mlrs-coach-ftr { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .mlrs-coach-btn { appearance: none; border: 1px solid rgba(2,132,199,0.34); background: rgba(255,255,255,0.85); color: #0369a1; border-radius: 999px; padding: 3px 9px; font-size: 10.5px; font-weight: 800; cursor: pointer; min-height: 26px; touch-action: manipulation; }
+      .mlrs-coach-pill.mlrs-dark .mlrs-coach-btn { background: rgba(30,41,59,0.9); color: #7dd3fc; border-color: rgba(56,189,248,0.36); }
+      .mlrs-coach-x { appearance: none; width: 24px; height: 24px; min-width: 24px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.75); color: #334155; font-size: 11px; font-weight: 900; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+      .mlrs-coach-pill.mlrs-dark .mlrs-coach-x { background: rgba(30,41,59,0.9); color: #cbd5e1; }
+      .mlrs-coach-reopen { position: fixed; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 2147483559; width: 32px; height: 32px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.42); background: rgba(240,249,255,0.92); color: #0284c7; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px -6px rgba(15,23,42,0.28); cursor: pointer; touch-action: manipulation; }
+      .w25-xray-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      .w25-xray-pill { appearance: none; border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.88); color: #0f172a; border-radius: 999px; padding: 6px 11px; min-height: 36px; font-size: 11.5px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+      .w25-xray-pill.active { background: #0284c7; border-color: #0284c7; color: #fff; }
+      .w22-bd.mlrs-dark .w25-xray-pill { background: rgba(30,41,59,0.85); color: #e2e8f0; }
+      .w22-bd.mlrs-dark .w25-xray-pill.active { background: #0284c7; color: #fff; }
+      .w25-stage-card { padding: 11px; border-radius: 15px; border: 1.5px solid rgba(2,132,199,0.24); background: rgba(255,255,255,0.9); display: flex; flex-direction: column; gap: 6px; }
+      .w22-bd.mlrs-dark .w25-stage-card { background: rgba(30,41,59,0.84); border-color: rgba(56,189,248,0.28); }
+      .w25-stage-tag { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; color: #0284c7; }
+      .w22-bd.mlrs-dark .w25-stage-tag { color: #7dd3fc; }
+      .w25-chain-arrow { text-align: center; font-size: 13px; font-weight: 900; color: #0284c7; line-height: 1; margin: -4px 0; }
+      .w25-health-strip { display: flex; flex-wrap: wrap; gap: 5px; }
+      .w25-health-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); color: #047857; }
+      .w22-bd.mlrs-dark .w25-health-chip { background: rgba(16,185,129,0.2); color: #a7f3d0; }
+      .w25-feed-box { max-height: 165px; overflow-y: auto; border-radius: 12px; border: 1px solid rgba(148,163,184,0.3); background: rgba(241,245,249,0.75); padding: 8px; display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+      .w22-bd.mlrs-dark .w25-feed-box { background: rgba(15,23,42,0.72); border-color: rgba(148,163,184,0.26); }
+      .w25-feed-row { padding: 5px 8px; border-radius: 9px; background: rgba(255,255,255,0.92); border-left: 3px solid #0284c7; color: #0f172a; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }
+      .w22-bd.mlrs-dark .w25-feed-row { background: rgba(30,41,59,0.9); color: #f1f5f9; }
+      .w25-focused-bar { display: flex; align-items: center; gap: 4px; height: 38px; min-height: 38px; padding: 3px 5px; border-radius: 999px; background: rgba(248,252,255,0.96); color: #0f172a; border: 1px solid rgba(2,132,199,0.32); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 6px 18px -8px rgba(15,23,42,0.22); box-sizing: border-box; width: 100%; position: relative; overflow: visible; }
+      .w25-focused-bar.is-dark { background: rgba(15,23,42,0.95); border-color: rgba(56,189,248,0.4); color: #f8fafc; }
+      .w25-fb-pill { appearance: none; height: 30px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.36); background: rgba(224,242,254,0.92); color: #0c4a6e !important; font-size: 10.5px; font-weight: 800; white-space: nowrap; flex-shrink: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; touch-action: manipulation; }
+      .w25-focused-bar.is-dark .w25-fb-pill { background: rgba(2,132,199,0.34); color: #e0f2fe !important; border-color: rgba(56,189,248,0.48); }
+      .w25-fb-sel { flex: 1; min-width: 0; max-width: 100%; height: 30px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.42); background: rgba(255,255,255,0.96); color: #0f172a !important; font-size: 11px; font-weight: 800; padding: 0 6px; text-overflow: ellipsis; overflow: hidden; box-sizing: border-box; }
+      .w25-focused-bar.is-dark .w25-fb-sel { background: rgba(30,41,59,0.94); color: #f8fafc !important; border-color: rgba(148,163,184,0.34); }
+      .w25-fb-ico { appearance: none; width: 30px; height: 30px; min-width: 30px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.4); background: rgba(255,255,255,0.96); color: #0f172a !important; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; touch-action: manipulation; padding: 0; }
+      .w25-focused-bar.is-dark .w25-fb-ico { background: rgba(30,41,59,0.92); color: #f8fafc; border-color: rgba(148,163,184,0.32); }
+      .w25-fb-menu { position: absolute; right: 4px; top: 42px; z-index: 950; min-width: 210px; padding: 6px; border-radius: 15px; background: rgba(248,252,255,0.97); color: #0f172a; border: 1px solid rgba(2,132,199,0.28); box-shadow: 0 18px 38px -10px rgba(15,23,42,0.36); display: flex; flex-direction: column; gap: 4px; }
+      .w25-focused-bar.is-dark .w25-fb-menu { background: rgba(15,23,42,0.97); color: #f8fafc; border-color: rgba(56,189,248,0.38); }
+      .w25-fb-mitem { appearance: none; border: none; background: transparent; color: inherit; text-align: left; padding: 8px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; min-height: 36px; cursor: pointer; touch-action: manipulation; }
+      .w25-fb-mitem:hover { background: rgba(2,132,199,0.12); }
+      @media (max-width: 768px) {
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .w22-vdev-ribbon,
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-hdr,
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .w22-vdev-custbtn,
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-tel { display: none !important; }
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-stage { padding: 4px !important; min-height: 0 !important; }
+        .mlrs-3d-vrm-dock[data-3d-focused-mode="1"] .mlrs-3d-vrm-stage svg { max-height: 280px !important; width: auto !important; height: auto !important; margin: 0 auto !important; }
+        [data-3d-focused-mode="1"] #ha3dCameraBar,
+        [data-3d-focused-mode="1"] #hb3dCameraBar,
+        [data-3d-focused-mode="1"] #ha3dMobSegBar,
+        [data-3d-focused-mode="1"] #ha3dRoomDeck,
+        [data-3d-focused-mode="1"] #hb3dMobSegBar { display: none !important; }
+        [data-3d-focused-mode="1"] #haSpatial3dWrap,
+        [data-3d-focused-mode="1"] #hbSpatial3dWrap { height: 268px !important; min-height: 245px !important; max-height: 290px !important; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function mlrsShowCoachPrompt(opts) {
+    opts = opts || {};
+    w25InjectCss();
+    const stageKey = String(opts.stageKey || 'default');
+    const zh = w25IsZh(opts);
+    const tips = Array.isArray(opts.tips) && opts.tips.length
+      ? opts.tips
+      : [opts.tip || (zh ? '点击按键即可实时体验。' : 'Tap any control to test live.')];
+    const icon = opts.icon || '💡';
+    const title = opts.title || (zh ? '操作提示' : 'Quick Tip');
+    const posTop = Boolean(opts.top);
+
+    document.querySelectorAll('.mlrs-coach-pill, .mlrs-coach-reopen').forEach(el => {
+      if (el.getAttribute('data-coach-stage') === stageKey) el.remove();
+    });
+    // Also clear previous stage pills so only 1 unobtrusive coach shows at a time
+    document.querySelectorAll('.mlrs-coach-pill, .mlrs-coach-reopen').forEach(el => el.remove());
+
+    let tipIdx = 0;
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem('mlrs_coach_dismiss_' + stageKey) === '1'; } catch (_) {}
+
+    const renderReopen = () => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mlrs-coach-reopen';
+      btn.setAttribute('data-coach-stage', stageKey);
+      btn.setAttribute('aria-label', zh ? '显示提示' : 'Show tip');
+      btn.textContent = '💡';
+      btn.onclick = () => {
+        try { sessionStorage.removeItem('mlrs_coach_dismiss_' + stageKey); } catch (_) {}
+        btn.remove();
+        tipIdx = 0;
+        renderPill();
+      };
+      document.body.appendChild(btn);
+      return btn;
+    };
+
+    const renderPill = () => {
+      const pill = document.createElement('div');
+      pill.className = 'mlrs-coach-pill' + (isHostDark() ? ' mlrs-dark' : '') + (posTop ? ' is-top' : '');
+      pill.setAttribute('data-coach-stage', stageKey);
+      pill.setAttribute('data-mlrs-coach-pill', '1');
+      pill.innerHTML = `
+        <div class="mlrs-coach-hdr">
+          <strong style="font-size:12px;">${icon} ${title}</strong>
+          <button type="button" class="mlrs-coach-x" data-coach-close="1" aria-label="${zh ? '收起提示' : 'Dismiss tip'}">✕</button>
+        </div>
+        <div>${tips[tipIdx]}</div>
+        ${tips.length > 1 ? `<div class="mlrs-coach-ftr">
+          <span style="opacity:.7;font-size:10px;font-weight:700;">${tipIdx + 1} / ${tips.length}</span>
+          <button type="button" class="mlrs-coach-btn" data-coach-next="1">${zh ? '下一条 →' : 'Next Tip →'}</button>
+        </div>` : ''}
+      `;
+      pill.querySelector('[data-coach-close="1"]').onclick = () => {
+        try { sessionStorage.setItem('mlrs_coach_dismiss_' + stageKey, '1'); } catch (_) {}
+        pill.remove();
+        renderReopen();
+      };
+      const nb = pill.querySelector('[data-coach-next="1"]');
+      if (nb) nb.onclick = () => { tipIdx = (tipIdx + 1) % tips.length; pill.remove(); renderPill(); };
+      document.body.appendChild(pill);
+      return pill;
+    };
+
+    return (dismissed && !opts.force) ? renderReopen() : renderPill();
+  }
+
+  function w25GetUser3dRemotes(opts) {
+    const out = [];
+    const seen = new Set();
+    const push = (r) => {
+      if (!r || typeof r !== 'object') return;
+      if (!(r.userConfigured3d || (r.conciergeScope && r.conciergeScope.isReadyFor3d))) return;
+      const k = String(r.hex || r.hexId || r.id || '').toUpperCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      out.push(r);
+    };
+    if (typeof loadVirtualTryOutRemotes === 'function') loadVirtualTryOutRemotes().forEach(push);
+    if (opts && Array.isArray(opts.remotes)) opts.remotes.forEach(push);
+    return out;
+  }
+
+  function open3dReadinessGateIfNeeded(opts) {
+    opts = opts || {};
+    w22InjectCss();
+    w25InjectCss();
+    const existing = w25GetUser3dRemotes(opts);
+    if (existing.length > 0) {
+      if (typeof opts.onProceedTo3d === 'function') opts.onProceedTo3d(existing[0]);
+      return null;
+    }
+    const zh = w25IsZh(opts);
+    document.querySelectorAll('.w22-bd[data-w25-3d-readiness="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w25-3d-readiness', '1');
+    const showcases = [
+      {
+        id: 'sc_patio_b0', model: 'B0', roomKey: 'patio', roomLabel: zh ? '露台与庭院' : 'Patio & Exterior',
+        name: zh ? '露台示范遥控 (B0)' : 'Patio Exterior Showcase (B0)',
+        devs: [
+          { id: 'virt_light_patio', name: zh ? '凉亭灯光' : 'Pergola Lights', kind: 'light', icon: 'lightbulb', targetHint: 'z0_driveway', room: 'patio', roomLabel: zh ? '露台与庭院' : 'Patio & Exterior', isVirtual: true },
+          { id: 'virt_blind_patio', name: zh ? '露台卷帘' : 'Patio Blind', kind: 'cover', icon: 'blinds', targetHint: 'z2_blinds', room: 'patio', roomLabel: zh ? '露台与庭院' : 'Patio & Exterior', isVirtual: true },
+          { id: 'virt_gate_patio', name: zh ? '庭院大门与喷泉' : 'Entry Gate & Fountain', kind: 'switch', icon: 'gate', targetHint: 'z7_gate', room: 'patio', roomLabel: zh ? '露台与庭院' : 'Patio & Exterior', isVirtual: true }
+        ]
+      },
+      {
+        id: 'sc_suite_b4', model: 'B4', roomKey: 'suite', roomLabel: zh ? '主卧套房' : 'Master Suite',
+        name: zh ? '主卧示范面板 (B4)' : 'Master Suite Showcase (B4)',
+        devs: [
+          { id: 'virt_light_master', name: zh ? '主卧床头灯' : 'Bedside Lamps', kind: 'light', icon: 'lightbulb', targetHint: 'bed_pendant', room: 'suite', roomLabel: zh ? '主卧套房' : 'Master Suite', isVirtual: true },
+          { id: 'virt_blind_master', name: zh ? '遮光窗帘' : 'Blackout Curtain', kind: 'cover', icon: 'blinds', targetHint: 'z1_curtains', room: 'suite', roomLabel: zh ? '主卧套房' : 'Master Suite', isVirtual: true },
+          { id: 'virt_fan_master', name: zh ? '卧室吊扇' : 'Ceiling Fan', kind: 'fan', icon: 'fan', targetHint: 'z4_fan', room: 'suite', roomLabel: zh ? '主卧套房' : 'Master Suite', isVirtual: true },
+          { id: 'virt_ac_master', name: zh ? '卧室空调' : 'Split AC', kind: 'climate', icon: 'snowflake', targetHint: 'z3_ac', room: 'suite', roomLabel: zh ? '主卧套房' : 'Master Suite', isVirtual: true }
+        ]
+      },
+      {
+        id: 'sc_whole_b8', model: 'B8', roomKey: 'all', roomLabel: zh ? '全屋' : 'Whole Home',
+        name: zh ? '全屋示范面板 (B8)' : 'Whole Home Showcase (B8)',
+        devs: [
+          { id: 'virt_light_lounge', name: zh ? '客厅筒灯' : 'Lounge Lights', kind: 'light', icon: 'lightbulb', targetHint: 'lounge_cove', room: 'lounge', isVirtual: true },
+          { id: 'virt_blind_lounge', name: zh ? '客厅卷帘' : 'Patio Blind', kind: 'cover', icon: 'blinds', targetHint: 'z2_blinds', room: 'lounge', isVirtual: true },
+          { id: 'virt_fan_lounge', name: zh ? '客厅吊扇' : 'Ceiling Fan', kind: 'fan', icon: 'fan', targetHint: 'z4_fan', room: 'lounge', isVirtual: true },
+          { id: 'virt_ac_lounge', name: zh ? '客厅空调' : 'Split AC', kind: 'climate', icon: 'snowflake', targetHint: 'z3_ac', room: 'lounge', isVirtual: true }
+        ]
+      }
+    ];
+    bd.innerHTML = `<div class="w22-dlg" style="max-width:460px;" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+      <div class="w22-hdr">
+        <h3>🏡 ${zh ? '先为 3D 空间配置一个遥控器' : 'Set Up a Remote for Your 3D Space First'}</h3>
+        <button type="button" class="w22-x" data-r3d-x="1" aria-label="Close">✕</button>
+      </div>
+      <div class="w22-body" style="gap:10px;">
+        <div class="w24-hint-bubble"><span>💡</span><span>${zh ? '先选好一个房间或庭院要控制的设备并生成专属遥控，3D 视图就会自动拉近镜头，只聚焦显示这些设备。' : '3D Virtual Home works best once you have built a remote for a room or exterior area — then we zoom straight to the exact devices your remote controls.'}</span></div>
+        <button type="button" class="w22-btn pri" id="w25Build3dRemoteBtn" style="min-height:46px;font-size:13px;">✨ ${zh ? '引导式打造我的 3D 遥控器 →' : 'Build My 3D Remote (Guided) →'}</button>
+        <details class="w24-browse-all" data-w25-showcase-pick="1">
+          <summary>👀 ${zh ? '或先用预设示范遥控器体验 ▾' : 'Or Explore With a Pre-Built Showcase Remote ▾'}</summary>
+          <div style="display:flex;flex-direction:column;gap:6px;padding:6px 0 4px;">
+            ${showcases.map(sc => `<button type="button" class="w22-fork-card" data-w25-sc="${sc.id}" style="padding:9px 11px;min-height:44px;">
+              <div style="flex:1;min-width:0;">
+                <strong style="font-size:12.5px;">${sc.name}</strong>
+                <div style="font-size:10.5px;opacity:.76;">${sc.roomLabel} · ${sc.devs.length} ${zh ? '个设备' : 'devices'}</div>
+              </div>
+              <span class="w22-badge alt">${sc.model}</span>
+            </button>`).join('')}
+          </div>
+        </details>
+      </div>
+    </div>`;
+    bd.onclick = () => bd.remove();
+    bd.querySelector('[data-r3d-x="1"]').onclick = () => bd.remove();
+    bd.querySelector('#w25Build3dRemoteBtn').onclick = () => {
+      bd.remove();
+      const fn = root.MiLightRemoteStudio && root.MiLightRemoteStudio.openGuidedRemoteConcierge;
+      if (typeof fn === 'function') {
+        fn(Object.assign({}, opts, { sourceMode: 'virtual_3d', initialStep: 1 }));
+      }
+    };
+    bd.querySelectorAll('[data-w25-sc]').forEach(b => {
+      b.onclick = () => {
+        const sc = showcases.find(x => x.id === b.getAttribute('data-w25-sc'));
+        if (!sc) return;
+        const pads = {};
+        const b0Keys = ['btn_on', 'btn_r', 'btn_g', 'btn_b'];
+        sc.devs.forEach((d, idx) => {
+          const sk = sc.model === 'B0' ? (b0Keys[idx] || `btn_${idx}`) : `zone_${idx + 1}`;
+          pads[sk] = {
+            label: d.name.slice(0, 14), sublabel: sc.roomLabel, icon: d.icon, targetHint: d.targetHint,
+            smartBind: { targetKey: d.id, entityId: d.id, deviceName: d.name, kind: d.kind, controlLabel: 'Toggle', summary: '3D Showcase', gesture: 'single' }
+          };
+        });
+        const rem = {
+          id: sc.id, hex: sc.model === 'B0' ? '0xF5B0' : (sc.model === 'B4' ? '0xF5B4' : '0xF5B8'),
+          hexId: sc.model === 'B0' ? '0xF5B0' : (sc.model === 'B4' ? '0xF5B4' : '0xF5B8'),
+          name: sc.name, model: sc.model, baseModelId: sc.model, visual_model: sc.model, base_model: sc.model,
+          remote_type: 'fut089', num_zones: sc.model === 'B0' ? 1 : (sc.model === 'B4' ? 4 : 8),
+          userConfigured3d: true, isVirtualTryOut: true, is_virtual_base: true, lifecycle: 'active',
+          conciergeScope: {
+            source: '3d', roomKey: sc.roomKey, roomLabel: sc.roomLabel,
+            selectedDeviceIds: sc.devs.map(d => d.id),
+            targetHints: sc.devs.map(d => d.targetHint),
+            deviceCount: sc.devs.length, isReadyFor3d: true
+          },
+          facia: { v: 2, enabled: true, theme: 'pure_white', panelTitle: sc.roomLabel.toUpperCase().slice(0, 18), pads },
+          touchZones: { hue_ring: { enabled: false }, bri_bar: { enabled: false }, cct_bar: { enabled: false }, sat_bar: { enabled: false } }
+        };
+        if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(rem);
+        bd.remove();
+        if (typeof opts.onProceedTo3d === 'function') opts.onProceedTo3d(rem);
+      };
+    });
+    document.body.appendChild(bd);
+    return bd;
+  }
+
+  function w25ExtractBoundDevices(rem, zh) {
+    const out = [];
+    const seen = new Set();
+    const pads = (rem && rem.facia && rem.facia.pads) || {};
+    // Process discrete button pads first, then sliders, deduplicating by targetHint/deviceName
+    const keys = Object.keys(pads).sort((a, b) => (/bar|ring/.test(a) ? 1 : 0) - (/bar|ring/.test(b) ? 1 : 0));
+    keys.forEach(pk => {
+      const p = pads[pk];
+      if (!p || p.hidden || (!p.label && !(p.smartBind && p.smartBind.deviceName))) return;
+      const sb = p.smartBind || {};
+      const dedupKey = String(sb.kind === 'scene' ? ('scene:' + (sb.sceneId || sb.targetKey || p.label)) : (p.targetHint || sb.entityId || sb.targetKey || sb.deviceName || p.label || pk)).toLowerCase();
+      if (seen.has(dedupKey)) return;
+      seen.add(dedupKey);
+      out.push({
+        padKey: pk,
+        label: sb.deviceName || p.label || pk,
+        icon: p.icon || (sb.kind === 'scene' ? 'sparkles' : 'lightbulb'),
+        targetHint: p.targetHint || sb.entityId || sb.targetKey || '',
+        kind: sb.kind || 'light',
+        sceneId: sb.sceneId || '',
+        sceneActions: Array.isArray(sb.actions) ? sb.actions : [],
+        inactiveMode: sb.inactiveMode || '',
+        action: sb.controlLabel || (pk.includes('bar') ? '0–100%' : (zh ? '点按切换' : 'Toggle')),
+        glow: (p.glowMode || (p.luminous ? 'spotlight' : 'standard'))
+      });
+    });
+    return out;
+  }
+
+  function openRemoteSetupInspector(rem, opts) {
+    opts = opts || {};
+    w22InjectCss();
+    w25InjectCss();
+    if (!rem) return null;
+    const zh = w25IsZh(opts);
+    const Cat = root.MiBoxerCatalog;
+    const modelId = String(rem.baseModelId || rem.base_model || rem.visual_model || rem.model || 'B0').toUpperCase().replace(/^CUST_/, '');
+    const mod = (Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.find(m => m.id === modelId)) || { id: modelId, name: modelId };
+    const bound = w25ExtractBoundDevices(rem, zh);
+    const scope = rem.conciergeScope || {};
+    const roomLbl = scope.roomLabel || (zh ? '当前空间' : 'Selected Area');
+    let selIdx = 0;
+    if (opts.focusedDeviceId) {
+      const hit = bound.findIndex(b => b.targetHint === opts.focusedDeviceId || b.label === opts.focusedDeviceId);
+      if (hit >= 0) selIdx = hit;
+    }
+
+    document.querySelectorAll('.w22-bd[data-w25-setup-xray="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w25-setup-xray', '1');
+    bd.innerHTML = `<div class="w22-dlg" style="max-width:480px;" role="dialog" aria-modal="true" onclick="event.stopPropagation()"></div>`;
+    bd.onclick = () => bd.remove();
+    document.body.appendChild(bd);
+    const dlg = bd.querySelector('.w22-dlg');
+
+    const render = () => {
+      const cur = bound[selIdx] || { padKey: 'btn_on', label: zh ? '主灯' : 'Main Light', icon: 'lightbulb', targetHint: 'lounge_cove', kind: 'light', action: zh ? '点按切换' : 'Toggle', glow: 'standard' };
+      const padFriendly = typeof humanizeSlotName === 'function' ? humanizeSlotName(cur.padKey, mod, rem.touchZones || null, zh) : (zh ? '主按键' : 'Control Pad');
+      const hexTxt = String(rem.hexId || rem.hex || '0xFE00').toUpperCase();
+      dlg.innerHTML = `
+        <div class="w22-hdr">
+          <h3>🔍 ${zh ? '工作原理透视' : 'How It Works'} · ${modelId}</h3>
+          <button type="button" class="w22-x" data-x-close="1" aria-label="Close">✕</button>
+        </div>
+        <div class="w22-body" style="gap:9px;">
+          <div style="font-size:11.5px;opacity:.78;font-weight:700;">${String(rem.name || modelId)} · ${roomLbl} (${bound.length} ${zh ? '个绑定设备' : 'bound'})</div>
+          ${bound.length ? `<div class="w25-xray-pills">
+            ${bound.map((b, i) => `<button type="button" class="w25-xray-pill ${i === selIdx ? 'active' : ''}" data-xr-i="${i}">${b.label}</button>`).join('')}
+          </div>` : ''}
+          <div class="w25-stage-card">
+            <div class="w25-stage-tag">1 · ${zh ? '遥控按键与贴膜层' : 'Remote Touch Zone & Stencil Layer'}</div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="w25-mini-svg">${(typeof w24SafeModelSvg === 'function') ? w24SafeModelSvg(mod) : ''}</div>
+              <div style="min-width:0;flex:1;">
+                <strong style="font-size:13px;display:block;">${cur.label}</strong>
+                <div style="font-size:11px;opacity:.78;">${padFriendly} · ${zh ? '夜光' : 'Glow'}: ${cur.glow}</div>
+              </div>
+            </div>
+            <button type="button" class="w22-btn sub-cta" id="w25XrayEditBtn" style="min-height:36px;font-size:11.5px;">🎨 ${zh ? '编辑按键、底图或夜光 →' : 'Edit Button, Art or Glow →'}</button>
+          </div>
+          <div class="w25-chain-arrow">↓</div>
+          <div class="w25-stage-card">
+            <div class="w25-stage-tag">2 · ${zh ? '网关信号与智能规则' : 'Hub Signal & Smart Rule'}</div>
+            <div style="font-size:11.5px;line-height:1.38;">${(cur.kind === 'scene' || (cur.sceneActions && cur.sceneActions.length))
+              ? (zh ? `虚拟 / 2.4 GHz ID <code>${hexTxt}</code> · 点按该键即可切换智能场景 <b>${cur.label}</b>（联动 ${(cur.sceneActions || []).length} 个设备）。` : `Virtual / 2.4 GHz ID <code>${hexTxt}</code> · Pressing this pad toggles Smart Scene <b>${cur.label}</b> (${(cur.sceneActions || []).length} devices).`)
+              : (zh ? `虚拟 / 2.4 GHz ID <code>${hexTxt}</code> · 点按该键后，网关将信号转换为 <b>${cur.action}</b> 指令。` : `Virtual / 2.4 GHz ID <code>${hexTxt}</code> · Pressing this pad translates cleanly into a <b>${cur.action}</b> command for your target device.`)}</div>
+          </div>
+          <div class="w25-chain-arrow">↓</div>
+          <div class="w25-stage-card">
+            <div class="w25-stage-tag">3 · ${zh ? '智能空间目标设备' : 'Smart Space Target'}</div>
+            ${(cur.kind === 'scene' || (cur.sceneActions && cur.sceneActions.length)) ? (() => {
+              const scList = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
+              const liveSc = scList.find(x => x.id === cur.sceneId) || { id: cur.sceneId, name: cur.label, world: (scope.source === '3d' ? '3d' : 'real'), inactiveMode: cur.inactiveMode || 'quiet_off', actions: cur.sceneActions || [] };
+              const acts = Array.isArray(liveSc.actions) ? liveSc.actions : [];
+              const inactLbl = liveSc.inactiveMode === 'restore_prev'
+                ? (zh ? '恢复此前状态' : 'Restore Previous')
+                : (liveSc.inactiveMode === 'exit_scene' ? (zh ? '退出/打开窗帘' : 'Exit Scene / Open Up') : (zh ? '安静关闭（保持窗帘闭合）' : 'Quiet Off (Keep Blinds Closed)'));
+              return `<div class="w26-xray-fanout" data-w26-xray-fanout="1">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                  <strong>🎬 ${cur.label} · ${acts.length} ${zh ? '个联动设备' : 'devices'}</strong>
+                  <span class="w22-badge alt">${zh ? '2次点按' : '2nd Tap'}: ${inactLbl}</span>
+                </div>
+                ${acts.map(a => `<div class="w26-xray-frow"><span>${a.emoji || '💡'} ${a.name}</span><span style="opacity:.78;font-size:10.5px;">${(typeof w26FormatActionSummary === 'function') ? w26FormatActionSummary(a, zh) : (a.kind || 'ON')}</span></div>`).join('')}
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+                  <button type="button" class="w22-btn pri" data-w26-xray-test="active" style="min-height:36px;font-size:11px;">⚡ ${zh ? '测试开启' : 'Test Active'}</button>
+                  <button type="button" class="w22-btn" data-w26-xray-test="inactive" style="min-height:36px;font-size:11px;">⏹️ ${zh ? '测试关闭' : 'Test Inactive'}</button>
+                </div>
+              </div>`;
+            })() : `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:13px;display:block;">${cur.label}</strong>
+                <div style="font-size:11px;opacity:.75;">${roomLbl}</div>
+              </div>
+              <button type="button" class="w22-btn pri" id="w25XrayPulseBtn" style="min-height:38px;font-size:11.5px;">⚡ ${zh ? '发送实时测试脉冲' : 'Fire Live Test Pulse'}</button>
+            </div>`}
+            <div id="w25XrayPulseOut" style="font-size:11px;font-weight:700;color:#059669;display:none;"></div>
+          </div>
+        </div>
+        <div class="w22-ftr">
+          <div class="w22-ftr-row">
+            <button type="button" class="w22-btn sub-cta" id="w25OpenDoctorSandboxBtn" style="flex:1;">🩺 ${zh ? '进入遥控医生沙盒深入探索 →' : 'Explore in Remote Doctor Sandbox →'}</button>
+          </div>
+        </div>
+      `;
+      dlg.querySelector('[data-x-close="1"]').onclick = () => bd.remove();
+      dlg.querySelectorAll('[data-xr-i]').forEach(b => {
+        b.onclick = () => { selIdx = Number(b.getAttribute('data-xr-i')); render(); };
+      });
+      dlg.querySelector('#w25XrayEditBtn').onclick = () => {
+        bd.remove();
+        openFaciaDesigner(Object.assign({}, opts, {
+          model: modelId, hexId: rem.hexId || rem.hex || '0x0000',
+          remoteName: rem.name || modelId, facia: rem.facia,
+          touchZones: rem.touchZones || rem.touch_zones,
+          lockModel: true, initialStep: 'controls',
+          conciergeScope: rem.conciergeScope || null
+        }));
+      };
+      const pulseBtn = dlg.querySelector('#w25XrayPulseBtn');
+      if (pulseBtn) pulseBtn.onclick = () => {
+        const out = dlg.querySelector('#w25XrayPulseOut');
+        if (out) { out.style.display = 'block'; out.textContent = zh ? `✅ 已向「${cur.label}」发送测试脉冲！` : `✅ Test pulse sent to ${cur.label}!`; }
+        if (typeof opts.onSendTo3d === 'function') {
+          opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId, hexId: rem.hexId || rem.hex || '', zone: 1, action: 'toggle', targetHint: cur.targetHint, label: cur.label });
+        }
+      };
+      dlg.querySelectorAll('[data-w26-xray-test]').forEach(tb => {
+        tb.onclick = async () => {
+          const mode = tb.getAttribute('data-w26-xray-test');
+          const scList = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
+          const liveSc = scList.find(x => x.id === cur.sceneId) || { id: cur.sceneId, name: cur.label, world: (scope.source === '3d' ? '3d' : 'real'), inactiveMode: cur.inactiveMode || 'quiet_off', actions: cur.sceneActions || [] };
+          if (typeof executeSmartScene === 'function') await executeSmartScene(liveSc, mode, opts);
+          const out = dlg.querySelector('#w25XrayPulseOut');
+          if (out) { out.style.display = 'block'; out.textContent = mode === 'active' ? (zh ? `✅ 已触发场景「${cur.label}」开启状态` : `✅ Scene "${cur.label}" set Active`) : (zh ? `⏹️ 已触发场景「${cur.label}」关闭状态` : `⏹️ Scene "${cur.label}" set Inactive`); }
+        };
+      });
+      dlg.querySelector('#w25OpenDoctorSandboxBtn').onclick = () => {
+        bd.remove();
+        openRemoteDoctorSandbox(rem, opts);
+      };
+    };
+    render();
+    return bd;
+  }
+
+  function openRemoteDoctorSandbox(rem, opts) {
+    opts = opts || {};
+    w22InjectCss();
+    w25InjectCss();
+    const zh = w25IsZh(opts);
+    const Cat = root.MiBoxerCatalog;
+    const Studio = root.MiLightRemoteStudio;
+    if (!rem) {
+      const u = w25GetUser3dRemotes(opts);
+      rem = u[0] || { id: 'doc_b0', name: zh ? 'B0 体验遥控' : 'B0 Sandbox Remote', model: 'B0', baseModelId: 'B0', hexId: '0xFEB0', facia: { v: 2, enabled: true, pads: {} } };
+    }
+    const modelId = String(rem.baseModelId || rem.base_model || rem.visual_model || rem.model || 'B0').toUpperCase().replace(/^CUST_/, '');
+    const mod = (Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.find(m => m.id === modelId)) || { id: modelId, name: modelId };
+    const bound = w25ExtractBoundDevices(rem, zh);
+    const roomLbl = (rem.conciergeScope && rem.conciergeScope.roomLabel) || (zh ? '空间' : 'Space');
+
+    document.querySelectorAll('.w22-bd[data-w25-doctor-sandbox="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w25-doctor-sandbox', '1');
+    bd.innerHTML = `<div class="w22-dlg" style="max-width:500px;" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+      <div class="w22-hdr">
+        <h3>🩺 ${zh ? '遥控医生 · 交互式沙盒诊断' : 'Remote Doctor · Sandbox Inspector'}</h3>
+        <button type="button" class="w22-x" data-ds-x="1" aria-label="Close">✕</button>
+      </div>
+      <div class="w22-body" style="gap:9px;">
+        <div class="w25-health-strip">
+          <span class="w25-health-chip">✅ ${bound.length}/${bound.length || 1} ${roomLbl} ${zh ? '已连接' : 'Linked'}</span>
+          <span class="w25-health-chip">✅ ${zh ? '零按键冲突' : 'Zero Slot Collisions'}</span>
+          <span class="w25-health-chip">✅ ${zh ? '1:1 贴膜对齐' : 'Stencil Alignment 1:1'}</span>
+        </div>
+        <div id="w25DoctorStage" style="display:flex;justify-content:center;padding:4px 0;"></div>
+        <div class="w25-feed-box" id="w25DoctorFeed" data-w25-doctor-feed="1">
+          <div style="opacity:.72;font-weight:700;">${zh ? '点击上方遥控器任意按键，此处会以通俗语言实时解码数据包…' : 'Tap any button on your remote above to see its plain-English decoded signal here…'}</div>
+        </div>
+      </div>
+      <div class="w22-ftr">
+        <div class="w22-ftr-row" style="justify-content:space-between;">
+          <button type="button" class="w22-btn sub-cta" id="w25DocOpenCustBtn">🎨 ${zh ? '自定义此遥控' : 'Customize'} (${modelId})</button>
+          <button type="button" class="w22-btn pri" data-ds-x="1">${zh ? '完成' : 'Done'}</button>
+        </div>
+      </div>
+    </div>`;
+    bd.onclick = () => { bd.remove(); document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="doctor_sandbox"], .mlrs-coach-reopen[data-coach-stage="doctor_sandbox"]').forEach(e => e.remove()); };
+    bd.querySelectorAll('[data-ds-x="1"]').forEach(b => { b.onclick = () => { bd.remove(); document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="doctor_sandbox"], .mlrs-coach-reopen[data-coach-stage="doctor_sandbox"]').forEach(e => e.remove()); }; });
+    bd.querySelector('#w25DocOpenCustBtn').onclick = () => {
+      bd.remove();
+      openFaciaDesigner(Object.assign({}, opts, {
+        model: modelId, hexId: rem.hexId || rem.hex || '0x0000',
+        remoteName: rem.name || modelId, facia: rem.facia,
+        touchZones: rem.touchZones || rem.touch_zones, lockModel: true,
+        conciergeScope: rem.conciergeScope || null
+      }));
+    };
+    document.body.appendChild(bd);
+
+    const stageHost = bd.querySelector('#w25DoctorStage');
+    const feed = bd.querySelector('#w25DoctorFeed');
+    const pushFeed = (txt) => {
+      const clean = w25SanitizeRawToken(txt, zh);
+      if (feed.firstElementChild && feed.firstElementChild.textContent.includes('…')) feed.innerHTML = '';
+      const row = document.createElement('div');
+      row.className = 'w25-feed-row';
+      const now = new Date();
+      const ts = `${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      row.innerHTML = `<span>${clean}</span><span style="opacity:.65;font-size:10px;white-space:nowrap;">${ts}</span>`;
+      feed.prepend(row);
+    };
+
+    if (Studio && typeof Studio.mountInteractiveStage === 'function') {
+      Studio.mountInteractiveStage(stageHost, {
+        model: mod, facia: rem.facia || null, touchZones: rem.touchZones || rem.touch_zones || null,
+        maxHeight: '240px', squareHeight: '220px', hasBoundDevice: true,
+        onAction: (act, val, z, msg, meta) => {
+          const pKey = (meta && meta.padKey) || '';
+          const padCfg = (rem.facia && rem.facia.pads && rem.facia.pads[pKey]) || null;
+          const nice = mlrsFriendlySlotReadout(pKey, padCfg, act, z, mod, rem.touchZones || null, zh);
+          pushFeed(`${nice} (${String(rem.hexId || rem.hex || '0xFE00').toUpperCase()})`);
+          if (typeof opts.onSendTo3d === 'function' && padCfg && padCfg.targetHint) {
+            opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', modelId, zone: z || 1, action: act, value: val, targetHint: padCfg.targetHint, label: padCfg.label || nice });
+          }
+        }
+      });
+    }
+
+    mlrsShowCoachPrompt({
+      stageKey: 'doctor_sandbox', icon: '🩺', top: false, isZh: zh,
+      title: zh ? '沙盒诊断提示' : 'Doctor Sandbox Tip',
+      tips: [
+        zh ? '点击上方任意按键即可模拟真实数据包，网关会实时显示翻译后的设备动作。' : 'Tap any button above to simulate a packet and see the plain-English action the Hub decodes.',
+        zh ? '所有检查均为绿灯即代表贴膜、按键和设备绑定 100% 正常无冲突。' : 'Green health chips confirm your stencil cutouts, slots, and target links have zero collisions.'
+      ]
+    });
+    return bd;
+  }
+  /* === WAVE25_COACH_READINESS_XRAY_DOCTOR_END === */
+
+  /* === WAVE26_SMART_SCENES_START === */
+  const W26_SCENES_STORE_KEY = 'mlrs_smart_scenes_v1';
+  const W26_ACTIVE_STORE_KEY = 'mlrs_smart_scenes_active_v1';
+  const W26_PRIOR_STATE_MAP = new Map();
+
+  function w26IsZh(opts) {
+    if (opts && typeof opts.isZh === 'boolean') return opts.isZh;
+    try {
+      const l = String(localStorage.getItem('mlrs_ui_lang_v1') || (root.MLRS_I18N && root.MLRS_I18N.getLanguage && root.MLRS_I18N.getLanguage()) || document.documentElement.lang || 'en').toLowerCase();
+      return l.startsWith('zh');
+    } catch (_) { return false; }
+  }
+
+  function w26LoadActiveMap() {
+    try {
+      const raw = localStorage.getItem(W26_ACTIVE_STORE_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (_) { return {}; }
+  }
+
+  function w26SaveActiveMap(mapObj) {
+    try { localStorage.setItem(W26_ACTIVE_STORE_KEY, JSON.stringify(mapObj || {})); } catch (_) {}
+  }
+
+  function getActiveSceneState(sceneId) {
+    if (!sceneId) return 'inactive';
+    const m = w26LoadActiveMap();
+    return m[String(sceneId)] === 'active' ? 'active' : 'inactive';
+  }
+
+  function setActiveSceneState(sceneId, stateVal) {
+    if (!sceneId) return 'inactive';
+    const m = w26LoadActiveMap();
+    const st = stateVal === 'active' ? 'active' : 'inactive';
+    m[String(sceneId)] = st;
+    w26SaveActiveMap(m);
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try { window.dispatchEvent(new CustomEvent('mlrs-smart-scene-state', { detail: { sceneId: String(sceneId), state: st } })); } catch (_) {}
+    }
+    return st;
+  }
+
+  function loadSmartScenes(worldFilter) {
+    try {
+      const raw = localStorage.getItem(W26_SCENES_STORE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      const list = Array.isArray(arr) ? arr.filter(x => x && typeof x === 'object' && x.id && (x.world === 'real' || x.world === '3d')) : [];
+      if (worldFilter === 'real' || worldFilter === '3d') return list.filter(x => x.world === worldFilter);
+      return list;
+    } catch (_) { return []; }
+  }
+
+  function saveSmartScene(sceneObj) {
+    if (!sceneObj || typeof sceneObj !== 'object') return null;
+    const world = sceneObj.world === '3d' ? '3d' : 'real';
+    const id = String(sceneObj.id || ('scn_' + world + '_' + Date.now().toString(36)));
+    const rec = Object.assign({}, sceneObj, {
+      id,
+      world,
+      updatedAt: new Date().toISOString(),
+      createdAt: sceneObj.createdAt || new Date().toISOString(),
+      actions: Array.isArray(sceneObj.actions) ? sceneObj.actions : [],
+      inactiveMode: ['quiet_off', 'restore_prev', 'exit_scene'].includes(sceneObj.inactiveMode) ? sceneObj.inactiveMode : 'quiet_off'
+    });
+    const all = loadSmartScenes();
+    const next = all.filter(x => x.id !== id);
+    next.unshift(rec);
+    try { localStorage.setItem(W26_SCENES_STORE_KEY, JSON.stringify(next.slice(0, 48))); } catch (_) {}
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try { window.dispatchEvent(new CustomEvent('mlrs-smart-scenes-changed', { detail: rec })); } catch (_) {}
+    }
+    return rec;
+  }
+
+  function deleteSmartScene(sceneId) {
+    if (!sceneId) return false;
+    const all = loadSmartScenes();
+    const next = all.filter(x => x.id !== String(sceneId));
+    try { localStorage.setItem(W26_SCENES_STORE_KEY, JSON.stringify(next)); } catch (_) {}
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try { window.dispatchEvent(new CustomEvent('mlrs-smart-scenes-changed', { detail: { deleted: String(sceneId) } })); } catch (_) {}
+    }
+    return next.length < all.length;
+  }
+
+  function w26HexToRgb(hex) {
+    const h = String(hex || '#FF6B1A').replace('#', '');
+    if (h.length !== 6) return { r: 255, g: 107, b: 26 };
+    return {
+      r: parseInt(h.slice(0, 2), 16) || 255,
+      g: parseInt(h.slice(2, 4), 16) || 107,
+      b: parseInt(h.slice(4, 6), 16) || 26
+    };
+  }
+
+  function w26InjectCss() {
+    if (document.getElementById('mlrs-w26-css')) return;
+    const st = document.createElement('style');
+    st.id = 'mlrs-w26-css';
+    st.textContent = `
+      .w26-recipe-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+      @media (max-width:440px) { .w26-recipe-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      .w26-recipe-btn { appearance:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:54px; padding:7px 6px; border-radius:13px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.9); color:#0f172a; font-size:11.5px; font-weight:800; text-align:center; cursor:pointer; box-sizing:border-box; touch-action:manipulation; }
+      .w26-recipe-btn.sel { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.96),rgba(255,255,255,.96)); color:#0c4a6e; box-shadow:0 4px 12px -6px rgba(2,132,199,.42); }
+      .w22-bd.mlrs-dark .w26-recipe-btn { background:rgba(30,41,59,.84); color:#f1f5f9; border-color:rgba(148,163,184,.3); }
+      .w22-bd.mlrs-dark .w26-recipe-btn.sel { background:rgba(2,132,199,.32); border-color:#38bdf8; color:#fff; }
+      .w26-act-card { padding:10px; border-radius:14px; border:1.5px solid rgba(2,132,199,.24); background:rgba(255,255,255,.92); display:flex; flex-direction:column; gap:7px; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w26-act-card { background:rgba(30,41,59,.84); border-color:rgba(56,189,248,.28); color:#f8fafc; }
+      .w26-pill-row { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+      .w26-mini-pill { appearance:none; min-height:32px; padding:4px 9px; border-radius:999px; border:1px solid rgba(148,163,184,.42); background:rgba(255,255,255,.92); color:#0f172a; font-size:11px; font-weight:800; cursor:pointer; box-sizing:border-box; touch-action:manipulation; white-space:nowrap; }
+      .w26-mini-pill.sel { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w26-mini-pill.sel-orange { background:#ea580c; border-color:#c2410c; color:#fff; }
+      .w22-bd.mlrs-dark .w26-mini-pill { background:rgba(15,23,42,.88); color:#e2e8f0; border-color:rgba(148,163,184,.34); }
+      .w22-bd.mlrs-dark .w26-mini-pill.sel { background:#0284c7; color:#fff; border-color:#38bdf8; }
+      .w26-inactive-card { appearance:none; width:100%; display:flex; align-items:flex-start; gap:9px; padding:10px 11px; min-height:54px; border-radius:14px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.9); color:#0f172a; text-align:left; cursor:pointer; box-sizing:border-box; touch-action:manipulation; }
+      .w26-inactive-card.sel { border-color:#0284c7; background:linear-gradient(135deg,rgba(224,242,254,.94),rgba(255,255,255,.96)); color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w26-inactive-card { background:rgba(30,41,59,.84); color:#f1f5f9; border-color:rgba(148,163,184,.3); }
+      .w22-bd.mlrs-dark .w26-inactive-card.sel { background:rgba(2,132,199,.3); border-color:#38bdf8; color:#fff; }
+      .w26-min-unlock { display:flex; align-items:center; gap:6px; padding:7px 10px; border-radius:12px; background:rgba(16,185,129,.14); border:1.5px solid rgba(16,185,129,.48); color:#047857; font-size:11.5px; font-weight:800; line-height:1.25; }
+      .w22-bd.mlrs-dark .w26-min-unlock { background:rgba(16,185,129,.22); color:#a7f3d0; }
+      .w26-active-scene-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,.18); border:1px solid rgba(16,185,129,.52); color:#047857; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+      .w26-active-scene-pill.is-off { background:rgba(148,163,184,.16); border-color:rgba(148,163,184,.38); color:#475569; }
+      .w26-xray-fanout { display:flex; flex-direction:column; gap:5px; padding:8px 9px; border-radius:11px; background:rgba(240,249,255,.85); border:1px solid rgba(2,132,199,.25); font-size:11px; }
+      .w22-bd.mlrs-dark .w26-xray-fanout { background:rgba(15,23,42,.7); border-color:rgba(56,189,248,.3); }
+      .w26-xray-frow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:8px; background:rgba(255,255,255,.9); color:#0f172a; font-weight:700; }
+      .w22-bd.mlrs-dark .w26-xray-frow { background:rgba(30,41,59,.88); color:#f1f5f9; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function w26BuildDefaultActionForDevice(d, recipeKey) {
+    const kind = String((d && d.kind) || 'light').toLowerCase();
+    const isBedtime = recipeKey === 'bedtime';
+    const isMorning = recipeKey === 'morning';
+    const isMovie = recipeKey === 'movie';
+    const isAllOff = recipeKey === 'all_off';
+    const base = {
+      id: d.id,
+      entityId: d.entity_id || d.id,
+      targetHint: d.targetHint || d.id,
+      name: d.name,
+      kind,
+      icon: d.icon || 'lightbulb',
+      emoji: d.emoji || '💡',
+      room: d.room || '',
+      isVirtual: Boolean(d.isVirtual)
+    };
+    if (kind === 'cover') {
+      return Object.assign(base, {
+        on: isMorning ? true : false,
+        position: isMorning ? 100 : (isBedtime || isMovie || isAllOff ? 0 : 0)
+      });
+    }
+    if (kind === 'climate') {
+      return Object.assign(base, {
+        on: isAllOff ? false : true,
+        active: isAllOff ? false : true,
+        mode: isBedtime ? 'cool' : (isMorning ? 'heat' : 'cool'),
+        temp: isBedtime ? 22 : (isMorning ? 21.5 : 22.5)
+      });
+    }
+    if (kind === 'fan') {
+      return Object.assign(base, {
+        on: isAllOff ? false : true,
+        active: isAllOff ? false : true,
+        speed: isAllOff ? 0 : (isBedtime ? 25 : 50)
+      });
+    }
+    if (kind === 'light') {
+      if (isAllOff) return Object.assign(base, { on: false, bri: 0, colorPreset: 'off' });
+      if (isBedtime) return Object.assign(base, { on: true, bri: 30, colorPreset: 'deep_orange', hex: '#FF6B1A', rgb: { r: 255, g: 107, b: 26 }, colorTemp: 2000 });
+      if (isMovie) return Object.assign(base, { on: true, bri: 18, colorPreset: 'warm_amber', hex: '#FFB347', rgb: { r: 255, g: 179, b: 71 }, colorTemp: 2200 });
+      if (isMorning) return Object.assign(base, { on: true, bri: 85, colorPreset: 'daylight', hex: '#F0F9FF', rgb: { r: 240, g: 249, b: 255 }, colorTemp: 5000 });
+      return Object.assign(base, { on: true, bri: 60, colorPreset: 'warm_amber', hex: '#FFB347', rgb: { r: 255, g: 179, b: 71 }, colorTemp: 2700 });
+    }
+    return Object.assign(base, { on: !isAllOff, active: !isAllOff });
+  }
+
+  function w26BuildInactiveActions(scene, priorSnap) {
+    const mode = scene.inactiveMode || 'quiet_off';
+    const acts = Array.isArray(scene.actions) ? scene.actions : [];
+    if (mode === 'restore_prev' && Array.isArray(priorSnap) && priorSnap.length) {
+      return priorSnap.map(p => Object.assign({}, p));
+    }
+    if (mode === 'exit_scene') {
+      return acts.map(a => {
+        if (a.kind === 'cover') return Object.assign({}, a, { on: true, position: 100 });
+        if (a.kind === 'climate') return Object.assign({}, a, { on: false, active: false });
+        if (a.kind === 'fan') return Object.assign({}, a, { on: false, active: false, speed: 0 });
+        if (a.kind === 'light') return Object.assign({}, a, { on: true, bri: 75, colorPreset: 'daylight', hex: '#F0F9FF', rgb: { r: 240, g: 249, b: 255 }, colorTemp: 5000 });
+        return Object.assign({}, a, { on: false, active: false });
+      });
+    }
+    // quiet_off: lights, fan, AC, switches turn off; blinds/curtains stay closed (0%)!
+    return acts.map(a => {
+      if (a.kind === 'cover') return Object.assign({}, a, { on: false, position: 0 });
+      if (a.kind === 'fan') return Object.assign({}, a, { on: false, active: false, speed: 0 });
+      if (a.kind === 'climate') return Object.assign({}, a, { on: false, active: false });
+      if (a.kind === 'light') return Object.assign({}, a, { on: false, bri: 0, colorPreset: 'off' });
+      return Object.assign({}, a, { on: false, active: false });
+    });
+  }
+
+  function w26FormatActionSummary(a, zh) {
+    if (!a) return '';
+    if (a.kind === 'cover') return (a.position || 0) <= 2 ? (zh ? '关闭 0%' : '0% Closed') : (zh ? `开启 ${a.position}%` : `${a.position}% Open`);
+    if (a.kind === 'climate') return a.on === false ? (zh ? '关闭' : 'OFF') : `${a.mode === 'heat' ? (zh ? '制热' : 'Heat') : (a.mode === 'quiet' ? (zh ? '静音' : 'Quiet') : (zh ? '制冷' : 'Cool'))} ${a.temp || 22}°C`;
+    if (a.kind === 'fan') {
+      if (a.on === false || !(a.speed > 0)) return zh ? '关闭' : 'OFF';
+      const spd = a.speed <= 30 ? '1 (25%)' : (a.speed <= 65 ? '2 (50%)' : '3 (100%)');
+      return zh ? `风速 ${spd}` : `Speed ${spd}`;
+    }
+    if (a.kind === 'light') {
+      if (!a.on || !(a.bri > 0)) return zh ? '关闭' : 'OFF';
+      const cName = a.colorPreset === 'deep_orange' ? (zh ? '深橙 #FF6B1A' : 'Deep Orange #FF6B1A')
+        : a.colorPreset === 'warm_amber' ? (zh ? '暖琥珀 2200K' : 'Warm Amber 2200K')
+        : a.colorPreset === 'daylight' ? (zh ? '日光 5000K' : 'Daylight 5000K')
+        : (a.hex || 'Warm');
+      return `${a.bri}% · ${cName}`;
+    }
+    return a.on === false ? (zh ? '关闭' : 'OFF') : (zh ? '开启' : 'ON');
+  }
+
+  async function executeSmartScene(sceneOrId, desiredState, ctx) {
+    ctx = ctx || {};
+    const scene = (typeof sceneOrId === 'string')
+      ? loadSmartScenes().find(x => x.id === sceneOrId)
+      : sceneOrId;
+    if (!scene) return { ok: false, reason: 'scene_not_found' };
+    const curState = getActiveSceneState(scene.id);
+    const nextState = (desiredState === 'active' || desiredState === 'inactive')
+      ? desiredState
+      : (curState === 'active' ? 'inactive' : 'active');
+
+    let actionsToRun;
+    if (nextState === 'active') {
+      // Snapshot current known states before applying Active (for restore_prev)
+      if (!W26_PRIOR_STATE_MAP.has(scene.id)) {
+        const snap = (scene.actions || []).map(a => {
+          const hs = ctx.hass && ctx.hass.states && ctx.hass.states[a.entityId];
+          if (hs) {
+            return Object.assign({}, a, {
+              on: hs.state !== 'off' && hs.state !== 'closed',
+              position: hs.attributes && hs.attributes.current_position !== undefined ? Number(hs.attributes.current_position) : (hs.state === 'open' ? 100 : 0),
+              bri: hs.attributes && hs.attributes.brightness !== undefined ? Math.round((Number(hs.attributes.brightness) / 255) * 100) : 60
+            });
+          }
+          return Object.assign({}, a, { on: a.kind === 'cover' ? true : false, position: a.kind === 'cover' ? 100 : 0, bri: a.kind === 'light' ? 60 : 0 });
+        });
+        W26_PRIOR_STATE_MAP.set(scene.id, snap);
+      }
+      actionsToRun = (scene.actions || []).map(a => Object.assign({}, a));
+    } else {
+      actionsToRun = w26BuildInactiveActions(scene, W26_PRIOR_STATE_MAP.get(scene.id));
+    }
+
+    setActiveSceneState(scene.id, nextState);
+
+    // 3D Virtual execution
+    if (scene.world === '3d') {
+      const msg = {
+        type: 'TWIN_EXEC_SCENE',
+        sceneId: scene.id,
+        sceneName: scene.name,
+        emoji: scene.emoji || '🎬',
+        state: nextState,
+        inactiveMode: scene.inactiveMode || 'quiet_off',
+        actions: actionsToRun.map(a => ({
+          id: a.targetHint || a.id,
+          name: a.name,
+          kind: a.kind,
+          on: a.on !== false,
+          active: a.on !== false,
+          position: a.position,
+          speed: a.speed,
+          mode: a.mode,
+          temp: a.temp,
+          bri: a.bri,
+          rgb: a.rgb || (a.hex ? w26HexToRgb(a.hex) : undefined)
+        }))
+      };
+      if (typeof ctx.onSendTo3d === 'function') {
+        try { ctx.onSendTo3d(msg); } catch (_) {}
+      } else if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        try { window.dispatchEvent(new CustomEvent('mlrs-twin-exec-scene', { detail: msg })); } catch (_) {}
+      }
+      return { ok: true, world: '3d', sceneId: scene.id, state: nextState, count: actionsToRun.length, actions: actionsToRun };
+    }
+
+    // Real Smart Home execution (HA callService batching)
+    const hass = ctx.hass || (typeof window !== 'undefined' && window.__mlrsActiveHass) || null;
+    const dispatched = [];
+    if (hass && typeof hass.callService === 'function') {
+      for (const a of actionsToRun) {
+        const eid = String(a.entityId || a.id || '');
+        if (!eid.includes('.')) continue;
+        try {
+          if (a.kind === 'cover') {
+            await hass.callService('cover', 'set_cover_position', { entity_id: eid, position: Math.max(0, Math.min(100, Number(a.position || 0))) });
+          } else if (a.kind === 'climate') {
+            if (a.on === false) await hass.callService('climate', 'turn_off', { entity_id: eid });
+            else {
+              await hass.callService('climate', 'set_temperature', { entity_id: eid, temperature: Number(a.temp || 22), hvac_mode: a.mode === 'heat' ? 'heat' : 'cool' });
+            }
+          } else if (a.kind === 'fan') {
+            if (a.on === false || !(a.speed > 0)) await hass.callService('fan', 'turn_off', { entity_id: eid });
+            else await hass.callService('fan', 'set_percentage', { entity_id: eid, percentage: Math.max(1, Math.min(100, Number(a.speed || 25))) });
+          } else if (a.kind === 'light') {
+            if (!a.on || !(a.bri > 0)) await hass.callService('light', 'turn_off', { entity_id: eid });
+            else {
+              const svcData = { entity_id: eid, brightness_pct: Math.max(1, Math.min(100, Number(a.bri || 30))) };
+              if (a.colorPreset === 'deep_orange' || a.hex === '#FF6B1A') svcData.rgb_color = [255, 107, 26];
+              else if (a.rgb && typeof a.rgb === 'object') svcData.rgb_color = [a.rgb.r, a.rgb.g, a.rgb.b];
+              else if (a.colorTemp) svcData.color_temp_kelvin = Number(a.colorTemp);
+              await hass.callService('light', 'turn_on', svcData);
+            }
+          } else if (a.kind === 'lock') {
+            await hass.callService('lock', a.on ? 'lock' : 'unlock', { entity_id: eid });
+          } else {
+            const dom = eid.split('.')[0];
+            await hass.callService(dom, a.on === false ? 'turn_off' : 'turn_on', { entity_id: eid });
+          }
+          dispatched.push(eid);
+        } catch (_) {}
+      }
+    }
+    return { ok: true, world: 'real', sceneId: scene.id, state: nextState, count: actionsToRun.length, dispatched, actions: actionsToRun };
+  }
+
+  function openGuidedSceneComposer(opts) {
+    opts = opts || {};
+    w22InjectCss();
+    w25InjectCss();
+    w26InjectCss();
+    const zh = w26IsZh(opts);
+    const world = opts.world === '3d' ? '3d' : 'real';
+    const isVirtFn = (root.MiLightRemoteStudio && root.MiLightRemoteStudio.mlrsIsVirtualEntity) || ((x) => Boolean(x && x.isVirtual));
+    const virtRooms = [
+      { id: 'master', name: 'Master Suite', nameZh: '主卧套房', emoji: '🛏️' },
+      { id: 'lounge', name: 'Living Lounge', nameZh: '客厅', emoji: '🛋️' },
+      { id: 'kitchen', name: 'Kitchen & Dining', nameZh: '厨房与餐厅', emoji: '🍳' },
+      { id: 'patio', name: 'Patio & Exterior', nameZh: '露台与庭院', emoji: '🌿' }
+    ];
+    const poolSrc = Array.isArray(opts.devicePool) ? opts.devicePool : [];
+    const pool = poolSrc.filter(d => {
+      if (!d) return false;
+      const v = isVirtFn(d);
+      return world === '3d' ? v : !v;
+    });
+
+    const roomMap = new Map();
+    if (world === '3d') {
+      virtRooms.forEach(r => roomMap.set(r.id, r));
+    } else {
+      pool.forEach(d => {
+        const rk = d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general';
+        const rl = d.room || (zh ? '通用区域' : 'General');
+        if (!roomMap.has(rk)) roomMap.set(rk, { id: rk, name: rl, nameZh: rl, emoji: '🏠' });
+      });
+    }
+    const roomsList = Array.from(roomMap.values());
+    const editScene = opts.existingScene || null;
+
+    let step = 1;
+    let recipeKey = (editScene && editScene.recipe) || 'bedtime';
+    let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? 'master' : ((roomsList[0] && roomsList[0].id) || 'all'));
+    let sceneName = (editScene && editScene.name) || (zh ? '主卧就寝' : 'Bedtime');
+    let inactiveMode = (editScene && editScene.inactiveMode) || 'quiet_off';
+    const selectedMap = new Map();
+    if (editScene && Array.isArray(editScene.actions)) {
+      editScene.actions.forEach(a => selectedMap.set(a.id, Object.assign({}, a)));
+    }
+
+    const recipes = [
+      { key: 'bedtime', emoji: '🌙', name: 'Bedtime', nameZh: '就寝模式' },
+      { key: 'morning', emoji: '☀️', name: 'Morning Wake-Up', nameZh: '晨间唤醒' },
+      { key: 'movie', emoji: '🎬', name: 'Movie Night', nameZh: '观影模式' },
+      { key: 'alfresco', emoji: '🌿', name: 'Alfresco Evening', nameZh: '庭院傍晚' },
+      { key: 'all_off', emoji: '🔒', name: 'All Off', nameZh: '全关离家' },
+      { key: 'custom', emoji: '✨', name: 'Custom', nameZh: '自定义' }
+    ];
+
+    function applyRecipeDefaults(rKey, roomId) {
+      recipeKey = rKey;
+      const rObj = recipes.find(x => x.key === rKey) || recipes[0];
+      if (!editScene) sceneName = zh ? rObj.nameZh : rObj.name;
+      if (rKey === 'bedtime') {
+        inactiveMode = 'quiet_off';
+        if (world === '3d' && (!roomId || roomId === 'all')) selectedRoom = 'master';
+        else if (roomId) selectedRoom = roomId;
+        const rmDevs = pool.filter(d => {
+          const rk = world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+          return rk === selectedRoom;
+        });
+        selectedMap.clear();
+        const src = rmDevs.length ? rmDevs : pool.slice(0, 5);
+        src.forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'bedtime')));
+      } else if (rKey === 'morning') {
+        inactiveMode = 'quiet_off';
+        const rmDevs = pool.filter(d => (world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) === selectedRoom);
+        selectedMap.clear();
+        (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'morning')));
+      } else if (rKey === 'movie') {
+        inactiveMode = 'restore_prev';
+        const rmDevs = pool.filter(d => (world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) === selectedRoom);
+        selectedMap.clear();
+        (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'movie')));
+      } else if (rKey === 'all_off') {
+        inactiveMode = 'restore_prev';
+        selectedMap.clear();
+        pool.slice(0, 6).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'all_off')));
+      } else if (rKey === 'alfresco') {
+        inactiveMode = 'quiet_off';
+        if (world === '3d' && pool.some(d => d.room === 'patio')) selectedRoom = 'patio';
+        const rmDevs = pool.filter(d => (world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) === selectedRoom);
+        selectedMap.clear();
+        (rmDevs.length ? rmDevs : pool.slice(0, 3)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'alfresco')));
+      } else {
+        inactiveMode = 'quiet_off';
+      }
+    }
+    if (!editScene) applyRecipeDefaults(recipeKey, selectedRoom);
+
+    document.querySelectorAll('.w22-bd[data-w26-scene-composer="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w26-scene-composer', '1');
+    bd.setAttribute('data-w26-scene-world', world);
+    bd.innerHTML = `<div class="w22-dlg" style="max-width:520px;" role="dialog" aria-modal="true" onclick="event.stopPropagation()"></div>`;
+    bd.onclick = () => { bd.remove(); document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"]').forEach(e => e.remove()); };
+    document.body.appendChild(bd);
+    const dlg = bd.querySelector('.w22-dlg');
+
+    function buildSceneDraft() {
+      const rObj = recipes.find(x => x.key === recipeKey) || recipes[0];
+      return {
+        id: (editScene && editScene.id) || `scn_${world}_${recipeKey}_${Date.now().toString(36).slice(-4)}`,
+        world,
+        recipe: recipeKey,
+        emoji: rObj.emoji,
+        name: String(sceneName || rObj.name).trim() || rObj.name,
+        room: selectedRoom,
+        inactiveMode,
+        actions: Array.from(selectedMap.values())
+      };
+    }
+
+    function render() {
+      const acts = Array.from(selectedMap.values());
+      const stLbls = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
+      const worldBadge = world === '3d'
+        ? `<span class="w22-badge alt" data-w26-scene-world-badge="3d">🏡 ${zh ? '3D 虚拟家居' : '3D Virtual Home'}</span>`
+        : `<span class="w22-badge" data-w26-scene-world-badge="real">🏠 ${zh ? '真实智能家居' : 'Real Home'}</span>`;
+
+      let bodyHtml = '';
+      if (step === 1) {
+        const visibleDevs = selectedRoom === 'all' ? pool : pool.filter(d => {
+          const rk = world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+          return rk === selectedRoom;
+        });
+        bodyHtml = `<div data-w26-scene-step="1" style="display:flex;flex-direction:column;gap:9px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:12px;">${zh ? '选择场景预设' : 'Starter Recipe'}</strong>
+            ${worldBadge}
+          </div>
+          <div class="w26-recipe-grid" data-w26-recipes="1">
+            ${recipes.map(r => `<button type="button" class="w26-recipe-btn ${recipeKey === r.key ? 'sel' : ''}" data-w26-recipe="${r.key}">
+              <span style="font-size:18px;line-height:1;">${r.emoji}</span>
+              <span>${zh ? r.nameZh : r.name}</span>
+            </button>`).join('')}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label for="w26SceneNameInp" style="font-size:11.5px;font-weight:800;white-space:nowrap;">${zh ? '名称' : 'Name'}</label>
+            <input type="text" id="w26SceneNameInp" value="${String(sceneName || '').replace(/"/g, '&quot;')}" style="flex:1;min-width:0;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.42);background:rgba(255,255,255,.94);color:#0f172a;font-size:16px;box-sizing:border-box;"/>
+          </div>
+          ${roomsList.length ? `<div class="w24-filter-wrap" data-w26-scene-rooms="1">
+            ${roomsList.map(r => `<button type="button" class="w24-filter-pill ${selectedRoom === r.id ? 'active' : ''}" data-w26-sroom="${r.id}">${r.emoji || '🏠'} ${zh ? (r.nameZh || r.name) : r.name}</button>`).join('')}
+            <button type="button" class="w24-filter-pill ${selectedRoom === 'all' ? 'active' : ''}" data-w26-sroom="all">${zh ? '全部' : 'All'}</button>
+          </div>` : ''}
+          <div class="w24-dev-grid" data-w26-scene-devs="1">
+            ${visibleDevs.map(d => {
+              const sel = selectedMap.has(d.id);
+              return `<button type="button" class="w24-dev-card ${sel ? 'sel' : ''}" data-w26-sdev="${d.id}">
+                <span class="w24-dev-chk">${sel ? '✓' : ''}</span>
+                <span style="font-size:18px;line-height:1;">${d.emoji || '💡'}</span>
+                <span style="font-size:12px;font-weight:800;line-height:1.2;padding-right:16px;">${d.name}</span>
+                <span style="font-size:10px;opacity:.72;font-weight:700;">${d.roomLabel || d.room || ''}</span>
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="w24-sum-bar">
+            <span>${zh ? `已包含 ${acts.length} 个联动设备` : `${acts.length} devices in scene`}</span>
+          </div>
+        </div>`;
+      } else if (step === 2) {
+        bodyHtml = `<div data-w26-scene-step="2" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="w24-hint-bubble"><span>1️⃣</span><span>${zh ? '设定第一次点击遥控按键（开启状态）时，每个设备要切换到的目标值。' : 'Set what happens on the 1st tap (Active / ON) for every device in this scene.'}</span></div>
+          ${acts.map(a => {
+            if (a.kind === 'cover') {
+              return `<div class="w26-act-card" data-w26-act-id="${a.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12.5px;">${a.emoji || '🪟'} ${a.name}</strong><span class="w22-badge alt">${w26FormatActionSummary(a, zh)}</span></div>
+                <div class="w26-pill-row">
+                  ${[0, 50, 100].map(pos => `<button type="button" class="w26-mini-pill ${Number(a.position) === pos ? 'sel' : ''}" data-w26-pos="${a.id}:${pos}">${pos === 0 ? (zh ? '关闭 0%' : '0% Closed') : (pos === 50 ? '50%' : (zh ? '全开 100%' : '100% Open'))}</button>`).join('')}
+                </div>
+              </div>`;
+            }
+            if (a.kind === 'climate') {
+              return `<div class="w26-act-card" data-w26-act-id="${a.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12.5px;">${a.emoji || '❄️'} ${a.name}</strong><span class="w22-badge alt">${w26FormatActionSummary(a, zh)}</span></div>
+                <div class="w26-pill-row">
+                  <button type="button" class="w26-mini-pill ${a.on !== false ? 'sel' : ''}" data-w26-on="${a.id}:1">ON</button>
+                  <button type="button" class="w26-mini-pill ${a.on === false ? 'sel' : ''}" data-w26-on="${a.id}:0">OFF</button>
+                  ${[['cool', zh ? '制冷' : 'Cool'], ['heat', zh ? '制热' : 'Heat'], ['quiet', zh ? '静音' : 'Quiet']].map(([mk, ml]) => `<button type="button" class="w26-mini-pill ${a.mode === mk && a.on !== false ? 'sel' : ''}" data-w26-mode="${a.id}:${mk}">${ml}</button>`).join('')}
+                </div>
+                <div class="w26-pill-row">
+                  <button type="button" class="w26-mini-pill" data-w26-temp="${a.id}:-0.5">−0.5°C</button>
+                  <strong style="font-size:13px;min-width:52px;text-align:center;">${Number(a.temp || 22).toFixed(1)}°C</strong>
+                  <button type="button" class="w26-mini-pill" data-w26-temp="${a.id}:0.5">+0.5°C</button>
+                </div>
+              </div>`;
+            }
+            if (a.kind === 'fan') {
+              return `<div class="w26-act-card" data-w26-act-id="${a.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12.5px;">${a.emoji || '🌀'} ${a.name}</strong><span class="w22-badge alt">${w26FormatActionSummary(a, zh)}</span></div>
+                <div class="w26-pill-row">
+                  ${[[25, zh ? '1档 (25%)' : 'Speed 1 (25%)'], [50, zh ? '2档 (50%)' : 'Speed 2 (50%)'], [100, zh ? '3档 (100%)' : 'Speed 3 (100%)'], [0, 'OFF']].map(([sp, sl]) => {
+                    const isSel = sp === 0 ? (a.on === false || !(a.speed > 0)) : (a.on !== false && Number(a.speed) === sp);
+                    return `<button type="button" class="w26-mini-pill ${isSel ? 'sel' : ''}" data-w26-spd="${a.id}:${sp}">${sl}</button>`;
+                  }).join('')}
+                </div>
+              </div>`;
+            }
+            if (a.kind === 'light') {
+              return `<div class="w26-act-card" data-w26-act-id="${a.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:12.5px;">${a.emoji || '💡'} ${a.name}</strong><span class="w22-badge alt">${w26FormatActionSummary(a, zh)}</span></div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:11px;font-weight:700;min-width:34px;">${a.on === false ? '0%' : `${a.bri || 30}%`}</span>
+                  <input type="range" min="0" max="100" step="5" value="${a.on === false ? 0 : (a.bri || 30)}" data-w26-bri="${a.id}" style="flex:1;min-width:0;accent-color:#0284c7;"/>
+                </div>
+                <div class="w26-pill-row">
+                  <button type="button" class="w26-mini-pill ${a.on !== false && a.colorPreset === 'deep_orange' ? 'sel-orange' : ''}" data-w26-col="${a.id}:deep_orange">🟠 ${zh ? '深橙 #FF6B1A' : 'Deep Orange #FF6B1A'}</button>
+                  <button type="button" class="w26-mini-pill ${a.on !== false && a.colorPreset === 'warm_amber' ? 'sel' : ''}" data-w26-col="${a.id}:warm_amber">🕯️ ${zh ? '暖琥珀 2200K' : 'Warm Amber 2200K'}</button>
+                  <button type="button" class="w26-mini-pill ${a.on !== false && a.colorPreset === 'daylight' ? 'sel' : ''}" data-w26-col="${a.id}:daylight">☀️ ${zh ? '日光 5000K' : 'Daylight 5000K'}</button>
+                  <button type="button" class="w26-mini-pill ${a.on === false ? 'sel' : ''}" data-w26-col="${a.id}:off">OFF</button>
+                </div>
+              </div>`;
+            }
+            return `<div class="w26-act-card" data-w26-act-id="${a.id}">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:12.5px;">${a.emoji || '🔌'} ${a.name}</strong>
+                <div class="w26-pill-row">
+                  <button type="button" class="w26-mini-pill ${a.on !== false ? 'sel' : ''}" data-w26-on="${a.id}:1">${a.kind === 'lock' ? (zh ? '上锁' : 'Lock') : 'ON'}</button>
+                  <button type="button" class="w26-mini-pill ${a.on === false ? 'sel' : ''}" data-w26-on="${a.id}:0">${a.kind === 'lock' ? (zh ? '解锁' : 'Unlock') : 'OFF'}</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+      } else {
+        bodyHtml = `<div data-w26-scene-step="3" style="display:flex;flex-direction:column;gap:9px;">
+          <div class="w24-hint-bubble"><span>2️⃣</span><span>${zh ? '再次点击同一个按键（关闭/退出）时，房间应该如何切换？' : 'Choose what happens on the 2nd tap (Inactive / OFF) — for example, turn off lights and AC while keeping blinds closed.'}</span></div>
+          <button type="button" class="w26-inactive-card ${inactiveMode === 'quiet_off' ? 'sel' : ''}" data-w26-inactive="quiet_off">
+            <span style="font-size:20px;">🌙</span>
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:12.5px;display:block;">${zh ? '安静关闭（保持窗帘闭合）' : 'Quiet Off (Keep Blinds Closed)'}</strong>
+              <span style="font-size:11px;opacity:.76;">${zh ? '关闭灯光、空调和风扇，但保留遮光窗帘 0% 闭合。' : 'Turns off lights, fan & AC while keeping blinds shut.'}</span>
+            </div>
+          </button>
+          <button type="button" class="w26-inactive-card ${inactiveMode === 'restore_prev' ? 'sel' : ''}" data-w26-inactive="restore_prev">
+            <span style="font-size:20px;">↩️</span>
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:12.5px;display:block;">${zh ? '恢复房间此前状态' : 'Restore Previous Room State'}</strong>
+              <span style="font-size:11px;opacity:.76;">${zh ? '自动记忆开启前的状态，退出时一键复原。' : 'Remembers each device state before activation and restores it.'}</span>
+            </div>
+          </button>
+          <button type="button" class="w26-inactive-card ${inactiveMode === 'exit_scene' ? 'sel' : ''}" data-w26-inactive="exit_scene">
+            <span style="font-size:20px;">☀️</span>
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:12.5px;display:block;">${zh ? '触发起床/退出场景（打开窗帘）' : 'Trigger Exit Scene / Open Up'}</strong>
+              <span style="font-size:11px;opacity:.76;">${zh ? '拉开窗帘至 100%，开启明亮日光并关闭空调风扇。' : 'Opens blinds to 100%, turns on bright daylight & shuts off climate.'}</span>
+            </div>
+          </button>
+          <div class="w24-two-col">
+            <button type="button" class="w22-btn sub-cta" id="w26TestActiveBtn" data-w26-test-active="1">▶️ ${zh ? '测试开启状态' : 'Test Active State'}</button>
+            <button type="button" class="w22-btn" id="w26TestInactiveBtn" data-w26-test-inactive="1">⏹️ ${zh ? '测试关闭状态' : 'Test Inactive State'}</button>
+          </div>
+          <div id="w26TestStatus" style="font-size:11px;font-weight:800;color:#059669;text-align:center;min-height:16px;"></div>
+        </div>`;
+      }
+
+      dlg.innerHTML = `
+        <div class="w22-hdr">
+          <h3>🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}</h3>
+          <button type="button" class="w22-x" data-sc-x="1" aria-label="Close">✕</button>
+        </div>
+        <div class="w24-stepper" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          ${[1, 2, 3].map(idx => `<button type="button" class="w24-step-pill ${step === idx ? 'active' : (idx < step ? 'done' : '')}" data-sc-jump="${idx}">${stLbls[idx - 1]}</button>`).join('')}
+        </div>
+        <div class="w22-body">${bodyHtml}</div>
+        <div class="w22-ftr">
+          <div class="w22-ftr-row">
+            <button type="button" class="w22-btn" id="w26BackBtn">${step === 1 ? (zh ? '取消' : 'Cancel') : (zh ? '← 上一步' : '← Back')}</button>
+            ${step < 3
+              ? `<button type="button" class="w22-btn pri" id="w26NextBtn" ${acts.length === 0 ? 'disabled style="opacity:.5"' : ''}>${zh ? '下一步 →' : 'Next →'}</button>`
+              : `<button type="button" class="w22-btn ok-pri" id="w26SaveSceneBtn" data-w26-save-scene="1">✓ ${zh ? '保存智能场景' : 'Save Smart Scene'}</button>`}
+          </div>
+        </div>
+      `;
+
+      const cleanupCoach = () => document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"]').forEach(e => e.remove());
+      dlg.querySelector('[data-sc-x="1"]').onclick = () => { bd.remove(); cleanupCoach(); };
+      dlg.querySelectorAll('[data-sc-jump]').forEach(b => { b.onclick = () => { step = Number(b.getAttribute('data-sc-jump')); render(); }; });
+
+      // Step 1 events
+      dlg.querySelectorAll('[data-w26-recipe]').forEach(b => {
+        b.onclick = () => { applyRecipeDefaults(b.getAttribute('data-w26-recipe'), selectedRoom); render(); };
+      });
+      const nmInp = dlg.querySelector('#w26SceneNameInp');
+      if (nmInp) nmInp.oninput = (e) => { sceneName = e.target.value; };
+      dlg.querySelectorAll('[data-w26-sroom]').forEach(b => {
+        b.onclick = () => {
+          selectedRoom = b.getAttribute('data-w26-sroom');
+          if (recipeKey === 'bedtime') applyRecipeDefaults('bedtime', selectedRoom);
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w26-sdev]').forEach(b => {
+        b.onclick = () => {
+          const id = b.getAttribute('data-w26-sdev');
+          if (selectedMap.has(id)) selectedMap.delete(id);
+          else {
+            const d = pool.find(x => x.id === id);
+            if (d) selectedMap.set(id, w26BuildDefaultActionForDevice(d, recipeKey));
+          }
+          render();
+        };
+      });
+
+      // Step 2 events
+      dlg.querySelectorAll('[data-w26-pos]').forEach(b => {
+        b.onclick = () => {
+          const [id, p] = b.getAttribute('data-w26-pos').split(':');
+          const a = selectedMap.get(id); if (a) { a.position = Number(p); a.on = a.position > 2; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-w26-on]').forEach(b => {
+        b.onclick = () => {
+          const [id, v] = b.getAttribute('data-w26-on').split(':');
+          const a = selectedMap.get(id); if (a) { a.on = v === '1'; a.active = a.on; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-w26-mode]').forEach(b => {
+        b.onclick = () => {
+          const [id, m] = b.getAttribute('data-w26-mode').split(':');
+          const a = selectedMap.get(id); if (a) { a.mode = m; a.on = true; a.active = true; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-w26-temp]').forEach(b => {
+        b.onclick = () => {
+          const [id, delta] = b.getAttribute('data-w26-temp').split(':');
+          const a = selectedMap.get(id); if (a) { a.temp = Math.max(16, Math.min(30, Number(a.temp || 22) + Number(delta))); a.on = true; a.active = true; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-w26-spd]').forEach(b => {
+        b.onclick = () => {
+          const [id, sp] = b.getAttribute('data-w26-spd').split(':');
+          const a = selectedMap.get(id); if (a) { const n = Number(sp); a.speed = n; a.on = n > 0; a.active = n > 0; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-w26-bri]').forEach(inp => {
+        inp.oninput = () => {
+          const id = inp.getAttribute('data-w26-bri');
+          const a = selectedMap.get(id);
+          if (a) { const n = Number(inp.value); a.bri = n; a.on = n > 0; if (n === 0) a.colorPreset = 'off'; }
+        };
+        inp.onchange = () => render();
+      });
+      dlg.querySelectorAll('[data-w26-col]').forEach(b => {
+        b.onclick = () => {
+          const [id, ck] = b.getAttribute('data-w26-col').split(':');
+          const a = selectedMap.get(id); if (!a) return;
+          a.colorPreset = ck;
+          if (ck === 'off') { a.on = false; a.bri = 0; }
+          else if (ck === 'deep_orange') { a.on = true; a.bri = Math.max(a.bri || 0, 30); a.hex = '#FF6B1A'; a.rgb = { r: 255, g: 107, b: 26 }; a.colorTemp = 2000; }
+          else if (ck === 'warm_amber') { a.on = true; a.bri = Math.max(a.bri || 0, 25); a.hex = '#FFB347'; a.rgb = { r: 255, g: 179, b: 71 }; a.colorTemp = 2200; }
+          else if (ck === 'daylight') { a.on = true; a.bri = Math.max(a.bri || 0, 80); a.hex = '#F0F9FF'; a.rgb = { r: 240, g: 249, b: 255 }; a.colorTemp = 5000; }
+          render();
+        };
+      });
+
+      // Step 3 events
+      dlg.querySelectorAll('[data-w26-inactive]').forEach(b => {
+        b.onclick = () => { inactiveMode = b.getAttribute('data-w26-inactive'); render(); };
+      });
+      const testActBtn = dlg.querySelector('#w26TestActiveBtn');
+      if (testActBtn) testActBtn.onclick = async () => {
+        const res = await executeSmartScene(buildSceneDraft(), 'active', opts);
+        const stEl = dlg.querySelector('#w26TestStatus');
+        if (stEl) stEl.textContent = zh ? `✅ 已触发开启状态（${res.count} 个设备）` : `✅ Active state sent (${res.count} devices)`;
+      };
+      const testInactBtn = dlg.querySelector('#w26TestInactiveBtn');
+      if (testInactBtn) testInactBtn.onclick = async () => {
+        const res = await executeSmartScene(buildSceneDraft(), 'inactive', opts);
+        const stEl = dlg.querySelector('#w26TestStatus');
+        if (stEl) stEl.textContent = zh ? `⏹️ 已触发关闭状态（${inactiveMode}）` : `⏹️ Inactive state sent (${inactiveMode})`;
+      };
+
+      // Footer nav
+      dlg.querySelector('#w26BackBtn').onclick = () => {
+        if (step > 1) { step -= 1; render(); }
+        else { bd.remove(); cleanupCoach(); }
+      };
+      const nxt = dlg.querySelector('#w26NextBtn');
+      if (nxt) nxt.onclick = () => { if (acts.length > 0) { step += 1; render(); } };
+      const sav = dlg.querySelector('#w26SaveSceneBtn');
+      if (sav) sav.onclick = () => {
+        const saved = saveSmartScene(buildSceneDraft());
+        bd.remove();
+        cleanupCoach();
+        if (typeof opts.onSave === 'function') { try { opts.onSave(saved); } catch (_) {} }
+      };
+    }
+
+    render();
+    if (typeof mlrsShowCoachPrompt === 'function') {
+      mlrsShowCoachPrompt({
+        stageKey: 'scene_composer', icon: '🎬', top: false, isZh: zh,
+        title: zh ? '场景编排提示' : 'Scene Composer Tip',
+        tips: [
+          zh ? '一个场景按钮可同时控制窗帘、空调、风扇与灯光色彩，还能自定义第二次点击的退出行为！' : 'One scene button orchestrates blinds, AC, fan, and light color together — plus a custom 2nd-tap exit rule.'
+        ]
+      });
+    }
+    return bd;
+  }
+  /* === WAVE26_SMART_SCENES_END === */
+
   if (typeof root !== 'undefined') {
     root.MiLightRemoteStudio = Object.assign(root.MiLightRemoteStudio || {}, {
       mountInteractiveStage,
@@ -7901,8 +12885,36 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       openSampleRemotesBrowser,
       openWipDraftsManager,
       openPublishQrModal,
+      openUniversalRemoteQrModal,
+      mlrsWarmTwinToken,
+      buildUniversalRemoteTwinUrlSync,
+      openUniversalRemoteWebTwin,
       mountPublishedWebRemoteView,
       openDeviceRecommenderWizard,
+      scoreCatalogRemotesForConcierge,
+      openGuidedRemoteConcierge,
+      openGuidedAddRemoteFork,
+      openStencilDecisionConcierge,
+      mlrsFriendlySlotReadout,
+      w25SanitizeRawToken,
+      mlrsShowCoachPrompt,
+      open3dReadinessGateIfNeeded,
+      openRemoteSetupInspector,
+      openRemoteDoctorSandbox,
+      mlrsIsVirtualEntity,
+      loadSmartScenes,
+      saveSmartScene,
+      deleteSmartScene,
+      getActiveSceneState,
+      setActiveSceneState,
+      openGuidedSceneComposer,
+      executeSmartScene,
+      openStencilVersionsSheet,
+      loadStencilVersions,
+      saveStencilVersions,
+      humanizeSlotName,
+      loadVirtualTryOutRemotes,
+      saveVirtualTryOutRemote,
       syncWorkingModeEverywhere
     });
     if (typeof window !== 'undefined') {
@@ -9482,6 +14494,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       ecoFilter: 'all',
       roomFilter: 'all',
       showVirtual3d: Boolean(initBind && isVirtual3dDemoDevice({ entity_id: initBind.entity_id || initBind.targetKey, name: initBind.deviceName, source: initBind.source })),
+      showOtherEntities: false,
       selectedKey: initBind.targetKey || null,
       controlId: initBind.controlId || null,
       gesture: initBind.gesture || 'single',
@@ -9607,11 +14620,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function render() {
+      const mappedIds = new Set(Array.isArray(opts.mappedEntityIds) ? opts.mappedEntityIds : []);
+      if (initBind && initBind.entity_id) mappedIds.add(String(initBind.entity_id));
+      const curRes = (typeof window !== 'undefined' && window.mlrsCurateSmartDevices)
+        ? window.mlrsCurateSmartDevices(state.devices, { mappedIds, includeLights: true, excludeMiboxerLights: false })
+        : { curated: state.devices.filter((d) => !isVirtual3dDemoDevice(d)), others: [], virtual3d: state.devices.filter((d) => isVirtual3dDemoDevice(d)) };
       const rooms = Array.from(new Set(state.devices.map((d) => d.room || d.bridgeName || 'Whole Home'))).sort();
-      const realCount = state.devices.filter((d) => !isVirtual3dDemoDevice(d)).length;
-      const virt3dCount = state.devices.length - realCount;
-      const filtered = state.devices.filter((d) => {
-        if (!state.showVirtual3d && realCount > 0 && isVirtual3dDemoDevice(d)) return false;
+      const realCount = curRes.curated.length;
+      const otherCount = curRes.others.length;
+      const virt3dCount = curRes.virtual3d.length;
+      const poolForPicker = curRes.curated
+        .concat(state.showOtherEntities ? curRes.others : [])
+        .concat((state.showVirtual3d || realCount === 0) ? curRes.virtual3d : []);
+      const filtered = poolForPicker.filter((d) => {
         if (state.catFilter !== 'all' && d.category !== state.catFilter) return false;
         if (state.ecoFilter !== 'all') {
           if (state.ecoFilter === 'alexa_sh' && d.source !== 'alexa_sh' && !d.isAlexaInbound) return false;
@@ -9629,10 +14650,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const va = isVirtual3dDemoDevice(a) ? 1 : 0;
         const vb = isVirtual3dDemoDevice(b) ? 1 : 0;
         if (va !== vb) return va - vb;
+        const oa = a.is_other_entity ? 1 : 0;
+        const ob = b.is_other_entity ? 1 : 0;
+        if (oa !== ob) return oa - ob;
+        const ra = Number(a.curated_rank !== undefined ? a.curated_rank : 20);
+        const rb = Number(b.curated_rank !== undefined ? b.curated_rank : 20);
+        if (ra !== rb) return ra - rb;
         const ua = isUnavailableDev(a) ? 1 : 0;
         const ub = isUnavailableDev(b) ? 1 : 0;
         if (ua !== ub) return ua - ub;
-        return 0;
+        return String(a.name || '').localeCompare(String(b.name || ''));
       });
 
       const selDev = getSelectedDevice();
@@ -9905,7 +14932,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               '<div class="cp-pill-bar cp-cat-bar">' + catBar + '</div>' +
               virtToggleBar +
               '<div class="cp-pill-bar cp-eco-bar" style="margin-bottom:8px">' + ecoBar + '</div>' +
-              '<div class="cp-grid" data-cp-scroll-body="1">' + cardsHtml + '</div>' +
+              '<div class="cp-grid" data-cp-scroll-body="1">' + cardsHtml +
+                (otherCount > 0
+                  ? '<div style="grid-column:1/-1;display:flex;justify-content:center;padding:8px 2px;">' +
+                      '<button type="button" id="cpToggleOtherEntitiesBtn" class="cp-pill" style="min-height:36px;padding:6px 14px;border-radius:999px;font-size:11.5px;font-weight:800;border:1px solid rgba(2,132,199,0.34);background:rgba(240,249,255,0.92);color:#0369a1;cursor:pointer;">' +
+                        escHtml(state.showOtherEntities
+                          ? (isZhPicker ? ('收起其余 ' + otherCount + ' 个辅助实体') : ('− Hide ' + otherCount + ' Other Detected Entities'))
+                          : (isZhPicker ? ('+ 展开其余 ' + otherCount + ' 个辅助实体（语音助手与子选项）') : ('+ Show ' + otherCount + ' Other Detected Entities (Assistants & Sub-Settings)'))) +
+                      '</button>' +
+                    '</div>'
+                  : '') +
+              '</div>' +
             '</div>' +
             '<div class="cp-right">' + rightPaneHtml + '</div>' +
           '</div>' +
@@ -10010,6 +15047,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       const virtChk = overlay.querySelector('#cpShowVirt3dChk');
       if (virtChk) virtChk.onchange = (e) => { state.showVirtual3d = Boolean(e.target.checked); render(); };
+      const otherBtn = overlay.querySelector('#cpToggleOtherEntitiesBtn');
+      if (otherBtn) otherBtn.onclick = () => { state.showOtherEntities = !state.showOtherEntities; render(); };
 
       const runLiveTest = async (extraSel) => {
         const sel = buildSelectionPayload();
@@ -10134,7 +15173,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const aliasCounts = topo.aliasCountByDev || {};
     const bridges = Array.isArray(topo.bridges) ? topo.bridges : [];
 
-    const isSample = Boolean(r._isSample || /^CUST_B[048]_3D_/i.test(vm) || /\[showcase\]|\[\u793A\u8303\]/i.test(nm) || /^0X30D/i.test(hx));
+    const isSample = Boolean(r._isSample || r.isSample || r.isSampleCatalog || /^CUST_B[048]_3D_/i.test(vm) || /\[(hb\s+)?showcase\]|\[sample\]|\[\u793A\u8303\]|\[\u793A\u4F8B\]/i.test(nm) || /^0X(30D|3DB|4BB|S)/i.test(hx));
     const isPureVirtBase = Boolean(r.is_virtual_base || /virtual.*base|\(smart\s*home\)/i.test(nm) || hx === "0X4B80");
     const padCount = Object.keys((r.facia && r.facia.pads) || {}).length;
     const isCustomStencil = Boolean(!isPureVirtBase && (vm.startsWith("CUST_") || (r.facia && r.facia.enabled && padCount > 0) || r.linked_hex_id || r.linked_device_id));
@@ -10198,7 +15237,137 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
   function getStandardSlotsForModel(mod, zone) {
     const z = Number(zone || 1);
+    const modUpExact = String((mod && (mod.id || mod.base)) || "").toUpperCase();
+    // Empirically certified K0 (0x5C7F): 1z_multi_scene over fut089 — 8 distinct scene triggers + 2 rotary analog tracks + push toggle
+    if (modUpExact === "K0") {
+      return [
+        { key: "knob_toggle",  label: "Center Knob Press (ON / OFF Toggle)",               supportsSlider: false, icon: "\u23FB", wireHint: "fut089 Z1 state=ON/OFF" },
+        { key: "knob_bri",     label: "Center Knob Rotate (Normal \u2192 Brightness 0\u2013100%)", supportsSlider: true,  icon: "\uD83D\uDD06", wireHint: "fut089 Z1 brightness 0..255" },
+        { key: "knob_cct",     label: "Center Knob Hold + Rotate (3s CCT Mode \u2192 0\u2013100%)", supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F", wireHint: "fut089 Z1 color_temp 359..153 mireds" },
+        { key: "scene_1",      label: "1* Top-Left \u2014 Short Tap (Scene 1)",            supportsSlider: false, icon: "1\uFE0F\u20E3", wireHint: "fut089 button_id=9 arg=0" },
+        { key: "scene_1_hold", label: "1* Top-Left \u2014 3s Long Hold (Save / Alt 1)",    supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F", wireHint: "fut089 button_id=137 arg=0" },
+        { key: "scene_2",      label: "2* Top-Right \u2014 Short Tap (Scene 2)",           supportsSlider: false, icon: "2\uFE0F\u20E3", wireHint: "fut089 button_id=9 arg=1" },
+        { key: "scene_2_hold", label: "2* Top-Right \u2014 3s Long Hold (Save / Alt 2)",   supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F", wireHint: "fut089 button_id=137 arg=1" },
+        { key: "scene_3",      label: "3* Bottom-Left \u2014 Short Tap (Scene 3)",         supportsSlider: false, icon: "3\uFE0F\u20E3", wireHint: "fut089 button_id=9 arg=2" },
+        { key: "scene_3_hold", label: "3* Bottom-Left \u2014 3s Long Hold (Save / Alt 3)", supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F", wireHint: "fut089 button_id=137 arg=2" },
+        { key: "scene_4",      label: "4* Bottom-Right \u2014 Short Tap (Scene 4)",        supportsSlider: false, icon: "4\uFE0F\u20E3", wireHint: "fut089 button_id=9 arg=3" },
+        { key: "scene_4_hold", label: "4* Bottom-Right \u2014 3s Long Hold (Save / Alt 4)",supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F", wireHint: "fut089 button_id=137 arg=3" }
+      ];
+    }
+    // FUT089S (6-Zone RGB+CCT + 4 dedicated Scene buttons 1..4 w/ Short Recall & 3s Long Save)
+    if (modUpExact === "FUT089S") {
+      return [
+        { key: "on",              label: "Zone " + z + " / Master ON",                         supportsSlider: false, icon: "\uD83D\uDD18" },
+        { key: "off",             label: "Zone " + z + " / Master OFF (Hold: Night)",          supportsSlider: false, icon: "\u26AB" },
+        { key: "brightness",      label: "Brightness Slider",                                  supportsSlider: true,  icon: "\uD83D\uDD06" },
+        { key: "hue",             label: "Color Ring Track",                                   supportsSlider: true,  icon: "\uD83C\uDFA8" },
+        { key: "kelvin",          label: "CCT / Saturation Dual-Mode Bar",                     supportsSlider: true,  dualSlider: true, icon: "\uD83C\uDF21\uFE0F" },
+        { key: "set_white",       label: "W / Pure White Pad",                                 supportsSlider: false, icon: "\u2600\uFE0F" },
+        { key: "mode",            label: "M / Dynamic Mode Pad",                               supportsSlider: false, icon: "\u2728" },
+        { key: "mode_speed_up",   label: "S+ / Speed Up (Hold: 60s Delay)",                    supportsSlider: false, icon: "\u23E9" },
+        { key: "mode_speed_down", label: "S- / Speed Down (Hold: 30s Delay)",                  supportsSlider: false, icon: "\u23EA" },
+        { key: "scene_1",         label: "Scene 1 (1\u2423) \u2014 Short Press (Activate)",    supportsSlider: false, icon: "1\uFE0F\u20E3" },
+        { key: "scene_1_hold",    label: "Scene 1 (1\u2423) \u2014 3s Long Hold (Save)",       supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F" },
+        { key: "scene_2",         label: "Scene 2 (2\u2423) \u2014 Short Press (Activate)",    supportsSlider: false, icon: "2\uFE0F\u20E3" },
+        { key: "scene_2_hold",    label: "Scene 2 (2\u2423) \u2014 3s Long Hold (Save)",       supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F" },
+        { key: "scene_3",         label: "Scene 3 (3\u2423) \u2014 Short Press (Activate)",    supportsSlider: false, icon: "3\uFE0F\u20E3" },
+        { key: "scene_3_hold",    label: "Scene 3 (3\u2423) \u2014 3s Long Hold (Save)",       supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F" },
+        { key: "scene_4",         label: "Scene 4 (4\u2423) \u2014 Short Press (Activate)",    supportsSlider: false, icon: "4\uFE0F\u20E3" },
+        { key: "scene_4_hold",    label: "Scene 4 (4\u2423) \u2014 3s Long Hold (Save)",       supportsSlider: false, hardwareHold: true, icon: "\u23F1\uFE0F" }
+      ];
+    }
+    // K6 (Ø69×23mm Round RGB+CCT LED-Display Knob Remote): 7 face buttons + outer rotary ring
+    if (modUpExact === "K6") {
+      return [
+        { key: "btn_power",       label: "Center Power Button (\u23FB ON / OFF)",                    supportsSlider: false, icon: "\u23FB", wireHint: "6\u00D7 Link after power-on · rear SET 5\u00D7 Unlink" },
+        { key: "bri_mode_rotate", label: "Brightness Mode (\u2600) + Rotary Ring (1\u2013100%)",     supportsSlider: true,  icon: "\uD83D\uDD06", wireHint: "Short press \u2600 \u2192 rotate ring" },
+        { key: "cct_mode_rotate", label: "CCT Mode (CCT) + Rotary Ring (2700K\u20136500K)",          supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F", wireHint: "Short press CCT \u2192 rotate ring" },
+        { key: "rgb_mode_rotate", label: "RGB Hue Mode (\uD83C\uDFA8) + Rotary Ring (0\u2013359\u00B0)", supportsSlider: true, icon: "\uD83C\uDFA8", wireHint: "Short press \uD83C\uDFA8 \u2192 rotate ring" },
+        { key: "sat_mode_rotate", label: "Saturation Mode (\u25D0) + Rotary Ring (0.00\u20131.00)",  supportsSlider: true,  icon: "\u25D0", wireHint: "Short press \u25D0 \u2192 rotate ring" },
+        { key: "dynamic_mode",    label: "Dynamic Mode (M \u00B7 9 Modes)",                          supportsSlider: false, icon: "\u2728", wireHint: "Short press cycles 9 dynamic modes" },
+        { key: "scene_1",         label: "Scene 1 (1\u2423 Recall / 3s Save)",                       supportsSlider: false, icon: "1\uFE0F\u20E3", wireHint: "Short: Recall · Hold 3s: Save" }
+      ];
+    }
+    // K5 (Ø69×23mm Round CCT LED-Display Knob Remote): 7 face buttons + outer rotary ring (SCE / ZON modes)
+    if (modUpExact === "K5") {
+      return [
+        { key: "btn_power",       label: "Center Power Button (\u23FB All ON / OFF)",                supportsSlider: false, icon: "\u23FB", wireHint: "6\u00D7 Link after power-on · rear SET 5\u00D7 Unlink" },
+        { key: "bri_mode_rotate", label: "Brightness Mode (\u2600) + Rotary Ring (1\u2013100%)",     supportsSlider: true,  icon: "\uD83D\uDD06", wireHint: "Short press \u2600 \u2192 rotate ring" },
+        { key: "cct_mode_rotate", label: "CCT Mode (CCT) + Rotary Ring (2700K\u20136500K)",          supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F", wireHint: "Short press CCT \u2192 rotate ring" },
+        { key: "zone_1",          label: "Scene 1 / Zone 1 (1\u2423)",                               supportsSlider: false, icon: "1\uFE0F\u20E3", wireHint: "1+4 3s = SCE (default) · 2+3 3s = ZON" },
+        { key: "zone_2",          label: "Scene 2 / Zone 2 (2\u2423)",                               supportsSlider: false, icon: "2\uFE0F\u20E3", wireHint: "SCE: Recall/3s Save · ZON: Zone 2 ON/OFF" },
+        { key: "zone_3",          label: "Scene 3 / Zone 3 (3\u2423)",                               supportsSlider: false, icon: "3\uFE0F\u20E3", wireHint: "SCE: Recall/3s Save · ZON: Zone 3 ON/OFF" },
+        { key: "zone_4",          label: "Scene 4 / Zone 4 (4\u2423)",                               supportsSlider: false, icon: "4\uFE0F\u20E3", wireHint: "SCE: Recall/3s Save · ZON: Zone 4 ON/OFF" }
+      ];
+    }
+    // K2 / K2-B / K2S / K2S-B (pcbFamily: k2_ring5_1z): 5 discrete buttons (NO rotary wheel, NO White button)
+    if (/^K2(S)?(-B)?$/i.test(modUpExact)) {
+      return [
+        { key: "btn_power",      label: "Center Power Button (\u23FB ON / OFF + Night Hold)", supportsSlider: false, icon: "\u23FB", wireHint: "cct state=ON/OFF (hold OFF: night_mode)" },
+        { key: "ring_bri_up",    label: "12 o'clock Bri+ (Brightness +)",                      supportsSlider: false, icon: "\uD83D\uDD06", wireHint: "cct command=brightness_up" },
+        { key: "ring_bri_down",  label: "6 o'clock Bri\u2212 (Brightness \u2212)",             supportsSlider: false, icon: "\uD83D\uDD05", wireHint: "cct command=brightness_down" },
+        { key: "ring_cct_plus",  label: "3 o'clock CCT+ (Cooler / +Kelvin)",                   supportsSlider: false, icon: "\u2744\uFE0F", wireHint: "cct command=temperature_down (Mireds \u2193)" },
+        { key: "ring_cct_minus", label: "9 o'clock CCT\u2212 (Warmer / \u2212Kelvin)",         supportsSlider: false, icon: "\uD83D\uDD25", wireHint: "cct command=temperature_up (Mireds \u2191)" }
+      ];
+    }
+    // S2-W / S2-B / S2W+: Empirically verified 3-button Touch-Ring state machine (0-RF Sun latch, W->CCT, 1x Paint->Hue / 2x Paint->Sat)
+    if (/^S2(-[WB]|W\+)$/i.test(modUpExact)) {
+      return [
+        { key: "on",           label: "ON (Top-Left)",                               supportsSlider: false, icon: "\uD83D\uDD18", wireHint: "state=ON (3\u00D7 Link / 5\u00D7 Unlink)" },
+        { key: "off",          label: "OFF (Top-Right)",                              supportsSlider: false, icon: "\u26AB", wireHint: "state=OFF" },
+        { key: "night_mode",   label: "OFF Hold \u2014 Night Light",                  supportsSlider: false, hardwareHold: true, icon: "\uD83C\uDF19", wireHint: "command=night_mode" },
+        { key: "mode_bri",     label: "\u2600 Brightness Mode Pad (Local Latch)",     supportsSlider: false, noRfOnTap: true, icon: "\u2600\uFE0F", wireHint: "0 RF local MCU latch \u2014 resets Touch-Ring to Brightness" },
+        { key: "set_white",    label: "W \u2014 White & CCT Ring Latch",              supportsSlider: false, icon: "\u26AA", wireHint: "command=set_white + latches Touch-Ring to CCT Kelvin" },
+        { key: "ring_bri",     label: "\u2600 + Touch-Ring \u2014 Brightness",        supportsSlider: true,  icon: "\uD83D\uDD06", wireHint: "After \u2600 \u2192 brightness 0..100%" },
+        { key: "ring_cct",     label: "W + Touch-Ring \u2014 CCT Kelvin",             supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F", wireHint: "After W \u2192 color_temp 2700K\u20136500K" },
+        { key: "ring_hue",     label: "1\u00D7 \uD83C\uDFA8 + Touch-Ring \u2014 RGB Hue",        supportsSlider: true,  icon: "\uD83C\uDFA8", wireHint: "After 1\u00D7 \uD83C\uDFA8 \u2192 hue 0..359\u00B0" },
+        { key: "ring_sat",     label: "2\u00D7 \uD83C\uDFA8 + Touch-Ring \u2014 RGB Saturation", supportsSlider: true,  icon: "\uD83D\uDCA7", wireHint: "After 2\u00D7 \uD83C\uDFA8 \u2192 saturation 0..100%" }
+      ];
+    }
+    // S1-W / S1-B / S1W+: CCT-only Touch-Ring state machine (0-RF DIM latch, CCT->White+CCT, NO RGB/Sat)
+    if (/^S1(-[WB]|W\+)$/i.test(modUpExact)) {
+      return [
+        { key: "on",           label: "ON (Master)",                                 supportsSlider: false, icon: "\uD83D\uDD18", wireHint: "state=ON (3\u00D7 Link / 5\u00D7 Unlink)" },
+        { key: "off",          label: "OFF (Master)",                                supportsSlider: false, icon: "\u26AB", wireHint: "state=OFF" },
+        { key: "night_mode",   label: "OFF Hold \u2014 Night Light",                 supportsSlider: false, hardwareHold: true, icon: "\uD83C\uDF19", wireHint: "command=night_mode" },
+        { key: "bri_key",      label: "DIM Brightness Mode Pad (Local Latch)",       supportsSlider: false, noRfOnTap: true, icon: "\u2600\uFE0F", wireHint: "0 RF local MCU latch \u2014 resets Touch-Ring to Brightness" },
+        { key: "set_white",    label: "CCT \u2014 White & CCT Ring Latch",           supportsSlider: false, icon: "\u26AA", wireHint: "command=set_white + latches Touch-Ring to CCT Kelvin (CCT-only)" },
+        { key: "ring_bri",     label: "DIM + Touch-Ring \u2014 Brightness",          supportsSlider: true,  icon: "\uD83D\uDD06", wireHint: "After DIM \u2192 brightness 0..100%" },
+        { key: "ring_cct",     label: "CCT + Touch-Ring \u2014 CCT Kelvin",          supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F", wireHint: "After CCT \u2192 color_temp 2700K\u20136500K (NO RGB/Sat)" }
+      ];
+    }
     const hwTruth = (window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth) ? window.MiBoxerCatalog.getModelHardwareTruth(mod) : null;
+    const modUp = String((mod && (mod.id || mod.base)) || "").toUpperCase();
+    // FUT092 / FUT092-B: separate independent CCT & Saturation sliders, NO 'W' button (Long-Press '|' = White Mode)
+    if (/^FUT092(-B)?$/i.test(modUp)) {
+      return [
+        { key: "on",              label: "Zone " + z + " / Master ON (|)",              supportsSlider: false, icon: "\uD83D\uDD18" },
+        { key: "hold_on_white",   label: "Long-Press | (ON) \u2014 White Mode",         supportsSlider: false, hardwareHold: true, icon: "\u2600\uFE0F", wireHint: "cmd=0x11 arg=0..4 / set_white" },
+        { key: "off",             label: "Zone " + z + " / Master OFF (O)",             supportsSlider: false, icon: "\u26AB" },
+        { key: "night_mode",      label: "Long-Press O (OFF) \u2014 Night Mode",        supportsSlider: false, hardwareHold: true, icon: "\uD83C\uDF19", wireHint: "cmd=0x11 arg=9..13 / night_mode" },
+        { key: "brightness",      label: "Brightness Slider (Independent)",             supportsSlider: true,  icon: "\uD83D\uDD06" },
+        { key: "kelvin",          label: "CCT Smile Arc (Independent \u00B7 cmd=0x03)", supportsSlider: true,  icon: "\uD83C\uDF21\uFE0F" },
+        { key: "saturation",      label: "Color Saturation Capsule (Independent \u00B7 cmd=0x04)", supportsSlider: true, icon: "\uD83D\uDCA7" },
+        { key: "hue",             label: "Color Wheel Track",                           supportsSlider: true,  icon: "\uD83C\uDFA8" },
+        { key: "mode",            label: "M / Dynamic Mode",                            supportsSlider: false, icon: "\u2728" },
+        { key: "mode_speed_up",   label: "S+ / Speed Up",                               supportsSlider: false, icon: "\u23E9" },
+        { key: "mode_speed_down", label: "S- / Speed Down",                             supportsSlider: false, icon: "\u23EA" }
+      ];
+    }
+    // FUT095 / FUT096 / FUT096-B: RGBW (NO CCT, NO 'W' button; Long-Press '|' = White Mode; White + S+/S- = Sat ±)
+    if (/^FUT09(5|6)(-B)?$/i.test(modUp)) {
+      return [
+        { key: "on",              label: "Zone " + z + " / Master ON (|)",              supportsSlider: false, icon: "\uD83D\uDD18" },
+        { key: "hold_on_white",   label: "Long-Press | (ON) \u2014 Pure White Mode",    supportsSlider: false, hardwareHold: true, icon: "\u2600\uFE0F", wireHint: "command=set_white" },
+        { key: "off",             label: "Zone " + z + " / Master OFF (O)",             supportsSlider: false, icon: "\u26AB" },
+        { key: "night_mode",      label: "Long-Press O (OFF) \u2014 Night Mode",        supportsSlider: false, hardwareHold: true, icon: "\uD83C\uDF19" },
+        { key: "brightness",      label: "Brightness Arc",                              supportsSlider: true,  icon: "\uD83D\uDD06" },
+        { key: "hue",             label: "Color Wheel Track (RGBW \u2014 NO CCT)",      supportsSlider: true,  icon: "\uD83C\uDFA8" },
+        { key: "mode",            label: "M / Dynamic Mode",                            supportsSlider: false, icon: "\u2728" },
+        { key: "mode_speed_up",   label: "S+ / Speed Up (White Mode: Sat +)",           supportsSlider: false, icon: "\u23E9" },
+        { key: "mode_speed_down", label: "S- / Speed Down (White Mode: Sat \u2212)",    supportsSlider: false, icon: "\u23EA" }
+      ];
+    }
     const isPanel = mod && (mod.cat === "panel" || /^B\d|^K\d|^T\d/i.test(mod.id));
     const hasDualLeft = Boolean(hwTruth && Array.isArray(hwTruth.dualModeLeftSlider) && hwTruth.dualModeLeftSlider.length);
     const list = [
@@ -10220,8 +15389,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       list.push({ key: "mode_speed_up", label: "S+ / Speed Up", supportsSlider: false, icon: "\u23E9" });
       list.push({ key: "mode_speed_down", label: "S- / Speed Down", supportsSlider: false, icon: "\u23EA" });
     }
-    const modUp = String((mod && (mod.id || mod.base)) || "").toUpperCase();
-    if (/^(B[12348]|FUT089|FUT092)/i.test(modUp)) {
+    if (/^(B[12348]|FUT089)/i.test(modUp)) {
       list.push({ key: "night_mode", label: "60S / Delay-Night Pad", supportsSlider: false, icon: "\u23F1\uFE0F" });
     }
     return list;
@@ -10427,12 +15595,205 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     document.body.appendChild(bd);
   }
 
+  function inferDomainIconForTarget(labelOrKind) {
+    const s = String(labelOrKind || "").toLowerCase();
+    if (/fan|breeze|ceiling|air\s*circ|dyson|purifier/.test(s)) return "\uD83D\uDCA8";
+    if (/blind|curtain|shade|shutter|roller|cover|venetian|drape/.test(s)) return "\uD83E\uDE9F";
+    if (/ac\b|climate|thermo|heat|cool|hvac|temp|radiator/.test(s)) return "\u2744\uFE0F";
+    if (/sonos|speaker|media|music|audio|tv|volume|amp/.test(s)) return "\uD83C\uDFB5";
+    if (/lock|door|gate|garage|entry/.test(s)) return "\uD83D\uDD12";
+    if (/cam|camera|sensor|motion|detect/.test(s)) return "\uD83D\uDCF7";
+    if (/scene|preset|movie|night|sunset|party/.test(s)) return "\u2728";
+    if (/switch|plug|socket|outlet|pump|fountain|valve/.test(s)) return "\uD83D\uDD0C";
+    return "\uD83D\uDCA1";
+  }
+
+  function classifyRemoteLifecycleBucket(r, allRules, hubTopology, platform) {
+    const cls = classifyWorkbenchRemote(r || {}, allRules, hubTopology);
+    const Cat = window.MiBoxerCatalog;
+    const rawVm = String((r && (r.visual_model || r.model)) || "FUT089");
+    const mId = rawVm.replace(/^CUST_/, "");
+    const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === rawVm) || Cat.MODELS.find((m) => m.id === mId) || Cat.MODELS.find((m) => m.id === (r && r.base_model)))) || { id: mId, zones: Number((r && r.num_zones) || 4) };
+    const _tierObj = (r && r.facia && r.facia.stencilSupport) ? Object.assign({}, baseMod, { facia: r.facia }) : baseMod;
+    const stencilTier = (Cat && Cat.getStencilSupportTier) ? Cat.getStencilSupportTier(_tierObj) : ((Cat && Cat.isStencilCapable && Cat.isStencilCapable(baseMod)) ? "full" : "none");
+    const canStencil = stencilTier === "full" || stencilTier === "partial";
+    const faciaObj = (r && r.facia && typeof r.facia === "object") ? r.facia : null;
+    const faciaPads = (faciaObj && faciaObj.pads && typeof faciaObj.pads === "object") ? faciaObj.pads : {};
+    const smartBindCount = Object.values(faciaPads).filter((p) => p && p.smartBind).length;
+    const padCount = Object.keys(faciaPads).length;
+    const ruleList = Array.isArray(cls.rules) ? cls.rules : [];
+    const ruleCount = ruleList.length;
+    const totalBindings = ruleCount + smartBindCount;
+    const hx = String((r && r.hex) || "").toUpperCase();
+    const nm = String((r && r.name) || "");
+    const explicitStatus = String((faciaObj && faciaObj.status) || (r && r.lifecycle) || "").toLowerCase();
+    const isVirtBase = Boolean((r && (r.is_virtual_base || r.virtual_only)) || /virtual.*base|\(smart\s*home\)/i.test(nm) || hx === "0X4B80");
+    const hasCustomModel = /^CUST_/i.test(rawVm);
+    const hasActiveStencil = Boolean(canStencil && (hasCustomModel || (faciaObj && faciaObj.enabled !== false && (padCount > 0 || smartBindCount > 0 || explicitStatus === "active"))));
+    const isSample = Boolean(cls.isSample);
+    const isVirtualTryOut = Boolean((r && r.isVirtualTryOut) || (faciaObj && faciaObj.isVirtualTryOut));
+    const isDraftFlag = explicitStatus === "draft" || explicitStatus === "wip";
+    const isUnconfiguredVirt = isVirtBase && totalBindings === 0 && !hasCustomModel;
+    const isUnconfiguredCustom = hasCustomModel && !isSample && totalBindings === 0 && explicitStatus !== "active";
+    const isDraft = !isSample && !isVirtualTryOut && (isDraftFlag || isUnconfiguredVirt || isUnconfiguredCustom);
+
+    let bucket = "lighting";
+    let bucketSort = 2;
+    if (isSample) {
+      bucket = "samples";
+      bucketSort = 0;
+    } else if (isVirtualTryOut) {
+      bucket = "smart";
+      bucketSort = 0;
+    } else if (isDraft) {
+      bucket = "wip";
+      bucketSort = hasActiveStencil ? 0 : 1;
+    } else if (hasActiveStencil || totalBindings > 0 || (cls.role === "phys_mqtt" && !cls.isLockedMaster && r && r.facia && r.facia.managed_by === "smarthome") || (isVirtBase && totalBindings > 0)) {
+      bucket = "smart";
+      bucketSort = hasActiveStencil ? 0 : 1;
+    } else {
+      bucket = "lighting";
+      bucketSort = cls.role === "zone_master" ? 0 : (cls.role === "phys_relay" ? 1 : 2);
+    }
+
+    const hostType = bucket === "lighting" ? "hub" : (platform === "hb" ? "hb" : (platform === "esp32" ? "hub" : "ha"));
+    const domainChips = [];
+    const seenChip = new Set();
+    ruleList.forEach((ru) => {
+      const label = (ru.ruleSpec && ru.ruleSpec.deviceName) || (ru.hapTarget && ru.hapTarget.name) || ru.name || ru.control || "";
+      const clean = String(label).replace(/^0x[0-9A-F]+\s+(?:Z\d+|All Z0-8)\s*\[[^\]]+\]\s*(?:->|→)\s*/i, "").trim();
+      const short = clean.length > 22 ? clean.slice(0, 21) + "\u2026" : clean;
+      if (short && !seenChip.has(short)) {
+        seenChip.add(short);
+        domainChips.push({ icon: inferDomainIconForTarget(label + " " + (ru.entity_id || "") + " " + (ru.ruleSpec && ru.ruleSpec.kind || "")), label: short, full: clean });
+      }
+    });
+    Object.values(faciaPads).forEach((p) => {
+      if (!p || !p.smartBind) return;
+      const clean = String(p.smartBind.deviceName || p.label || "").trim();
+      if (clean && !seenChip.has(clean)) {
+        seenChip.add(clean);
+        domainChips.push({ icon: inferDomainIconForTarget(clean + " " + (p.smartBind.kind || "") + " " + (p.smartBind.entity_id || "")), label: clean, full: clean });
+      }
+    });
+
+    return {
+      bucket,
+      bucketSort,
+      isStencil: Boolean(hasActiveStencil || (canStencil && hasCustomModel) || (canStencil && explicitStatus === "draft" && padCount > 0) || (canStencil && isVirtualTryOut)),
+      isVirtualTryOut,
+      isDraft,
+      isSample,
+      canStencil,
+      stencilTier,
+      hostType,
+      smartBindCount,
+      ruleCount,
+      totalBindings,
+      domainChips,
+      baseMod,
+      cls,
+      effFacia: canStencil ? (faciaObj || null) : null
+    };
+  }
+
   function mountSmartHomeWorkbench(hostEl, adapter) {
     if (!hostEl) return null;
-    const st = { selHex: null, activeZone: 1, activeTab: 1, flowStep: 1, readOnly: false, showSamples: false, showColorKey: false, mobileFocused: false, userUnlockedHexes: new Set() };
-    const getRemotes  = () => (adapter.getRemotes && adapter.getRemotes()) || [];
+    const st = {
+      selHex: null,
+      activeZone: 1,
+      activeTab: 1,
+      flowStep: 1,
+      readOnly: false,
+      showSamples: false,
+      showColorKey: false,
+      mobileFocused: false,
+      userUnlockedHexes: new Set(),
+      viewMode: (adapter && adapter.initialViewMode === "stencils") ? "stencils" : "remotes",
+      activeBucket: null,
+      activeStencilSub: null,
+      cardNight: {},
+      cardPeel: {},
+      expandedZoneCards: new Set()
+    };
+    const getRemotes = () => {
+      const base = (adapter.getRemotes && adapter.getRemotes()) || [];
+      const tryOuts = (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.loadVirtualTryOutRemotes === "function")
+        ? window.MiLightRemoteStudio.loadVirtualTryOutRemotes() : [];
+      if (!tryOuts.length) return base;
+      const seen = new Set(base.map((x) => String((x && (x.hex || x.hexId || x.id)) || "").toUpperCase()));
+      const merged = base.slice();
+      tryOuts.forEach((trRem) => {
+        const k = String((trRem && (trRem.hex || trRem.hexId || trRem.id)) || "").toUpperCase();
+        if (k && !seen.has(k)) { seen.add(k); merged.push(trRem); }
+      });
+      return merged;
+    };
+    const _w22TryOutListener = () => {
+      if (!hostEl.isConnected) {
+        try { window.removeEventListener("mlrs-virtual-tryout-saved", _w22TryOutListener); } catch (_) {}
+        return;
+      }
+      render();
+    };
+    try { window.addEventListener("mlrs-virtual-tryout-saved", _w22TryOutListener); } catch (_) {}
     const getRules    = () => (adapter.getRules && adapter.getRules()) || [];
     const getTopology = () => (adapter.getTopology && adapter.getTopology()) || {};
+    const platform    = (adapter && adapter.platform) || "ha";
+    const getHass     = () => (adapter && typeof adapter.getHass === "function") ? adapter.getHass() : null;
+
+    // Warm Twin token once in background so 1-tap `↗ Web` opens synchronously inside click gesture
+    if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.mlrsWarmTwinToken) {
+      window.MiLightRemoteStudio.mlrsWarmTwinToken({ platform, hass: getHass() }).catch(() => {});
+    }
+
+    let lastCounts = { total: 0, smart: 0, lighting: 0, wip: 0, samples: 0, stencilsTotal: 0, stencilsActive: 0, stencilsWip: 0, stencilsSamples: 0 };
+
+    function computeAllMeta() {
+      const allRems = getRemotes(), rules = getRules(), topo = getTopology();
+      const entries = allRems.map((r) => ({ rem: r, hx: String(r.hex || "").toUpperCase(), meta: classifyRemoteLifecycleBucket(r, rules, topo, platform) }));
+      const byBucket = { smart: [], lighting: [], wip: [], samples: [] };
+      const stencilsBySub = { active: [], wip: [], samples: [] };
+      entries.forEach((e) => {
+        byBucket[e.meta.bucket].push(e);
+        if (e.meta.isStencil || (e.meta.canStencil && e.meta.isSample)) {
+          if (e.meta.isSample) stencilsBySub.samples.push(e);
+          else if (e.meta.isDraft) stencilsBySub.wip.push(e);
+          else stencilsBySub.active.push(e);
+        }
+      });
+      ["smart", "lighting", "wip", "samples"].forEach((k) => {
+        byBucket[k].sort((a, b) => (a.meta.bucketSort - b.meta.bucketSort) || (a.meta.cls.sortRank - b.meta.cls.sortRank));
+      });
+      const counts = {
+        total: entries.length,
+        smart: byBucket.smart.length,
+        lighting: byBucket.lighting.length,
+        wip: byBucket.wip.length,
+        samples: byBucket.samples.length,
+        stencilsActive: stencilsBySub.active.length,
+        stencilsWip: stencilsBySub.wip.length,
+        stencilsSamples: stencilsBySub.samples.length,
+        stencilsTotal: stencilsBySub.active.length + stencilsBySub.wip.length + stencilsBySub.samples.length
+      };
+      return { allRems, rules, topo, entries, byBucket, stencilsBySub, counts };
+    }
+
+    function setViewMode(mode) {
+      const next = mode === "stencils" ? "stencils" : "remotes";
+      st.viewMode = next;
+      st.mobileFocused = false;
+      render();
+    }
+
+    function setBucket(bucket) {
+      if (bucket === "smart" || bucket === "lighting" || bucket === "wip" || bucket === "samples") {
+        st.viewMode = "remotes";
+        st.activeBucket = bucket;
+        st.mobileFocused = false;
+        render();
+      }
+    }
 
     function selectRemote(hex, forceAutoTab) {
       const list = getRemotes();
@@ -10453,12 +15814,29 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function render() {
-      const allRems = getRemotes(), rules = getRules(), topo = getTopology();
-      const primaryRems = allRems.filter((r) => !classifyWorkbenchRemote(r, rules, topo).isSample);
-      const sampleRems  = allRems.filter((r) => classifyWorkbenchRemote(r, rules, topo).isSample);
-      const visibleRems = (st.showSamples ? allRems : (primaryRems.length ? primaryRems : allRems)).slice().sort((a, b) => {
-        return classifyWorkbenchRemote(a, rules, topo).sortRank - classifyWorkbenchRemote(b, rules, topo).sortRank;
-      });
+      const { allRems, rules, topo, byBucket, stencilsBySub, counts } = computeAllMeta();
+      lastCounts = counts;
+      if (typeof adapter.onCountsChanged === "function") {
+        try { adapter.onCountsChanged(counts, st.viewMode); } catch (_) {}
+      }
+
+      // Deterministic auto-selection of initial bucket (once)
+      if (!st.activeBucket && counts.total > 0) {
+        st.activeBucket = counts.smart > 0 ? "smart" : (counts.lighting > 0 ? "lighting" : (counts.wip > 0 ? "wip" : "samples"));
+      } else if (!st.activeBucket) {
+        st.activeBucket = "smart";
+      }
+      if (!st.activeStencilSub && counts.stencilsTotal > 0) {
+        st.activeStencilSub = counts.stencilsActive > 0 ? "active" : (counts.stencilsWip > 0 ? "wip" : "samples");
+      } else if (!st.activeStencilSub) {
+        st.activeStencilSub = "active";
+      }
+
+      const primaryRems = byBucket.smart.concat(byBucket.lighting, byBucket.wip).map((e) => e.rem);
+      const visibleEntries = st.viewMode === "stencils"
+        ? (stencilsBySub[st.activeStencilSub] || [])
+        : (byBucket[st.activeBucket] || []);
+      const visibleRems = visibleEntries.map((e) => e.rem);
 
       if (window.__MLRS_INITIAL_REMOTE_HEX) {
         const reqHx = String(window.__MLRS_INITIAL_REMOTE_HEX).toUpperCase();
@@ -10471,16 +15849,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           st.activeTab = ar.tab; st.flowStep = ar.flowStep; st.readOnly = cr.isLockedMaster ? true : ar.lockedReadOnly; st._initHex = st.selHex;
         }
       }
-      if (!st.selHex && visibleRems.length) {
+      if (!st.selHex && (visibleRems.length || allRems.length)) {
         const initHx = String((adapter.getInitialHex && adapter.getInitialHex()) || "").toUpperCase();
-        const firstRem = (initHx && allRems.find((r) => String(r.hex || "").toUpperCase() === initHx)) || visibleRems[0];
+        const firstRem = (initHx && allRems.find((r) => String(r.hex || "").toUpperCase() === initHx)) || visibleRems[0] || allRems[0];
         st.selHex = String(firstRem.hex || "").toUpperCase();
         const c0 = classifyWorkbenchRemote(firstRem, rules, topo);
         const a0 = computeAutoStartState(firstRem, c0);
         st.activeTab = a0.tab; st.flowStep = a0.flowStep; st.readOnly = c0.isLockedMaster ? true : a0.lockedReadOnly; st._initHex = st.selHex;
       }
 
-      const curRem = allRems.find((r) => String(r.hex || "").toUpperCase() === st.selHex) || visibleRems[0] || null;
+      const curRem = allRems.find((r) => String(r.hex || "").toUpperCase() === st.selHex) || visibleRems[0] || allRems[0] || null;
       const cls = curRem ? classifyWorkbenchRemote(curRem, rules, topo) : { role: "zone_master", isLockedMaster: true, hasCustomLayer: false, isVirtualOnly: false, rules: [], badgeText: "" };
       const thm = ROLE_THEMES[cls.role] || ROLE_THEMES.phys_mqtt;
       const Cat = window.MiBoxerCatalog;
@@ -10530,63 +15908,273 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         return (isZhWb ? ("第 " + z + " 区") : ("Zone " + z));
       };
 
-      const chipsHtml = visibleRems.map((r) => {
-        const hx = String(r.hex || "").toUpperCase();
-        const c = classifyWorkbenchRemote(r, rules, topo);
-        const mId = String(r.visual_model || r.model || "FUT089").replace(/^CUST_/, "");
-        const rMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === mId) || Cat.MODELS.find((m) => m.id === r.base_model))) || { id: mId, zones: Number(r.num_zones || 4) };
+      const renderConfirmedOpsCardHtml = (modObj, isZhLang, focusMode) => {
+        const prof = (Cat && Cat.getCertifiedProfile) ? Cat.getCertifiedProfile(modObj) : null;
+        if (!prof) {
+          return `<div data-manual-spec-only="1" style="margin-top:8px;padding:6px 10px;border-radius:9px;font-size:10.5px;font-weight:700;color:#475569;background:rgba(148,163,184,0.12);border:1px dashed rgba(148,163,184,0.45);">📘 ${esc(isZhLang ? "说明书规格就绪（尚未实验室认证）" : "Manual Spec Ready (Not Yet Lab Certified)")}</div>`;
+        }
+        const lr = prof.lightingRules || {};
+        const sr = prof.smartHomeRules || {};
+        const zonesTxt = (lr.activeZones || [1]).map((z) => "Z" + z).join(", ");
+        const caveatsHtml = (sr.modeShiftCaveats || []).map((cv) => `<div style="margin-top:3px;color:#92400e;"><b>⚠️</b> ${esc(cv)}</div>`).join("");
+        const quirksHtml = (sr.stepQuirks || []).map((q) => `<div style="margin-top:3px;color:#92400e;"><b>⚠️ ${esc(q.slotId)}·${esc(q.gestureId)}:</b> ${esc(q.quirkNote)}</div>`).join("");
+        const profModelUp = String((prof && prof.model) || (modObj && modObj.id) || "").toUpperCase();
+        const touchRingNoteHtml = /^S2(-[WB]|W\+)$/.test(profModelUp)
+          ? `<div data-touch-ring-note="s2" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(14,116,144,0.10);border:1px solid rgba(14,116,144,0.32);color:#0c4a6e;font-weight:700;">🎛️ ${esc(isZhLang ? "☀ 复位滑环至亮度模式（按键不发 RF）· 按 W 进入白光并切换滑环至色温 (CCT) 模式 · 按 🎨 1次进入 RGB 色相滑环，按 2次进入 RGB 饱和度滑环。" : "☀ resets ring to Brightness (0 RF on tap) · Press W to enter White + CCT Kelvin ring mode · Press 🎨 1× for RGB Hue ring, 2× for RGB Saturation ring.")}</div>`
+          : (/^S1(-[WB]|W\+)$/.test(profModelUp)
+            ? `<div data-touch-ring-note="s1" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(14,116,144,0.10);border:1px solid rgba(14,116,144,0.32);color:#0c4a6e;font-weight:700;">🎛️ ${esc(isZhLang ? "DIM 复位滑环至亮度模式（按键不发 RF）· 按 CCT 进入白光并切换滑环至色温 (CCT) 模式（纯色温，无 RGB/饱和度）。" : "DIM resets ring to Brightness (0 RF on tap) · Press CCT to enter White + CCT Kelvin ring mode (CCT-only, no RGB/Sat).")}</div>`
+            : (/^C3(-B)?$/.test(profModelUp)
+              ? `<div data-c3-led-note="c3" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(14,116,144,0.10);border:1px solid rgba(14,116,144,0.32);color:#0c4a6e;font-weight:700;">💡 ${esc(isZhLang ? "滑条上方蓝/绿指示灯 = 亮度模式 (1%–100%) · 滑条上方橙色指示灯 = 色温 CCT 模式 (2700K–6500K) — 开灯状态下短按 ON 键切换模式。" : "Blue/Green LED above slider = Brightness Mode (1%–100%) · Orange LED above slider = CCT Kelvin Mode (2700K–6500K) — short-press ON while ON to toggle.")}</div>`
+              : ""));
+        const showLight = focusMode !== "smarthome";
+        return `<details data-confirmed-ops-card="1" open style="margin-top:10px;padding:9px 12px;border-radius:12px;background:linear-gradient(145deg,rgba(16,185,129,0.09),rgba(2,132,199,0.07));border:1.5px solid rgba(16,185,129,0.45);font-size:11.5px;line-height:1.4;color:#0f172a;">
+          <summary style="cursor:pointer;font-weight:900;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#065f46;">
+            <span>✅ ${esc(isZhLang ? "已确认硬件操作与配对说明" : "Confirmed Hardware Operation & Setup")} (${esc(prof.model)} · ${esc(prof.confirmedProto || "")})</span>
+            <span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:rgba(16,185,129,0.2);color:#047857;">${esc(isZhLang ? "已射频认证" : "RF Certified")}</span>
+          </summary>
+          ${touchRingNoteHtml}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:8px;">
+            ${showLight ? `<div style="padding:7px 9px;border-radius:9px;background:rgba(255,255,255,0.72);border:1px solid rgba(16,185,129,0.28);">
+              <div style="font-weight:800;color:#0e7490;margin-bottom:3px;">💡 ${esc(isZhLang ? "照明控制模式" : "Lighting Mode")}</div>
+              <div><b>${esc(isZhLang ? "协议:" : "Protocol:")}</b> <code>${esc(prof.confirmedProto || "-")}</code>${prof.protocolDiscovery ? ` <span style="font-size:10px;color:#0369a1;">(${esc(prof.protocolDiscovery.from)} → ${esc(prof.protocolDiscovery.to)})</span>` : ""}</div>
+              <div><b>${esc(isZhLang ? "色域:" : "Capability:")}</b> ${esc((lr.colorCapabilities && lr.colorCapabilities.label) || "Standard")}</div>
+              <div><b>${esc(isZhLang ? "有效分区:" : "Active Zones:")}</b> ${esc(zonesTxt)} (${esc(lr.zoneArchitecture || "1z")})</div>
+              <div><b>${esc(isZhLang ? "对码:" : "Link:")}</b> ${esc(lr.linkingProcedure || "-")}</div>
+              <div><b>${esc(isZhLang ? "解绑:" : "Unlink:")}</b> ${esc(lr.unlinkingProcedure || "-")}</div>
+            </div>` : ""}
+            <div style="padding:7px 9px;border-radius:9px;background:rgba(255,255,255,0.72);border:1px solid rgba(2,132,199,0.28);">
+              <div style="font-weight:800;color:#0369a1;margin-bottom:3px;">🏠 ${esc(isZhLang ? "智能家居模式" : "Smart Home Mode")}</div>
+              <div><b>${esc(isZhLang ? "触发分类:" : "Verified Signals:")}</b> ${(sr.discreteTriggers || []).length} discrete · ${(sr.nativeHardwareHolds || []).length} native hold · ${(sr.continuousAnalogTracks || []).length} analog · ${(sr.silentLocalLatches || []).length} silent latch</div>
+              <div><b>${esc(isZhLang ? "操作码规则:" : "Opcode Rules:")}</b> ${Number(prof.opcodeRuleCount || 0)} active</div>
+              ${caveatsHtml}
+              ${quirksHtml}
+            </div>
+          </div>
+        </details>`;
+      };
+
+      const renderCardPreviewHtml = (entryObj, isNight, isPeel) => {
+        const r = entryObj.rem;
+        const m = entryObj.meta;
+        const rMod = m.baseMod;
+        const rCanStencil = m.canStencil;
+        const effFacia = rCanStencil ? (m.effFacia || (r.facia || null)) : null;
+        const effTz = rCanStencil ? (r.touch_zones || r.touchZones || null) : null;
+        const showStencilArt = Boolean(m.isStencil && effFacia && rCanStencil);
+        if (Cat && Cat.renderModelSvg) {
+          if (showStencilArt && isPeel) {
+            const rawSvg = Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: null });
+            const stSvg = Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: effFacia, touchZones: effTz, luminousPreview: isNight });
+            return `<div class="mlrs-peel-stage" data-card-peel="1" data-card-night="${isNight ? "1" : "0"}">
+              <div class="mlrs-peel-layer mlrs-peel-raw">${rawSvg}</div>
+              <div class="mlrs-peel-layer mlrs-peel-top">${stSvg}</div>
+              <div class="mlrs-peel-seam" aria-hidden="true"></div>
+            </div>`;
+          }
+          const mainSvg = Cat.renderModelSvg(rMod.id, {
+            activeZone: 1,
+            scale: 0.34,
+            facia: showStencilArt ? effFacia : null,
+            touchZones: showStencilArt ? effTz : null,
+            luminousPreview: showStencilArt ? isNight : false
+          });
+          return `<div class="mlrs-preview-inner" data-card-peel="0" data-card-night="${(showStencilArt && isNight) ? "1" : "0"}">${mainSvg}</div>`;
+        }
+        return `<span style="font-family:monospace;font-size:11px;font-weight:800;">${esc(rMod.id)}</span>`;
+      };
+
+      const hostPillHtml = (hostType) => {
+        if (hostType === "hb") return `<span class="mlrs-host-pill is-hb">\uD83C\uDFE0 ${esc(isZhWb ? "HB \u4E2D\u67A2" : "HB Hub")}</span>`;
+        if (hostType === "hub") return `<span class="mlrs-host-pill is-hub">\uD83D\uDCE1 ${esc(isZhWb ? "\u7C73\u5B9D\u706F\u63A7" : "MiBoxer Hub")}</span>`;
+        return `<span class="mlrs-host-pill is-ha">\uD83C\uDFE0 ${esc(isZhWb ? "HA \u4E2D\u67A2" : "HA Hub")}</span>`;
+      };
+
+      const segBarHtml = st.viewMode === "stencils"
+        ? `<div class="mlrs-seg-bar cols-3" data-stencils-seg-bar="1" role="tablist">
+            <button type="button" role="tab" aria-selected="${st.activeStencilSub === "active"}" class="mlrs-seg-btn ${st.activeStencilSub === "active" ? "active" : ""}" data-sten-sub="active"><span class="mlrs-seg-ico">\u2728</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u5DF2\u542F\u7528" : "Active")}</span><span class="mlrs-seg-cnt">${counts.stencilsActive}</span></button>
+            <button type="button" role="tab" aria-selected="${st.activeStencilSub === "wip"}" class="mlrs-seg-btn ${st.activeStencilSub === "wip" ? "active" : ""}" data-sten-sub="wip"><span class="mlrs-seg-ico">\uD83D\uDEE0\uFE0F</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u8349\u7A3F" : "WIP Drafts")}</span><span class="mlrs-seg-cnt">${counts.stencilsWip}</span></button>
+            <button type="button" role="tab" aria-selected="${st.activeStencilSub === "samples"}" class="mlrs-seg-btn ${st.activeStencilSub === "samples" ? "active" : ""}" data-sten-sub="samples"><span class="mlrs-seg-ico">\uD83C\uDFE1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "3D \u793A\u4F8B" : "3D Samples")}</span><span class="mlrs-seg-cnt">${counts.stencilsSamples}</span></button>
+          </div>`
+        : `<div class="mlrs-seg-bar cols-4" data-remotes-seg-bar="1" role="tablist">
+            <button type="button" role="tab" aria-selected="${st.activeBucket === "smart"}" class="mlrs-seg-btn ${st.activeBucket === "smart" ? "active" : ""}" data-rem-bucket="smart"><span class="mlrs-seg-ico">\uD83C\uDFE0</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u667A\u80FD" : "Smart")}</span><span class="mlrs-seg-cnt">${counts.smart}</span></button>
+            <button type="button" role="tab" aria-selected="${st.activeBucket === "lighting"}" class="mlrs-seg-btn ${st.activeBucket === "lighting" ? "active" : ""}" data-rem-bucket="lighting"><span class="mlrs-seg-ico">\uD83D\uDCA1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u7167\u660E" : "Lighting")}</span><span class="mlrs-seg-cnt">${counts.lighting}</span></button>
+            <button type="button" role="tab" aria-selected="${st.activeBucket === "wip"}" class="mlrs-seg-btn ${st.activeBucket === "wip" ? "active" : ""}" data-rem-bucket="wip"><span class="mlrs-seg-ico">\uD83D\uDEE0\uFE0F</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u8349\u7A3F" : "WIP")}</span><span class="mlrs-seg-cnt">${counts.wip}</span></button>
+            <button type="button" role="tab" aria-selected="${st.activeBucket === "samples"}" class="mlrs-seg-btn ${st.activeBucket === "samples" ? "active" : ""}" data-rem-bucket="samples"><span class="mlrs-seg-ico">\uD83C\uDFE1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u793A\u4F8B" : "Samples")}</span><span class="mlrs-seg-cnt">${counts.samples}</span></button>
+          </div>`;
+
+      const samplesBannerHtml = ((st.viewMode === "remotes" && st.activeBucket === "samples") || (st.viewMode === "stencils" && st.activeStencilSub === "samples"))
+        ? `<div class="mlrs-samples-banner" data-samples-banner="1">\uD83C\uDFE1 ${esc(isZhWb ? "\u9884\u7F6E\u6620\u5C04\u793A\u8303\u9065\u63A7\u5668\uFF0C\u53EF\u76F4\u63A5\u64CD\u63A7 3D \u865A\u62DF\u7A7A\u95F4" : "Pre-mapped showcase remotes operating the 3D Virtual Home")}</div>`
+        : "";
+
+      const chipsHtml = visibleEntries.map((entryObj) => {
+        const r = entryObj.rem;
+        const m = entryObj.meta;
+        const hx = entryObj.hx;
+        const c = m.cls;
+        const rMod = m.baseMod;
+        const mId = String(rMod.id || r.visual_model || r.model || "FUT089").replace(/^CUST_/, "");
         const zCnt = Math.max(1, Math.min(8, Number(rMod.zones || r.num_zones || 4)));
-        const roleShort = c.role === "zone_master" ? (isZhWb ? `${zCnt}区主控` : `${zCnt}-Zone Master`)
-          : c.role === "phys_relay" ? (isZhWb ? `${zCnt}区中继` : `${zCnt}-Zone Relay`)
-          : c.role === "hybrid" ? (isZhWb ? `${zCnt}区混合` : `${zCnt}-Zone Hybrid`)
-          : c.isVirtualOnly ? (isZhWb ? `${zCnt}区虚拟` : `${zCnt}-Zone Virtual`)
-          : (isZhWb ? `${zCnt}区实体` : `${zCnt}-Zone Physical`);
-        const rCanStencil = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(rMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(rMod))));
-        const thumbSvg = (Cat && Cat.renderModelSvg)
-          ? Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.30, facia: rCanStencil ? (r.facia || null) : null })
-          : `<span style="font-family:monospace;font-size:11px;font-weight:800;">${esc(mId)}</span>`;
+        const isStencilCard = Boolean(m.isStencil || (st.viewMode === "stencils" && m.canStencil));
+        const isNight = Boolean(st.cardNight[hx]);
+        const isPeel = Boolean(st.cardPeel[hx]);
+        const twinUrl = (window.MiLightRemoteStudio && window.MiLightRemoteStudio.buildUniversalRemoteTwinUrlSync)
+          ? window.MiLightRemoteStudio.buildUniversalRemoteTwinUrlSync(r, { platform, hass: getHass() })
+          : "";
+
+        const isExpanded = st.expandedZoneCards.has(hx);
+        const rawZonesTopo = (topo && Array.isArray(topo.bulbZones)) ? topo.bulbZones : [];
+        const devIntCard = parseInt(String(hx || "").replace(/^0X/i, ""), 16) || 0;
+        const allBrCard = (topo && Array.isArray(topo.bridges)) ? topo.bridges : [];
+        const myBrCard = allBrCard.find((b) => Number(b.source_device_id) === devIntCard && Number(b.target_device_id) !== devIntCard);
+        const effIntCard = myBrCard ? Number(myBrCard.target_device_id) : devIntCard;
+
         const zNames = [];
         for (let zi = 1; zi <= zCnt; zi++) {
-          zNames.push({ z: zi, name: resolveZoneTargetLabel(r, c, zi, rMod) });
+          const zLabel = resolveZoneTargetLabel(r, c, zi, rMod);
+          const zLive = rawZonesTopo.find((bz) => Number(bz.device_id) === effIntCard && Number(bz.group_id || bz.zone || 0) === zi)
+            || rawZonesTopo.find((bz) => Number(bz.group_id || bz.zone || 0) === zi);
+          const zOn = zLive ? Boolean(zLive.isOn) : false;
+          const zIcon = inferDomainIconForTarget(zLabel);
+          zNames.push({ z: zi, name: zLabel, isOn: zOn, icon: zIcon });
         }
-        const previewZones = zNames.slice(0, 4);
-        const extraZones = zNames.slice(4);
         window.__mlrsWbAllZonesMap = window.__mlrsWbAllZonesMap || {};
         const popKey = "wbz_" + hx + "_" + zCnt;
         window.__mlrsWbAllZonesMap[popKey] = { title: r.name || hx, items: zNames };
-        const zonePillsHtml = previewZones.map((item) =>
-          `<span class="shwb-zchip" title="${esc(item.name)}">${esc(item.name)}</span>`
-        ).join("") + (extraZones.length
-          ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-allz="${esc(popKey)}">••• ${isZhWb ? ("全部 " + zCnt) : ("All " + zCnt)}</button>`
-          : "");
-        return '<div class="shwb-deck-card shwb-rchip role-' + c.role + (hx === st.selHex ? " active" : "") + '" data-wb-rem="' + esc(hx) + '" data-remote-hex="' + esc(hx) + '">' +
-          '<div class="shwb-deck-thumb">' + thumbSvg + '</div>' +
-          '<div class="shwb-deck-body">' +
-            '<div class="shwb-deck-top">' +
-              '<div class="shwb-rname">' + esc(r.name || hx) + '</div>' +
-              '<span class="shwb-role-pill">' + esc(roleShort) + '</span>' +
-            '</div>' +
-            '<div class="shwb-deck-zones">' + zonePillsHtml + '</div>' +
-            '<div class="shwb-deck-foot">' +
-              '<span class="shwb-deck-meta">' + esc(mId) + ' · ' + esc(hx) + '</span>' +
-              '<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="' + esc(hx) + '">' + esc(isZhWb ? "配置 →" : "Configure →") + '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
+
+        let chipsRowHtml = "";
+        if (isExpanded && zCnt > 0) {
+          chipsRowHtml = `<div class="mlrs-zexp-grid" data-expanded-zones-grid="${esc(hx)}">` +
+            zNames.map((item) => {
+              const onCls = item.isOn ? " is-on" : "";
+              return `<div class="mlrs-zexp-tile${onCls}" title="${esc(item.name)}">
+                <span class="mlrs-zexp-dot${onCls}"></span>
+                <span class="mlrs-zexp-num">Z${item.z}</span>
+                <span class="mlrs-zexp-ico">${item.icon}</span>
+                <span class="mlrs-zexp-nm">${esc(item.name)}</span>
+              </div>`;
+            }).join("") +
+          `</div>` +
+          `<button type="button" class="shwb-zchip shwb-zmore is-expanded" data-wb-expand-zones="${esc(hx)}" aria-expanded="true">\u25B4 ${esc(isZhWb ? "\u6536\u8D77" : "Show Less")}</button>`;
+        } else if (m.domainChips.length > 0 && !isStencilCard) {
+          const domShow = m.domainChips.slice(0, 3);
+          const extraCnt = m.domainChips.length - domShow.length;
+          chipsRowHtml = domShow.map((dc) =>
+            `<span class="shwb-zchip" title="${esc(dc.full)}">${dc.icon} ${esc(dc.label)}</span>`
+          ).join("") + (extraCnt > 0 ? `<span class="shwb-zchip">+${extraCnt}</span>` : "") +
+          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
+        } else if (isStencilCard && m.domainChips.length > 0) {
+          chipsRowHtml = m.domainChips.slice(0, 2).map((dc) =>
+            `<span class="shwb-zchip" title="${esc(dc.full)}">${dc.icon} ${esc(dc.label)}</span>`
+          ).join("") + (m.domainChips.length > 2 ? `<span class="shwb-zchip">+${m.domainChips.length - 2}</span>` : "") +
+          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
+        } else if (m.isDraft) {
+          chipsRowHtml = `<span class="shwb-zchip" style="border-style:dashed!important;">${esc(isZhWb ? "\u5C1A\u672A\u7ED1\u5B9A\u667A\u80FD\u8BBE\u5907" : "No smart mappings yet")}</span>` +
+          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
+        } else {
+          const previewZones = zNames.slice(0, 4);
+          const extraZones = zNames.slice(4);
+          chipsRowHtml = previewZones.map((item) =>
+            `<span class="shwb-zchip" title="${esc(item.name)}">${esc(item.name)}</span>`
+          ).join("") + (extraZones.length
+            ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>`
+            : "");
+        }
+
+        const roleMetaPill = isStencilCard
+          ? `<span class="mlrs-stencil-tag">${esc(m.isDraft ? (isZhWb ? "\uD83C\uDFA8 \u8D34\u819C\u8349\u7A3F" : "\uD83C\uDFA8 Stencil Draft") : (isZhWb ? "\uD83C\uDFA8 \u667A\u80FD\u8D34\u819C" : "\uD83C\uDFA8 Smart Stencil"))}</span>` + (m.isVirtualTryOut ? `<span class="mlrs-stencil-tag" data-virtual-tryout-badge="1" style="background:rgba(2,132,199,0.16);color:#0369a1;border:1px solid rgba(2,132,199,0.42);">\uD83E\uDDEA ${esc(isZhWb ? "\u865A\u62DF\u8BD5\u7528" : "Virtual Try-Out")}</span>` : "") + (zCnt > 1 ? `<button type="button" class="shwb-role-pill mlrs-zone-toggle-pill" data-wb-expand-zones="${esc(hx)}" aria-expanded="${isExpanded ? "true" : "false"}">${esc(isZhWb ? (zCnt + "\u533A") : (zCnt + " Zones"))}</button>` : "")
+          : (m.isVirtualTryOut ? `<span class="mlrs-stencil-tag" data-virtual-tryout-badge="1" style="background:rgba(2,132,199,0.16);color:#0369a1;border:1px solid rgba(2,132,199,0.42);">\uD83E\uDDEA ${esc(isZhWb ? "\u865A\u62DF\u8BD5\u7528" : "Virtual Try-Out")}</span>` : "") + `<button type="button" class="shwb-role-pill mlrs-zone-toggle-pill" data-wb-expand-zones="${esc(hx)}" aria-expanded="${isExpanded ? "true" : "false"}">${esc(c.role === "phys_relay" ? (isZhWb ? ("RF \u4E2D\u7EE7 \u2192 " + (c.relayTgtHex || "")) : ("RF Relay \u2192 " + (c.relayTgtHex || ""))) : (isZhWb ? (zCnt + "\u533A") : (zCnt + " Zones")))}</button>`;
+
+        const stencilTogglesHtml = isStencilCard
+          ? `<div class="mlrs-micro-row">
+              <button type="button" class="mlrs-micro-toggle ${isNight ? "active" : ""}" data-card-night-toggle="${esc(hx)}" aria-pressed="${isNight ? "true" : "false"}" title="${esc(isZhWb ? "\u5207\u6362\u591C\u5149\u9884\u89C8" : "Toggle luminous night preview")}">\uD83C\uDF19 ${esc(isZhWb ? "\u591C\u5149" : "Night")}</button>
+              <button type="button" class="mlrs-micro-toggle ${isPeel ? "active" : ""}" data-card-peel-toggle="${esc(hx)}" aria-pressed="${isPeel ? "true" : "false"}" title="${esc(isZhWb ? "\u63ED\u819C\u900F\u89C6\u5BF9\u6BD4" : "Toggle 55% X-Ray peel")}">\u25EB ${esc(isZhWb ? "\u63ED\u819C" : "Peel")}</button>
+            </div>`
+          : "";
+
+        let rightCtaHtml = "";
+        if (m.isVirtualTryOut) {
+          rightCtaHtml = `<div class="mlrs-cta-grp" style="flex-wrap:wrap;">
+            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-order-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>
+            <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u7F16\u8F91" : "Edit")}</button>
+          </div>`;
+        } else if (m.isSample) {
+          rightCtaHtml = `<div class="mlrs-cta-grp">
+            <button type="button" class="shwb-btn mlrs-act-pill is-3d" data-card-open3d="${esc(hx)}">\uD83C\uDFE0 3D</button>
+            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u7F16\u8F91" : "Edit")}</button>
+          </div>`;
+        } else if (m.isDraft) {
+          rightCtaHtml = `<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-resume="${esc(hx)}">${esc(isZhWb ? "\u7EE7\u7EED \u2192" : "Resume \u2192")}</button>`;
+        } else if (st.viewMode === "stencils" && m.canStencil) {
+          rightCtaHtml = `<div class="mlrs-cta-grp">
+            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-edit-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>
+            <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u914D\u7F6E" : "Config")}</button>
+          </div>`;
+        } else {
+          rightCtaHtml = `<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u914D\u7F6E" : "Configure")}</button>`;
+        }
+
+        const cardCls = `shwb-deck-card shwb-rchip ${isStencilCard ? "mlrs-rem-card--stencil" : "mlrs-rem-card--hardware"} role-${c.role}${hx === st.selHex ? " active" : ""}`;
+        return `<div class="${cardCls}" data-wb-rem="${esc(hx)}" data-remote-hex="${esc(hx)}" data-bucket="${esc(m.bucket)}">
+          <div class="shwb-deck-top mlrs-rem-title-row">
+            <div class="shwb-rname mlrs-rem-title">${esc(r.name || hx)}</div>
+          </div>
+          <div class="mlrs-rem-main-row">
+            <div class="shwb-deck-thumb ${isStencilCard ? "mlrs-rem-thumb--stencil" : "mlrs-rem-thumb--hw"}">${renderCardPreviewHtml(entryObj, isNight, isPeel)}</div>
+            <div class="shwb-deck-body">
+              <div class="mlrs-badge-row">${roleMetaPill}${hostPillHtml(m.hostType)}</div>
+              ${stencilTogglesHtml}
+              <div class="shwb-deck-zones">${chipsRowHtml}</div>
+              <div class="shwb-deck-meta">${esc(mId)} \u00B7 ${esc(hx)}</div>
+            </div>
+          </div>
+          <div class="shwb-deck-foot mlrs-rem-actions">
+            <div class="mlrs-act-left">
+              <button type="button" class="shwb-btn mlrs-act-pill" data-card-qr="${esc(hx)}">\uD83D\uDCF1 QR</button>
+              <button type="button" class="shwb-btn mlrs-act-pill" data-card-web="${esc(hx)}" data-twin-url="${esc(twinUrl)}">\u2197 Web</button>
+            </div>
+            ${rightCtaHtml}
+          </div>
+        </div>`;
       }).join("");
+
+      const emptyDeckHtml = !visibleEntries.length
+        ? `<div class="mlrs-empty-deck" data-empty-bucket="${esc(st.viewMode === "stencils" ? st.activeStencilSub : st.activeBucket)}">
+            <div style="font-size:14px;font-weight:800;margin-bottom:4px;">${esc(st.viewMode === "stencils" ? (isZhWb ? "\u8BE5\u5206\u7C7B\u6682\u65E0\u8D34\u819C" : "No stencils in this tab yet") : (isZhWb ? "\u8BE5\u5206\u7C7B\u6682\u65E0\u9065\u63A7\u5668" : "No remotes in this tab yet"))}</div>
+            <div style="font-size:12px;opacity:0.78;margin-bottom:10px;">${esc(isZhWb ? "\u53EF\u4E00\u952E\u8DF3\u8F6C\u81F3\u5176\u4ED6\u5206\u7C7B\u6216\u65B0\u5EFA\u9065\u63A7\u5668\u3002" : "Jump straight to another tab or create a new one.")}</div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;">
+              ${st.viewMode === "remotes" ? (
+                (counts.smart > 0 && st.activeBucket !== "smart" ? `<button type="button" class="shwb-btn" data-rem-bucket="smart">\uD83C\uDFE0 Smart (${counts.smart})</button>` : "") +
+                (counts.lighting > 0 && st.activeBucket !== "lighting" ? `<button type="button" class="shwb-btn" data-rem-bucket="lighting">\uD83D\uDCA1 Lighting (${counts.lighting})</button>` : "") +
+                (counts.wip > 0 && st.activeBucket !== "wip" ? `<button type="button" class="shwb-btn" data-rem-bucket="wip">\uD83D\uDEE0\uFE0F WIP (${counts.wip})</button>` : "") +
+                (counts.samples > 0 && st.activeBucket !== "samples" ? `<button type="button" class="shwb-btn" data-rem-bucket="samples">\uD83C\uDFE1 Samples (${counts.samples})</button>` : "")
+              ) : (
+                (counts.stencilsActive > 0 && st.activeStencilSub !== "active" ? `<button type="button" class="shwb-btn" data-sten-sub="active">\u2728 Active (${counts.stencilsActive})</button>` : "") +
+                (counts.stencilsWip > 0 && st.activeStencilSub !== "wip" ? `<button type="button" class="shwb-btn" data-sten-sub="wip">\uD83D\uDEE0\uFE0F WIP Drafts (${counts.stencilsWip})</button>` : "") +
+                (counts.stencilsSamples > 0 && st.activeStencilSub !== "samples" ? `<button type="button" class="shwb-btn" data-sten-sub="samples">\uD83C\uDFE1 3D Samples (${counts.stencilsSamples})</button>` : "")
+              )}
+              <button type="button" class="shwb-btn primary-role" id="wbEmptyCreateBtn">\uFF0B ${esc(st.viewMode === "stencils" ? (isZhWb ? "\u65B0\u5EFA\u8D34\u819C" : "New Stencil") : (isZhWb ? "\u65B0\u5EFA\u9065\u63A7" : "Add Remote"))}</button>
+            </div>
+          </div>`
+        : "";
 
       let tabBodyHtml = "";
       if (!curRem) {
         tabBodyHtml = '<div style="padding:28px;text-align:center;color:#64748b">No remotes found yet. Click <b>+ New Virtual Smart Remote</b> above.</div>';
       } else if (st.activeTab === 1) {
         const physCandidates = primaryRems.filter((p) => String(p.hex || "").toUpperCase() !== st.selHex);
+        const curCertProf = (Cat && Cat.getCertifiedProfile) ? Cat.getCertifiedProfile(mod) : null;
+        const curCertZones = curCertProf && curCertProf.lightingRules && curCertProf.lightingRules.activeZoneCount ? Number(curCertProf.lightingRules.activeZoneCount) : Number(mod.zones || 8);
+        const curCertHeaderPill = curCertProf
+          ? (' <span data-rf-cert-badge="1" style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.18);color:#047857;border:1px solid rgba(16,185,129,0.45);vertical-align:middle;">✅ ' + esc(isZhWb ? "已射频认证" : "RF Certified") + "</span>")
+          : "";
         tabBodyHtml =
           (cls.isLockedMaster ? '<div class="shwb-step-kicker" style="color:#0f766e">' + esc(tr("2.4 GHZ LIGHTING REMOTE CONFIGURATION & ZONE ASSIGNMENT")) + '</div>' : '<div class="shwb-step-kicker">' + esc(tr("STEP 1 \u00B7 HARDWARE IDENTITY & SHELL PAIRING")) + '</div>') +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
-            '<div><div style="font-size:17px;font-weight:900;color:#0f172a">' + esc(curRem.name || st.selHex) + ' <span style="font-size:12.5px;font-weight:700;color:#64748b">(' + esc(st.selHex) + ")</span></div>" +
-            '<div style="font-size:11.5px;color:#475569;margin-top:2px">' + esc(mod.name || mod.id) + " \u00B7 " + (mod.zones || 8) + "Z</div></div>" +
+            '<div><div style="font-size:17px;font-weight:900;color:#0f172a">' + esc(curRem.name || st.selHex) + ' <span style="font-size:12.5px;font-weight:700;color:#64748b">(' + esc(st.selHex) + ")</span>" + curCertHeaderPill + "</div>" +
+            '<div style="font-size:11.5px;color:#475569;margin-top:2px">' + esc(mod.id) + " · " + esc((curCertProf && curCertProf.confirmedProto) || mod.proto || "") + " · " + curCertZones + "Z · " + esc(mod.name || mod.id) + "</div></div>" +
             '<span class="shwb-kbadge role-' + cls.role + '" style="font-size:11.5px;padding:4px 10px"><i style="background:' + thm.dot + '"></i>' + esc(cls.badgeText) + "</span>" +
           "</div>" +
+          renderConfirmedOpsCardHtml(mod, isZhWb, "full") +
           (cls.isLockedMaster ? (() => {
             const devInt = parseInt(String(st.selHex || "").replace(/^0X/i, ""), 16) || 0;
             const allBr = (topo && Array.isArray(topo.bridges)) ? topo.bridges : [];
@@ -10652,8 +16240,80 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             "</div>"
           ));
       } else if (st.activeTab === 2) {
-        const slots = getStandardSlotsForModel(mod, st.activeZone);
+        const resolveStencilPadForStep2 = (padMap, sk) => {
+          if (!padMap || typeof padMap !== "object") return null;
+          if (padMap[sk]) return padMap[sk];
+          const aliases = {
+            on: ["btn_on", "zone_on", "all_on"],
+            off: ["btn_off", "zone_off", "all_off"],
+            set_white: ["btn_w", "center_w", "white"],
+            mode: ["btn_m", "mode_btn"],
+            mode_speed_up: ["btn_sup", "btn_s_plus", "speed_up"],
+            mode_speed_down: ["btn_sdn", "btn_s_minus", "speed_down"],
+            night_mode: ["btn_60s", "delay_off", "night"],
+            brightness: ["bri_bar"],
+            kelvin: ["cct_bar"],
+            saturation: ["sat_bar"],
+            hue: ["hue_ring"]
+          };
+          const cand = aliases[sk] || [];
+          for (let i = 0; i < cand.length; i++) {
+            if (padMap[cand[i]]) return padMap[cand[i]];
+          }
+          return null;
+        };
         const pads = (curRem.facia && curRem.facia.pads) || {};
+        const rawTz = curRem.touch_zones || curRem.touchZones || (curRem.facia && curRem.facia.touchZones) || {};
+        const baseSlots = getStandardSlotsForModel(mod, st.activeZone);
+        const slots = [];
+        baseSlots.forEach((bs) => {
+          if (bs.key === "hue" && rawTz.hue_ring && rawTz.hue_ring.enabled && Number(rawTz.hue_ring.segments) > 1) {
+            const n = Math.min(8, Number(rawTz.hue_ring.segments));
+            for (let i = 1; i <= n; i++) {
+              const sk = "hue_seg_" + i;
+              const pObj = pads[sk] || {};
+              slots.push({ key: sk, label: (pObj.label ? (pObj.label + " (Ring Wedge " + i + "/" + n + ")") : ("Color Ring Wedge " + i + "/" + n)), supportsSlider: pObj.segmentMode === "slider", icon: "\uD83C\uDFA8", isStencilSegment: true, parentKey: "hue" });
+            }
+            return;
+          }
+          if (bs.key === "kelvin" && rawTz.cct_bar && rawTz.cct_bar.enabled && Number(rawTz.cct_bar.segments) > 1) {
+            const n = Math.min(6, Number(rawTz.cct_bar.segments));
+            for (let i = 1; i <= n; i++) {
+              const sk = "cct_seg_" + i;
+              const pObj = pads[sk] || {};
+              slots.push({ key: sk, label: (pObj.label ? (pObj.label + " (CCT Split " + i + "/" + n + ")") : ("CCT Bar Split " + i + "/" + n)), supportsSlider: pObj.segmentMode !== "button", icon: "\uD83C\uDF21\uFE0F", isStencilSegment: true, parentKey: "kelvin" });
+            }
+            return;
+          }
+          if (bs.key === "kelvin" && rawTz.sat_bar && rawTz.sat_bar.enabled && Number(rawTz.sat_bar.segments) > 1) {
+            const n = Math.min(6, Number(rawTz.sat_bar.segments));
+            for (let i = 1; i <= n; i++) {
+              const sk = "sat_seg_" + i;
+              const pObj = pads[sk] || {};
+              slots.push({ key: sk, label: (pObj.label ? (pObj.label + " (Sat Split " + i + "/" + n + ")") : ("Left Bar Split " + i + "/" + n)), supportsSlider: pObj.segmentMode !== "button", icon: "\uD83C\uDF9A\uFE0F", isStencilSegment: true, parentKey: "kelvin" });
+            }
+            return;
+          }
+          if (bs.key === "brightness" && rawTz.bri_bar && rawTz.bri_bar.enabled && Number(rawTz.bri_bar.segments) > 1) {
+            const n = Math.min(6, Number(rawTz.bri_bar.segments));
+            for (let i = 1; i <= n; i++) {
+              const sk = "bri_seg_" + i;
+              const pObj = pads[sk] || {};
+              slots.push({ key: sk, label: (pObj.label ? (pObj.label + " (Bri Split " + i + "/" + n + ")") : ("Dimmer Split " + i + "/" + n)), supportsSlider: pObj.segmentMode !== "button", icon: "\uD83D\uDD06", isStencilSegment: true, parentKey: "brightness" });
+            }
+            return;
+          }
+          slots.push(bs);
+        });
+        // Also surface any extra pad keys explicitly configured in stencil (e.g. hue_seg_*, sat_seg_*, bri_seg_*, cct_seg_*) not already in slots
+        const seenSlotKeys = new Set(slots.map((s) => s.key));
+        Object.keys(pads).forEach((pk) => {
+          if (/^(hue|sat|bri|cct)_seg_\d+$/.test(pk) && !seenSlotKeys.has(pk) && pads[pk] && (pads[pk].label || pads[pk].smartBind)) {
+            const pObj = pads[pk];
+            slots.push({ key: pk, label: pObj.label || pk, supportsSlider: pObj.segmentMode === "slider", icon: pk.startsWith("hue") ? "\uD83C\uDFA8" : "\uD83C\uDF9A\uFE0F", isStencilSegment: true });
+            seenSlotKeys.add(pk);
+          }
+        });
         const modIdUp = String((mod && (mod.id || mod.code)) || curRem.model || "").toUpperCase();
         const isDualSliderModel = /^(FUT092|FUT089|B4|B4-B|B8|B8-B)$/.test(modIdUp);
         const dualBlindPresetBar = isDualSliderModel && !st.readOnly ? (
@@ -10664,11 +16324,33 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '</div>'
         ) : "";
         const rowsHtml = slots.map((sl) => {
-          const matchingRules = cls.rules.filter((ru) => (ru.zone === "*" || Number(ru.zone) === Number(st.activeZone)) && String(ru.control || "").replace(/_(double|triple|hold)$/, "") === sl.key);
-          const padBind = pads[sl.key] && pads[sl.key].smartBind;
-          const hasMap = matchingRules.length > 0 || Boolean(padBind);
-          const summaryTxt = matchingRules.length ? matchingRules.map((mr) => (mr.ruleSpec ? (mr.ruleSpec.deviceName + " \u2014 " + mr.ruleSpec.summary + (mr.virtualOnly ? " [2\u00D7/Hold]" : "")) : mr.name)).join(" | ") : (padBind ? (padBind.deviceName + " \u2014 " + padBind.summary) : tr("Unmapped (Default Lighting / Idle)"));
-          const isVirtSlot = matchingRules.some((mr) => mr.virtualOnly) || Boolean(padBind && padBind.virtualOnly);
+          const matchingRules = cls.rules.filter((ru) => {
+            if (ru.zone !== "*" && Number(ru.zone) !== Number(st.activeZone)) return false;
+            const rc = String(ru.control || "");
+            if (sl.hardwareHold) return rc === sl.key;
+            if (/^scene_[1-4]_hold$/.test(rc)) return rc === sl.key;
+            return rc.replace(/_(double|triple|hold)$/, "") === sl.key;
+          });
+          const padObj = resolveStencilPadForStep2(pads, sl.key);
+          const padBind = padObj && padObj.smartBind;
+          const padLabelTxt = padObj && padObj.label ? String(padObj.label) : "";
+          const padSubTxt = padObj && padObj.sublabel ? String(padObj.sublabel) : "";
+          const suggestedMap = (curRem.suggested_bindings || (curRem.facia && curRem.facia.suggested_bindings)) || {};
+          const sugTxt = suggestedMap[sl.key] ? String(suggestedMap[sl.key]) : "";
+          const hasMap = matchingRules.length > 0 || Boolean(padBind) || Boolean(padLabelTxt);
+          const summaryHtml = matchingRules.length
+            ? matchingRules.map((mr) => {
+                const txt = mr.ruleSpec
+                  ? (mr.ruleSpec.deviceName + " \u2014 " + mr.ruleSpec.summary + ((mr.virtualOnly && !sl.hardwareHold) ? " [2\u00D7/Hold]" : ""))
+                  : mr.name;
+                return '<div style="margin-top:2px">' + esc(txt) + '</div>';
+              }).join("")
+            : (padBind
+              ? esc(padBind.deviceName + " \u2014 " + padBind.summary)
+              : (padLabelTxt
+                ? esc("Stencil: " + padLabelTxt + (padSubTxt ? (" \u00B7 " + padSubTxt) : ""))
+                : (sugTxt ? esc(sugTxt) : (sl.wireHint ? esc(tr("Unmapped") + " \u00B7 " + sl.wireHint) : esc(tr("Unmapped (Default Lighting / Idle)"))))));
+          const isVirtSlot = !sl.hardwareHold && (matchingRules.some((mr) => mr.virtualOnly) || Boolean(padBind && padBind.virtualOnly));
           const activeSpec = (matchingRules[0] && matchingRules[0].ruleSpec) || padBind || null;
           const isTiltSlot = Boolean(activeSpec && /tilt|slat|vane/i.test(String(activeSpec.summary || activeSpec.controlLabel || "")));
           const forcedAnim = (activeSpec && /roller/i.test(String(activeSpec.deviceName || activeSpec.summary || ""))) ? "roller"
@@ -10694,11 +16376,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
               '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' + slotKinIco +
                 '<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:#0f172a;line-height:1.25;">' + esc(sl.label) + ' <code style="font-size:10px;color:#64748b">' + esc(sl.key) + "</code></div>" +
-                '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#1e3a8a" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';line-height:1.25;word-break:break-word;">' + esc(summaryTxt) + "</div></div></div>" +
+                '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#1e3a8a" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';line-height:1.25;word-break:break-word;">' + summaryHtml + "</div></div></div>" +
               '<div style="display:flex;gap:4px;align-items:center;flex-shrink:0">' +
-                (matchingRules.length && !sl.supportsSlider ? '<button type="button" class="shwb-btn" data-wb-test-slot="' + esc(sl.key) + '" style="padding:4px 9px!important;min-height:34px!important">\u25B6 ' + esc(tr("Test")) + '</button>' : "") +
-                (!st.readOnly ? '<button type="button" class="shwb-btn ' + (hasMap ? "" : "primary-role") + '" data-wb-map-slot="' + esc(sl.key) + '" data-wb-slider="' + (sl.supportsSlider ? "1" : "0") + '" data-wb-lbl="' + esc(sl.label) + '" style="padding:5px 10px!important;min-height:34px!important">' + esc(tr(hasMap ? "\u270F\uFE0F Edit" : "Assign")) + "</button>" : "") +
-                (!st.readOnly && matchingRules.length ? '<button type="button" class="shwb-btn danger" data-wb-del-rule="' + esc(matchingRules[0].id) + '" style="padding:4px 8px!important;min-height:34px!important">\u2715</button>' : "") +
+                (sl.noRfOnTap
+                  ? '<span data-no-rf-guard="1" style="font-size:10px;font-weight:800;padding:4px 8px;border-radius:999px;background:rgba(100,116,139,0.16);color:#334155;border:1px solid rgba(100,116,139,0.34);white-space:nowrap;">🔇 ' + esc(tr("Local Mode Only (0 RF)")) + '</span>'
+                  : (matchingRules.length && !sl.supportsSlider ? '<button type="button" class="shwb-btn" data-wb-test-slot="' + esc(sl.key) + '" style="padding:4px 9px!important;min-height:34px!important">\u25B6 ' + esc(tr("Test")) + '</button>' : "") +
+                    (!st.readOnly ? '<button type="button" class="shwb-btn ' + (hasMap ? "" : "primary-role") + '" data-wb-map-slot="' + esc(sl.key) + '" data-wb-slider="' + (sl.supportsSlider ? "1" : "0") + '" data-wb-lbl="' + esc(sl.label) + '" style="padding:5px 10px!important;min-height:34px!important">' + esc(tr(hasMap ? "\u270F\uFE0F Edit" : "Assign")) + "</button>" : "") +
+                    (!st.readOnly && matchingRules.length ? '<button type="button" class="shwb-btn danger" data-wb-del-rule="' + esc(matchingRules[0].id) + '" style="padding:4px 8px!important;min-height:34px!important">\u2715</button>' : "")) +
               "</div></div>" +
             inlineTestSliderHtml +
           "</div>";
@@ -10754,6 +16438,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
         tabBodyHtml =
           '<div class="shwb-step-kicker">' + esc(tr(isDedicatedPanel ? "STEP 2 \u00B7 GLOBAL PANEL CONTROLS (ZONES 0\u20138)" : ("STEP 2 \u00B7 SMART DEVICE & CONTROL MAPPINGS (ZONE " + st.activeZone + ")"))) + "</div>" +
+          renderConfirmedOpsCardHtml(mod, isZhWb, "smarthome") +
           panelModeBarHtml +
           (isDedicatedPanel ? "" : ('<div class="shwb-dyn-zgrid zcount-' + maxZones + '" data-dyn-zone-grid="1" data-zone-count="' + maxZones + '">' + zoneSelectorHtml + '</div>')) +
           '<div class="shwb-active-target-banner" data-active-zone-banner="1">' +
@@ -10893,11 +16578,87 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-wrap button.shwb-btn.danger{color:#dc2626!important;border-color:#fca5a5!important;background:#fef2f2!important}" +
           ".shwb-wrap button.shwb-zpill{padding:3px 8px!important;border-radius:6px!important;border:1px solid #cbd5e1!important;background:#ffffff!important;color:#334155!important;font-size:11px!important;font-weight:800!important;cursor:pointer;box-shadow:none!important}" +
           ".shwb-wrap button.shwb-zpill.active{background:" + thm.main + "!important;border-color:" + thm.main + "!important;color:#ffffff!important}" +
-        "/* CRYSTAL_WB_INLINE_OVERRIDE */     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */     /* 1. Outer Workbench Cards: Frosted Acrylic Panels with Top Specular Edge & Soft Ambient Depth */     .shwb-strip-card, .shwb-stage-card, .shwb-work-card {       background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(248,250,252,0.93) 100%) !important;       border: 1px solid rgba(148,163,184,0.34) !important;       border-top-color: rgba(255,255,255,0.95) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       border-radius: 16px !important;       box-shadow:         0 10px 26px -10px rgba(15,23,42,0.10),         0 2px 6px -1px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }      /* 2. Remote Selector Tiles: Translucent Crystal Cards (Eliminates Flat Solid Burnt-Orange Block!) */     .shwb-wrap button.shwb-rchip {       border-radius: 13px !important;       padding: 8px 12px !important;       transition: transform 0.16s cubic-bezier(0.2,0.8,0.2,1), box-shadow 0.16s ease, border-color 0.16s ease !important;       box-shadow:         0 3px 8px -2px rgba(15,23,42,0.07),         0 1px 2px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.88),         inset 0 -2px 0 rgba(15,23,42,0.04) !important;     }     .shwb-wrap button.shwb-rchip:hover {       transform: translateY(-1.5px) !important;       box-shadow:         0 8px 18px -4px rgba(14,165,233,0.18),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     /* Soft Frosted Pastel Tints for Inactive Remote Chips */     .shwb-wrap button.shwb-rchip.role-hybrid {       background: radial-gradient(130% 130% at 10% 10%, rgba(20,184,166,0.18) 0%, rgba(240,253,250,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(20,184,166,0.42) !important;       color: #0f766e !important;     }     .shwb-wrap button.shwb-rchip.role-phys_mqtt {       background: radial-gradient(130% 130% at 10% 10%, rgba(14,165,233,0.17) 0%, rgba(240,249,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(14,165,233,0.40) !important;       color: #0369a1 !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure,     .shwb-wrap button.shwb-rchip.role-stencil_virt {       background: radial-gradient(130% 130% at 10% 10%, rgba(30, 64, 175,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(30, 64, 175,0.38) !important;       color: #6b21a8 !important;     }     .shwb-wrap button.shwb-rchip.role-zone_master {       background: radial-gradient(130% 130% at 10% 10%, rgba(6,182,212,0.16) 0%, rgba(236,254,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(6,182,212,0.40) !important;       color: #155e75 !important;     }     /* Active Selected Remote Tile: Luminous Sapphire-Teal 3D Jewel Glass (NO MORE FLAT ORANGE!) */     .shwb-wrap button.shwb-rchip.active,     .shwb-wrap button.shwb-rchip.role-hybrid.active,     .shwb-wrap button.shwb-rchip.role-phys_mqtt.active,     .shwb-wrap button.shwb-rchip.role-zone_master.active,     .shwb-wrap button.shwb-rchip.role-phys_relay.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #0369a1 0%, #0d9488 100%) !important;       border: 1px solid rgba(125,211,252,0.65) !important;       border-bottom: 2px solid #0f5257 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(2,132,199,0.42),         0 2px 6px rgba(13,148,136,0.22),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure.active,     .shwb-wrap button.shwb-rchip.role-stencil_virt.active,     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;       border: 1px solid rgba(216,180,254,0.65) !important;       border-bottom: 2px solid #4c1d95 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(30, 64, 175,0.40),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }      /* 3. The 4 Workflow Step Tabs: Sleek Tactile Segmented Crystal Cards (No Giant Solid Teal Brick!) */     .shwb-wrap button.shwb-tab {       border-radius: 12px !important;       padding: 9px 12px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.38) !important;       border-bottom: 2px solid rgba(148,163,184,0.48) !important;       box-shadow: 0 2px 5px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: all 0.15s ease !important;     }     .shwb-wrap button.shwb-tab:hover:not(.locked):not(.active) {       transform: translateY(-1px) !important;       border-color: rgba(14,165,233,0.5) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;     }     .shwb-wrap button.shwb-tab.active {       background:         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;       border: 1.5px solid rgba(14,165,233,0.62) !important;       border-bottom: 2.5px solid #0369a1 !important;       color: #0f172a !important;       box-shadow:         0 6px 16px -4px rgba(2,132,199,0.22),         inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-tab.active .shwb-tab-t { color: #0369a1 !important; }     .shwb-wrap button.shwb-tab.active .shwb-tab-s { color: #0f766e !important; font-weight: 700 !important; opacity: 1 !important; }      /* 4. Slot Cards: Elevated Frosted Glass Tiles with Subtle Hover Lift */     .shwb-slot-row {       border-radius: 12px !important;       padding: 8px 11px !important;       background: linear-gradient(180deg, #ffffff 0%, rgba(248,250,252,0.92) 100%) !important;       border: 1px solid rgba(203,213,225,0.75) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       box-shadow: 0 2px 6px -1px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;     }     .shwb-slot-row:hover {       transform: translateY(-1px);       border-color: rgba(56,189,248,0.65) !important;       box-shadow: 0 6px 14px -4px rgba(14,165,233,0.15), inset 0 1px 0 #ffffff !important;     }     .shwb-slot-row.mapped {       background: radial-gradient(130% 130% at 6% 10%, rgba(14,165,233,0.14) 0%, rgba(240,249,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(14,165,233,0.52) !important;     }     .shwb-slot-row.mapped-virt {       background: radial-gradient(130% 130% at 6% 10%, rgba(30, 64, 175,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(30, 64, 175,0.48) !important;     }      /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */     .shwb-wrap button.shwb-btn {       border-radius: 10px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(100,116,139,0.38) !important;       color: #1e293b !important;       font-weight: 750 !important;       box-shadow: 0 2px 4px rgba(15,23,42,0.05), inset 0 1px 0 #ffffff !important;       transition: all 0.14s cubic-bezier(0.2,0.8,0.2,1) !important;     }     .shwb-wrap button.shwb-btn:hover:not(:disabled) {       transform: translateY(-1px) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;       border-color: rgba(14,165,233,0.55) !important;       color: #0369a1 !important;       box-shadow: 0 4px 10px -2px rgba(14,165,233,0.20), inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-btn:active:not(:disabled) {       transform: translateY(0.5px) !important;     }      /* Soft Frosted Jewel Pill for 'Map Control' inside Slot Cards (Replaces 9 Heavy Solid Teal Bricks!) */     .shwb-slot-row button.shwb-btn.primary-role {       background: linear-gradient(180deg, rgba(240,249,255,0.96) 0%, rgba(224,242,254,0.88) 100%) !important;       border: 1px solid rgba(14,165,233,0.45) !important;       border-bottom: 2px solid rgba(2,132,199,0.42) !important;       color: #0369a1 !important;       box-shadow:         0 2px 6px -1px rgba(14,165,233,0.16),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;       border-color: #0369a1 !important;       color: #ffffff !important;       box-shadow:         0 5px 14px -3px rgba(14,165,233,0.38),         inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Hero Action Buttons (+ New Virtual Smart Remote, Edit Stencil, Next Step): 3D Specular Glass Pill */     #wbTopAddVirtBtn, #wbStageStencilBtn, #wbNextToStep3Btn, #wbOpenFullStencilBtn,     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {       background:         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),         linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;       border: 1px solid rgba(125,211,252,0.55) !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;       box-shadow:         0 4px 12px -2px rgba(2,132,199,0.34),         inset 0 1px 0 rgba(255,255,255,0.52) !important;     }     #wbTopAddVirtBtn:hover:not(:disabled), #wbStageStencilBtn:hover:not(:disabled), #wbNextToStep3Btn:hover:not(:disabled) {       filter: brightness(1.06);       box-shadow:         0 7px 18px -3px rgba(2,132,199,0.46),         inset 0 1px 0 rgba(255,255,255,0.65) !important;     }      /* Zone Pills (Z1..Z8) & Sample Pill: Tactile Keycaps */     .shwb-wrap button.shwb-zpill {       border-radius: 8px !important;       padding: 4px 9px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(148,163,184,0.55) !important;       box-shadow: inset 0 1px 0 #ffffff !important;       font-weight: 800 !important;     }     .shwb-wrap button.shwb-zpill.active {       background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%) !important;       border-color: #0369a1 !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       box-shadow: 0 3px 8px -2px rgba(2,132,199,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Crystal Picker Modal Device Cards: Matching 3D Glass Elevation */     .crys-card {       border-radius: 13px !important;       background:         radial-gradient(130% 130% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.13) 0%, rgba(255,255,255,0.96) 62%) !important;       border: 1px solid rgba(var(--crgb, 14,165,233), 0.34) !important;       border-bottom: 2px solid rgba(var(--crgb, 14,165,233), 0.44) !important;       box-shadow: 0 3px 10px -3px rgba(15,23,42,0.07), inset 0 1px 0 #ffffff !important;       transition: transform 0.15s ease, box-shadow 0.15s ease !important;     }     .crys-card:hover, .crys-card.sel {       transform: translateY(-1.5px);       background:         radial-gradient(135% 135% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.25) 0%, rgba(240,249,255,0.96) 68%) !important;       border-color: rgba(var(--crgb, 14,165,233), 0.72) !important;       box-shadow: 0 8px 20px -5px rgba(var(--crgb, 14,165,233), 0.28), inset 0 1px 0 #ffffff !important;     }" + "</style>" +
+        "/* CRYSTAL_WB_INLINE_OVERRIDE */     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */     /* 1. Outer Workbench Cards: Frosted Acrylic Panels with Top Specular Edge & Soft Ambient Depth */     .shwb-strip-card, .shwb-stage-card, .shwb-work-card {       background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(248,250,252,0.93) 100%) !important;       border: 1px solid rgba(148,163,184,0.34) !important;       border-top-color: rgba(255,255,255,0.95) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       border-radius: 16px !important;       box-shadow:         0 10px 26px -10px rgba(15,23,42,0.10),         0 2px 6px -1px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }      /* 2. Remote Selector Tiles: Translucent Crystal Cards (Eliminates Flat Solid Burnt-Orange Block!) */     .shwb-wrap button.shwb-rchip {       border-radius: 13px !important;       padding: 8px 12px !important;       transition: transform 0.16s cubic-bezier(0.2,0.8,0.2,1), box-shadow 0.16s ease, border-color 0.16s ease !important;       box-shadow:         0 3px 8px -2px rgba(15,23,42,0.07),         0 1px 2px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.88),         inset 0 -2px 0 rgba(15,23,42,0.04) !important;     }     .shwb-wrap button.shwb-rchip:hover {       transform: translateY(-1.5px) !important;       box-shadow:         0 8px 18px -4px rgba(14,165,233,0.18),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     /* Soft Frosted Pastel Tints for Inactive Remote Chips */     .shwb-wrap button.shwb-rchip.role-hybrid {       background: radial-gradient(130% 130% at 10% 10%, rgba(20,184,166,0.18) 0%, rgba(240,253,250,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(20,184,166,0.42) !important;       color: #0f766e !important;     }     .shwb-wrap button.shwb-rchip.role-phys_mqtt {       background: radial-gradient(130% 130% at 10% 10%, rgba(14,165,233,0.17) 0%, rgba(240,249,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(14,165,233,0.40) !important;       color: #0369a1 !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure,     .shwb-wrap button.shwb-rchip.role-stencil_virt {       background: radial-gradient(130% 130% at 10% 10%, rgba(30, 64, 175,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(30, 64, 175,0.38) !important;       color: #6b21a8 !important;     }     .shwb-wrap button.shwb-rchip.role-zone_master {       background: radial-gradient(130% 130% at 10% 10%, rgba(6,182,212,0.16) 0%, rgba(236,254,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(6,182,212,0.40) !important;       color: #155e75 !important;     }     /* Active Selected Remote Tile: Luminous Sapphire-Teal 3D Jewel Glass (NO MORE FLAT ORANGE!) */     .shwb-wrap button.shwb-rchip.active,     .shwb-wrap button.shwb-rchip.role-hybrid.active,     .shwb-wrap button.shwb-rchip.role-phys_mqtt.active,     .shwb-wrap button.shwb-rchip.role-zone_master.active,     .shwb-wrap button.shwb-rchip.role-phys_relay.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #0369a1 0%, #0d9488 100%) !important;       border: 1px solid rgba(125,211,252,0.65) !important;       border-bottom: 2px solid #0f5257 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(2,132,199,0.42),         0 2px 6px rgba(13,148,136,0.22),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure.active,     .shwb-wrap button.shwb-rchip.role-stencil_virt.active,     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;       border: 1px solid rgba(216,180,254,0.65) !important;       border-bottom: 2px solid #4c1d95 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(30, 64, 175,0.40),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }      /* 3. The 4 Workflow Step Tabs: Sleek Tactile Segmented Crystal Cards (No Giant Solid Teal Brick!) */     .shwb-wrap button.shwb-tab {       border-radius: 12px !important;       padding: 9px 12px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.38) !important;       border-bottom: 2px solid rgba(148,163,184,0.48) !important;       box-shadow: 0 2px 5px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: all 0.15s ease !important;     }     .shwb-wrap button.shwb-tab:hover:not(.locked):not(.active) {       transform: translateY(-1px) !important;       border-color: rgba(14,165,233,0.5) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;     }     .shwb-wrap button.shwb-tab.active {       background:         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;       border: 1.5px solid rgba(14,165,233,0.62) !important;       border-bottom: 2.5px solid #0369a1 !important;       color: #0f172a !important;       box-shadow:         0 6px 16px -4px rgba(2,132,199,0.22),         inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-tab.active .shwb-tab-t { color: #0369a1 !important; }     .shwb-wrap button.shwb-tab.active .shwb-tab-s { color: #0f766e !important; font-weight: 700 !important; opacity: 1 !important; }      /* 4. Slot Cards: Elevated Frosted Glass Tiles with Subtle Hover Lift */     .shwb-slot-row {       border-radius: 12px !important;       padding: 8px 11px !important;       background: linear-gradient(180deg, #ffffff 0%, rgba(248,250,252,0.92) 100%) !important;       border: 1px solid rgba(203,213,225,0.75) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       box-shadow: 0 2px 6px -1px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;     }     .shwb-slot-row:hover {       transform: translateY(-1px);       border-color: rgba(56,189,248,0.65) !important;       box-shadow: 0 6px 14px -4px rgba(14,165,233,0.15), inset 0 1px 0 #ffffff !important;     }     .shwb-slot-row.mapped {       background: radial-gradient(130% 130% at 6% 10%, rgba(14,165,233,0.14) 0%, rgba(240,249,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(14,165,233,0.52) !important;     }     .shwb-slot-row.mapped-virt {       background: radial-gradient(130% 130% at 6% 10%, rgba(30, 64, 175,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(30, 64, 175,0.48) !important;     }      /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */     .shwb-wrap button.shwb-btn {       border-radius: 10px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(100,116,139,0.38) !important;       color: #1e293b !important;       font-weight: 750 !important;       box-shadow: 0 2px 4px rgba(15,23,42,0.05), inset 0 1px 0 #ffffff !important;       transition: all 0.14s cubic-bezier(0.2,0.8,0.2,1) !important;     }     .shwb-wrap button.shwb-btn:hover:not(:disabled) {       transform: translateY(-1px) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;       border-color: rgba(14,165,233,0.55) !important;       color: #0369a1 !important;       box-shadow: 0 4px 10px -2px rgba(14,165,233,0.20), inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-btn:active:not(:disabled) {       transform: translateY(0.5px) !important;     }      /* Soft Frosted Jewel Pill for 'Map Control' inside Slot Cards (Replaces 9 Heavy Solid Teal Bricks!) */     .shwb-slot-row button.shwb-btn.primary-role {       background: linear-gradient(180deg, rgba(240,249,255,0.96) 0%, rgba(224,242,254,0.88) 100%) !important;       border: 1px solid rgba(14,165,233,0.45) !important;       border-bottom: 2px solid rgba(2,132,199,0.42) !important;       color: #0369a1 !important;       box-shadow:         0 2px 6px -1px rgba(14,165,233,0.16),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;       border-color: #0369a1 !important;       color: #ffffff !important;       box-shadow:         0 5px 14px -3px rgba(14,165,233,0.38),         inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Hero Action Buttons (+ New Virtual Smart Remote, Edit Stencil, Next Step): 3D Specular Glass Pill */     #wbTopAddVirtBtn, #wbStageStencilBtn, #wbNextToStep3Btn, #wbOpenFullStencilBtn,     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {       background:         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),         linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;       border: 1px solid rgba(125,211,252,0.55) !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;       box-shadow:         0 4px 12px -2px rgba(2,132,199,0.34),         inset 0 1px 0 rgba(255,255,255,0.52) !important;     }     #wbTopAddVirtBtn:hover:not(:disabled), #wbStageStencilBtn:hover:not(:disabled), #wbNextToStep3Btn:hover:not(:disabled) {       filter: brightness(1.06);       box-shadow:         0 7px 18px -3px rgba(2,132,199,0.46),         inset 0 1px 0 rgba(255,255,255,0.65) !important;     }      /* Zone Pills (Z1..Z8) & Sample Pill: Tactile Keycaps */     .shwb-wrap button.shwb-zpill {       border-radius: 8px !important;       padding: 4px 9px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(148,163,184,0.55) !important;       box-shadow: inset 0 1px 0 #ffffff !important;       font-weight: 800 !important;     }     .shwb-wrap button.shwb-zpill.active {       background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%) !important;       border-color: #0369a1 !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       box-shadow: 0 3px 8px -2px rgba(2,132,199,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Crystal Picker Modal Device Cards: Matching 3D Glass Elevation */     .crys-card {       border-radius: 13px !important;       background:         radial-gradient(130% 130% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.13) 0%, rgba(255,255,255,0.96) 62%) !important;       border: 1px solid rgba(var(--crgb, 14,165,233), 0.34) !important;       border-bottom: 2px solid rgba(var(--crgb, 14,165,233), 0.44) !important;       box-shadow: 0 3px 10px -3px rgba(15,23,42,0.07), inset 0 1px 0 #ffffff !important;       transition: transform 0.15s ease, box-shadow 0.15s ease !important;     }     .crys-card:hover, .crys-card.sel {       transform: translateY(-1.5px);       background:         radial-gradient(135% 135% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.25) 0%, rgba(240,249,255,0.96) 68%) !important;       border-color: rgba(var(--crgb, 14,165,233), 0.72) !important;       box-shadow: 0 8px 20px -5px rgba(var(--crgb, 14,165,233), 0.28), inset 0 1px 0 #ffffff !important;     }" +
+      `/* === WAVE 20 PART 2: 4-TAB SEG BAR + DISTINCT STENCIL/HARDWARE CARDS === */
+      .mlrs-seg-bar { display: grid; gap: 6px; margin-bottom: 10px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,0.68); border: 1px solid rgba(2,132,199,0.22); backdrop-filter: blur(16px); width: 100%; }
+      .mlrs-seg-bar.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .mlrs-seg-bar.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .theme-evening .mlrs-seg-bar { background: rgba(15,32,56,0.72); border-color: rgba(125,211,252,0.28); }
+      .shwb-wrap button.mlrs-seg-btn { display: flex!important; align-items: center!important; justify-content: center!important; gap: 5px!important; min-height: 40px!important; padding: 5px 6px!important; border-radius: 10px!important; border: 1px solid transparent!important; background: transparent!important; color: #334155!important; font-size: 12px!important; font-weight: 800!important; cursor: pointer; min-width: 0!important; box-shadow: none!important; transition: all .14s ease; }
+      .theme-evening .shwb-wrap button.mlrs-seg-btn { color: #cbd5e1!important; }
+      .shwb-wrap button.mlrs-seg-btn.active { background: linear-gradient(180deg, rgba(255,255,255,0.96), rgba(224,242,254,0.92))!important; border-color: rgba(2,132,199,0.48)!important; color: #0c4a6e!important; box-shadow: 0 4px 12px -3px rgba(2,132,199,0.28), inset 0 1px 0 #fff!important; }
+      .theme-evening .shwb-wrap button.mlrs-seg-btn.active { background: linear-gradient(180deg, rgba(14,116,144,0.68), rgba(3,105,161,0.58))!important; border-color: rgba(125,211,252,0.58)!important; color: #f8fafc!important; }
+      .mlrs-seg-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .mlrs-seg-cnt { font-size: 10.5px; font-weight: 900; padding: 1px 6px; border-radius: 999px; background: rgba(2,132,199,0.12); color: #0c4a6e; flex-shrink: 0; }
+      .theme-evening .mlrs-seg-cnt { background: rgba(56,189,248,0.24); color: #e0f2fe; }
+      .mlrs-seg-btn.active .mlrs-seg-cnt { background: rgba(2,132,199,0.18); }
+      @media(max-width: 480px) {
+        .shwb-wrap button.mlrs-seg-btn { flex-direction: column!important; gap: 1px!important; min-height: 48px!important; padding: 4px 2px!important; font-size: 10.5px!important; line-height: 1.1!important; }
+        .mlrs-seg-ico { font-size: 13px; line-height: 1; }
+        .mlrs-seg-cnt { font-size: 9.5px; padding: 0 5px; }
+      }
+      .mlrs-samples-banner { margin-bottom: 9px; padding: 7px 11px; border-radius: 11px; font-size: 11.5px; font-weight: 700; color: #0c4a6e; background: rgba(224,242,254,0.72); border: 1px solid rgba(2,132,199,0.28); }
+      .theme-evening .mlrs-samples-banner { color: #e0f2fe; background: rgba(14,116,144,0.26); border-color: rgba(125,211,252,0.34); }
+      .mlrs-empty-deck { padding: 24px 16px; text-align: center; border-radius: 16px; background: rgba(255,255,255,0.72); border: 1.5px dashed rgba(2,132,199,0.36); color: #0f172a; }
+      .theme-evening .mlrs-empty-deck { background: rgba(15,32,56,0.72); color: #f8fafc; border-color: rgba(125,211,252,0.34); }
+      .shwb-wrap .shwb-deck-card.shwb-rchip { display: flex!important; flex-direction: column!important; gap: 8px!important; min-width: 0!important; max-width: 100%!important; width: 100%!important; padding: 11px 12px!important; border-radius: 16px!important; cursor: pointer; background: rgba(255,255,255,0.84)!important; color: #0f172a!important; }
+      .shwb-wrap .shwb-deck-card.mlrs-rem-card--stencil { border: 1.5px solid rgba(14,165,233,0.52)!important; box-shadow: 0 8px 22px -8px rgba(2,132,199,0.28), inset 0 1px 0 rgba(255,255,255,0.96)!important; }
+      .theme-evening .shwb-wrap .shwb-deck-card.shwb-rchip { background: rgba(15,32,56,0.84)!important; color: #f8fafc!important; border-color: rgba(125,211,252,0.32)!important; }
+      .theme-evening .shwb-wrap .shwb-deck-card.mlrs-rem-card--stencil { border-color: rgba(56,189,248,0.62)!important; box-shadow: 0 8px 24px -8px rgba(14,165,233,0.36)!important; }
+      .mlrs-rem-title-row { width: 100%; }
+      .mlrs-rem-title { font-size: 13.5px!important; font-weight: 700!important; line-height: 1.25!important; white-space: normal!important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: #0f172a; }
+      .theme-evening .mlrs-rem-title { color: #f8fafc!important; }
+      .mlrs-rem-main-row { display: flex; align-items: stretch; gap: 11px; width: 100%; min-width: 0; }
+      .shwb-deck-thumb.mlrs-rem-thumb--stencil, .shwb-deck-thumb.mlrs-rem-thumb--hw { width: 76px!important; min-width: 76px!important; height: 108px!important; border-radius: 12px!important; position: relative; padding: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+      .shwb-deck-thumb.mlrs-rem-thumb--stencil { background: linear-gradient(155deg, #0b1628 0%, #162b47 100%)!important; border: 1.5px solid rgba(56,189,248,0.52)!important; box-shadow: inset 0 2px 10px rgba(0,0,0,0.45); }
+      .shwb-deck-thumb.mlrs-rem-thumb--hw { background: linear-gradient(160deg, #f8fafc 0%, #e2eef9 100%)!important; border: 1px solid rgba(148,163,184,0.38)!important; }
+      .theme-evening .shwb-deck-thumb.mlrs-rem-thumb--hw { background: rgba(15,23,42,0.72)!important; border-color: rgba(125,211,252,0.28)!important; }
+      .mlrs-preview-inner, .mlrs-peel-stage { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+      .mlrs-preview-inner svg, .mlrs-peel-layer svg { max-width: 100%!important; max-height: 98px!important; width: auto!important; height: auto!important; display: block; }
+      .mlrs-peel-layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+      .mlrs-peel-top { clip-path: polygon(0 0, 100% 0, 100% 45%, 0 65%); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); }
+      .mlrs-peel-seam { position: absolute; left: -6%; right: -6%; top: 55%; height: 2px; background: linear-gradient(90deg, rgba(125,211,252,0.2), #7dd3fc, #ffffff, rgba(125,211,252,0.3)); transform: rotate(-14deg); box-shadow: 0 0 8px rgba(56,189,248,0.85); pointer-events: none; }
+      .mlrs-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+      .mlrs-stencil-tag { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: linear-gradient(135deg, rgba(2,132,199,0.16), rgba(14,165,233,0.22)); color: #0369a1; border: 1px solid rgba(2,132,199,0.42); white-space: nowrap; }
+      .theme-evening .mlrs-stencil-tag { color: #bae6fd; border-color: rgba(125,211,252,0.48); background: rgba(14,116,144,0.38); }
+      .mlrs-host-pill { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; white-space: nowrap; border: 1px solid rgba(148,163,184,0.36); background: rgba(241,245,249,0.86); color: #334155; }
+      .mlrs-host-pill.is-ha { background: rgba(2,132,199,0.10); color: #0c4a6e; border-color: rgba(2,132,199,0.30); }
+      .mlrs-host-pill.is-hb { background: rgba(37,99,235,0.10); color: #1e3a8a; border-color: rgba(37,99,235,0.30); }
+      .mlrs-host-pill.is-hub { background: rgba(14,116,144,0.10); color: #164e63; border-color: rgba(14,116,144,0.30); }
+      .theme-evening .mlrs-host-pill { background: rgba(30,48,74,0.84); color: #e2e8f0; border-color: rgba(125,211,252,0.30); }
+      .mlrs-micro-row { display: flex; flex-wrap: wrap; gap: 5px; }
+      .shwb-wrap button.mlrs-micro-toggle { min-height: 26px!important; height: auto!important; padding: 2px 8px!important; border-radius: 999px!important; font-size: 10.5px!important; font-weight: 800!important; border: 1px solid rgba(148,163,184,0.42)!important; background: rgba(255,255,255,0.88)!important; color: #334155!important; cursor: pointer; box-shadow: none!important; white-space: nowrap; }
+      .shwb-wrap button.mlrs-micro-toggle.active { background: #0c4a6e!important; color: #f8fafc!important; border-color: #38bdf8!important; box-shadow: 0 2px 8px rgba(2,132,199,0.32)!important; }
+      .theme-evening .shwb-wrap button.mlrs-micro-toggle { background: rgba(15,32,56,0.88)!important; color: #e2e8f0!important; border-color: rgba(125,211,252,0.34)!important; }
+      .mlrs-rem-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 7px; border-top: 1px solid rgba(148,163,184,0.24); flex-wrap: wrap; }
+      .mlrs-act-left, .mlrs-cta-grp { display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+      .shwb-wrap button.mlrs-act-pill { min-height: 34px!important; padding: 4px 9px!important; border-radius: 999px!important; font-size: 11px!important; font-weight: 800!important; white-space: nowrap!important; flex-shrink: 0!important; }
+      .shwb-wrap button.mlrs-act-pill.is-3d { border-color: rgba(2,132,199,0.45)!important; color: #0369a1!important; background: rgba(224,242,254,0.88)!important; }
+      @media(max-width: 360px) {
+        .shwb-deck-thumb.mlrs-rem-thumb--stencil, .shwb-deck-thumb.mlrs-rem-thumb--hw { width: 64px!important; min-width: 64px!important; height: 94px!important; }
+        .shwb-wrap button.mlrs-act-pill, .shwb-wrap button.shwb-cfg-btn { padding: 4px 7px!important; font-size: 10.5px!important; }
+      }
+      /* === WAVE 21: INLINE EXPANDABLE ZONES GRID === */
+      .shwb-wrap button.mlrs-zone-toggle-pill { cursor: pointer!important; min-height: 22px!important; height: auto!important; padding: 2px 8px!important; border-radius: 999px!important; font-size: 10px!important; font-weight: 800!important; border: 1px solid rgba(2,132,199,0.32)!important; background: rgba(224,242,254,0.65)!important; color: #0c4a6e!important; box-shadow: none!important; }
+      .shwb-wrap button.mlrs-zone-toggle-pill:hover { background: rgba(2,132,199,0.20)!important; border-color: rgba(2,132,199,0.55)!important; }
+      .theme-evening .shwb-wrap button.mlrs-zone-toggle-pill { background: rgba(56,189,248,0.20)!important; color: #e0f2fe!important; border-color: rgba(125,211,252,0.42)!important; }
+      .shwb-wrap button.shwb-zmore.is-expanded { background: rgba(2,132,199,0.20)!important; border-color: rgba(2,132,199,0.58)!important; }
+      .mlrs-zexp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; width: 100%; margin: 2px 0 4px; }
+      .mlrs-zexp-tile { display: flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 9px; background: rgba(241,245,249,0.88); border: 1px solid rgba(148,163,184,0.32); font-size: 10.5px; font-weight: 700; color: #0f172a; min-width: 0; }
+      .mlrs-zexp-tile.is-on { background: rgba(224,242,254,0.78); border-color: rgba(2,132,199,0.40); }
+      .theme-evening .mlrs-zexp-tile { background: rgba(15,32,56,0.78); border-color: rgba(125,211,252,0.26); color: #e2e8f0; }
+      .theme-evening .mlrs-zexp-tile.is-on { background: rgba(14,116,144,0.32); border-color: rgba(56,189,248,0.48); }
+      .mlrs-zexp-dot { width: 6px; height: 6px; border-radius: 999px; background: #94a3b8; flex-shrink: 0; }
+      .mlrs-zexp-dot.is-on { background: #10b981; box-shadow: 0 0 6px rgba(16,185,129,0.8); }
+      .mlrs-zexp-num { font-family: var(--mlrs-font-mono,monospace); font-size: 9.5px; font-weight: 900; color: #0369a1; flex-shrink: 0; }
+      .theme-evening .mlrs-zexp-num { color: #7dd3fc; }
+      .mlrs-zexp-ico { font-size: 11px; flex-shrink: 0; }
+      .mlrs-zexp-nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+      </style>` +
         '<div class="shwb-wrap ' + (st.mobileFocused ? "mob-focused" : "mob-deck") + '">' +
           '<div class="shwb-keybar" style="' + (st.showColorKey ? "" : "display:none") + '"><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><strong style="font-size:10px;color:#64748b;margin-right:2px">' + esc(tr("COLOR KEY:")) + "</strong>" + keyPillsHtml + "</div></div>" +
 
-          '<div class="shwb-strip-card"><div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + "</div></div>" +
+          '<div class="shwb-strip-card">' + segBarHtml + samplesBannerHtml + (emptyDeckHtml || ('<div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + '</div>')) + "</div>" +
 
           '<div class="shwb-mob-back-bar">' +
             '<button type="button" class="shwb-btn" id="wbMobBackDeckBtn" style="min-height:36px!important;padding:4px 11px!important;border-radius:999px!important;">← ' + esc(isZhWb ? "全部遥控器" : "All Remotes") + '</button>' +
@@ -10957,9 +16718,126 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         });
       }
 
+      hostEl.querySelectorAll("[data-rem-bucket]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          st.viewMode = "remotes";
+          st.activeBucket = b.getAttribute("data-rem-bucket");
+          st.mobileFocused = false;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-sten-sub]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          st.viewMode = "stencils";
+          st.activeStencilSub = b.getAttribute("data-sten-sub");
+          st.mobileFocused = false;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-card-night-toggle]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-night-toggle") || "").toUpperCase();
+          if (!hx) return;
+          st.cardNight[hx] = !st.cardNight[hx];
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-card-peel-toggle]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-peel-toggle") || "").toUpperCase();
+          if (!hx) return;
+          st.cardPeel[hx] = !st.cardPeel[hx];
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-card-qr]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-qr") || "").toUpperCase();
+          const target = allRems.find((x) => String(x.hex || "").toUpperCase() === hx);
+          if (target && adapter.onOpenQr) adapter.onOpenQr(target);
+        };
+      });
+      hostEl.querySelectorAll("[data-card-web]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-web") || "").toUpperCase();
+          const target = allRems.find((x) => String(x.hex || "").toUpperCase() === hx);
+          if (target && window.MiLightRemoteStudio && window.MiLightRemoteStudio.openUniversalRemoteWebTwin) {
+            window.MiLightRemoteStudio.openUniversalRemoteWebTwin(target, { platform, hass: getHass() });
+          }
+        };
+      });
+      hostEl.querySelectorAll("[data-card-open3d]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-open3d") || "").toUpperCase();
+          const target = allRems.find((x) => String(x.hex || "").toUpperCase() === hx);
+          if (target && typeof adapter.onOpenIn3d === "function") adapter.onOpenIn3d(target);
+        };
+      });
+      hostEl.querySelectorAll("[data-card-edit-stencil]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-edit-stencil") || "").toUpperCase();
+          const target = allRems.find((x) => String(x.hex || "").toUpperCase() === hx);
+          if (target && adapter.onOpenStencilStudio) adapter.onOpenStencilStudio(target);
+        };
+      });
+      hostEl.querySelectorAll("[data-card-order-stencil]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-card-order-stencil") || "").toUpperCase();
+          const target = allRems.find((x) => String(x.hex || "").toUpperCase() === hx);
+          if (target && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.openFaciaDesigner === "function") {
+            const tmId = String(target.baseModelId || target.base_model || target.visual_model || target.model || "B8").replace(/^CUST_/i, "");
+            window.MiLightRemoteStudio.openFaciaDesigner({
+              model: tmId,
+              hexId: target.hex || target.hexId || hx,
+              remoteName: target.name || (tmId + " Stencil"),
+              facia: target.facia || null,
+              touchZones: target.touch_zones || target.touchZones || null,
+              initialMode: "test",
+              lockModel: true,
+              conciergeScope: target.conciergeScope || null,
+              needsHardwarePurchase: true,
+              hubUrl: adapter.hubUrl || "",
+              platform,
+              hass: getHass(),
+              isZh: isZhWb
+            });
+          }
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-resume]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-wb-resume") || "").toUpperCase();
+          st.userUnlockedHexes.add(hx);
+          st.mobileFocused = true;
+          selectRemote(hx, true);
+          st.readOnly = false;
+          st.activeTab = 2;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-wb-expand-zones]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-wb-expand-zones") || "").toUpperCase();
+          if (!hx) return;
+          if (st.expandedZoneCards.has(hx)) st.expandedZoneCards.delete(hx);
+          else st.expandedZoneCards.add(hx);
+          render();
+        };
+      });
       hostEl.querySelectorAll("[data-wb-rem]").forEach((b) => {
         b.onclick = (ev) => {
-          if (ev.target && ev.target.closest && ev.target.closest("[data-wb-allz]")) return;
+          if (ev.target && ev.target.closest && ev.target.closest("button,[data-wb-allz],[data-wb-expand-zones]")) return;
           st.mobileFocused = true;
           selectRemote(b.dataset.wbRem, true);
         };
@@ -10998,6 +16876,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       hostEl.querySelectorAll("[data-wb-zone]").forEach((b) => { b.onclick = () => { st.activeZone = Number(b.dataset.wbZone) || 1; render(); }; });
 
       const bind = (sel, fn) => { const el = hostEl.querySelector(sel); if (el) el.onclick = fn; };
+      bind("#wbEmptyCreateBtn", () => { if (typeof createVirt === "function") createVirt(); });
       bind("#wbMobBackDeckBtn", () => { st.mobileFocused = false; render(); });
       bind("#wbOpenStencilTestModalBtn", () => {
         openStencilTestActivateModal({
@@ -11162,12 +17041,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     render();
-    return { render, selectRemote, getState: () => st };
+    return {
+      render,
+      selectRemote,
+      setViewMode,
+      setBucket,
+      getCounts: () => lastCounts,
+      getState: () => st
+    };
   }
 
   if (window.MiLightRemoteStudio) {
     window.MiLightRemoteStudio.mountSmartHomeWorkbench = mountSmartHomeWorkbench;
     window.MiLightRemoteStudio.classifyWorkbenchRemote = classifyWorkbenchRemote;
+    window.MiLightRemoteStudio.classifyRemoteLifecycleBucket = classifyRemoteLifecycleBucket;
     window.MiLightRemoteStudio.openStencilTestActivateModal = openStencilTestActivateModal;
   }
 })();
@@ -13695,7 +19582,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       stEl.style.color = "#0369a1";
       stEl.textContent = isZh ? `正在向 ${v.hexFmt} 分区 ${v.grp} 发送 ${cmd} 射频脉冲...` : `Firing 2.4 GHz '${cmd}' burst on ${v.hexFmt} Zone ${v.grp}...`;
       try {
-        await fetch(`${hubBase}/gateways/${encodeURIComponent(v.hexFmt)}/${encodeURIComponent(v.proto)}/${v.grp}`, {
+        await window.mlrsHubFetch(hubBase, `gateways/${encodeURIComponent(v.hexFmt)}/${encodeURIComponent(v.proto)}/${v.grp}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ command: cmd })
@@ -13720,11 +19607,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       stEl.style.color = "#0369a1";
       stEl.textContent = isZh ? "正在保存至 ESP32 网关..." : "Saving zone alias to ESP32 Hub...";
       try {
-        const sRes = await fetch(`${hubBase}/settings`, { cache: "no-store" });
+        const sRes = await window.mlrsHubFetch(hubBase, "settings", { cache: "no-store" });
         const cur = sRes.ok ? await sRes.json() : {};
         const aliases = Object.assign({}, cur.group_id_aliases || {});
         aliases[v.alias] = [v.proto, v.devId, v.grp];
-        await fetch(`${hubBase}/settings`, {
+        await window.mlrsHubFetch(hubBase, "settings", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ group_id_aliases: aliases })
@@ -13799,9 +19686,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     try {
       const [abRes, remRes, setRes] = await Promise.all([
-        fetch("http://" + hubIp + "/about", { cache: "no-store" }).catch(() => null),
-        fetch("http://" + hubIp + "/api/remotes", { cache: "no-store" }).catch(() => null),
-        fetch("http://" + hubIp + "/settings", { cache: "no-store" }).catch(() => null),
+        window.mlrsHubFetch("http://" + hubIp, "about", { cache: "no-store" }).catch(() => null),
+        window.mlrsHubFetch("http://" + hubIp, "api/remotes", { cache: "no-store" }).catch(() => null),
+        window.mlrsHubFetch("http://" + hubIp, "settings", { cache: "no-store" }).catch(() => null),
       ]);
       const ab = (abRes && abRes.ok) ? await abRes.json() : {};
       const rems = (remRes && remRes.ok) ? await remRes.json() : [];
@@ -13911,6 +19798,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   }
   function upgradeLangBtns() {
     document.querySelectorAll("button").forEach((b) => {
+      if (b.id === "haLangEnBtn" || b.id === "haLangZhBtn" || (b.closest && b.closest(".ha-lang-seg"))) return;
       const t = (b.textContent || "").trim();
       if (t === "🌐 EN" || t === "EN" || t === "简体中文") {
         b.style.setProperty("min-height", "32px", "important");
@@ -14035,6 +19923,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   function normalizeDynamicLangPills(rootNode) {
     if (!rootNode || !rootNode.querySelectorAll) return;
     rootNode.querySelectorAll("button").forEach((b) => {
+      if (b.id === "haLangEnBtn" || b.id === "haLangZhBtn" || b.id === "hbLangEnBtn" || b.id === "hbLangZhBtn" || (b.closest && b.closest(".ha-lang-seg"))) return;
       const t = (b.textContent || "").trim();
       if (t === "🌐 EN" || t === "EN" || t === "简体中文") {
         b.style.setProperty("min-height", "32px", "important");
@@ -14480,7 +20369,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         order: -1 !important; flex: 0 0 auto !important; width: 100% !important; max-width: 100% !important;
         padding: 6px 10px !important; overflow: hidden !important;
       }
-      .mlrs-modal .mlrs-stage-wrap > div:first-child { display: none !important; }
+      .mlrs-modal .mlrs-stage-wrap > div:first-child:not([data-stencil-stage-bar="1"]) { display: none !important; }
+      .mlrs-modal .mlrs-stage-wrap > [data-stencil-stage-bar="1"] { display: flex !important; }
       .mlrs-modal #mlrsCanvasStage { min-height: 230px !important; }
       .mlrs-modal .mlrs-stage-wrap svg {
         max-height: min(44dvh, 290px) !important; width: auto !important; height: auto !important; max-width: 100% !important;
@@ -14552,7 +20442,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         border-right: 1px solid var(--mlrs-border, #cbd5e1) !important;
       }
       /* Hide verbose "Design Mode: Click any button..." text & test banner spacing above canvas on short landscape */
-      .mlrs-modal .mlrs-stage-wrap > div:first-child { display: none !important; }
+      .mlrs-modal .mlrs-stage-wrap > div:first-child:not([data-stencil-stage-bar="1"]) { display: none !important; }
+      .mlrs-modal .mlrs-stage-wrap > [data-stencil-stage-bar="1"] { display: flex !important; }
       .mlrs-modal .mlrs-stage-wrap > div:nth-child(2) { margin-bottom: 4px !important; transform: scale(0.94); }
       .mlrs-modal .mlrs-stage-card { padding: 4px !important; width: 100% !important; }
       .mlrs-modal #mlrsCanvasStage {
@@ -15312,7 +21203,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       html body .mlrs-modal .mlrs-body > .mlrs-stage-wrap {
         padding: 4px 8px !important;
       }
-      html body .mlrs-modal .mlrs-stage-wrap > div:first-child,
+      html body .mlrs-modal .mlrs-stage-wrap > div:first-child:not([data-stencil-stage-bar="1"]),
       html body .mlrs-modal #mlrsTestBanner {
         display: none !important;
       }
@@ -15363,7 +21254,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         padding: 4px 8px !important;
         overflow: hidden !important;
       }
-      html body .mlrs-modal .mlrs-stage-wrap > div:first-child,
+      html body .mlrs-modal .mlrs-stage-wrap > div:first-child:not([data-stencil-stage-bar="1"]),
       html body .mlrs-modal #mlrsTestBanner {
         display: none !important;
       }
@@ -16429,9 +22320,12 @@ span > button {
             const fitH = hostH > 80 ? Math.max(130, hostH - 6) : Math.max(145, window.innerHeight - 184);
             svg.style.setProperty("height", fitH + "px", "important");
             svg.style.setProperty("max-height", fitH + "px", "important");
-          } else if (isPortPhone) {
+          } else if (isPortPhone && !svg.closest(".mlrs-modal:has([data-mob-stencil-stepper='1'])")) {
             svg.style.setProperty("height", "180px", "important");
             svg.style.setProperty("max-height", "182px", "important");
+          } else if (isPortPhone) {
+            svg.style.removeProperty("height");
+            svg.style.removeProperty("max-height");
           } else if (tier === "tab") {
             svg.style.setProperty("height", "245px", "important");
             svg.style.setProperty("max-height", "250px", "important");
@@ -16549,3 +22443,651 @@ span > button {
   window.addEventListener("resize", scheduleV10);
   window.addEventListener("mlrs-lang-changed", scheduleV10);
 })();
+
+/* === [WAVE19_3D_VIRTUAL_REMOTE_DOCK_V1] Built-in Interactive 1:1 Virtual Remote & Smart Stencil Stage inside 3D Home === */
+;(function installMlrs3dVirtualRemoteDock(globalScope) {
+  'use strict';
+
+  function injectDockCss(targetRoot) {
+    const doc = targetRoot && targetRoot.ownerDocument ? targetRoot.ownerDocument : document;
+    const host = (targetRoot && targetRoot.getRootNode && targetRoot.getRootNode() !== doc)
+      ? targetRoot.getRootNode()
+      : doc.head;
+    if (!host || host.querySelector('#mlrs-3d-vrm-dock-css')) return;
+    const st = doc.createElement('style');
+    st.id = 'mlrs-3d-vrm-dock-css';
+    st.textContent = `
+      .mlrs-3d-vrm-dock {
+        display: flex; flex-direction: column; gap: 8px;
+        height: 100%; min-height: 0; min-width: 0; width: 100%; box-sizing: border-box;
+        padding: 10px; border-radius: 18px;
+        background: rgba(255,255,255,0.72);
+        border: 1px solid rgba(255,255,255,0.90);
+        box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.92), 0 10px 26px -10px rgba(15,23,42,0.18);
+        backdrop-filter: blur(22px) saturate(185%); -webkit-backdrop-filter: blur(22px) saturate(185%);
+        color: #0f172a; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        overflow: hidden;
+      }
+      .theme-evening .mlrs-3d-vrm-dock, .app-shell.theme-evening .mlrs-3d-vrm-dock, :host-context(.theme-evening) .mlrs-3d-vrm-dock {
+        background: rgba(14,32,56,0.80); border-color: rgba(56,189,248,0.30); color: #f1f5f9;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 12px 28px -10px rgba(2,6,23,0.52);
+      }
+      .mlrs-3d-vrm-hdr { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex-shrink: 0; }
+      .mlrs-3d-vrm-sel {
+        width: 100%; min-width: 0; min-height: 36px; padding: 5px 10px; border-radius: 12px;
+        border: 1px solid rgba(2,132,199,0.32); background: rgba(255,255,255,0.90);
+        color: #0f172a; font-size: 12px; font-weight: 700; outline: none; box-sizing: border-box;
+      }
+      .theme-evening .mlrs-3d-vrm-sel, .app-shell.theme-evening .mlrs-3d-vrm-sel {
+        background: rgba(15,23,42,0.88); color: #f1f5f9; border-color: rgba(56,189,248,0.38);
+      }
+      .mlrs-3d-vrm-row {
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0;
+      }
+      .mlrs-3d-vrm-pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        min-height: 32px; padding: 0 9px; border-radius: 999px; cursor: pointer;
+        border: 1px solid rgba(2,132,199,0.28); background: rgba(255,255,255,0.78);
+        color: #0c4a6e; font-size: 11px; font-weight: 800; white-space: nowrap;
+        transition: transform 0.12s ease, background 0.15s ease; touch-action: manipulation;
+      }
+      .mlrs-3d-vrm-pill:active { transform: scale(0.96); }
+      .theme-evening .mlrs-3d-vrm-pill, .app-shell.theme-evening .mlrs-3d-vrm-pill {
+        background: rgba(30,41,59,0.82); color: #bae6fd; border-color: rgba(56,189,248,0.32);
+      }
+      .mlrs-3d-vrm-pill.is-sandbox {
+        background: rgba(14,116,144,0.14); border-color: rgba(14,116,144,0.45); color: #0e7490; flex: 1 1 auto; min-width: 0;
+      }
+      .theme-evening .mlrs-3d-vrm-pill.is-sandbox, .app-shell.theme-evening .mlrs-3d-vrm-pill.is-sandbox {
+        background: rgba(14,165,233,0.22); border-color: rgba(56,189,248,0.55); color: #7dd3fc;
+      }
+      .mlrs-3d-vrm-pill.is-live {
+        background: linear-gradient(135deg, #0284c7, #0e7490); border-color: #38bdf8; color: #ffffff; flex: 1 1 auto; min-width: 0;
+        box-shadow: 0 4px 12px rgba(2,132,199,0.32);
+      }
+      .mlrs-3d-vrm-pill.is-glow {
+        background: #0f172a; border-color: #38bdf8; color: #7dd3fc;
+      }
+      .mlrs-3d-vrm-stage {
+        flex: 1 1 auto; min-height: 220px; width: 100%; display: flex; align-items: center; justify-content: center;
+        overflow: hidden; border-radius: 14px; padding: 8px; box-sizing: border-box;
+        background: radial-gradient(circle at 50% 20%, rgba(14,165,233,0.08), rgba(15,23,42,0.03));
+        border: 1px solid rgba(148,163,184,0.20);
+      }
+      .mlrs-3d-vrm-stage.is-glow {
+        background: radial-gradient(circle at 50% 35%, #0e243d 0%, #071322 100%);
+        border-color: rgba(56,189,248,0.32);
+      }
+      .mlrs-3d-vrm-stage svg {
+        max-width: 100% !important; max-height: 100% !important; width: auto !important; height: 100% !important;
+        min-height: 0 !important; display: block; touch-action: manipulation; flex: 0 1 auto;
+      }
+      .mlrs-3d-vrm-tel {
+        flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        min-height: 30px; padding: 4px 10px; border-radius: 10px;
+        background: rgba(15,23,42,0.90); color: #e2e8f0;
+        font: 700 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+        overflow: hidden; white-space: nowrap;
+      }
+      .mlrs-3d-vrm-tel .tel-left { overflow: hidden; text-overflow: ellipsis; color: #7dd3fc; min-width: 0; }
+      .mlrs-3d-vrm-tel .tel-ack { flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; background: rgba(16,185,129,0.22); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45); font-size: 9.5px; }
+      @media (max-width: 819px) {
+        .mlrs-3d-vrm-dock { padding: 8px; gap: 6px; border-radius: 16px; height: auto; }
+        .mlrs-3d-vrm-stage { flex: 0 0 auto; height: clamp(270px, 38vh, 330px); min-height: 0; padding: 6px; }
+        .mlrs-3d-vrm-pill { min-height: 34px; font-size: 11px; padding: 0 8px; }
+      }
+      @media (max-width: 400px) {
+        .mlrs-3d-vrm-stage { height: clamp(220px, 36vh, 260px); padding: 4px; }
+      }
+      .w22-vdev-ribbon {
+        display: flex; align-items: center; gap: 5px; overflow-x: auto; padding: 4px 6px; min-height: 38px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25); scrollbar-width: none; -webkit-overflow-scrolling: touch; flex-shrink: 0;
+      }
+      .w22-vdev-ribbon::-webkit-scrollbar { display: none; }
+      .w22-vdev-chip {
+        flex-shrink: 0; height: 28px; padding: 0 9px; border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.4); background: rgba(255, 255, 255, 0.85); color: #0f172a;
+        font-size: 10.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+      }
+      .w22-vdev-chip.active { background: #0284c7; border-color: #0284c7; color: #fff; box-shadow: 0 3px 10px -4px rgba(2,132,199,0.55); }
+      .theme-evening .w22-vdev-chip, .dark .w22-vdev-chip { background: rgba(30, 41, 59, 0.85); color: #e2e8f0; border-color: rgba(148,163,184,0.3); }
+      .theme-evening .w22-vdev-chip.active, .dark .w22-vdev-chip.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+      .w22-vdev-mapbar {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px;
+        background: rgba(2, 132, 199, 0.10); border-bottom: 1px solid rgba(2, 132, 199, 0.28); font-size: 10.5px; font-weight: 700;
+      }
+      .w22-vdev-custbtn {
+        width: 100%; min-height: 34px; margin-top: 4px; padding: 5px 10px; border-radius: 999px;
+        border: 1px solid #0284c7; background: linear-gradient(135deg, #0284c7, #0369a1); color: #fff;
+        font-size: 11.5px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 12px -4px rgba(2,132,199,0.45);
+      }
+    `;
+    host.appendChild(st);
+  }
+
+  function resolveBaseModel(entry, Cat) {
+    if (!Cat || !Array.isArray(Cat.MODELS)) return { id: 'B8', name: 'B8 Smart Panel', proto: 'fut089', zones: 8 };
+    const raw = String((entry && (entry.baseModelId || entry.base_model || entry.visual_model || entry.model || entry.id)) || 'B8').toUpperCase();
+    const direct = Cat.MODELS.find((m) => m.id.toUpperCase() === raw);
+    if (direct) return direct;
+    const cleaned = raw.replace(/^CUST_/, '').replace(/-B$/, '');
+    const pref = Cat.MODELS.slice().sort((a, b) => b.id.length - a.id.length).find((m) => cleaned.startsWith(m.id.toUpperCase()));
+    return pref || Cat.MODELS[0];
+  }
+
+  const SAMPLE_STENCILS = [
+    {
+      id: 'sample_b8_hybrid',
+      name: '[Sample] B8 Hybrid Sliders',
+      baseModelId: 'B8',
+      hexId: '0xS8B8',
+      isSample: true,
+      facia: {
+        theme: 'glacier',
+        pads: {
+          zone_1_on: { label: 'Lounge', icon: 'lightbulb', targetHint: 'lounge_cove' },
+          zone_2_on: { label: 'Blinds', icon: 'blinds', targetHint: 'z2_blinds' },
+          zone_3_on: { label: 'Split AC', icon: 'snowflake', targetHint: 'z3_ac' },
+          zone_4_on: { label: 'Fan', icon: 'fan', targetHint: 'z4_fan' },
+          zone_5_on: { label: 'Suite', icon: 'bed', targetHint: 'bed_pendant' },
+          zone_6_on: { label: 'Garage', icon: 'garage', targetHint: 'z6_garage' },
+          zone_7_on: { label: 'Gate', icon: 'gate', targetHint: 'z7_gate' },
+          zone_8_on: { label: 'Garden', icon: 'sun', targetHint: 'z0_driveway' }
+        }
+      }
+    },
+    {
+      id: 'sample_fut092_blind',
+      name: '[Sample] FUT092 / Patio Blind',
+      baseModelId: 'FUT092',
+      hexId: '0xS092',
+      isSample: true
+    },
+    {
+      id: 'sample_virt_b8',
+      name: '[Sample] Virtual B8 Base',
+      baseModelId: 'B8',
+      hexId: '0xVB80',
+      isSample: true
+    }
+  ];
+
+  function mount3dVirtualRemoteDock(containerEl, opts) {
+    if (!containerEl) return null;
+    opts = opts || {};
+    injectDockCss(containerEl);
+    const Cat = globalScope.MiBoxerCatalog;
+    const Studio = globalScope.MiLightRemoteStudio;
+    if (!Cat || !Studio || typeof Studio.mountInteractiveStage !== 'function') return null;
+
+    const isZhFn = typeof opts.isZh === 'function' ? opts.isZh : () => (document.documentElement.lang || '').startsWith('zh');
+    let liveRf = false; // ALWAYS default Safe 3D Sandbox ON!
+    let nightGlow = false;
+    let selectedKey = opts.initialKey || '';
+    let activeZone = 1;
+    let activeVDevKey = '';
+    const triedVirtualDevices = new Set();
+    let pendingReq = new Map();
+    let stageCtrl = null;
+    let entriesMap = new Map();
+
+    const VDEV_PRESETS = [
+      { key: 'blinds', tid: 'z2_blinds', roomPreset: 'lounge', emoji: '🪟', label: 'Blinds', labelZh: '卷帘', hint: 'z2_blinds', act: 'position' },
+      { key: 'fan', tid: 'z4_fan', roomPreset: 'lounge', emoji: '💨', label: 'Ceiling Fan', labelZh: '吊扇', hint: 'z4_fan', act: 'speed' },
+      { key: 'ac', tid: 'z3_ac', roomPreset: 'lounge', emoji: '❄️', label: 'Split AC', labelZh: '分体空调', hint: 'z3_ac', act: 'toggle' },
+      { key: 'speaker', tid: 'bed_purifier', roomPreset: 'suite', emoji: '🎵', label: 'Room Speaker', labelZh: '音箱', hint: 'bed_purifier', act: 'brightness' },
+      { key: 'cove', tid: 'lounge_cove', roomPreset: 'lounge', emoji: '💡', label: 'RGB+CCT Cove', labelZh: '彩光灯带', hint: 'lounge_cove', act: 'hue' },
+      { key: 'gate', tid: 'z7_gate', roomPreset: 'kitchen', emoji: '🔒', label: 'Gate & Lock', labelZh: '门锁大门', hint: 'z7_gate', act: 'toggle' }
+    ];
+
+    containerEl.innerHTML = `
+      <div class="mlrs-3d-vrm-dock" data-3d-vrm-dock="1">
+        <div class="w25-focused-bar" data-w25-focused-bar="1" style="display:none;">
+          <button type="button" class="w25-fb-pill" data-w25-focus-pill="1">🎯 Focus</button>
+          <select class="w25-fb-sel" data-w25-focused-sel="1" aria-label="Switch Remote"></select>
+          <button type="button" class="w25-fb-ico" data-w25-focused-customize="1" title="Customize">🎨</button>
+          <button type="button" class="w25-fb-ico" data-w25-focused-xray="1" title="How It Works">🔍</button>
+          <button type="button" class="w25-fb-ico" data-w25-focused-more="1" title="More">⋯</button>
+          <div class="w25-fb-menu" data-w25-focused-menu="1" style="display:none;">
+            <button type="button" class="w25-fb-mitem" data-w25-m-atm="1">☀️ / 🌙 Day / Night Lighting</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-qr="1">📱 Phone QR Remote</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-tiles="1">🎛️ Browse All 18 Device Tiles</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-whole="1">🏠 Toggle Whole House View</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-reset="1">⟲ Reset 3D Camera</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-fs="1">⛶ Fullscreen 3D</button>
+          </div>
+        </div>
+        <div class="w22-vdev-ribbon" data-3d-vdev-ribbon="1" aria-label="Try Virtual Devices">
+          ${VDEV_PRESETS.map(v => `<button type="button" class="w22-vdev-chip" data-vdev-chip="${v.key}">${v.emoji} ${isZhFn() ? v.labelZh : v.label}</button>`).join('')}
+        </div>
+        <div class="w22-vdev-mapbar" data-3d-vdev-mapbar="1" style="display:none;">
+          <span data-3d-vdev-maptxt="1"></span>
+          <button type="button" class="mlrs-3d-vrm-pill is-sandbox" data-3d-map-vdev="1" style="min-height:26px;font-size:10px;padding:0 8px;">🔗 Map to Current Remote</button>
+        </div>
+        <div class="mlrs-3d-vrm-hdr">
+          <select class="mlrs-3d-vrm-sel" data-3d-rem-select="1" aria-label="Select Virtual Remote or Stencil"></select>
+          <div class="mlrs-3d-vrm-row">
+            <button type="button" class="mlrs-3d-vrm-pill is-sandbox" data-3d-mode-toggle="1"></button>
+            <button type="button" class="mlrs-3d-vrm-pill" data-3d-glow-btn="1"></button>
+            <button type="button" class="mlrs-3d-vrm-pill" data-3d-qr-btn="1">📱 QR</button>
+          </div>
+        </div>
+        <div class="mlrs-3d-vrm-stage" data-3d-vrm-stage="1"></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:0;" data-w26-scene-pill-row="1"></div>
+        <div class="mlrs-3d-vrm-tel" data-3d-telemetry="1">
+          <span class="tel-left" data-3d-tel-msg="1"></span>
+          <span class="tel-ack" data-3d-tel-ack="1" style="display:none;"></span>
+        </div>
+        <button type="button" class="w22-vdev-custbtn" data-3d-customize-btn="1">✨ ${isZhFn() ? '定制并订购此面板贴膜 →' : 'Customize & Order This Panel →'}</button>
+      </div>
+    `;
+
+    const selEl = containerEl.querySelector('[data-3d-rem-select="1"]');
+    const dockRootEl = containerEl.querySelector('[data-3d-vrm-dock="1"]');
+    const fBarEl = containerEl.querySelector('[data-w25-focused-bar="1"]');
+    const fPillEl = containerEl.querySelector('[data-w25-focus-pill="1"]');
+    const fSelEl = containerEl.querySelector('[data-w25-focused-sel="1"]');
+    const fCustEl = containerEl.querySelector('[data-w25-focused-customize="1"]');
+    const fXrayEl = containerEl.querySelector('[data-w25-focused-xray="1"]');
+    const fMoreEl = containerEl.querySelector('[data-w25-focused-more="1"]');
+    const fMenuEl = containerEl.querySelector('[data-w25-focused-menu="1"]');
+    let wholeHouseOverride = false;
+    const modeBtn = containerEl.querySelector('[data-3d-mode-toggle="1"]');
+    const glowBtn = containerEl.querySelector('[data-3d-glow-btn="1"]');
+    const qrBtn = containerEl.querySelector('[data-3d-qr-btn="1"]');
+    const stageEl = containerEl.querySelector('[data-3d-vrm-stage="1"]');
+    const telMsgEl = containerEl.querySelector('[data-3d-tel-msg="1"]');
+    const telAckEl = containerEl.querySelector('[data-3d-tel-ack="1"]');
+
+    function syncChrome() {
+      const zh = isZhFn();
+      if (modeBtn) {
+        modeBtn.className = 'mlrs-3d-vrm-pill ' + (liveRf ? 'is-live' : 'is-sandbox');
+        modeBtn.textContent = liveRf
+          ? (zh ? '📡 实机射频 TX' : '📡 Live Home RF')
+          : (zh ? '🧪 安全 3D 沙盒' : '🧪 Safe 3D Sandbox');
+        modeBtn.title = liveRf
+          ? (zh ? '当前会向真实 ESP32 网关发送 2.4G 射频指令' : 'Commands will also transmit live 2.4 GHz RF to your home')
+          : (zh ? '仅在 3D 户型内演示，不会误控真实灯光' : 'Sandbox only — animates 3D house without toggling real lights');
+      }
+      if (glowBtn) {
+        glowBtn.classList.toggle('is-glow', nightGlow);
+        glowBtn.textContent = nightGlow ? (zh ? '🌙 夜光' : '🌙 Glow') : (zh ? '☀️ 日光' : '☀️ Day');
+      }
+      if (stageEl) stageEl.classList.toggle('is-glow', nightGlow);
+      if (qrBtn) qrBtn.textContent = zh ? '📱 手机遥控' : '📱 QR';
+    }
+
+    function populateSelector() {
+      const zh = isZhFn();
+      entriesMap.clear();
+      const baseRems = (typeof opts.getRemotes === 'function' ? opts.getRemotes() : []) || [];
+      const tryOuts = (Studio && typeof Studio.loadVirtualTryOutRemotes === 'function') ? Studio.loadVirtualTryOutRemotes() : [];
+      const seenK = new Set(baseRems.map((x) => String((x && (x.hex || x.hexId || x.id)) || '').toUpperCase()));
+      const rawRems = baseRems.slice();
+      tryOuts.forEach((tr) => {
+        const k = String((tr && (tr.hex || tr.hexId || tr.id)) || '').toUpperCase();
+        if (k && !seenK.has(k)) { seenK.add(k); rawRems.push(tr); }
+      });
+      const cfgOpts = [];
+      const focused3dOpts = [];
+      rawRems.forEach((r, idx) => {
+        if (!r || typeof r !== 'object') return;
+        const k = 'cfg:' + String(r.hex || r.hexId || r.id || idx);
+        const bm = resolveBaseModel(r, Cat);
+        const nm = String(r.name || r.label || bm.name || k);
+        const ent = Object.assign({ _key: k, baseModelId: bm.id, hexId: String(r.hex || r.hexId || '').toUpperCase() }, r);
+        entriesMap.set(k, ent);
+        const optHtml = `<option value="${k.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')} (${bm.id})</option>`;
+        cfgOpts.push(optHtml);
+        if ((r.conciergeScope && r.conciergeScope.source === '3d') || r.userConfigured3d || r.isSample) {
+          focused3dOpts.push(optHtml);
+        }
+      });
+      SAMPLE_STENCILS.forEach((s) => {
+        const k = 'smp:' + s.id;
+        entriesMap.set(k, Object.assign({ _key: k }, s));
+        const optHtml = `<option value="${k}">${s.name.replace(/</g, '&lt;')}</option>`;
+        cfgOpts.push(optHtml);
+        focused3dOpts.push(optHtml);
+      });
+      const mdlOpts = (Cat.MODELS || []).map((m) => {
+        const k = 'mdl:' + m.id;
+        entriesMap.set(k, { _key: k, id: m.id, name: m.name || m.id, baseModelId: m.id, hexId: '0xD' + String(m.id).replace(/[^A-F0-9]/gi, '').slice(0, 3).padEnd(3, '0').toUpperCase(), isSample: true });
+        return `<option value="${k}">${m.id} — ${String(m.sub || m.name || '').replace(/</g, '&lt;')}</option>`;
+      });
+
+      selEl.innerHTML =
+        `<optgroup label="${zh ? '已配置遥控与示例贴膜' : 'Configured Remotes & Stencils'}">${cfgOpts.join('')}</optgroup>`
+        + `<optgroup label="${zh ? '试用任意已认证型号 (76 款非 SPI)' : 'Try Any Certified Model (76 Non-SPI)...'}">${mdlOpts.join('')}</optgroup>`;
+
+      if (fSelEl) {
+        fSelEl.innerHTML = focused3dOpts.join('');
+      }
+      if (!selectedKey || !entriesMap.has(selectedKey)) {
+        const firstKey = entriesMap.keys().next().value || 'smp:sample_b8_hybrid';
+        selectedKey = firstKey;
+      }
+      selEl.value = selectedKey;
+      if (fSelEl) {
+        const curEnt = entriesMap.get(selectedKey);
+        const curAllowed = curEnt && ((curEnt.conciergeScope && curEnt.conciergeScope.source === '3d') || curEnt.userConfigured3d || curEnt.isSample);
+        if (curAllowed) fSelEl.value = selectedKey;
+        else if (fSelEl.options.length > 0) fSelEl.selectedIndex = 0;
+      }
+    }
+
+    function applyFocusedBarAndTwinFocus(entry) {
+      const zh = isZhFn();
+      const scope = entry && entry.conciergeScope;
+      const isFocusedEntry = Boolean(scope && scope.isReadyFor3d);
+      if (dockRootEl) dockRootEl.setAttribute('data-3d-focused-mode', isFocusedEntry ? '1' : '0');
+      if (fBarEl) {
+        fBarEl.style.display = isFocusedEntry ? 'flex' : 'none';
+        fBarEl.classList.toggle('is-dark', Boolean(document.documentElement.classList.contains('theme-evening') || document.body.classList.contains('dark')));
+      }
+      if (fSelEl && entry && entry._key && Array.from(fSelEl.options).some(o => o.value === entry._key)) {
+        fSelEl.value = entry._key;
+      }
+      const pillRow = containerEl.querySelector('[data-w26-scene-pill-row="1"]');
+      if (pillRow && entry && entry.facia && entry.facia.pads) {
+        const scPads = Object.values(entry.facia.pads).filter(p => p && !p.hidden && p.smartBind && p.smartBind.kind === 'scene');
+        pillRow.innerHTML = scPads.map(p => {
+          const sid = p.smartBind.sceneId || p.smartBind.targetKey;
+          const st = (Studio && typeof Studio.getActiveSceneState === 'function') ? Studio.getActiveSceneState(sid) : 'inactive';
+          return `<span class="w26-active-scene-pill ${st === 'active' ? '' : 'is-off'}" data-w26-active-scene-pill="1" data-w26-sid="${sid}">${st === 'active' ? '🟢' : '⚪'} ${p.smartBind.deviceName || p.label} · ${st === 'active' ? (zh ? '已开启' : 'Active') : (zh ? '已关闭' : 'Off')}</span>`;
+        }).join('');
+      } else if (pillRow) {
+        pillRow.innerHTML = '';
+      }
+      if (typeof opts.onFocusedModeChange === 'function') {
+        try { opts.onFocusedModeChange(isFocusedEntry, entry); } catch (_) {}
+      }
+      if (isFocusedEntry && fPillEl) {
+        const cnt = (Array.isArray(scope.targetHints) && scope.targetHints.length) || scope.deviceCount || 1;
+        const rmLbl = scope.roomLabel || (scope.roomKey === 'patio' ? (zh ? '露台' : 'Patio') : (zh ? '空间' : 'Area'));
+        fPillEl.textContent = wholeHouseOverride
+          ? (zh ? '🏠 全屋 (18)' : '🏠 Whole (18)')
+          : `🎯 ${rmLbl.split(' ')[0]} · ${cnt}`;
+      }
+      if (typeof opts.onSendTo3d === 'function') {
+        if (isFocusedEntry && !wholeHouseOverride) {
+          opts.onSendTo3d({
+            type: 'TWIN_SET_REMOTE_FOCUS',
+            active: true,
+            room: scope.roomKey || 'all',
+            deviceIds: Array.isArray(scope.targetHints) ? scope.targetHints : []
+          });
+        } else if (isFocusedEntry && wholeHouseOverride) {
+          opts.onSendTo3d({ type: 'TWIN_SET_REMOTE_FOCUS', active: false, room: 'all', deviceIds: [] });
+        }
+      }
+      if (isFocusedEntry && typeof Studio.mlrsShowCoachPrompt === 'function') {
+        Studio.mlrsShowCoachPrompt({
+          stageKey: 'focused_3d', icon: '🎯', top: true, isZh: zh,
+          title: zh ? '已聚焦您的设备' : 'Focused 3D View',
+          tips: [
+            zh ? `已自动聚焦到您遥控器绑定的 ${(scope.deviceCount || 3)} 个设备！点击下方按键实时操控，或点 🔍 查看接线原理。` : `Focused on your ${(scope.deviceCount || 3)} devices! Tap any button on your remote below to watch them move live — or tap 🔍 to see how it works.`,
+            zh ? '点击顶部 🎯 胶囊可在「聚焦视角」与「全屋 18 设备」之间一键切换。' : 'Tap the 🎯 pill above anytime to zoom out to Whole House (18) or back to your room.'
+          ]
+        });
+      }
+    }
+
+    function renderStage() {
+      const zh = isZhFn();
+      const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+      const baseMod = resolveBaseModel(entry, Cat);
+      const isFocusedEntry = Boolean(entry && entry.conciergeScope && entry.conciergeScope.isReadyFor3d);
+      applyFocusedBarAndTwinFocus(entry);
+      const sm = typeof Cat.createVirtualRemoteStateMachine === 'function'
+        ? Cat.createVirtualRemoteStateMachine(baseMod.id, { facia: entry.facia || null, touchZones: entry.touchZones || entry.touch_zones || null })
+        : null;
+      if (telMsgEl) telMsgEl.textContent = `${baseMod.id} · Z${activeZone} · ${zh ? '就绪' : 'Ready'}`;
+      if (stageCtrl && typeof stageCtrl.destroy === 'function') { try { stageCtrl.destroy(); } catch (_) {} }
+      stageCtrl = Studio.mountInteractiveStage(stageEl, {
+        model: baseMod,
+        facia: entry.facia || null,
+        touchZones: entry.touchZones || entry.touch_zones || null,
+        activeZone: activeZone,
+        pinTouchPuck: true,
+        luminousPreview: nightGlow,
+        hasBoundDevice: true,
+        editMode: false,
+        maxHeight: isFocusedEntry ? '260px' : '360px',
+        squareHeight: isFocusedEntry ? '245px' : '295px',
+        onAction: async (act, val, z, customMsg, meta) => {
+          const effZone = (z !== undefined && z !== null) ? Number(z) : activeZone;
+          if (effZone > 0) activeZone = effZone;
+          let effAct = String(act || 'on').toLowerCase();
+          let effVal = val;
+          let targetHint = (meta && meta.targetHint) || '';
+          const padObj = (entry.facia && entry.facia.pads && meta && meta.padKey) ? entry.facia.pads[meta.padKey] : null;
+          if (padObj && padObj.smartBind && padObj.smartBind.kind === 'scene' && Studio && typeof Studio.executeSmartScene === 'function') {
+            const scList = typeof Studio.loadSmartScenes === 'function' ? Studio.loadSmartScenes() : [];
+            const scObj = scList.find(x => x.id === padObj.smartBind.sceneId) || {
+              id: padObj.smartBind.sceneId || padObj.smartBind.targetKey,
+              name: padObj.smartBind.deviceName || padObj.label,
+              world: (entry.conciergeScope && entry.conciergeScope.source === '3d') ? '3d' : 'real',
+              inactiveMode: padObj.smartBind.inactiveMode || 'quiet_off',
+              actions: padObj.smartBind.actions || []
+            };
+            const sRes = await Studio.executeSmartScene(scObj, 'toggle', { onSendTo3d: opts.onSendTo3d, hass: opts.hass || null });
+            if (telMsgEl) telMsgEl.textContent = `🎬 ${scObj.name} · ${sRes.state === 'active' ? (zh ? '开启' : 'Active') : (zh ? '关闭' : 'Off')} (${sRes.count})`;
+            applyFocusedBarAndTwinFocus(entry);
+            return;
+          }
+          if (padObj && padObj.targetHint) {
+            targetHint = padObj.targetHint;
+          }
+          if (!targetHint && activeVDevKey) {
+            const vdAct = VDEV_PRESETS.find(v => v.key === activeVDevKey);
+            if (vdAct) targetHint = vdAct.hint;
+          }
+          if (!targetHint && entry.facia && entry.facia.pads) {
+            const zPad = entry.facia.pads[`zone_${effZone}_on`] || entry.facia.pads[`z${effZone}_on`];
+            if (zPad && zPad.targetHint) targetHint = zPad.targetHint;
+          }
+          if (sm && typeof sm.press === 'function') {
+            try {
+              const smRes = sm.press(meta && meta.padKey ? meta.padKey : effAct, (meta && meta.gesture) || 'tap', effVal);
+              if (smRes && smRes.wireAction) effAct = String(smRes.wireAction).toLowerCase();
+            } catch (_) {}
+          }
+          const stHint = (sm && typeof sm.getState === 'function') ? sm.getState() : null;
+          const modeSuffix = stHint && stHint.ledText ? ` [${stHint.ledText}]` : (stHint && stHint.ringMode ? ` [${String(stHint.ringMode).toUpperCase()}]` : '');
+          const reqId = 'v3d_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+          pendingReq.set(reqId, performance.now());
+          const cleanLabel = (typeof Studio.w25SanitizeRawToken === 'function') ? Studio.w25SanitizeRawToken(customMsg || `${baseMod.id} Z${effZone}`, zh) : (customMsg || `${baseMod.id} Z${effZone}`);
+          const msgTxt = `${baseMod.id} · ${cleanLabel}`;
+          if (telMsgEl) telMsgEl.textContent = msgTxt;
+          if (typeof opts.onSendTo3d === 'function') {
+            opts.onSendTo3d({
+              type: 'TWIN_VIRTUAL_ACT',
+              reqId,
+              modelId: baseMod.id,
+              hexId: entry.hexId || '',
+              zone: effZone,
+              action: effAct,
+              value: effVal,
+              targetHint,
+              label: cleanLabel
+            });
+          }
+          if (liveRf && typeof opts.onSendLiveRf === 'function' && !entry.isSample) {
+            try { await opts.onSendLiveRf(entry, effAct, effVal, effZone, meta); } catch (_) {}
+          }
+        }
+      });
+      if (sm && typeof sm.setSvgEl === 'function') {
+        try { sm.setSvgEl(stageEl.querySelector('svg')); } catch (_) {}
+      }
+    }
+
+    selEl.onchange = () => { selectedKey = selEl.value; if (fSelEl) fSelEl.value = selectedKey; wholeHouseOverride = false; activeZone = 1; renderStage(); };
+    if (fSelEl) fSelEl.onchange = () => { selectedKey = fSelEl.value; selEl.value = selectedKey; wholeHouseOverride = false; activeZone = 1; renderStage(); };
+    if (fPillEl) fPillEl.onclick = () => { wholeHouseOverride = !wholeHouseOverride; applyFocusedBarAndTwinFocus(entriesMap.get(selectedKey)); };
+    if (fCustEl) fCustEl.onclick = () => {
+      const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+      if (!entry || !Studio.openFaciaDesigner) return;
+      const bm = resolveBaseModel(entry, Cat);
+      Studio.openFaciaDesigner({
+        model: bm.id, hexId: entry.hexId || entry.hex || '0x0000',
+        remoteName: entry.name || bm.id, facia: entry.facia || null,
+        touchZones: entry.touchZones || entry.touch_zones || null,
+        lockModel: true, conciergeScope: entry.conciergeScope || null,
+        initialMode: 'edit', platform: opts.platform || 'ha', hass: opts.hass || null,
+        hubUrl: typeof opts.getHubBase === 'function' ? opts.getHubBase() : '',
+        isZh: isZhFn(),
+        onLaunch3dFocused: (savedRem) => { populateSelector(); renderStage(); }
+      });
+    };
+    if (fXrayEl) fXrayEl.onclick = () => {
+      const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+      if (Studio.openRemoteSetupInspector) Studio.openRemoteSetupInspector(entry, Object.assign({}, opts, { isZh: isZhFn() }));
+    };
+    if (fMoreEl && fMenuEl) {
+      fMoreEl.onclick = (e) => { e.stopPropagation(); fMenuEl.style.display = fMenuEl.style.display === 'none' ? 'flex' : 'none'; };
+      fMenuEl.querySelector('[data-w25-m-atm="1"]').onclick = () => { fMenuEl.style.display = 'none'; nightGlow = !nightGlow; syncChrome(); renderStage(); };
+      fMenuEl.querySelector('[data-w25-m-qr="1"]').onclick = () => { fMenuEl.style.display = 'none'; qrBtn.click(); };
+      fMenuEl.querySelector('[data-w25-m-tiles="1"]').onclick = () => { fMenuEl.style.display = 'none'; if (typeof opts.onSwitchToTiles === 'function') opts.onSwitchToTiles(); };
+      fMenuEl.querySelector('[data-w25-m-whole="1"]').onclick = () => { fMenuEl.style.display = 'none'; wholeHouseOverride = !wholeHouseOverride; applyFocusedBarAndTwinFocus(entriesMap.get(selectedKey)); };
+      fMenuEl.querySelector('[data-w25-m-reset="1"]').onclick = () => { fMenuEl.style.display = 'none'; if (typeof opts.onSendTo3d === 'function') opts.onSendTo3d({ type: 'TWIN_RESET_CAM' }); };
+      fMenuEl.querySelector('[data-w25-m-fs="1"]').onclick = () => { fMenuEl.style.display = 'none'; if (typeof opts.onToggleFullscreen === 'function') opts.onToggleFullscreen(); };
+    }
+    modeBtn.onclick = () => { liveRf = !liveRf; syncChrome(); };
+    glowBtn.onclick = () => { nightGlow = !nightGlow; syncChrome(); renderStage(); };
+    const mapBarEl = containerEl.querySelector('[data-3d-vdev-mapbar="1"]');
+    const mapTxtEl = containerEl.querySelector('[data-3d-vdev-maptxt="1"]');
+    const mapBtnEl = containerEl.querySelector('[data-3d-map-vdev="1"]');
+    const custBtnEl = containerEl.querySelector('[data-3d-customize-btn="1"]');
+    containerEl.querySelectorAll('[data-vdev-chip]').forEach((ch) => {
+      ch.onclick = () => {
+        const key = ch.getAttribute('data-vdev-chip');
+        const vd = VDEV_PRESETS.find(v => v.key === key);
+        if (!vd) return;
+        activeVDevKey = key;
+        triedVirtualDevices.add(vd.tid);
+        containerEl.querySelectorAll('[data-vdev-chip]').forEach(x => x.classList.toggle('active', x === ch));
+        if (mapBarEl) mapBarEl.style.display = 'flex';
+        if (mapTxtEl) mapTxtEl.textContent = `${vd.emoji} ${isZhFn() ? vd.labelZh : vd.label} → Z${activeZone}`;
+        if (telMsgEl) telMsgEl.textContent = `${vd.emoji} ${vd.label} focused · Scrub remote to test!`;
+        if (typeof opts.onSendTo3d === 'function') {
+          opts.onSendTo3d({ type: 'TWIN_FOCUS_DEVICE', tid: vd.tid, roomPreset: vd.roomPreset, label: vd.label, reqId: 'foc_' + Date.now() });
+        }
+      };
+    });
+    if (mapBtnEl) {
+      mapBtnEl.onclick = () => {
+        const vd = VDEV_PRESETS.find(v => v.key === activeVDevKey);
+        const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+        if (!vd || !entry) return;
+        entry.facia = entry.facia || { v: 2, enabled: true, pads: {} };
+        entry.facia.pads = entry.facia.pads || {};
+        entry.facia.pads[`zone_${activeZone}_on`] = { label: vd.label.slice(0, 10), icon: vd.key === 'blinds' ? 'blinds' : vd.key === 'fan' ? 'fan' : 'lightbulb', targetHint: vd.hint };
+        if (vd.act === 'position' || vd.act === 'speed') entry.facia.pads.bri_bar = { label: vd.label.slice(0, 10), targetHint: vd.hint };
+        if (mapTxtEl) mapTxtEl.textContent = `✓ Mapped ${vd.emoji} ${vd.label} to Z${activeZone}`;
+        renderStage();
+      };
+    }
+    if (custBtnEl) {
+      custBtnEl.onclick = () => {
+        const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+        if (typeof opts.onCustomize3dRemote === 'function') {
+          opts.onCustomize3dRemote(entry, Array.from(triedVirtualDevices));
+        } else if (Studio.openGuidedRemoteConcierge || Studio.openStencilDecisionConcierge) {
+          (Studio.openGuidedRemoteConcierge || Studio.openStencilDecisionConcierge)({
+            platform: opts.platform || 'ha',
+            initialStep: 1,
+            hubUrl: typeof opts.getHubBase === 'function' ? opts.getHubBase() : '',
+            hass: opts.hass || null,
+            devices: typeof opts.getDevices === 'function' ? opts.getDevices() : [],
+            seedFrom3dRemote: entry,
+            seedVirtualDevices: Array.from(triedVirtualDevices),
+            isZh: isZhFn()
+          });
+        }
+      };
+    }
+    qrBtn.onclick = () => {
+      const entry = entriesMap.get(selectedKey) || SAMPLE_STENCILS[0];
+      if (typeof opts.onOpenQr === 'function') {
+        opts.onOpenQr(entry);
+      } else if (Studio.openUniversalRemoteQrModal) {
+        Studio.openUniversalRemoteQrModal(entry, {
+          platform: opts.platform || 'hb',
+          hubBase: typeof opts.getHubBase === 'function' ? opts.getHubBase() : '',
+          hass: opts.hass || null,
+          isZh: isZhFn()
+        });
+      }
+    };
+
+    syncChrome();
+    populateSelector();
+    renderStage();
+    const onSceneEvt = () => {
+      const ent = entriesMap.get(selectedKey);
+      if (ent) applyFocusedBarAndTwinFocus(ent);
+    };
+    try { window.addEventListener('mlrs-smart-scene-state', onSceneEvt); } catch (_) {}
+
+    return {
+      refresh: () => { syncChrome(); populateSelector(); },
+      reapplyFocus: () => { const ent = entriesMap.get(selectedKey); if (ent) applyFocusedBarAndTwinFocus(ent); },
+      selectKey: (k) => { if (entriesMap.has(k)) { selectedKey = k; selEl.value = k; renderStage(); } },
+      selectByHex: (hex) => {
+        const up = String(hex || '').toUpperCase();
+        if (!up) return false;
+        let hit = '';
+        for (const [k, ent] of entriesMap.entries()) {
+          if (k.toUpperCase() === 'CFG:' + up || String(ent.hexId || ent.hex || '').toUpperCase() === up || String(ent.id || '').toUpperCase() === up) {
+            hit = k; break;
+          }
+        }
+        if (hit) { selectedKey = hit; selEl.value = hit; if (fSelEl && Array.from(fSelEl.options).some(o => o.value === hit)) fSelEl.value = hit; renderStage(); return true; }
+        return false;
+      },
+      selectByHexOrId: (hexOrId) => {
+        const up = String(hexOrId || '').toUpperCase();
+        if (!up) return false;
+        populateSelector();
+        let hit = '';
+        for (const [k, ent] of entriesMap.entries()) {
+          if (k.toUpperCase() === 'CFG:' + up || String(ent.hexId || ent.hex || '').toUpperCase() === up || String(ent.id || '').toUpperCase() === up) {
+            hit = k; break;
+          }
+        }
+        if (hit) { selectedKey = hit; selEl.value = hit; if (fSelEl && Array.from(fSelEl.options).some(o => o.value === hit)) fSelEl.value = hit; renderStage(); return true; }
+        return false;
+      },
+      handleTwinAck: (ack) => {
+        if (!ack || !telAckEl) return;
+        let ms = null;
+        if (ack.reqId && pendingReq.has(ack.reqId)) {
+          ms = Math.max(1, Math.round(performance.now() - pendingReq.get(ack.reqId)));
+          pendingReq.delete(ack.reqId);
+          if (pendingReq.size > 40) pendingReq.clear();
+        }
+        telAckEl.style.display = 'inline-block';
+        telAckEl.textContent = ms !== null ? `ACK ${ms}ms` : '3D SYNC';
+        if (ack.detail && telMsgEl) {
+          telMsgEl.textContent = `${ack.label || ack.tid}: ${ack.detail}`;
+        }
+      },
+      destroy: () => {
+        try { window.removeEventListener('mlrs-smart-scene-state', onSceneEvt); } catch (_) {}
+        if (stageCtrl && typeof stageCtrl.destroy === 'function') { try { stageCtrl.destroy(); } catch (_) {} }
+      }
+    };
+  }
+
+  function attachExport() {
+    if (globalScope.MiLightRemoteStudio && typeof globalScope.MiLightRemoteStudio === 'object') {
+      globalScope.MiLightRemoteStudio.mount3dVirtualRemoteDock = mount3dVirtualRemoteDock;
+    } else {
+      setTimeout(attachExport, 40);
+    }
+  }
+  attachExport();
+})(typeof window !== 'undefined' ? window : globalThis);

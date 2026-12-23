@@ -162,3 +162,22 @@ ul.action-buttons {
 
 .selectize-delete { float: right; }
 .c-selectize-item { margin: 0 1em; }
+
+/* [MLRS_HUB_V24_IMPECCABLE_OPERATE_TOKENS] */
+:root {
+  --mlrs-font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", sans-serif;
+  --mlrs-font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+}
+body {
+  font-family: var(--mlrs-font-sans) !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+nav, .navbar, header.bg-slate-900, .hub-topbar {
+  background-color: #0f172a !important;
+  border-bottom: 1px solid #1e293b !important;
+}
+code, pre, .font-mono {
+  font-family: var(--mlrs-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}

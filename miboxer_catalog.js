@@ -3,79 +3,97 @@
  * Copyright (C) 2025-2026 Paul Craton (You-Automate)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 ;(function() { /* MBX_CAT_SAFE_IIFE_GUARD */
 // Hardware-Accurate MiBoxer SVG Catalog (Shared by ESP32 Hub /remotes-ui & Homebridge v2.0)
 (function(root){
   const MODELS = [
     // ================= 1. PANEL REMOTES (White & Black Editions) =================
-    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
-    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', name:'B5 4-Bar Panel',           sub:'4-Zone Brightness + S1..S4', layout:'b5'},
-    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'rgb_cct', zones:3, stencilCapable:true, stencilSupport:'full', name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u3'},
-    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut091',  zones:3, stencilCapable:true, stencilSupport:'full', name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u2'},
-    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'cct',     zones:3, stencilCapable:true, stencilSupport:'full', name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass',   layout:'u_panel', kind:'u1'},
+    {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, pcbFamily:'b8_panel_8z', stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, pcbFamily:'b8_panel_8z', stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
+    {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, pcbFamily:'b4_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, pcbFamily:'b4_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone CCT + Brightness Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone CCT + Brightness Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:4, pcbFamily:'b2_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, pcbFamily:'b2_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:4, pcbFamily:'b1_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, pcbFamily:'b1_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:1, pcbFamily:'b0_panel_1z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, pcbFamily:'b0_panel_1z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'fut089',  altProtos:['cct'], zones:4, pcbFamily:'b5_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noRgb:true, noCct:true, name:'B5 4-Bar Panel (White)',   sub:'4-Zone Brightness + S1..S4 + 60S', layout:'b5'},
+    {id:'B5-B',  base:'B5',    finish:'black', cat:'panel', proto:'fut089',  altProtos:['cct'], zones:4, pcbFamily:'b5_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noRgb:true, noCct:true, name:'B5-B 4-Bar Panel (Black)', sub:'4-Zone Brightness + S1..S4 + 60S', layout:'b5'},
+    {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'fut089',  altProtos:['rgb_cct','rgbw'], companionHexXor:0x0080, zones:3, noCctSlider:true, stencilCapable:true, stencilSupport:'full', name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass (NO Scenes)',   layout:'u_panel', kind:'u3'},
+    {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:3, stencilCapable:true, stencilSupport:'full', name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass (+ 3 Scenes)',   layout:'u_panel', kind:'u2'},
+    {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:3, stencilCapable:true, stencilSupport:'full', name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass (+ 3 Scenes)',   layout:'u_panel', kind:'u1'},
     {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
-    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'cct',     zones:4, stencilCapable:true, stencilSupport:'full', name:'K4 4-Gang Dimmer',         sub:'4-Quadrant Tactile Panel',   layout:'k4'},
+    {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'],  zones:4, dimensionsMm:'86×86×11', stencilCapable:false, stencilSupport:'none', name:'K4 4-Gang Dimmer',         sub:'4 Vertical Piano Push Paddles (CR2032)',   layout:'k4'},
     {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, stencilSupport:'full', name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
-    {id:'PUSH3', base:'PUSH3', finish:'white', cat:'panel', proto:'fut020',  zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH3 Rocker Panel',       sub:'1-Gang Push Dimmer Switch',  layout:'push3'},
+    {id:'ESR2',  base:'ESR2',  finish:'white', cat:'panel', proto:'cct',     zones:2, dimensionsMm:'86×86', stencilCapable:false, stencilSupport:'none', name:'ESR2 2-Gang Smart Switch', sub:'2-Gang PIR Presence Switch Panel', layout:'esr2'},
+    {id:'PUSH3',   base:'PUSH3',   finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'], zones:1, dimensionsMm:'86×86×14.5', stencilCapable:false, stencilSupport:'none', name:'PUSH3 1-Gang Dimmer',   sub:'1-Gang Push Paddle (CR2032 · 6× Link)',  layout:'push3'},
+    {id:'PUSH3-2', base:'PUSH3-2', finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'], zones:2, dimensionsMm:'86×86×14.5', stencilCapable:false, stencilSupport:'none', name:'PUSH3-2 2-Gang Dimmer', sub:'2-Gang Push Paddles (CR2032 · 6× Link)', layout:'push3_2'},
+    {id:'PUSH1',   base:'PUSH1',   finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH1 AC Push Module',     sub:'AC 100–240V RGB+CCT 3-Input Module', layout:'push_mod', ac:true, ch:1},
+    {id:'PUSH1-3', base:'PUSH1-3', finish:'white', cat:'panel', proto:'fut020',  zones:3, stencilCapable:false, stencilSupport:'none', name:'PUSH1-3 AC 3-Zone Module', sub:'AC 100–240V 3-Zone Push Module',     layout:'push_mod', ac:true, ch:3},
+    {id:'PUSH2',   base:'PUSH2',   finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH2 CR2032 Push Module', sub:'Battery RGB+CCT 3-Input Module',     layout:'push_mod', ac:false, ch:1},
+    {id:'PUSH2-3', base:'PUSH2-3', finish:'white', cat:'panel', proto:'fut020',  zones:3, stencilCapable:false, stencilSupport:'none', name:'PUSH2-3 CR2032 3-Zone',    sub:'Battery 3-Zone Push Module',         layout:'push_mod', ac:false, ch:3},
 
     // ================= 2. 2.4G RGB+CCT REMOTES =================
-    {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut100',  zones:100, stencilCapable:false, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
-    {id:'FUT089',   base:'FUT089',   finish:'white', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089 (White)',        sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
-    {id:'FUT089-B', base:'FUT089',   finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089-B (Black)',      sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
-    {id:'FUT089S',  base:'FUT089S',  finish:'white', cat:'rgbcct', proto:'fut089',  zones:6,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT089S 6-Zone+Scenes', sub:'6-Zone + S1..S4 Handheld',    layout:'fut089', sixZone:true},
-    {id:'FUT092',   base:'FUT092',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT092 (White/Lime)',   sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
-    {id:'FUT092-B', base:'FUT092',   finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT092-B (Black)',      sub:'4-Zone RGB+CCT Pebble',       layout:'fut092'},
-    {id:'FUT088',   base:'FUT088',   finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, singleZoneFixed:true, name:'FUT088 Full-Touch',     sub:'1-Zone RGB+CCT 3x3 Yellow',   layout:'fut088'},
-    {id:'FUT096',   base:'FUT096',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT096 (White/Yellow)', sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
-    {id:'FUT096-B', base:'FUT096',   finish:'black', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT096-B (Black)',      sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
-    {id:'FUT095',   base:'FUT095',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   stencilCapable:false, transmittingZoneRockers:true, name:'FUT095 Button RGBW',    sub:'4-Zone Black-Key RGBW',       layout:'fut_pebble', kind:'fut095'},
+    {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['fut100'],  zones:100, stencilCapable:false, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
+    {id:'FUT089',   base:'FUT089',   finish:'white', cat:'rgbcct', proto:'fut089',  zones:8,   pcbFamily:'fut089_rgbcct_8z', stencilCapable:false, transmittingZoneRockers:true, name:'FUT089 (White)',        sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
+    {id:'FUT089-B', base:'FUT089',   finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   pcbFamily:'fut089_rgbcct_8z', stencilCapable:false, transmittingZoneRockers:true, name:'FUT089-B (Black)',      sub:'8-Zone RGB+CCT Handheld',     layout:'fut089', sixZone:false},
+    {id:'FUT089S',  base:'FUT089S',  finish:'white', cat:'rgbcct', proto:'fut089',  zones:6,   sceneCount:4, sixZone:true, dimensionsMm:'47×153×19mm', stencilCapable:false, stencilSupport:'none', transmittingZoneRockers:true, name:'FUT089S 6-Zone + 4 Scenes', sub:'6-Zone (1..6) + 4 Scene Buttons (1␣..4␣)', layout:'fut089s'},
+    {id:'FUT092',   base:'FUT092',   finish:'white', cat:'rgbcct', proto:'fut089',  altProtos:['rgb_cct'], zones:4, pcbFamily:'fut092_rgbcct_4z', stencilCapable:false, transmittingZoneRockers:true, noWhiteBtn:true, separateCctSatSliders:true, name:'FUT092 (White/Lime)',   sub:'4-Zone RGB+CCT Pebble (Separate CCT & Sat)', layout:'fut092'},
+    {id:'FUT092-B', base:'FUT092',   finish:'black', cat:'rgbcct', proto:'fut089',  altProtos:['rgb_cct'], zones:4, pcbFamily:'fut092_rgbcct_4z', stencilCapable:false, transmittingZoneRockers:true, noWhiteBtn:true, separateCctSatSliders:true, name:'FUT092-B (Black)',      sub:'4-Zone RGB+CCT Pebble (Separate CCT & Sat)', layout:'fut092'},
+    {id:'FUT088',   base:'FUT088',   finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, singleZoneFixed:true, name:'FUT088 Full-Touch',     sub:'1-Zone RGB+CCT 3x3 Yellow',   layout:'fut088'},
+    {id:'FUT096',   base:'FUT096',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   pcbFamily:'fut095_096_rgbw_4z', stencilCapable:false, transmittingZoneRockers:true, noCct:true, noWhiteBtn:true, whiteSpeedSaturation:true, name:'FUT096 (White/Yellow)', sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
+    {id:'FUT096-B', base:'FUT096',   finish:'black', cat:'rgbcct', proto:'rgbw',    zones:4,   pcbFamily:'fut095_096_rgbw_4z', stencilCapable:false, transmittingZoneRockers:true, noCct:true, noWhiteBtn:true, whiteSpeedSaturation:true, name:'FUT096-B (Black)',      sub:'4-Zone Touch RGBW Pebble',    layout:'fut_pebble', kind:'fut096'},
+    {id:'FUT095',   base:'FUT095',   finish:'white', cat:'rgbcct', proto:'rgbw',    zones:4,   pcbFamily:'fut095_096_rgbw_4z', stencilCapable:false, transmittingZoneRockers:true, noCct:true, noWhiteBtn:true, whiteSpeedSaturation:true, name:'FUT095 Button RGBW',    sub:'4-Zone Black-Key RGBW',       layout:'fut_pebble', kind:'fut095'},
     {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
-    {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
-    {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
-    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
+    {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:4,   stencilCapable:false, name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
+    {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
+    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, stencilSupport:'none', rotaryWheel:true, noRingSliceStencil:true, dimensionsMm:'Ø69×23mm', name:'K6 RGB+CCT LED Knob Remote', sub:'Ø69mm Rotary Ring · 3-Digit LED + Rainbow Ring', layout:'k6', kind:'k6', mount:'puck', w:69, h:69},
     {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
-    {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   stencilCapable:false, name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
-    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
-    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
-    {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:4,   stencilCapable:false, name:'S2W+ 4-Zone Puck',      sub:'4-Zone RGB+CCT Rainbow Puck', layout:'s_puck',  kind:'s2', multi:true},
+    {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:3,   stencilCapable:false, name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
+    {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-W Rainbow Touch-Ring', sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
+    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',    sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
+    {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:4,   stencilCapable:false, name:'S2W+ 4-Zone Touch-Ring', sub:'4-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:true},
 
     // ================= 3. CCT & BRIGHTNESS REMOTES =================
-    {id:'FUT094',   base:'FUT094',   finish:'white', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT094 4-Zone CCT',       sub:'CCT Arc + S1..S3 Pebble',     layout:'fut_pebble', kind:'fut094'},
-    {id:'FUT007',   base:'FUT007',   finish:'white', cat:'cct', proto:'cct',    zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT007 4-Dot CCT',        sub:'4-Zone Classic Cross-Ring',   layout:'fut_classic', kind:'fut007'},
-    {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT006 Wheel CCT',        sub:'4-Zone Ridged Wheel Remote',  layout:'fut_classic', kind:'fut006'},
-    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
-    {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
-    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Touch Puck',       layout:'s_puck', kind:'s1', multi:true},
-    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars',      layout:'c1'},
-    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
-    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
-    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
-    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, name:'K5 CCT LED Knob',         sub:'100% Display + S1..S4 Knob',  layout:'k_display', kind:'k5'},
-    {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'K0S 4-Zone Knob Panel',   sub:'4-Corner Zone + Center Knob', layout:'k0', zonesMode:true},
-    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut091', zones:4, stencilCapable:false, name:'K0 4-Zone/Scene Knob Panel', sub:'4-Corner Zone/Scene + Center Knob',layout:'k0', zonesMode:false},
-    {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3 / K3P Wheel Panel',    sub:'Square Ridged Wheel Dimmer',  layout:'k3', square:true},
-    {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut020', zones:1, stencilCapable:false, name:'K3S Round Wheel Puck',    sub:'Round Ridged Wheel Dimmer',   layout:'k3', square:false},
-    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K2 Wall Mini (White)',    sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K2-B Wall Mini (Black)',  sub:'Magnetic Wall 5-Way CCT',     layout:'k2', plate:true},
-    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, stencilSupport:'none', name:'K2S Mini Puck (White)',   sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut091', zones:1, stencilCapable:false, stencilSupport:'none', name:'K2S-B Mini Puck (Black)', sub:'Round 5-Way CCT Mini Puck',   layout:'k2', plate:false},
-    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut091', zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
-    {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut091', zones:3, stencilCapable:false, name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
-    {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'cct',    zones:3, stencilCapable:false, name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
+    {id:'FUT094',   base:'FUT094',   finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, transmittingZoneRockers:true, name:'FUT094 4-Zone CCT',       sub:'CCT Arc + S1..S3 Pebble',     layout:'fut_pebble', kind:'fut094'},
+    {id:'FUT007',   base:'FUT007',   finish:'white', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut007_dpad_cct_4z', stencilCapable:false, transmittingZoneRockers:true, noCenterBtn:true, name:'FUT007 4-Dot CCT (White)', sub:'4-Zone 4-Way D-Pad (No Center Button)', layout:'fut_classic', kind:'fut007'},
+    {id:'FUT007-B', base:'FUT007',   finish:'black', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut007_dpad_cct_4z', stencilCapable:false, transmittingZoneRockers:true, noCenterBtn:true, name:'FUT007-B 4-Dot CCT (Black)', sub:'4-Zone 4-Way D-Pad (No Center Button)', layout:'fut_classic', kind:'fut007'},
+    {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut006_wheel_cct_4z', stencilCapable:false, transmittingZoneRockers:true, hasWheelModeBtn:true, name:'FUT006 Wheel CCT',        sub:'4-Zone Wheel + Center Mode Button (3s Revert)', layout:'fut_classic', kind:'fut006'},
+    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, pcbFamily:'fut087_dim_1z', stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
+    {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, pcbFamily:'fut087_dim_1z', stencilCapable:false, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
+    {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:true},
+    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', altProtos:['fut089','cct'], companionHexXor:0x0080, zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars (Dual-Proto S1)', layout:'c1'},
+    {id:'C2',       base:'C2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], dimensionsMm:'37×138mm', zones:4, stencilCapable:false, stencilSupport:'none', name:'C2 4-Zone Timer Remote',  sub:'Smart Switch/Plug · 5-Diamond 0.5h–8h Timer', layout:'c2'},
+    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
+    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
+    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
+    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, masterMapsToZone1:true, stencilCapable:false, stencilSupport:'none', rotaryWheel:true, dimensionsMm:'Ø69×23mm', name:'K5 CCT LED Knob Remote',  sub:'Ø69mm Rotary Ring · 4-Scene/4-Zone + 3-Digit LED', layout:'k5', kind:'k5', mount:'puck', w:69, h:69},
+    {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut091', altProtos:['fut089'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S 4-Zone CCT Rotating Remote',   sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
+    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], zones:1, zoneMode:'1z_multi_scene', sceneCount:4, rfCertified:true, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['scene_1','scene_2','scene_3','scene_4','bezel_collar'],regions:['4 Corner Scene Quadrants (1*..4*)','Wall-Dock Outer Bezel Collar']}, name:'K0 Rotating Scene Remote (CCT)', sub:'4-Scene Corners (1*..4*) + Dual-Channel Dim/CCT Knob (fut089)', layout:'k0', zonesMode:false},
+    {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, pcbFamily:'k3_wheel_1z', dimensionsMm:'Ø64×20mm', stencilCapable:false, stencilSupport:'none', name:'K3 Rotating Wheel (Compact)', sub:'Compact Ridged Wheel Dimmer (CCT)', layout:'k3', square:false},
+    {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, noCct:true, pcbFamily:'k3_wheel_1z', dimensionsMm:'Ø64×20mm', stencilCapable:false, stencilSupport:'none', name:'K3S Round Wheel Puck',        sub:'Round Ridged Wheel Dimmer (Bri Only)',   layout:'k3', square:false},
+    {id:'K3P',      base:'K3P',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, pcbFamily:'k3_wheel_1z', dimensionsMm:'86×86×23mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['wheel_center','knob_center'],printable:['panel_collar','top_header','bottom_skirt'],regions:['86×86mm Wall-Panel Surround Collar']}, name:'K3P Wheel Panel (86×86mm)',   sub:'86×86mm Rotating Wheel Wall Panel', layout:'k3', square:true},
+    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2 Mini Puck (White)',        sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
+    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2-B Mini Puck (Black)',      sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
+    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S Wall Cradle (White)',     sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
+    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S-B Wall Cradle (Black)',   sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
+    {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
+    {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:3, stencilCapable:false, name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
+    {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'fut089', altProtos:['cct'],    zones:3, stencilCapable:false, name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
   ];
+
+  const EXCLUDED_SPI_MODELS = { /* Out-of-scope SPI pixel remotes hidden from pickers (Wave 18B) */
+    'B6': {id:'B6',    base:'B6',    finish:'white', cat:'panel', proto:'fut089',  zones:1, dimensionsMm:'86×86×15', stencilCapable:true, stencilSupport:'full', name:'B6 SPI Glass Panel',       sub:'SPI Pixel Panel · 4 Sliders + S1..S3', layout:'b6'},
+    'C6': {id:'C6',       base:'C6',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:1,   stencilCapable:false, stencilSupport:'none', name:'C6 SPI Pixel Remote',   sub:'SPI Pixel · 4 Sliders + Scene', layout:'c_spi', kind:'c6'},
+    'C9': {id:'C9',       base:'C9',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:1,   stencilCapable:false, stencilSupport:'none', name:'C9 SPI 8-Scene Remote', sub:'SPI Pixel · Music + Scene 1..8', layout:'c_spi', kind:'c9'},
+    'C10': {id:'C10',      base:'C10',      finish:'black', cat:'rgbcct', proto:'fut089',  zones:4,   stencilCapable:false, stencilSupport:'none', name:'C10 SPI 4-Zone Remote', sub:'SPI Pixel · Music + 4 Zones',   layout:'c_spi', kind:'c10'}
+  };
 
   function pal(finish){
     const b = finish === 'black';
@@ -114,12 +132,20 @@
   function segBarH(x, y, w, h, n, mode, act){
     const step = w / n, bw = Math.max(1.8, step * 0.62);
     const rCols = ['#dc2626','#be185d','#3730a3','#312e81','#4338ca','#1d4ed8','#0284c7','#0891b2','#0d9488','#16a34a','#65a30d','#ca8a04','#eab308','#f59e0b','#ea580c','#dc2626'];
-    let out = `<g class="mbx-hit" data-act="${act}" style="cursor:pointer">`;
+    let out = `<g class="mbx-hit" data-act="${act}" data-bar-mode="${mode}" style="cursor:pointer">`;
     for(let i=0; i<n; i++){
       const t = i / (n - 1);
       let c = '#64748b';
       if(mode === 'rgb') c = rCols[Math.floor(t * (rCols.length - 1))];
-      else if(mode === 'cct') c = t < 0.5 ? `rgb(250,${Math.round(204+t*96)},${Math.round(21+t*420)})` : `rgb(${Math.round(250-(t-0.5)*390)},${Math.round(252-(t-0.5)*130)},248)`;
+      else if(mode === 'cct') {
+        if (t < 0.5) {
+          const f = t * 2;
+          c = `rgb(${Math.round(245 + (254 - 245) * f)},${Math.round(158 + (243 - 158) * f)},${Math.round(11 + (199 - 11) * f)})`;
+        } else {
+          const f = (t - 0.5) * 2;
+          c = `rgb(${Math.round(254 + (56 - 254) * f)},${Math.round(243 + (189 - 243) * f)},${Math.round(199 + (248 - 199) * f)})`;
+        }
+      }
       else if(mode === 'sat') c = `rgb(239,${Math.round(35+t*185)},${Math.round(35+t*190)})`;
       else { const v = Math.round(38 + t * 195); c = `rgb(${v},${v},${v})`; }
       out += `<rect x="${(x + i*step).toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${h}" fill="${c}"/>`;
@@ -227,15 +253,22 @@
 
   function sceneSlotPair(x, y, w, h, n1, n2, p, tc){
     const c = tc || '#0284c7';
+    const hw = w / 2;
     const tray = (tx, num) => `
-      <path d="M ${tx-5.5} ${y+h-5.8} L ${tx-5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-5.8}" fill="none" stroke="${c}" stroke-width="1"/>
-      <text x="${tx}" y="${y+h-5}" text-anchor="middle" fill="${c}" font-size="6.2" font-weight="700">${num}</text>`;
-    return `<g class="mbx-hit" data-act="mode" style="cursor:pointer">
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85"/>
+      <path d="M ${tx-5.5} ${y+h-5.8} L ${tx-5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-5.8}" fill="none" stroke="${c}" stroke-width="1" pointer-events="none"/>
+      <text x="${tx}" y="${y+h-5}" text-anchor="middle" fill="${c}" font-size="6.2" font-weight="700" pointer-events="none">${num}</text>`;
+    const rightHit = n2 === 'M'
+      ? `<g class="mbx-hit" data-pad-key="mode" data-act="mode" data-label="Dynamic Mode (M)" style="cursor:pointer"><title>Dynamic Mode (M)</title><rect x="${x+hw}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>`
+      : `<g class="mbx-hit" data-pad-key="scene_${n2}" data-act="scene_${n2}" data-scene="${n2}" data-label="Scene ${n2}" style="cursor:pointer"><title>Scene ${n2} — Short: Activate · Hold 3s: Save</title><rect x="${x+hw}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>`;
+    return `<g>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85" pointer-events="none"/>
+      <line x1="${x+hw}" y1="${y+2}" x2="${x+hw}" y2="${y+h-2}" stroke="${p.keyStr}" stroke-width="0.5" opacity="0.45" pointer-events="none"/>
       ${tray(x + 9.5, n1)}
       ${n2 === 'M'
-        ? `<text x="${x + w - 9.5}" y="${y + h/2 + 2.5}" text-anchor="middle" fill="${c}" font-size="7" font-weight="700">M</text>`
+        ? `<text x="${x + w - 9.5}" y="${y + h/2 + 2.5}" text-anchor="middle" fill="${c}" font-size="7" font-weight="700" pointer-events="none">M</text>`
         : tray(x + w - 9.5, n2)}
+      <g class="mbx-hit" data-pad-key="scene_${n1}" data-act="scene_${n1}" data-scene="${n1}" data-label="Scene ${n1}" style="cursor:pointer"><title>Scene ${n1} — Short: Activate · Hold 3s: Save</title><rect x="${x}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>
+      ${rightHit}
     </g>`;
   }
 
@@ -315,7 +348,7 @@
     const fs = extra.fs || 8.5;
     const sub = extra.sub ? `<text x="${x+w/2}" y="${y+h-3.2}" text-anchor="middle" fill="${p.mut}" font-size="5">${extra.sub}</text>` : '';
     const ty = extra.sub ? (y + h/2 + 0.5) : (y + h/2 + fs*0.35);
-    return `<g class="mbx-hit" data-act="${act}" ${extra.zone!==undefined?`data-zone="${extra.zone}"`:''} style="cursor:pointer">
+    return `<g class="mbx-hit" data-act="${act}" ${extra.padKey?`data-pad-key="${extra.padKey}"`:''} ${extra.zone!==undefined?`data-zone="${extra.zone}"`:''} style="cursor:pointer">
       <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${p.keyStr}" stroke-width="0.85"/>
       <text x="${x+w/2}" y="${ty}" text-anchor="middle" fill="${tc}" font-size="${fs}" font-weight="600">${lbl}</text>
       ${sub}
@@ -379,7 +412,7 @@
       } else if(m.kind === 'b2'){
         bars = segBarH(26, 44, 158, 11, 34, 'cct', 'kelvin') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
       } else if(m.kind === 'b3'){
-        bars = segBarH(26, 44, 158, 11, 34, 'rgb', 'hue') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
+        bars = segBarH(26, 44, 158, 11, 34, 'cct', 'kelvin') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
       } else {
         // B4 / T4: Top rainbow bar; second row split left (CCT + Sat double row) & right (Brightness)
         bars = segBarH(26, 44, 158, 11, 34, 'rgb', 'hue')
@@ -454,8 +487,8 @@
         }
         cols += vZoneRocker(x - 3, 134, 22, 50, z, String(z), az===z, p);
       }
-      ['S1','S2','S3','S4'].forEach((s, i) => { scenes += keyBox(160, 42 + i*31, 26, 18, s, 'mode', p, {fs:7.5}); });
-      scenes += keyBox(160, 166, 26, 18, '60S', 'night_mode', p, {fs:7, sub:'Delay'});
+      ['S1','S2','S3','S4'].forEach((s, i) => { scenes += keyBox(160, 42 + i*31, 26, 18, s, `scene_${i+1}`, p, {fs:7.5, padKey:`scene_${i+1}`}); });
+      scenes += keyBox(160, 166, 26, 18, '60S', 'btn_60s', p, {fs:7, sub:'Delay', padKey:'btn_60s'});
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
         <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
@@ -471,10 +504,10 @@
       else if(m.kind === 'u2') bars = segBarH(26, 44, 118, 12, 28, 'cct', 'kelvin') + segBarH(26, 74, 118, 12, 28, 'bri', 'brightness');
       else bars = segBarH(26, 44, 118, 12, 28, 'rgb', 'hue') + segBarH(26, 74, 118, 12, 28, 'bri', 'brightness');
 
-      const midLbl = m.kind === 'u3' ? ['W','set_white'] : ['60S','night_mode'];
+      const midLbl = m.kind === 'u3' ? ['W','set_white'] : ['60S','timer_60s'];
       const r2 = m.kind === 'u3'
         ? [['S-/◐','mode_speed_down'],['M','mode'],['S+/⊕','mode_speed_up']]
-        : [['1␣','mode'],['2␣','mode'],['3␣','mode']];
+        : [['1␣','scene_1'],['2␣','scene_2'],['3␣','scene_3']];
       let zRow = '';
       for(let z=1; z<=3; z++) zRow += vZoneRocker(28 + (z-1)*44, 164, 26, 54, z, String(z), az===z, p);
       return `<svg viewBox="0 0 170 240" width="${Math.round(170*sc)}" height="${Math.round(240*sc)}">
@@ -483,11 +516,11 @@
         <text x="24" y="29" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         ${bars}
         ${keyBox(26, 104, 30, 20, 'ON', 'on', p, {fs:7.5})}
-        ${keyBox(70, 104, 30, 20, midLbl[0], midLbl[1], p, {fs:7.5})}
+        ${keyBox(70, 104, 30, 20, midLbl[0], midLbl[1], p, {fs:7.5, padKey: m.kind==='u3'?'set_white':'btn_60s'})}
         ${keyBox(114, 104, 30, 20, 'OFF', 'off', p, {fs:7.5})}
-        ${keyBox(26, 132, 30, 20, r2[0][0], r2[0][1], p, {fs:7})}
-        ${keyBox(70, 132, 30, 20, r2[1][0], r2[1][1], p, {fs:7.5})}
-        ${keyBox(114, 132, 30, 20, r2[2][0], r2[2][1], p, {fs:7})}
+        ${keyBox(26, 132, 30, 20, r2[0][0], r2[0][1], p, {fs:7, padKey: m.kind==='u3'?'mode_speed_down':'scene_1'})}
+        ${keyBox(70, 132, 30, 20, r2[1][0], r2[1][1], p, {fs:7.5, padKey: m.kind==='u3'?'mode':'scene_2'})}
+        ${keyBox(114, 132, 30, 20, r2[2][0], r2[2][1], p, {fs:7, padKey: m.kind==='u3'?'mode_speed_up':'scene_3'})}
         ${zRow}
       </svg>`;
     }
@@ -519,33 +552,34 @@
       </svg>`;
     }
 
-    // ---------------- 7. K4 / ESR2T / PUSH3 Minimalist Panels ----------------
+    // ---------------- 7. K4 / ESR2T / ESR2 / B6 / PUSH3 / PUSH3-2 / PUSH Modules ----------------
     if(m.layout === 'k4'){
-      const pips = [
-        [[56,36]], [[149,36],[159,36]],
-        [[53,168],[59,168],[56,162]], [[149,162],[159,162],[149,170],[159,170]]
-      ];
-      let quads = '';
-      for(let q=0; q<4; q++){
-        const x = (q%2)*99 + 6, y = Math.floor(q/2)*99 + 6, cx = x+49.5, cy = y+49.5;
-        const dots = pips[q].map(([px,py]) => `<circle cx="${px}" cy="${py}" r="1.6" fill="#94a3b8"/>`).join('');
-        quads += `<g class="mbx-hit" data-act="zone_on" data-zone="${q+1}" style="cursor:pointer">
-          <rect x="${x}" y="${y}" width="99" height="99" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
-          <circle cx="${cx}" cy="${cy}" r="40" fill="#e8edf3" stroke="#dde4ec" stroke-width="0.8"/>
-          ${dots}
+      let paddles = '';
+      for(let z=1; z<=4; z++){
+        const x = 14 + (z-1)*46;
+        const active = az === z;
+        paddles += `<g class="mbx-hit" data-act="zone_on" data-zone="${z}" data-pad-key="zone_${z}" style="cursor:pointer">
+          <rect x="${x}" y="22" width="44" height="172" rx="4" fill="${active ? '#e0f2fe' : '#f8fafc'}" stroke="${active ? '#0284c7' : '#cbd5e1'}" stroke-width="${active ? '1.8' : '1.2'}"/>
+          <line x1="${x+4}" y1="30" x2="${x+40}" y2="30" stroke="#e2e8f0" stroke-width="0.9"/>
+          <line x1="${x+4}" y1="186" x2="${x+40}" y2="186" stroke="#cbd5e1" stroke-width="1.2"/>
+          <text x="${x+22}" y="112" text-anchor="middle" fill="#64748b" font-size="11" font-weight="800">${z}</text>
         </g>`;
       }
-      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">${quads}</svg>`;
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        ${paddles}
+      </svg>`;
     }
 
     if(m.layout === 'esr2t'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         <rect x="8" y="8" width="194" height="194" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
-        <g class="mbx-hit" data-act="zone_on" data-zone="1" style="cursor:pointer">
+        <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
           <rect x="46" y="50" width="118" height="42" rx="16" fill="#e2e8f0" stroke="#38bdf8" stroke-width="4.5"/>
           <text x="105" y="75" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">ON / OFF</text>
         </g>
-        <g class="mbx-hit" data-act="zone_on" data-zone="2" style="cursor:pointer">
+        <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
           <rect x="46" y="110" width="118" height="42" rx="16" fill="#e2e8f0" stroke="#38bdf8" stroke-width="4.5"/>
           <text x="105" y="135" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">ON / OFF</text>
         </g>
@@ -553,13 +587,167 @@
       </svg>`;
     }
 
+    if(m.layout === 'esr2'){
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="105" cy="24" r="6" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
+        <circle cx="105" cy="24" r="2.2" fill="#0ea5e9"/>
+        <text x="105" y="39" text-anchor="middle" fill="#64748b" font-size="6.5" font-weight="700">PIR SENSOR</text>
+        <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
+          <rect x="20" y="48" width="82" height="128" rx="6" fill="#f8fafc" stroke="${az===1?'#0284c7':'#cbd5e1'}" stroke-width="${az===1?'2':'1.4'}"/>
+          <circle cx="61" cy="112" r="14" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
+          <text x="61" y="116" text-anchor="middle" fill="#475569" font-size="9" font-weight="800">1</text>
+        </g>
+        <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
+          <rect x="108" y="48" width="82" height="128" rx="6" fill="#f8fafc" stroke="${az===2?'#0284c7':'#cbd5e1'}" stroke-width="${az===2?'2':'1.4'}"/>
+          <circle cx="149" cy="112" r="14" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
+          <text x="149" y="116" text-anchor="middle" fill="#475569" font-size="9" font-weight="800">2</text>
+        </g>
+        <text x="105" y="192" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="800">MiBOXER®</text>
+      </svg>`;
+    }
+
+    if(m.layout === 'b6'){
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+        ${sharedDefs(u)}
+        <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        <text x="24" y="28" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER® · B6 SPI</text>
+        ${segBarH(22, 38, 124, 11, 24, 'rgb', 'hue')}
+        ${segBarH(22, 58, 124, 9, 20, 'bri', 'brightness')}
+        ${segBarH(22, 76, 124, 9, 20, 'cct', 'pixel_length')}
+        ${segBarH(22, 94, 124, 9, 20, 'sat', 'mode_speed')}
+        ${keyBox(154, 38, 34, 18, 'S1', 'scene_1', p, {fs:7.5, padKey:'scene_1'})}
+        ${keyBox(154, 62, 34, 18, 'S2', 'scene_2', p, {fs:7.5, padKey:'scene_2'})}
+        ${keyBox(154, 86, 34, 18, 'S3', 'scene_3', p, {fs:7.5, padKey:'scene_3'})}
+        ${keyBox(22, 124, 52, 22, 'RGBW', 'set_white', p, {fs:7.5, padKey:'set_white'})}
+        ${keyBox(80, 124, 52, 22, 'MODE', 'mode', p, {fs:7.5, padKey:'mode'})}
+        ${keyBox(138, 124, 50, 22, 'SHIFT', 'shift', p, {fs:7.2, padKey:'shift'})}
+        ${keyBox(22, 158, 78, 26, 'ON', 'on', p, {fs:9, padKey:'on'})}
+        ${keyBox(110, 158, 78, 26, 'OFF', 'off', p, {fs:9, padKey:'off'})}
+      </svg>`;
+    }
+
     if(m.layout === 'push3'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <g class="mbx-hit" data-act="on" style="cursor:pointer">
-          <rect x="10" y="10" width="190" height="190" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
-          <line x1="14" y1="24" x2="196" y2="24" stroke="#e2e8f0" stroke-width="1"/>
-          <text x="184" y="186" text-anchor="end" fill="#94a3b8" font-size="9.5" font-weight="800">MiBOXER®</text>
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        <g class="mbx-hit" data-act="on" data-pad-key="push_paddle" style="cursor:pointer">
+          <rect x="16" y="22" width="178" height="172" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+          <line x1="22" y1="32" x2="188" y2="32" stroke="#e2e8f0" stroke-width="1"/>
+          <line x1="22" y1="184" x2="188" y2="184" stroke="#cbd5e1" stroke-width="1.4"/>
+          <text x="105" y="108" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="800">PUSH</text>
+          <text x="180" y="176" text-anchor="end" fill="#94a3b8" font-size="8.5" font-weight="800">MiBOXER®</text>
         </g>
+      </svg>`;
+    }
+
+    if(m.layout === 'push3_2'){
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
+          <rect x="16" y="22" width="87" height="172" rx="5" fill="${az===1?'#e0f2fe':'#f8fafc'}" stroke="${az===1?'#0284c7':'#cbd5e1'}" stroke-width="${az===1?'1.8':'1.4'}"/>
+          <line x1="22" y1="32" x2="97" y2="32" stroke="#e2e8f0" stroke-width="1"/>
+          <line x1="22" y1="184" x2="97" y2="184" stroke="#cbd5e1" stroke-width="1.3"/>
+          <text x="59.5" y="110" text-anchor="middle" fill="#64748b" font-size="12" font-weight="800">1</text>
+        </g>
+        <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
+          <rect x="107" y="22" width="87" height="172" rx="5" fill="${az===2?'#e0f2fe':'#f8fafc'}" stroke="${az===2?'#0284c7':'#cbd5e1'}" stroke-width="${az===2?'1.8':'1.4'}"/>
+          <line x1="113" y1="32" x2="188" y2="32" stroke="#e2e8f0" stroke-width="1"/>
+          <line x1="113" y1="184" x2="188" y2="184" stroke="#cbd5e1" stroke-width="1.3"/>
+          <text x="150.5" y="110" text-anchor="middle" fill="#64748b" font-size="12" font-weight="800">2</text>
+        </g>
+        <text x="105" y="176" text-anchor="middle" fill="#94a3b8" font-size="7.5" font-weight="800" pointer-events="none">MiBOXER®</text>
+      </svg>`;
+    }
+
+    if(m.layout === 'push_mod'){
+      const ch = m.ch || 1;
+      const labels = ch === 3 ? ['Z1','Z2','Z3'] : ['S1 Bri','S2 CCT','S3 RGB'];
+      const keys = ch === 3 ? ['zone_1','zone_2','zone_3'] : ['input_s1','input_s2','input_s3'];
+      const btns = labels.map((lb, i) => keyBox(26 + i*54, 118, 48, 30, lb, keys[i], p, {fs:7.2, padKey:keys[i]})).join('');
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+        <rect x="18" y="34" width="174" height="142" rx="18" fill="${m.ac ? '#e2e8f0' : '#f1f5f9'}" stroke="#64748b" stroke-width="2"/>
+        <text x="105" y="60" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="900">${m.id}</text>
+        <text x="105" y="76" text-anchor="middle" fill="#475569" font-size="8" font-weight="700">${m.ac ? 'AC 100–240V' : 'CR2032 3V'} · 2.4GHz Push Module</text>
+        <rect x="34" y="88" width="142" height="18" rx="4" fill="#0e7490" opacity="0.16" stroke="#0e7490" stroke-width="0.9"/>
+        <text x="105" y="100" text-anchor="middle" fill="#0c4a6e" font-size="7.2" font-weight="800">${ch === 3 ? '3-Zone Independent Push Inputs' : 'ON/OFF · Dim · CCT · RGB Push Inputs'}</text>
+        ${btns}
+        <text x="105" y="164" text-anchor="middle" fill="#64748b" font-size="7.5" font-weight="700">${ch === 3 ? '6× Link · 5× Unlink' : 'SET 3× Link · 5× Unlink'}</text>
+      </svg>`;
+    }
+
+    if(m.layout === 'c2'){
+      // Photo-verified 1:1 C2 (37×138mm Charcoal & White): side-by-side ON | OFF, 5-diamond quincunx (4h top, 8h right, 0.5h center, 1h bottom, 2h left), 4 horizontal | 1..4 O zone rockers
+      const dm = (cx, cy, lbl, pk) => `<g class="mbx-hit" data-pad-key="${pk}" data-act="${pk}" style="cursor:pointer">
+        <polygon points="${cx},${cy-13} ${cx+13},${cy} ${cx},${cy+13} ${cx-13},${cy}" fill="#2b313c" stroke="#cbd5e1" stroke-width="0.95"/>
+        <text x="${cx}" y="${cy+2.6}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${lbl}</text>
+      </g>`;
+      let zR = '';
+      for(let z=1; z<=4; z++) zR += hZoneRocker(18, 174 + (z-1)*21, 90, 16.5, z, String(z), az===z, { b:true, key:'#2b313c', keyStr:'#94a3b8', txt:'#f8fafc', mut:'#cbd5e1' });
+      return `<svg viewBox="0 0 126 286" width="${Math.round(126*sc)}" height="${Math.round(286*sc)}">
+        <rect x="9" y="6" width="108" height="274" rx="20" fill="#181c24" stroke="#e2e8f0" stroke-width="2.2"/>
+        <rect x="13" y="10" width="100" height="266" rx="17" fill="#1e222b" stroke="#475569" stroke-width="0.8"/>
+        <text x="63" y="29" text-anchor="middle" fill="#e2e8f0" font-size="7.5" font-weight="800">MiBOXER® C2</text>
+        ${keyBox(18, 42, 42, 22, 'ON', 'on', { b:true, key:'#f8fafc', keyStr:'#cbd5e1', txt:'#0f172a' }, {fs:7.8, padKey:'on', fill:'#f8fafc', tc:'#0f172a', rx:6})}
+        ${keyBox(66, 42, 42, 22, 'OFF', 'off', { b:true, key:'#2b313c', keyStr:'#cbd5e1', txt:'#f8fafc' }, {fs:7.8, padKey:'off', fill:'#2b313c', tc:'#f8fafc', rx:6})}
+        <text x="63" y="80" text-anchor="middle" fill="#94a3b8" font-size="6.1" font-weight="800">DELAY TIMER</text>
+        ${dm(63, 102, '4h', 'timer_4h')}
+        ${dm(87, 126, '8h', 'timer_8h')}
+        ${dm(63, 126, '0.5h', 'timer_0p5h')}
+        ${dm(63, 150, '1h', 'timer_1h')}
+        ${dm(39, 126, '2h', 'timer_2h')}
+        ${zR}
+      </svg>`;
+    }
+
+    if(m.layout === 'c_spi'){
+      const isC10 = m.kind === 'c10';
+      const isC9 = m.kind === 'c9';
+      // Authentic 2×3 center grid + 4 horizontal sliders matching C6.pdf / C9.pdf / C10.pdf p.2
+      const row1 = `
+        ${keyBox(18, 146, 28, 18, 'ON', 'on', p, {fs:6.6, padKey:'on'})}
+        ${keyBox(49, 146, 28, 18, isC9||isC10?'Static':'RGBW', 'set_white', p, {fs:5.8, padKey:'set_white'})}
+        ${keyBox(80, 146, 28, 18, 'OFF', 'off', p, {fs:6.6, padKey:'off'})}`;
+      const row2 = `
+        ${keyBox(18, 169, 28, 18, isC9||isC10?'Music':'Shift', isC9||isC10?'music_mode':'shift', p, {fs:5.9, padKey:isC9||isC10?'music_mode':'shift'})}
+        ${keyBox(49, 169, 28, 18, 'M', 'mode', p, {fs:7.2, padKey:'mode'})}
+        ${keyBox(80, 169, 28, 18, isC9?'Lock':'S1', isC9?'lock_key':'scene_1', p, {fs:6.2, padKey:isC9?'lock_key':'scene_1'})}`;
+      const bottomRow = isC10
+        ? [1,2,3,4].map((z, i) => `
+            <g class="mbx-hit" data-pad-key="zone_${z}" data-act="zone" data-zone="${z}" style="cursor:pointer">
+              <rect x="${18 + i*23}" y="196" width="20" height="44" rx="4" fill="${p.key}" stroke="${az===z ? '#38bdf8' : p.keyStr}" stroke-width="${az===z ? 1.4 : 0.9}"/>
+              <text x="${28 + i*23}" y="207" text-anchor="middle" fill="${p.txt}" font-size="6.2" font-weight="700">|</text>
+              <text x="${28 + i*23}" y="221" text-anchor="middle" fill="${p.mut}" font-size="6.5" font-weight="800">${z}</text>
+              <text x="${28 + i*23}" y="234" text-anchor="middle" fill="${p.txt}" font-size="5.6" font-weight="700">O</text>
+            </g>`).join('')
+        : (isC9
+          ? [1,2,3,4].map((s, i) => `
+            <g>
+              <rect x="${18 + i*23}" y="196" width="20" height="44" rx="4" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.9"/>
+              <line x1="${18 + i*23}" y1="218" x2="${38 + i*23}" y2="218" stroke="${p.keyStr}" stroke-width="0.7" opacity="0.5"/>
+              <g class="mbx-hit" data-pad-key="scene_${s}" data-act="scene_${s}" style="cursor:pointer">
+                <rect x="${18 + i*23}" y="196" width="20" height="22" fill="transparent"/>
+                <text x="${28 + i*23}" y="210" text-anchor="middle" fill="${p.txt}" font-size="6.8" font-weight="700">${s}␣</text>
+              </g>
+              <g class="mbx-hit" data-pad-key="scene_${s+4}" data-act="scene_${s+4}" style="cursor:pointer">
+                <rect x="${18 + i*23}" y="218" width="20" height="22" fill="transparent"/>
+                <text x="${28 + i*23}" y="232" text-anchor="middle" fill="${p.txt}" font-size="6.8" font-weight="700">${s+4}␣</text>
+              </g>
+            </g>`).join('')
+          : '');
+      return `<svg viewBox="0 0 126 286" width="${Math.round(126*sc)}" height="${Math.round(286*sc)}">
+        ${sharedDefs(u)}
+        <rect x="9" y="6" width="108" height="274" rx="22" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
+        ${segBarH(18, 42, 90, 10, 18, 'rgb', 'hue')}
+        ${segBarH(18, 66, 90, 8, 16, 'cct', 'pixel_length')}
+        ${segBarH(18, 88, 90, 8, 16, 'sat', 'mode_speed')}
+        ${segBarH(18, 110, 90, 8, 16, 'bri', 'brightness')}
+        ${row1}
+        ${row2}
+        ${bottomRow}
+        <text x="63" y="262" text-anchor="middle" fill="${p.mut}" font-size="7.5" font-weight="800">MiBOXER® ${m.id}</text>
       </svg>`;
     }
 
@@ -608,14 +796,14 @@
         <rect x="21" y="236" width="40" height="15" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85"/>
         ${trayGlyph(30.5, 247.5, '1')}
         ${trayGlyph(51.5, 247.5, '2')}
-        <rect class="mbx-hit" data-act="scene_1" x="21" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"/>
-        <rect class="mbx-hit" data-act="scene_2" x="41" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"/>
+        <rect class="mbx-hit" data-pad-key="scene_1" data-act="scene_1" data-scene="1" data-label="Scene 1" x="21" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"><title>Scene 1 — Short: Activate · Hold 3s: Save</title></rect>
+        <rect class="mbx-hit" data-pad-key="scene_2" data-act="scene_2" data-scene="2" data-label="Scene 2" x="41" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"><title>Scene 2 — Short: Activate · Hold 3s: Save</title></rect>
 
         <rect x="65" y="236" width="40" height="15" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85"/>
         ${trayGlyph(74.5, 247.5, '3')}
         <text x="95.5" y="246.2" text-anchor="middle" fill="#0284c7" font-size="7.5" font-weight="700">M</text>
-        <rect class="mbx-hit" data-act="scene_3" x="65" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"/>
-        <rect class="mbx-hit" data-act="mode"    x="85" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"/>
+        <rect class="mbx-hit" data-pad-key="scene_3" data-act="scene_3" data-scene="3" data-label="Scene 3" x="65" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"><title>Scene 3 — Short: Activate · Hold 3s: Save</title></rect>
+        <rect class="mbx-hit" data-pad-key="mode"    data-act="mode"    data-label="Dynamic Mode (M)" x="85" y="236" width="20" height="15" fill="transparent" style="cursor:pointer"/>
       </g>`;
 
       return `<svg viewBox="0 0 126 296" width="${Math.round(126*sc)}" height="${Math.round(296*sc)}">
@@ -693,15 +881,16 @@
     }
 
     // ---------------- 9. FUT089 (8-Zone, White & Black) & FUT089S (6-Zone + 4 Scenes) — Matched to FUT089/089S_EN_V1.0.pdf ----------------
-    if(m.layout === 'fut089'){
+    if(m.layout === 'fut089' || m.layout === 'fut089s'){
+      const isSix = m.layout === 'fut089s' || Boolean(m.sixZone);
       let zGrid = '';
-      const maxPairs = m.sixZone ? 3 : 4;
+      const maxPairs = isSix ? 3 : 4;
       for(let r=0; r<maxPairs; r++){
         const zL = r*2 + 1, zR = r*2 + 2;
         zGrid += hZoneRocker(22, 178 + r*17, 38, 14, zL, String(zL), az===zL, p);
         zGrid += hZoneRocker(64, 178 + r*17, 38, 14, zR, String(zR), az===zR, p);
       }
-      if(m.sixZone){
+      if(isSix){
         zGrid += sceneSlotPair(22, 178 + 3*17, 38, 14, '1', '2', p);
         zGrid += sceneSlotPair(64, 178 + 3*17, 38, 14, '3', '4', p);
       }
@@ -714,12 +903,12 @@
         <circle cx="62" cy="50" r="4.2" fill="none" stroke="${p.keyStr}" stroke-width="0.9"/>
         ${dualCctSatPillH(22, 95, 80, 9.5, u)}
         ${blueBriPillH(22, 115, 80, 9.5)}
-        ${keyBox(22, 136, 24, 15, 'ON', 'zone_on', p, {zone:0, fs:7, rx:2.5})}
-        ${keyBox(50, 136, 24, 15, 'W', 'set_white', p, {fs:7, rx:2.5})}
-        ${keyBox(78, 136, 24, 15, 'OFF', 'zone_off', p, {zone:0, fs:7, rx:2.5})}
-        ${keyBox(22, 154, 24, 15, 'S-', 'mode_speed_down', p, {fs:7, rx:2.5})}
-        ${keyBox(50, 154, 24, 15, 'M', 'mode', p, {fs:7, rx:2.5})}
-        ${keyBox(78, 154, 24, 15, 'S+', 'mode_speed_up', p, {fs:7, rx:2.5})}
+        ${keyBox(22, 136, 24, 15, 'ON', 'zone_on', p, {zone:0, fs:7, rx:2.5, padKey:'on'})}
+        ${keyBox(50, 136, 24, 15, 'W', 'set_white', p, {fs:7, rx:2.5, padKey:'set_white'})}
+        ${keyBox(78, 136, 24, 15, 'OFF', 'zone_off', p, {zone:0, fs:7, rx:2.5, padKey:'off'})}
+        ${keyBox(22, 154, 24, 15, 'S-', 'mode_speed_down', p, {fs:7, rx:2.5, padKey:'mode_speed_down'})}
+        ${keyBox(50, 154, 24, 15, 'M', 'mode', p, {fs:7, rx:2.5, padKey:'mode'})}
+        ${keyBox(78, 154, 24, 15, 'S+', 'mode_speed_up', p, {fs:7, rx:2.5, padKey:'mode_speed_up'})}
         ${zGrid}
         <text x="62" y="266" text-anchor="middle" fill="${p.txt}" font-size="8.2" font-family="serif" font-weight="700">MiBoxer®</text>
       </svg>`;
@@ -859,10 +1048,11 @@
                 + keyBox(80, 155, 18, 16, 'S+', 'mode_speed_up', p, {fill:'#18181b', tc:'#fff', rx:8, fs:7});
       } else {
         const lbls = is94 ? ['S1','S2','S3'] : ['S-','M','S+'];
-        const acts = is94 ? ['mode','mode','mode'] : ['mode_speed_down','mode','mode_speed_up'];
-        midBtns = `<g transform="rotate(23 36 146)">${keyBox(24, 139, 24, 13.5, lbls[0], acts[0], p, {fill:kf, tc:kt, rx:5, fs:7.5})}</g>`
-                + keyBox(51, 146, 26, 13.5, lbls[1], acts[1], p, {fill:kf, tc:kt, rx:5, fs:7.5})
-                + `<g transform="rotate(-23 92 146)">${keyBox(80, 139, 24, 13.5, lbls[2], acts[2], p, {fill:kf, tc:kt, rx:5, fs:7.5})}</g>`;
+        const acts = is94 ? ['scene_1','scene_2','scene_3'] : ['mode_speed_down','mode','mode_speed_up'];
+        const pks  = is94 ? ['scene_1','scene_2','scene_3'] : ['mode_speed_down','mode','mode_speed_up'];
+        midBtns = `<g transform="rotate(23 36 146)">${keyBox(24, 139, 24, 13.5, lbls[0], acts[0], p, {fill:kf, tc:kt, rx:5, fs:7.5, padKey:pks[0]})}</g>`
+                + keyBox(51, 146, 26, 13.5, lbls[1], acts[1], p, {fill:kf, tc:kt, rx:5, fs:7.5, padKey:pks[1]})
+                + `<g transform="rotate(-23 92 146)">${keyBox(80, 139, 24, 13.5, lbls[2], acts[2], p, {fill:kf, tc:kt, rx:5, fs:7.5, padKey:pks[2]})}</g>`;
       }
       const brandFooter = is94
         ? `<text x="64" y="243" text-anchor="middle" font-size="8" font-weight="800"><tspan fill="#e11d48">Mi</tspan><tspan fill="${p.txt}">BOXER®</tspan></text>
@@ -876,19 +1066,32 @@
       </svg>`;
     }
 
-    // ---------------- 13. Classic Pebble: FUT007 (4-Dot Ring) & FUT006 (12-Tick Wheel) ----------------
+    // ---------------- 13. Classic Pebble: FUT007 (4-Dot D-Pad, No Center Button) & FUT006 (12-Tick Wheel + Center Mode Button) ----------------
     if(m.layout === 'fut_classic'){
       const is06 = m.kind === 'fut006';
-      let ring = `<circle cx="64" cy="112" r="34" fill="#18181b" stroke="#475569" stroke-width="1.2"/>
-                  <circle cx="64" cy="112" r="16" fill="#f8fafc"/>`;
+      const bodyFill = p.b ? '#1e2229' : '#f8fafc';
+      const bodyStr  = p.b ? '#475569' : '#cbd5e1';
+      let ring = `<circle cx="64" cy="112" r="34" fill="#18181b" stroke="#475569" stroke-width="1.2"/>`;
       if(is06){
+        ring += `<circle cx="64" cy="112" r="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>`;
         for(let i=0; i<12; i++){
           const a = (i*30)*Math.PI/180;
-          ring += `<line class="mbx-hit" data-act="brightness" data-val="${(i+1)*8}" x1="${(64+20*Math.cos(a)).toFixed(1)}" y1="${(112+20*Math.sin(a)).toFixed(1)}" x2="${(64+30*Math.cos(a)).toFixed(1)}" y2="${(112+30*Math.sin(a)).toFixed(1)}" stroke="#64748b" stroke-width="1.3" style="cursor:pointer"/>`;
+          ring += `<line class="mbx-hit" data-act="brightness" data-val="${(i+1)*8}" x1="${(64+20*Math.cos(a)).toFixed(1)}" y1="${(112+20*Math.sin(a)).toFixed(1)}" x2="${(64+30*Math.cos(a)).toFixed(1)}" y2="${(112+30*Math.sin(a)).toFixed(1)}" stroke="#94a3b8" stroke-width="1.3" style="cursor:pointer"/>`;
         }
+        ring += `<g class="mbx-hit" data-pad-key="wheel_mode_btn" data-act="wheel_mode_btn" style="cursor:pointer">
+          <title>Press center white button to switch wheel to CCT (auto-reverts to Brightness after 3s idle)</title>
+          <circle cx="64" cy="112" r="12" fill="#e2e8f0" stroke="#64748b" stroke-width="0.9"/>
+          <text x="64" y="114.5" text-anchor="middle" fill="#0f172a" font-size="5.6" font-weight="800">CCT</text>
+        </g>`;
       } else {
-        [[64,85,'brightness'],[64,139,'brightness'],[37,112,'kelvin'],[91,112,'kelvin']].forEach(([cx,cy,act]) => {
-          ring += `<circle class="mbx-hit" data-act="${act}" cx="${cx}" cy="${cy}" r="2.2" fill="#fff" style="cursor:pointer"/>`;
+        // FUT007 / FUT007-B: 4-way D-Pad with ZERO center button
+        ring += `<circle cx="64" cy="112" r="15" fill="${bodyFill}" stroke="#334155" stroke-width="0.7" pointer-events="none"/>`;
+        [[64,85,'ring_bri_up','+'],[64,139,'ring_bri_down','−'],[37,112,'ring_cct_plus','C'],[91,112,'ring_cct_minus','W']].forEach(([cx,cy,act,sym]) => {
+          ring += `<g class="mbx-hit" data-pad-key="${act}" data-act="${act}" style="cursor:pointer">
+            <circle cx="${cx}" cy="${cy}" r="6.5" fill="transparent"/>
+            <circle cx="${cx}" cy="${cy}" r="2.6" fill="#fff"/>
+            <text x="${cx}" y="${cy + 1.4}" text-anchor="middle" fill="#0f172a" font-size="3.4" font-weight="900">${sym}</text>
+          </g>`;
         });
       }
       let zCols = '';
@@ -897,11 +1100,11 @@
         zCols += vZoneRocker(22 + (z-1)*23, dy, 16, 42, z, String(z), az===z, p);
       }
       return `<svg viewBox="0 0 128 264" width="${Math.round(128*sc)}" height="${Math.round(264*sc)}">
-        <rect x="8" y="4" width="112" height="256" rx="48" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+        <rect x="8" y="4" width="112" height="256" rx="48" fill="${bodyFill}" stroke="${bodyStr}" stroke-width="2"/>
         <g class="mbx-hit" data-act="zone_on" data-zone="0" style="cursor:pointer"><circle cx="64" cy="28" r="11" fill="#f1f5f9" stroke="#94a3b8"/><line x1="64" y1="23" x2="64" y2="33" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/></g>
         <g class="mbx-hit" data-act="zone_off" data-zone="0" style="cursor:pointer"><circle cx="64" cy="55" r="11" fill="#f1f5f9" stroke="#94a3b8"/><circle cx="64" cy="55" r="4.5" fill="none" stroke="#1e293b" stroke-width="2"/></g>
         ${ring}${zCols}
-        <text x="64" y="238" text-anchor="middle" fill="#334155" font-size="7.5" font-weight="800">MiBOXER ${m.id}</text>
+        <text x="64" y="238" text-anchor="middle" fill="${p.b ? '#cbd5e1' : '#334155'}" font-size="7.5" font-weight="800">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
@@ -938,41 +1141,46 @@
 
     // ---------------- 15. Minimalist Vertical Slot Remotes: C4 (RGB), C3 (CCT), C3P (12-Dot Dimmer) ----------------
     if(m.layout === 'c_slot'){
+      const isC3 = String(m.id || '').toUpperCase() === 'C3';
+      const sliderTitle = isC3 ? '<title>Blue/Green LED above slider = Brightness (1–100%) · Orange LED above slider = CCT Kelvin (2700K–6500K)</title>' : '';
       let track = '';
-      if(m.kind === 'rgb') track = `<rect class="mbx-hit" data-act="hue" data-val="180" x="56" y="44" width="4" height="82" rx="2" fill="url(#vrgb_${u})" style="cursor:pointer"/>`;
-      else if(m.kind === 'cct') track = `<rect class="mbx-hit" data-act="kelvin" data-val="50" x="56" y="44" width="4" height="82" rx="2" fill="url(#vcct_${u})" style="cursor:pointer"/>`;
+      if(m.kind === 'rgb') track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="hue" data-val="180" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer"/><rect x="56" y="44" width="4" height="82" rx="2" fill="url(#vrgb_${u})" pointer-events="none"/>`;
+      else if(m.kind === 'cct') track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="kelvin" data-val="50" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer">${sliderTitle}</rect><rect x="56" y="44" width="4" height="82" rx="2" fill="url(#vcct_${u})" pointer-events="none"/>`;
       else {
-        for(let i=0; i<12; i++) track += `<circle class="mbx-hit" data-act="brightness" data-val="${100-i*8}" cx="58" cy="${46+i*7}" r="1.4" fill="#94a3b8" style="cursor:pointer"/>`;
+        track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="brightness" data-val="50" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer"/>`;
+        for(let i=0; i<12; i++) track += `<circle cx="58" cy="${46+i*7}" r="1.4" fill="#94a3b8" pointer-events="none"/>`;
       }
       return `<svg viewBox="0 0 116 268" width="${Math.round(116*sc)}" height="${Math.round(268*sc)}">
         ${sharedDefs(u)}
         <rect x="14" y="6" width="88" height="256" rx="14" fill="#262a33" stroke="#3f4654" stroke-width="2"/>
         <rect x="46" y="28" width="24" height="114" rx="12" fill="#1b1e25" stroke="#3b4252"/>
+        ${(isC3 || m.kind === 'rgb') ? `<circle data-vsm-led="1" cx="58" cy="21" r="3" fill="${m.kind === 'rgb' ? '#22c55e' : '#0ea5e9'}" stroke="rgba(255,255,255,0.45)" stroke-width="0.6" opacity="0.95" pointer-events="none"><title>${m.kind === 'rgb' ? 'Green=Brightness · Red=RGB Hue · Orange=CCT Kelvin' : 'Blue/Green LED = Brightness Mode · Orange LED = CCT Kelvin Mode'}</title></circle>` : ''}
         <text x="58" y="39" text-anchor="middle" fill="#e2e8f0" font-size="7.5">☀</text>
         ${track}
         <text x="58" y="137" text-anchor="middle" fill="#94a3b8" font-size="5.5">☀</text>
         <rect x="33" y="156" width="50" height="18" rx="9" fill="#2d333f" stroke="#4b5563" stroke-width="0.9"/>
-        <text class="mbx-hit" data-act="on" x="45" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">ON</text>
-        <text class="mbx-hit" data-act="off" x="71" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">OFF</text>
+        <text class="mbx-hit" data-pad-key="on" data-act="on" x="45" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">${isC3 ? '<title>ON / Short press while ON to toggle Brightness (Blue/Green LED) ↔ CCT (Orange LED)</title>' : ''}ON</text>
+        <text class="mbx-hit" data-pad-key="off" data-act="off" x="71" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">OFF</text>
         <text x="58" y="242" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
     // ---------------- 16. C1 (5-Diamond X-Pad + 4 Full-Width Horizontal Zone Bars) & C12 (LED + Scroll Wheel) ----------------
     if(m.layout === 'c1'){
-      const dm = (cx,cy,lbl,act) => `<g class="mbx-hit" data-act="${act}" style="cursor:pointer">
+      const dm = (cx,cy,lbl,act,pk,ttl='') => `<g class="mbx-hit" data-pad-key="${pk}" data-act="${act}" style="cursor:pointer">
+        ${ttl ? `<title>${ttl}</title>` : ''}
         <polygon points="${cx},${cy-11} ${cx+14},${cy} ${cx},${cy+11} ${cx-14},${cy}" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.9"/>
-        <text x="${cx}" y="${cy+2.8}" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="700">${lbl}</text>
+        <text x="${cx}" y="${cy+2.8}" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="700" pointer-events="none">${lbl}</text>
       </g>`;
       let bars = '';
       for(let z=1; z<=4; z++) bars += hZoneRocker(24, 114 + (z-1)*20, 72, 15, z, String(z), az===z, p);
       return `<svg viewBox="0 0 120 272" width="${Math.round(120*sc)}" height="${Math.round(272*sc)}">
         <rect x="14" y="6" width="92" height="260" rx="14" fill="#262a33" stroke="#3f4654" stroke-width="2"/>
-        ${keyBox(24, 26, 33, 16, 'ON', 'zone_on', p, {zone:0, fs:7.5})}
-        ${keyBox(63, 26, 33, 16, 'OFF', 'zone_off', p, {zone:0, fs:7.5})}
-        ${dm(40, 62, '◐-', 'kelvin')}${dm(80, 62, '⊕+', 'kelvin')}
-        ${dm(60, 76, 'S1', 'mode')}
-        ${dm(40, 90, '☀-', 'brightness')}${dm(80, 90, '☀+', 'brightness')}
+        ${keyBox(24, 26, 33, 16, 'ON', 'zone_on', p, {zone:0, fs:7.5, padKey:'on'})}
+        ${keyBox(63, 26, 33, 16, 'OFF', 'zone_off', p, {zone:0, fs:7.5, padKey:'off'})}
+        ${dm(40, 62, '◐-', 'kelvin', 'cct_warm', 'Warmer White')}${dm(80, 62, '⊕+', 'kelvin', 'cct_cool', 'Cooler White')}
+        ${dm(60, 76, 'S1', 'scene_1', 'scene_1', 'Scene 1 (S1) — Short: Activate · Hold 3s: Save')}
+        ${dm(40, 90, '☀-', 'brightness', 'bri_down', 'Brightness −')}${dm(80, 90, '☀+', 'brightness', 'bri_up', 'Brightness +')}
         ${bars}
         <text x="60" y="246" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER C1</text>
       </svg>`;
@@ -1044,24 +1252,24 @@
       const isS2 = m.kind === 's2';
       const arcStroke = isS2 ? `url(#hrgb_${u})` : `url(#cct_${u})`;
       const upperArc = m.multi
-        ? `<path class="mbx-hit" data-act="${isS2?'hue':'kelvin'}" d="M 28 104 A 68 68 0 1 1 162 104" fill="none" stroke="${arcStroke}" stroke-width="9" stroke-linecap="round" style="cursor:pointer"/>
+        ? `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 28 104 A 68 68 0 1 1 162 104" fill="none" stroke="${arcStroke}" stroke-width="9" stroke-linecap="round" style="cursor:pointer"/>
            <path d="M 30 112 A 68 68 0 0 0 160 112" fill="none" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
            ${[['All',0,42,138],['1',1,66,158],['2',2,95,165],['3',3,124,158],['4',4,148,138]].map(([l,z,x,y])=>
-             `<text class="mbx-hit" data-act="zone" data-zone="${z}" x="${x}" y="${y}" text-anchor="middle" fill="${az===z?'#0ea5e9':'#fff'}" font-size="8" font-weight="800" style="cursor:pointer">${l}</text>`
+             `<text class="mbx-hit" data-pad-key="zone_${z}" data-act="zone" data-zone="${z}" x="${x}" y="${y}" text-anchor="middle" fill="${az===z?'#0ea5e9':'#fff'}" font-size="8" font-weight="800" style="cursor:pointer">${l}</text>`
            ).join('')}`
-        : `<path class="mbx-hit" data-act="${isS2?'hue':'kelvin'}" d="M 46 146 A 68 68 0 1 1 144 146" fill="none" stroke="${arcStroke}" stroke-width="8.5" stroke-linecap="round" style="cursor:pointer"/>
+        : `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 46 146 A 68 68 0 1 1 144 146" fill="none" stroke="${arcStroke}" stroke-width="8.5" stroke-linecap="round" style="cursor:pointer"/>
            <text x="55" y="160" fill="${p.mut}" font-size="7.5">☀</text><text x="128" y="161" fill="${p.txt}" font-size="10">☀</text>`;
 
       const centerBtns = isS2
-        ? `<text class="mbx-hit" data-act="on" x="76" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
-           <text class="mbx-hit" data-act="off" x="114" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>
-           <text class="mbx-hit" data-act="brightness" x="66" y="103" text-anchor="middle" fill="${p.txt}" font-size="11" style="cursor:pointer">☀</text>
-           <text class="mbx-hit" data-act="mode" x="124" y="103" text-anchor="middle" fill="${p.txt}" font-size="10" style="cursor:pointer">🎨</text>
-           <text class="mbx-hit" data-act="set_white" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">W</text>`
-        : `<text class="mbx-hit" data-act="on" x="95" y="68" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
-           <text class="mbx-hit" data-act="brightness" x="66" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">DIM</text>
-           <text class="mbx-hit" data-act="kelvin" x="124" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">CCT</text>
-           <text class="mbx-hit" data-act="off" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>`;
+        ? `<text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="76" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
+           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="114" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>
+           <text class="mbx-hit" data-pad-key="mode_bri" data-act="mode_bri" data-label="☀ Brightness Mode (0 RF local latch)" x="66" y="103" text-anchor="middle" fill="${p.txt}" font-size="11" style="cursor:pointer"><title>☀ Resets Touch-Ring to Brightness mode (0 RF on tap)</title>☀</text>
+           <text class="mbx-hit" data-pad-key="mode_rgb_sat" data-act="mode_rgb_sat" data-label="🎨 RGB / Sat Mode (1× Hue · 2× Sat)" x="124" y="103" text-anchor="middle" fill="${p.txt}" font-size="10" style="cursor:pointer"><title>🎨 1× press = RGB Hue ring · 2× press = RGB Saturation ring</title>🎨</text>
+           <text class="mbx-hit" data-pad-key="set_white" data-act="set_white" data-label="W — White & CCT Mode Latch" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer"><title>W transmits White mode AND latches Touch-Ring to CCT Kelvin</title>W</text>`
+        : `<text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="95" y="68" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
+           <text class="mbx-hit" data-pad-key="bri_key" data-act="bri_key" data-label="DIM Brightness Mode (0 RF local latch)" x="66" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer"><title>DIM resets Touch-Ring to Brightness mode (0 RF on tap)</title>DIM</text>
+           <text class="mbx-hit" data-pad-key="cct_key" data-act="cct_key" data-label="CCT — White & CCT Mode Latch" x="124" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer"><title>CCT transmits White mode AND latches Touch-Ring to CCT Kelvin</title>CCT</text>
+           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>`;
 
       return `<svg viewBox="0 0 190 190" width="${Math.round(190*sc)}" height="${Math.round(190*sc)}">
         ${sharedDefs(u)}
@@ -1073,35 +1281,159 @@
     }
 
     // ---------------- 19. K6 / K5 Display Knobs, K0 / K0S, K3 / K3S, K2 / K2S, K1 ----------------
-    if(m.layout === 'k_display'){
-      const isK6 = m.kind === 'k6';
-      return `<svg viewBox="0 0 190 190" width="${Math.round(190*sc)}" height="${Math.round(190*sc)}">
-        <circle cx="95" cy="95" r="84" fill="#14171d" stroke="#334155" stroke-width="3.5"/>
-        ${isK6 ? colorRing(95, 95, 75, 5) : `<circle cx="95" cy="95" r="75" fill="none" stroke="#334155" stroke-width="1.5"/>`}
-        <text x="95" y="68" text-anchor="middle" fill="#f97316" font-family="monospace" font-size="19" font-weight="800">100%</text>
-        <text class="mbx-hit" data-act="on" x="95" y="102" text-anchor="middle" fill="#fff" font-size="18" style="cursor:pointer">⏻</text>
-        <text class="mbx-hit" data-act="brightness" x="62" y="50" text-anchor="middle" fill="#e2e8f0" font-size="11" style="cursor:pointer">☀</text>
-        <text class="mbx-hit" data-act="kelvin" x="128" y="50" text-anchor="middle" fill="#e2e8f0" font-size="7.5" font-weight="700" style="cursor:pointer">CCT</text>
-        <text class="mbx-hit" data-act="mode" x="40" y="99" text-anchor="middle" fill="#e2e8f0" font-size="9" style="cursor:pointer">${isK6?'🎨':'1␣'}</text>
-        <text class="mbx-hit" data-act="saturation" x="150" y="99" text-anchor="middle" fill="#e2e8f0" font-size="9" style="cursor:pointer">${isK6?'◐':'4␣'}</text>
-        <text class="mbx-hit" data-act="mode" x="64" y="146" text-anchor="middle" fill="#e2e8f0" font-size="9" font-weight="700" style="cursor:pointer">${isK6?'M':'2␣'}</text>
-        <text class="mbx-hit" data-act="mode" x="126" y="146" text-anchor="middle" fill="#e2e8f0" font-size="9" font-weight="700" style="cursor:pointer">${isK6?'1␣':'3␣'}</text>
-        <text x="95" y="126" text-anchor="middle" fill="#cbd5e1" font-size="7" font-weight="800">MiBOXER</text>
+    if(m.layout === 'k6' || m.layout === 'k5' || m.layout === 'k_display'){
+      const isK6 = m.layout === 'k6' || m.kind === 'k6';
+      const uRing = `${String(m.id||'k').replace(/[^a-zA-Z0-9]/g,'')}_${Math.random().toString(36).slice(2,6)}`;
+      // Knurled outer rotating aluminum ring (48 machined grip ticks around Ø69mm bezel)
+      let knurl = '';
+      for (let i = 0; i < 48; i++) {
+        const a = (i * 7.5 - 90) * Math.PI / 180;
+        knurl += `<line x1="${(100 + 86.5 * Math.cos(a)).toFixed(1)}" y1="${(100 + 86.5 * Math.sin(a)).toFixed(1)}" x2="${(100 + 93.5 * Math.cos(a)).toFixed(1)}" y2="${(100 + 93.5 * Math.sin(a)).toFixed(1)}" stroke="${i % 2 === 0 ? '#475569' : '#0f172a'}" stroke-width="1.35" opacity="0.72" pointer-events="none"/>`;
+      }
+      // K6 PDF-exact calibrated rainbow degree ring (0=Red 12h, 30=Orange 1h, 90=Yellow-Green 3h, 160=Teal 5h, 210=Blue 7h, 270=Violet 9h, 330=Magenta 11h)
+      let k6ArcSvg = '';
+      if (isK6) {
+        const stops = [
+          [0,   [239, 68, 68]],
+          [30,  [249, 115, 22]],
+          [60,  [250, 204, 21]],
+          [90,  [132, 204, 22]],
+          [130, [34, 197, 94]],
+          [160, [6, 182, 212]],
+          [210, [37, 99, 235]],
+          [270, [139, 92, 246]],
+          [330, [219, 39, 119]],
+          [360, [239, 68, 68]]
+        ];
+        const sampleK6 = (deg) => {
+          for (let i = 0; i < stops.length - 1; i++) {
+            const [d0, c0] = stops[i], [d1, c1] = stops[i + 1];
+            if (deg >= d0 && deg <= d1) {
+              const t = (deg - d0) / Math.max(0.001, d1 - d0);
+              return `rgb(${Math.round(c0[0]+(c1[0]-c0[0])*t)},${Math.round(c0[1]+(c1[1]-c0[1])*t)},${Math.round(c0[2]+(c1[2]-c0[2])*t)})`;
+            }
+          }
+          return 'rgb(239,68,68)';
+        };
+        const r = 79, segs = 120, step = 360 / segs;
+        k6ArcSvg = '<g pointer-events="none">';
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i * step - 90) * Math.PI / 180;
+          const a1 = ((i + 1.15) * step - 90) * Math.PI / 180;
+          k6ArcSvg += `<path d="M ${(100 + r*Math.cos(a0)).toFixed(2)} ${(100 + r*Math.sin(a0)).toFixed(2)} A ${r} ${r} 0 0 1 ${(100 + r*Math.cos(a1)).toFixed(2)} ${(100 + r*Math.sin(a1)).toFixed(2)}" fill="none" stroke="${sampleK6(i * step)}" stroke-width="4.2"/>`;
+        }
+        [0, 30, 90, 160, 210, 270, 330].forEach(deg => {
+          const a = (deg - 90) * Math.PI / 180;
+          k6ArcSvg += `<text x="${(100 + 71.5*Math.cos(a)).toFixed(1)}" y="${(100 + 71.5*Math.sin(a) + 2).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="5.6" font-weight="700" font-family="ui-monospace,monospace">${deg}</text>`;
+        });
+        k6ArcSvg += '</g>';
+      }
+      const uBracketBtn = (num) => `<g pointer-events="none">
+        <text x="0" y="1" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700">${num}</text>
+        <path d="M -6.5 2.5 L -6.5 5.5 L 6.5 5.5 L 6.5 2.5" fill="none" stroke="#e2e8f0" stroke-width="1.25" stroke-linejoin="round"/>
+      </g>`;
+      const sunIcon = `<g pointer-events="none" stroke="#f1f5f9" stroke-width="1.25" stroke-linecap="round">
+        <circle cx="0" cy="0" r="3.4" fill="none"/>
+        <line x1="0" y1="-6.4" x2="0" y2="-5.1"/><line x1="0" y1="5.1" x2="0" y2="6.4"/>
+        <line x1="-6.4" y1="0" x2="-5.1" y2="0"/><line x1="5.1" y1="0" x2="6.4" y2="0"/>
+        <line x1="-4.5" y1="-4.5" x2="-3.6" y2="-3.6"/><line x1="3.6" y1="3.6" x2="4.5" y2="4.5"/>
+        <line x1="4.5" y1="-4.5" x2="3.6" y2="-3.6"/><line x1="-3.6" y1="3.6" x2="-4.5" y2="4.5"/>
+      </g>`;
+      const cctIcon = `<g pointer-events="none">
+        <rect x="-8.5" y="-4.6" width="17" height="9.2" rx="4.6" fill="#f1f5f9"/>
+        <text x="0" y="2.3" text-anchor="middle" fill="#111827" font-size="6.1" font-weight="800" font-family="ui-sans-serif,system-ui">CCT</text>
+      </g>`;
+      const paletteIcon = `<g pointer-events="none">
+        <path d="M -5.8 0.5 C -6 -3.8 -2.2 -6.2 2 -5.5 C 5.5 -4.9 6.6 -1.4 4.8 1.2 C 3.9 2.4 2.3 1.7 2.0 3.0 C 1.7 4.4 2.7 5.8 0.8 6.1 C -3.2 6.6 -5.7 3.8 -5.8 0.5 Z" fill="none" stroke="#f1f5f9" stroke-width="1.2"/>
+        <circle cx="-2.2" cy="-2.2" r="0.95" fill="#f1f5f9"/><circle cx="1.2" cy="-2.8" r="0.95" fill="#f1f5f9"/>
+        <circle cx="-3.0" cy="1.1" r="0.95" fill="#f1f5f9"/><circle cx="0.2" cy="3.1" r="1.05" fill="#f1f5f9"/>
+      </g>`;
+      const satIcon = `<g pointer-events="none">
+        <circle cx="0" cy="0" r="5.6" fill="none" stroke="#f1f5f9" stroke-width="1.25"/>
+        <path d="M 0 -5.6 A 5.6 5.6 0 0 0 0 5.6 Z" fill="#f1f5f9"/>
+      </g>`;
+      const modeIcon = `<text x="0" y="4" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700" pointer-events="none">M</text>`;
+      const pwrIcon = `<g pointer-events="none" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" fill="none">
+        <path d="M -6.2 -5.0 A 8.8 8.8 0 1 0 6.2 -5.0"/>
+        <line x1="0" y1="-9.2" x2="0" y2="-1.2"/>
+      </g>`;
+      const btn = (key, act, label, title, cx, cy, inner, r = 13.5, extra = '') => `
+        <g class="mbx-hit" data-pad-key="${key}" data-act="${act}" data-label="${label}" ${extra} transform="translate(${cx},${cy})" style="cursor:pointer">
+          <title>${title}</title>
+          <circle cx="0" cy="0" r="${r}" fill="rgba(255,255,255,0.035)" stroke="rgba(148,163,184,0.22)" stroke-width="0.9"/>
+          ${inner}
+        </g>`;
+      const faceButtons = isK6
+        ? [
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: ON/OFF · 6× after power-on: Link · Hold(OFF): Night Light', 100, 100, pwrIcon, 16),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 72, 51, sunIcon, 13.5),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 128, 51, cctIcon, 13.5),
+            btn('rgb_mode_rotate', 'hue', 'RGB Hue Mode (🎨)', 'Short press, then rotate ring for RGB Hue (0–359°)', 44, 100, paletteIcon, 13.5),
+            btn('sat_mode_rotate', 'saturation', 'Saturation Mode (◐)', 'Short press, then rotate ring for Saturation (0.00–1.00)', 156, 100, satIcon, 13.5),
+            btn('dynamic_mode', 'mode', 'Dynamic Mode (M)', 'Short press to cycle 9 dynamic modes', 72, 149, modeIcon, 13.5),
+            btn('scene_1', 'scene', 'Scene 1 (1␣)', 'Short press: Recall Scene 1 · Long press 3s: Save Scene 1', 128, 149, uBracketBtn('1'), 13.5, 'data-scene="1"')
+          ].join('')
+        : [
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: All ON/OFF · 6× after power-on: Link', 100, 100, pwrIcon, 16),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 72, 51, sunIcon, 13.5),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 128, 51, cctIcon, 13.5),
+            btn('zone_1', 'zone', 'Scene 1 / Zone 1 (1␣)', 'SCE: Recall/3s Save Scene 1 · ZON: Zone 1 ON/OFF (1+4 3s = SCE, 2+3 3s = ZON)', 44, 100, uBracketBtn('1'), 13.5, 'data-zone="1"'),
+            btn('zone_4', 'zone', 'Scene 4 / Zone 4 (4␣)', 'SCE: Recall/3s Save Scene 4 · ZON: Zone 4 ON/OFF', 156, 100, uBracketBtn('4'), 13.5, 'data-zone="4"'),
+            btn('zone_2', 'zone', 'Scene 2 / Zone 2 (2␣)', 'SCE: Recall/3s Save Scene 2 · ZON: Zone 2 ON/OFF', 72, 149, uBracketBtn('2'), 13.5, 'data-zone="2"'),
+            btn('zone_3', 'zone', 'Scene 3 / Zone 3 (3␣)', 'SCE: Recall/3s Save Scene 3 · ZON: Zone 3 ON/OFF', 128, 149, uBracketBtn('3'), 13.5, 'data-zone="3"')
+          ].join('');
+      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
+        <defs>
+          <radialGradient id="dial_${uRing}" cx="45%" cy="38%" r="65%">
+            <stop offset="0%" stop-color="#272c35"/>
+            <stop offset="65%" stop-color="#171a20"/>
+            <stop offset="100%" stop-color="#0f1115"/>
+          </radialGradient>
+        </defs>
+        <circle cx="100" cy="100" r="95" fill="#181b21" stroke="#3f4756" stroke-width="2"/>
+        ${knurl}
+        <circle class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Aluminum Rotary Ring" cx="100" cy="100" r="89.5" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="10" style="cursor:grab"><title>Outer Rotating Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / RGB Hue / Sat' : ''})</title></circle>
+        <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#2d3440" stroke-width="1.2" pointer-events="none"/>
+        ${k6ArcSvg}
+        ${!isK6 ? `<circle cx="100" cy="100" r="78.5" fill="none" stroke="#2d3440" stroke-width="1" stroke-dasharray="2 3" opacity="0.55" pointer-events="none"/>` : ''}
+        <g data-led-screen="1" pointer-events="none">
+          <rect x="78" y="63" width="44" height="16" rx="3.5" fill="#090b0f" stroke="#2c3340" stroke-width="0.9"/>
+          <text x="100" y="75" text-anchor="middle" fill="#fb923c" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="11.5" font-weight="800" letter-spacing="0.8">${isK6 ? '359' : '100%'}</text>
+        </g>
+        <text x="100" y="131" text-anchor="middle" fill="#cbd5e1" font-size="7.2" font-weight="800" letter-spacing="0.6" pointer-events="none">MiBOXER</text>
+        ${faceButtons}
       </svg>`;
     }
 
     if(m.layout === 'k0'){
-      const cLbl = m.zonesMode ? ['1 ZONE','2 ZONE','3 ZONE','4 ZONE'] : ['1␣','2␣','3␣','4␣'];
+      const isZone = Boolean(m.zonesMode);
+      const pads = isZone
+        ? [
+            { key:'zone_1', act:'zone', attr:'data-zone="1"', lbl:'1 ZONE', title:'Zone 1 — Short: Select / ON · Hold: OFF / Link', x:12, y:12, tx:40, ty:34 },
+            { key:'zone_2', act:'zone', attr:'data-zone="2"', lbl:'2 ZONE', title:'Zone 2 — Short: Select / ON · Hold: OFF / Link', x:101, y:12, tx:160, ty:34 },
+            { key:'zone_3', act:'zone', attr:'data-zone="3"', lbl:'3 ZONE', title:'Zone 3 — Short: Select / ON · Hold: OFF / Link', x:12, y:101, tx:40, ty:172 },
+            { key:'zone_4', act:'zone', attr:'data-zone="4"', lbl:'4 ZONE', title:'Zone 4 — Short: Select / ON · Hold: OFF / Link', x:101, y:101, tx:160, ty:172 }
+          ]
+        : [
+            { key:'scene_1', act:'scene', attr:'data-scene="1"', lbl:'1*', title:'Scene 1 (Top-Left) — Short: Activate · Hold 3s: Save', x:12, y:12, tx:36, ty:34 },
+            { key:'scene_2', act:'scene', attr:'data-scene="2"', lbl:'2*', title:'Scene 2 (Top-Right) — Short: Activate · Hold 3s: Save', x:101, y:12, tx:164, ty:34 },
+            { key:'scene_3', act:'scene', attr:'data-scene="3"', lbl:'3*', title:'Scene 3 (Bottom-Left) — Short: Activate · Hold 3s: Save', x:12, y:101, tx:36, ty:172 },
+            { key:'scene_4', act:'scene', attr:'data-scene="4"', lbl:'4*', title:'Scene 4 (Bottom-Right) — Short: Activate · Hold 3s: Save', x:101, y:101, tx:164, ty:172 }
+          ];
+      const padSvg = pads.map((pd, i) => `
+        <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-label="${isZone ? 'Zone ' + (i+1) : 'Scene ' + (i+1)}" style="cursor:pointer">
+          <title>${pd.title}</title>
+          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="rgba(255,255,255,0.025)" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+          <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="#cbd5e1" font-size="${isZone ? 8.5 : 10}" font-weight="800" pointer-events="none">${pd.lbl}</text>
+        </g>`).join('');
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
         <rect x="10" y="10" width="180" height="180" rx="10" fill="#1c1f26" stroke="#384152" stroke-width="2"/>
         <line x1="10" y1="100" x2="190" y2="100" stroke="#0f1115" stroke-width="2"/>
-        <text class="mbx-hit" data-act="zone" data-zone="1" x="36" y="34" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700" style="cursor:pointer">${cLbl[0]}</text>
-        <text class="mbx-hit" data-act="zone" data-zone="2" x="164" y="34" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700" style="cursor:pointer">${cLbl[1]}</text>
-        <text class="mbx-hit" data-act="zone" data-zone="3" x="36" y="172" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700" style="cursor:pointer">${cLbl[2]}</text>
-        <text class="mbx-hit" data-act="zone" data-zone="4" x="164" y="172" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700" style="cursor:pointer">${cLbl[3]}</text>
-        <circle class="mbx-hit" data-act="on" cx="100" cy="100" r="44" fill="#232730" stroke="#0f1115" stroke-width="2.5" style="cursor:pointer"/>
-        <text x="100" y="105" text-anchor="middle" fill="#94a3b8" font-size="14" pointer-events="none">${m.zonesMode?'◐':'⏻'}</text>
-        <text x="100" y="174" text-anchor="middle" fill="#64748b" font-size="8" font-weight="800">MiBOXER®</text>
+        <line x1="100" y1="10" x2="100" y2="190" stroke="#0f1115" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.45"/>
+        ${padSvg}
+        <circle class="mbx-hit" data-pad-key="knob_center" data-act="on" data-label="Center Rotary Knob" cx="100" cy="100" r="44" fill="#232730" stroke="#0f1115" stroke-width="2.5" style="cursor:pointer"><title>Center Rotary Knob — Short: ON/OFF · Turn: Brightness · Hold(ON)+Turn: CCT · Hold(OFF): Night</title></circle>
+        <text x="100" y="105" text-anchor="middle" fill="#e2e8f0" font-size="14" pointer-events="none">${isZone?'◐':'⏻'}</text>
+        <text x="100" y="178" text-anchor="middle" fill="#64748b" font-size="8" font-weight="800" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
 
@@ -1122,16 +1454,30 @@
     }
 
     if(m.layout === 'k2'){
+      const rIn = 28, rOut = m.plate ? 64 : 80, rTxt = (rIn + rOut) / 2;
+      const cy = 96;
+      const segs = [
+        { key:'ring_bri_up',    act:'brightness_up',   lbl:'DIM+',  title:"12 o'clock Bri+ (DIM+ · brightness_up)",                                a0:315, a1:405, tx:100,        ty:cy - rTxt + 3 },
+        { key:'ring_cct_plus',  act:'ring_cct_plus',   lbl:'CCT+',  title:"3 o'clock CCT+ (Cooler +K / emits temperature_down · Mireds ↓)",        a0:45,  a1:135, tx:100 + rTxt, ty:cy + 3 },
+        { key:'ring_bri_down',  act:'brightness_down', lbl:'DIM-',  title:"6 o'clock Bri- (DIM- · brightness_down)",                              a0:135, a1:225, tx:100,        ty:cy + rTxt + 3 },
+        { key:'ring_cct_minus', act:'ring_cct_minus',  lbl:'CCT-',  title:"9 o'clock CCT- (Warmer -K / emits temperature_up · Mireds ↑)",          a0:225, a1:315, tx:100 - rTxt, ty:cy + 3 }
+      ];
+      const wedgeSvg = segs.map((s) => `
+        <g class="mbx-hit" data-pad-key="${s.key}" data-act="${s.act}" data-label="${s.title}" style="cursor:pointer">
+          <title>${s.title}</title>
+          <path d="${ringWedgePath(100, cy, rIn, rOut, s.a0, s.a1)}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="1.35"/>
+          <text x="${s.tx.toFixed(1)}" y="${s.ty.toFixed(1)}" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" pointer-events="none">${s.lbl}</text>
+        </g>`).join('');
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
         ${m.plate ? `<rect x="10" y="10" width="180" height="180" rx="6" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>` : ''}
-        <circle cx="100" cy="96" r="${m.plate?64:80}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="2"/>
-        <text class="mbx-hit" data-act="brightness" data-val="100" x="100" y="${m.plate?52:42}" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">DIM+</text>
-        <text class="mbx-hit" data-act="brightness" data-val="15" x="100" y="${m.plate?146:156}" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">DIM-</text>
-        <text class="mbx-hit" data-act="kelvin" data-val="10" x="${m.plate?52:42}" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">CCT-</text>
-        <text class="mbx-hit" data-act="kelvin" data-val="90" x="${m.plate?148:158}" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer">CCT+</text>
-        <circle class="mbx-hit" data-act="on" cx="100" cy="96" r="26" fill="${p.body}" stroke="${p.keyStr}" style="cursor:pointer"/>
-        <text x="100" y="102" text-anchor="middle" fill="${p.txt}" font-size="15" pointer-events="none">⏻</text>
-        ${m.plate ? `<text x="100" y="182" text-anchor="middle" fill="${p.mut}" font-size="8" font-weight="800">MiBOXER®</text>` : ''}
+        <circle cx="100" cy="${cy}" r="${rOut + 1}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="2" pointer-events="none"/>
+        ${wedgeSvg}
+        <g class="mbx-hit" data-pad-key="btn_power" data-act="on" data-label="Center Power Button (⏻)" style="cursor:pointer">
+          <title>Center Power Button (⏻) — Short: ON/OFF · Hold (OFF): Night Light</title>
+          <circle cx="100" cy="${cy}" r="26" fill="${p.body}" stroke="${p.keyStr}" stroke-width="1.6"/>
+          <text x="100" y="${cy + 6}" text-anchor="middle" fill="${p.txt}" font-size="15" pointer-events="none">⏻</text>
+        </g>
+        ${m.plate ? `<text x="100" y="182" text-anchor="middle" fill="${p.mut}" font-size="8" font-weight="800" pointer-events="none">MiBOXER®</text>` : ''}
       </svg>`;
     }
 
@@ -1324,10 +1670,17 @@
     if (layout === 'u_panel') return { width_mm: 70, height_mm: 114, glass_w_mm: 65, glass_h_mm: 109, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 8.5, mount: 'US Single-Gang Glass Wall Panel', form_factor: 'US Single-Gang Glass Wall Panel' };
     if (layout === 'm4') return { width_mm: 142, height_mm: 86, glass_w_mm: 136, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 8.5, led_y_pct: 11, mount: 'Italian 503/504 Landscape Glass Panel', form_factor: 'Italian 503/504 Landscape Glass Panel' };
     if (layout === 'b_strip' || layout === 'b0' || layout === 'b5') return { width_mm: 86, height_mm: 86, glass_w_mm: 81, glass_h_mm: 81, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 8.0, mount: '86x86mm Square Glass Wall Panel', form_factor: '86x86mm Square Glass Wall Panel' };
-    if (layout === 'k_display') return { width_mm: 72, height_mm: 72, glass_w_mm: 66, glass_h_mm: 66, corner_mm: 36.0, shape: 'round', led_x_pct: 50, led_y_pct: 27, mount: '72mm Round Rotary Display Puck', form_factor: '72mm Round Rotary Knob / Puck' };
+    if (layout === 'k0') return { width_mm: 86, height_mm: 86, glass_w_mm: 82, glass_h_mm: 82, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 10.0, mount: '86x86mm Square Magnetic Rotary + 4-Scene Panel', form_factor: '86x86mm Square Magnetic Rotary + 4-Scene Panel' };
+    if (layout === 'k2') return m.plate
+      ? { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 10.0, mount: '86x86mm Square Magnetic Wall Cradle', form_factor: '86x86x19.5mm Square Cradle 5-Button CCT' }
+      : { width_mm: 60, height_mm: 60, glass_w_mm: 56, glass_h_mm: 56, corner_mm: 30.0, shape: 'round', led_x_pct: 50, led_y_pct: 14.0, mount: 'Ø60mm Round Magnetic 5-Button Puck', form_factor: 'Ø60x15mm Round Magnetic Puck' };
+    if (layout === 'k3') return m.square
+      ? { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 10.0, mount: '86x86mm Square Wheel Wall Panel', form_factor: '86x86x23mm Square Wheel Panel' }
+      : { width_mm: 64, height_mm: 64, glass_w_mm: 60, glass_h_mm: 60, corner_mm: 32.0, shape: 'round', led_x_pct: 50, led_y_pct: 14.0, mount: 'Ø64mm Round Rotating Wheel Puck', form_factor: 'Ø64x20mm Round Wheel Puck' };
+    if (layout === 'k6' || layout === 'k5' || layout === 'k_display') return { width_mm: 69, height_mm: 69, glass_w_mm: 62, glass_h_mm: 62, corner_mm: 34.5, shape: 'round', led_x_pct: 50, led_y_pct: 35, mount: 'Ø69mm Round Free-Standing LED-Display Knob', form_factor: 'Ø69×23mm Round Rotary Knob Remote' };
     if (layout === 's_puck') return { width_mm: 70, height_mm: 70, glass_w_mm: 64, glass_h_mm: 64, corner_mm: 35.0, shape: 'round', led_x_pct: 50, led_y_pct: 16, mount: '70mm Round Magnetic Touch Puck', form_factor: '70mm Round Capacitive Puck' };
     if (layout === 'fut087') return { width_mm: 80, height_mm: 80, glass_w_mm: 62, glass_h_mm: 62, corner_mm: 40.0, shape: 'round', led_x_pct: 50, led_y_pct: 18, mount: '80mm Round Dimmer Puck', form_factor: '80mm Round Touch Dimmer' };
-    if (layout === 'fut089') return { width_mm: 47, height_mm: 153, glass_w_mm: 43, glass_h_mm: 148, corner_mm: 10.0, led_x_pct: 50, led_y_pct: 5.5, mount: 'Handheld 8-Zone Remote Overlay', form_factor: '47x153mm Handheld 8-Zone Remote' };
+    if (layout === 'fut089' || layout === 'fut089s') return { width_mm: 47, height_mm: 153, glass_w_mm: 43, glass_h_mm: 148, corner_mm: 10.0, led_x_pct: 50, led_y_pct: 5.5, mount: layout === 'fut089s' ? 'Handheld 6-Zone + 4 Scenes Remote' : 'Handheld 8-Zone Remote Overlay', form_factor: layout === 'fut089s' ? '47×153×19mm Handheld 6-Zone + 4 Scenes' : '47x153mm Handheld 8-Zone Remote' };
     if (layout === 'fut092' || layout === 'c_wheel' || layout === 'c_slot') return { width_mm: 47, height_mm: 138, glass_w_mm: 43, glass_h_mm: 133, corner_mm: 10.0, led_x_pct: 50, led_y_pct: 6.0, mount: 'Handheld 4-Zone Remote Overlay', form_factor: '47x138mm Handheld Capacitive Remote' };
     return { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, mount: 'Standard Panel', form_factor: 'Standard Remote / Wall Panel' };
   }
@@ -1413,7 +1766,316 @@
   }
 
   // Build exact 1:1 hardware-aligned SVG background artwork for ANY MiBoxer model & segment count!
+  const STENCIL_DYNAMIC_THEMES = [
+    { id: 'sunflower_garden', category: 'signature', emoji: '🌻', name: 'Golden Sunflower & Vine', nameZh: '向日葵与藤蔓', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#071c15', accent: '#facc15', accent2: '#10b981', ink: '#fef08a', contour: '#4ade80' },
+    { id: 'industrial_cogs', category: 'signature', emoji: '⚙️', name: 'Clockwork Cogs & Gear Racks', nameZh: '工业齿轮与齿轨', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#101620', accent: '#f59e0b', accent2: '#94a3b8', ink: '#e2e8f0', contour: '#38bdf8' },
+    { id: 'art_deco_filigree', category: 'signature', emoji: '✨', name: 'Art Deco Gold Filigree', nameZh: '装饰艺术鎏金纹', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#0f131c', accent: '#d4af37', accent2: '#fef08a', ink: '#fef9c3', contour: '#fbbf24' },
+    { id: 'kintsugi_waves', category: 'signature', emoji: '💎', name: 'Kintsugi Marble & Silk Waves', nameZh: '金缮大理石波纹', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#141a24', accent: '#eab308', accent2: '#cbd5e1', ink: '#f8fafc', contour: '#fde047' },
+    { id: 'monstera_atrium', category: 'signature', emoji: '🌿', name: 'Botanical Sunroom & Fern', nameZh: '龟背竹温室蕨叶', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#061a14', accent: '#34d399', accent2: '#059669', ink: '#d1fae5', contour: '#4ade80' },
+    { id: 'titanium_precision', category: 'signature', emoji: '📐', name: 'Brushed Titanium & Vernier', nameZh: '拉丝钛金精密刻度', prefTheme: 'charcoal_brass', prefPadStyle: 'dark_pill', bg: '#1e2530', accent: '#38bdf8', accent2: '#94a3b8', ink: '#f1f5f9', contour: '#7dd3fc' },
+    { id: 'season_spring', category: 'seasons', emoji: '🌸', name: 'Spring Cherry Blossom', nameZh: '春日樱花', prefTheme: 'pure_white', prefPadStyle: 'light_pill', bg: '#fff1f2', accent: '#f472b6', accent2: '#86efac', ink: '#4c0519', contour: '#f9a8d4' },
+    { id: 'season_summer', category: 'seasons', emoji: '☀️', name: 'Coastal Summer Sunburst', nameZh: '海岸夏日阳光', prefTheme: 'pure_white', prefPadStyle: 'dark_pill', bg: '#072a40', accent: '#38bdf8', accent2: '#fbbf24', ink: '#e0f2fe', contour: '#38bdf8' },
+    { id: 'season_autumn', category: 'seasons', emoji: '🍂', name: 'Autumn Maple Harvest', nameZh: '金秋红枫', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#1f1008', accent: '#f97316', accent2: '#eab308', ink: '#ffedd5', contour: '#fbbf24' },
+    { id: 'season_winter', category: 'seasons', emoji: '❄️', name: 'Alpine Winter Frost', nameZh: '阿尔卑斯霜雪', prefTheme: 'pure_white', prefPadStyle: 'dark_pill', bg: '#0c2238', accent: '#bae6fd', accent2: '#38bdf8', ink: '#f0f9ff', contour: '#7dd3fc' },
+    { id: 'holiday_christmas', category: 'holidays', emoji: '🎄', name: 'Christmas Pine & Stars', nameZh: '圣诞松针星光', prefTheme: 'matte_black', prefPadStyle: 'dark_pill', bg: '#091f17', accent: '#fbbf24', accent2: '#22c55e', ink: '#fef3c7', contour: '#4ade80' },
+    { id: 'holiday_easter', category: 'holidays', emoji: '🐣', name: 'Easter Meadow & Filigree', nameZh: '复活节春日草甸', prefTheme: 'pure_white', prefPadStyle: 'light_pill', bg: '#f0fdf4', accent: '#38bdf8', accent2: '#facc15', ink: '#0f172a', contour: '#4ade80' }
+  ];
+
+  function extractStencilLayoutMetrics(modelOrId, touchZones, facia) {
+    const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
+    const bp = getPanelBlueprint(m);
+    const dims = getPhysicalDims(m);
+    const tz = touchZones || {};
+    const f = facia || {};
+    const gx = bp.glass.x, gy = bp.glass.y, gw = bp.glass.w, gh = bp.glass.h;
+    const norm = (x, y, w, h) => ({
+      x: Number((((x - gx) / gw) * 100).toFixed(1)),
+      y: Number((((y - gy) / gh) * 100).toFixed(1)),
+      w: Number(((w / gw) * 100).toFixed(1)),
+      h: Number(((h / gh) * 100).toFixed(1))
+    });
+    const ringSlot = bp.slots.find(s => s.type === 'ring') || null;
+    const wheelSplits = Number(f.wheelSplits || (tz.hue_ring && tz.hue_ring.enabled ? tz.hue_ring.segments : 0) || 0);
+    const wheel = ringSlot ? {
+      cx: ringSlot.cx, cy: ringSlot.cy, rIn: ringSlot.rIn, rOut: ringSlot.rOut,
+      splits: wheelSplits,
+      pct: {
+        cx: Number((((ringSlot.cx - gx) / gw) * 100).toFixed(1)),
+        cy: Number((((ringSlot.cy - gy) / gh) * 100).toFixed(1)),
+        rOut: Number(((ringSlot.rOut / Math.min(gw, gh)) * 100).toFixed(1))
+      }
+    } : null;
+    const bars = bp.slots.filter(s => s.type === 'vbar' || s.type === 'hbar').map((s) => {
+      const sc = s.surf ? tz[s.surf] : null;
+      let splits = (sc && sc.enabled && Number(sc.segments) >= 2) ? Number(sc.segments) : 1;
+      if (s.surf === 'sat_bar' && Number(f.leftBarSplits) >= 1) splits = Number(f.leftBarSplits);
+      if (s.surf === 'bri_bar' && Number(f.rightBarSplits) >= 1) splits = Number(f.rightBarSplits);
+      if (s.surf === 'cct_bar' && Number(f.barSplits) >= 1) splits = Number(f.barSplits);
+      return {
+        key: s.key, surf: s.surf || s.key, type: s.type, x: s.x, y: s.y, w: s.w, h: s.h,
+        splits: Math.max(1, Math.min(6, splits)),
+        pct: norm(s.x, s.y, s.w, s.h)
+      };
+    });
+    const pads = bp.slots.filter(s => s.type === 'circle' || s.type === 'rect' || s.type === 'rocker').map(s => {
+      const box = s.type === 'circle'
+        ? { x: s.cx - s.r, y: s.cy - s.r, w: s.r * 2, h: s.r * 2, cx: s.cx, cy: s.cy, r: s.r }
+        : { x: s.x, y: s.y, w: s.w, h: s.h, cx: s.x + s.w / 2, cy: s.y + s.h / 2, rx: s.rx || 4 };
+      return Object.assign({ key: s.key, type: s.type, pct: norm(box.x, box.y, box.w, box.h) }, box);
+    });
+    const safeZones = [];
+    if (wheel) safeZones.push({ kind: 'wheel', label: wheelSplits >= 2 ? `Ring (${wheelSplits} petals)` : 'Color Ring', pct: norm(wheel.cx - wheel.rOut, wheel.cy - wheel.rOut, wheel.rOut * 2, wheel.rOut * 2) });
+    bars.forEach(b => safeZones.push({ kind: 'slider', label: `${b.surf === 'sat_bar' ? 'Left Slider' : b.surf === 'bri_bar' ? 'Right Slider' : 'Bar'} (${b.splits === 1 ? 'smooth' : b.splits + ' zones'})`, pct: b.pct }));
+    pads.forEach(p => safeZones.push({ kind: 'pad', label: p.key, pct: p.pct }));
+    return {
+      modelId: m.id,
+      viewBox: `${gx} ${gy} ${gw} ${gh}`,
+      gx, gy, gw, gh,
+      width_mm: Number(dims.width_mm || 86),
+      height_mm: Number(dims.height_mm || 86),
+      wheel, bars, pads, safeZones,
+      splitSegments: {
+        wheelSplits,
+        bars: bars.reduce((acc, b) => { acc[b.surf] = b.splits; return acc; }, {})
+      }
+    };
+  }
+
+  function renderDynamicStencilThemeSvg(themeId, layoutMetrics, opts) {
+    const o = opts || {};
+    const lm = layoutMetrics || extractStencilLayoutMetrics('B8', null, null);
+    const th = STENCIL_DYNAMIC_THEMES.find(t => t.id === themeId) || STENCIL_DYNAMIC_THEMES[0];
+    const gx = lm.gx, gy = lm.gy, gw = lm.gw, gh = lm.gh;
+    const cx = lm.wheel ? lm.wheel.cx : (gx + gw / 2);
+    const cy = lm.wheel ? lm.wheel.cy : (gy + gh * 0.42);
+    const rOut = lm.wheel ? lm.wheel.rOut : Math.min(gw, gh) * 0.28;
+    const rIn = lm.wheel ? lm.wheel.rIn : rOut * 0.56;
+    const scale = Math.max(0.4, Math.min(2.4, Number(o.scale ?? 100) / 100));
+    const panX = (Number(o.x ?? 0) / 100) * gw;
+    const panY = (Number(o.y ?? 0) / 100) * gh;
+    const bgCol = (o.bgColor && /^#[0-9a-fA-F]{6}$/.test(o.bgColor)) ? o.bgColor : th.bg;
+    const contourOnly = Boolean(o.contourOnly);
+    const strokeMain = contourOnly ? (o.contourColor || th.contour || '#4ade80') : th.accent;
+    const strokeSec = contourOnly ? (o.contourColor || th.contour || '#4ade80') : th.accent2;
+    const bgFill = contourOnly ? 'none' : bgCol;
+    const opA = contourOnly ? 0.55 : 1;
+
+    const uidT = `dt_${th.id.slice(0, 6)}_${Math.round(gw)}`;
+    let out = contourOnly ? '' : `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${bgFill}"/>`;
+    if (!contourOnly) {
+      out += `<defs><radialGradient id="${uidT}_rad" cx="50%" cy="42%" r="68%">
+        <stop offset="0%" stop-color="${th.accent}" stop-opacity="0.22"/>
+        <stop offset="62%" stop-color="${th.accent2}" stop-opacity="0.09"/>
+        <stop offset="100%" stop-color="${bgCol}" stop-opacity="0"/>
+      </radialGradient></defs><rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="url(#${uidT}_rad)"/>`;
+    }
+
+    let art = '';
+    const barDividers = (col, sw) => {
+      let s = '';
+      (lm.bars || []).forEach(b => {
+        if (b.type === 'vbar') {
+          s += `<rect x="${(b.x - 1.4).toFixed(1)}" y="${(b.y - 1.4).toFixed(1)}" width="${(b.w + 2.8).toFixed(1)}" height="${(b.h + 2.8).toFixed(1)}" rx="5" fill="none" stroke="${col}" stroke-width="${sw}" opacity="0.62"/>`;
+          if (b.splits >= 2) {
+            for (let i = 1; i < b.splits; i++) {
+              const yy = b.y + (b.h * i) / b.splits;
+              s += `<line x1="${(b.x - 2.6).toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(b.x + b.w + 2.6).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="${(sw * 1.15).toFixed(2)}" opacity="0.82"/>`;
+            }
+          } else {
+            for (let i = 0; i <= 10; i++) {
+              const yy = b.y + (b.h * i) / 10;
+              const tk = (i % 5 === 0) ? 3.2 : 1.7;
+              s += `<line x1="${(b.x - tk - 0.6).toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(b.x - 0.8).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="0.65" opacity="0.58"/>`;
+              s += `<line x1="${(b.x + b.w + 0.8).toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(b.x + b.w + tk + 0.6).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="0.65" opacity="0.58"/>`;
+            }
+          }
+        } else {
+          s += `<rect x="${(b.x - 1.4).toFixed(1)}" y="${(b.y - 1.4).toFixed(1)}" width="${(b.w + 2.8).toFixed(1)}" height="${(b.h + 2.8).toFixed(1)}" rx="5" fill="none" stroke="${col}" stroke-width="${sw}" opacity="0.62"/>`;
+          if (b.splits >= 2) {
+            for (let i = 1; i < b.splits; i++) {
+              const xx = b.x + (b.w * i) / b.splits;
+              s += `<line x1="${xx.toFixed(1)}" y1="${(b.y - 2.6).toFixed(1)}" x2="${xx.toFixed(1)}" y2="${(b.y + b.h + 2.6).toFixed(1)}" stroke="${col}" stroke-width="${(sw * 1.15).toFixed(2)}" opacity="0.82"/>`;
+            }
+          }
+        }
+      });
+      return s;
+    };
+
+    if (th.id === 'sunflower_garden') {
+      const petals = Math.max(12, (lm.wheel && lm.wheel.splits >= 4 ? lm.wheel.splits * 2 : 16));
+      for (let i = 0; i < petals; i++) {
+        const a = (i * 360) / petals;
+        const p1 = polarPt(cx, cy, rIn * 0.85, a - 8);
+        const tip = polarPt(cx, cy, rOut + 10 + (i % 2) * 3, a);
+        const p2 = polarPt(cx, cy, rIn * 0.85, a + 8);
+        art += `<path d="M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${tip.x.toFixed(1)} ${tip.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} Z" fill="${contourOnly ? 'none' : (i % 2 ? '#eab308' : '#facc15')}" fill-opacity="${contourOnly ? 0 : 0.48}" stroke="${strokeMain}" stroke-width="0.9"/>`;
+      }
+      // Organic vine stalks flanking sliders and bottom
+      art += `<path d="M ${cx.toFixed(1)} ${(gy + gh).toFixed(1)} C ${(cx - 10).toFixed(1)} ${(gy + gh * 0.78).toFixed(1)}, ${(cx + 10).toFixed(1)} ${(gy + gh * 0.65).toFixed(1)}, ${cx.toFixed(1)} ${(cy + rOut).toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="2.2" stroke-linecap="round"/>`;
+      (lm.bars || []).forEach((b, bi) => {
+        const bx = bi === 0 ? (b.x - 3.5) : (b.x + b.w + 3.5);
+        art += `<path d="M ${bx.toFixed(1)} ${(b.y + b.h + 10).toFixed(1)} C ${(bx + (bi ? 5 : -5)).toFixed(1)} ${(b.y + b.h * 0.65).toFixed(1)}, ${(bx + (bi ? -4 : 4)).toFixed(1)} ${(b.y + b.h * 0.3).toFixed(1)}, ${bx.toFixed(1)} ${(b.y - 6).toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="1.35"/>`;
+        const leafCount = Math.max(2, b.splits);
+        for (let li = 0; li < leafCount; li++) {
+          const ly = b.y + ((li + 0.5) * b.h) / leafCount;
+          const dir = bi === 0 ? -1 : 1;
+          art += `<path d="M ${bx.toFixed(1)} ${ly.toFixed(1)} Q ${(bx + dir * 7).toFixed(1)} ${(ly - 5).toFixed(1)} ${(bx + dir * 9).toFixed(1)} ${(ly - 1).toFixed(1)} Q ${(bx + dir * 6).toFixed(1)} ${(ly + 4).toFixed(1)} ${bx.toFixed(1)} ${ly.toFixed(1)}" fill="${contourOnly ? 'none' : '#10b981'}" fill-opacity="0.45" stroke="${strokeSec}" stroke-width="0.7"/>`;
+        }
+      });
+    } else if (th.id === 'industrial_cogs') {
+      const teeth = Math.max(16, (lm.wheel && lm.wheel.splits >= 4 ? lm.wheel.splits * 3 : 20));
+      let cogD = '';
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i * 360) / teeth;
+        const a1 = a0 + 360 / (teeth * 3.2);
+        const a2 = a0 + 360 / (teeth * 1.9);
+        const p0 = polarPt(cx, cy, rOut + 1.5, a0);
+        const p1 = polarPt(cx, cy, rOut + 7.5, a1);
+        const p2 = polarPt(cx, cy, rOut + 7.5, a2);
+        const p3 = polarPt(cx, cy, rOut + 1.5, a2 + 360 / (teeth * 4.5));
+        cogD += `${i === 0 ? 'M' : 'L'} ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)} `;
+      }
+      art += `<path d="${cogD}Z" fill="${contourOnly ? 'none' : '#334155'}" fill-opacity="0.38" stroke="${strokeMain}" stroke-width="1.05"/>`;
+      art += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rOut + 13).toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="0.7" stroke-dasharray="3 2.5" opacity="0.65"/>`;
+      // Secondary corner gears
+      [[gx + 14, gy + 14, 12], [gx + gw - 14, gy + gh - 14, 15]].forEach(([gcx, gcy, gr]) => {
+        art += `<circle cx="${gcx.toFixed(1)}" cy="${gcy.toFixed(1)}" r="${gr}" fill="none" stroke="${strokeSec}" stroke-width="1.2" opacity="0.5"/>`;
+        art += `<circle cx="${gcx.toFixed(1)}" cy="${gcy.toFixed(1)}" r="${(gr + 3.2).toFixed(1)}" fill="none" stroke="${strokeMain}" stroke-width="2.0" stroke-dasharray="2.5 2.5" opacity="0.45"/>`;
+      });
+      // Slider Gear Racks aligned directly to Step 1 splits
+      (lm.bars || []).forEach(b => {
+        if (b.type === 'vbar') {
+          const rx = b.x - 2.4;
+          for (let y = b.y; y <= b.y + b.h; y += 5) {
+            art += `<line x1="${rx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(rx - 2.6).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${strokeMain}" stroke-width="1.0" opacity="0.72"/>`;
+            art += `<line x1="${(b.x + b.w + 2.4).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(b.x + b.w + 5.0).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${strokeMain}" stroke-width="1.0" opacity="0.72"/>`;
+          }
+        }
+      });
+      art += barDividers(strokeMain, 1.0);
+    } else if (th.id === 'art_deco_filigree') {
+      for (let i = 0; i < 24; i++) {
+        const a = i * 15;
+        const p1 = polarPt(cx, cy, rOut + 2, a);
+        const p2 = polarPt(cx, cy, Math.max(gw, gh) * 0.72, a);
+        art += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${strokeMain}" stroke-width="${i % 3 === 0 ? 1.15 : 0.45}" opacity="0.45"/>`;
+      }
+      art += `<rect x="${(gx + 3.5).toFixed(1)}" y="${(gy + 3.5).toFixed(1)}" width="${(gw - 7).toFixed(1)}" height="${(gh - 7).toFixed(1)}" rx="6" fill="none" stroke="${strokeMain}" stroke-width="1.15"/>`;
+      art += `<rect x="${(gx + 6.5).toFixed(1)}" y="${(gy + 6.5).toFixed(1)}" width="${(gw - 13).toFixed(1)}" height="${(gh - 13).toFixed(1)}" rx="4" fill="none" stroke="${strokeSec}" stroke-width="0.6" opacity="0.72"/>`;
+      art += barDividers(strokeMain, 0.9);
+    } else if (th.id === 'kintsugi_waves') {
+      for (let i = 0; i < 6; i++) {
+        const y0 = gy + (gh * (i + 0.5)) / 6;
+        art += `<path d="M ${gx} ${y0.toFixed(1)} Q ${(gx + gw * 0.25).toFixed(1)} ${(y0 - 9).toFixed(1)} ${(gx + gw * 0.52).toFixed(1)} ${(y0 + 3).toFixed(1)} T ${(gx + gw).toFixed(1)} ${(y0 - 4).toFixed(1)}" fill="none" stroke="${i % 2 ? strokeMain : strokeSec}" stroke-width="${i % 2 ? 1.45 : 0.85}" opacity="${i % 2 ? 0.75 : 0.35}"/>`;
+      }
+      art += `<path d="M ${(gx + gw * 0.12).toFixed(1)} ${gy} L ${(cx - 14).toFixed(1)} ${cy.toFixed(1)} L ${(gx + gw * 0.86).toFixed(1)} ${(gy + gh).toFixed(1)}" fill="none" stroke="${strokeMain}" stroke-width="1.25" opacity="0.7"/>`;
+      art += barDividers(strokeMain, 0.8);
+    } else if (th.id === 'monstera_atrium') {
+      const leafPos = [[gx + 8, gy + 16, -32], [gx + gw - 8, gy + 16, 32], [gx + 10, gy + gh - 16, -142], [gx + gw - 10, gy + gh - 16, 142]];
+      leafPos.forEach(([lx, ly, rot]) => {
+        art += `<g transform="translate(${lx.toFixed(1)},${ly.toFixed(1)}) rotate(${rot})">
+          <path d="M 0 0 C -11 -8 -12 -24 0 -30 C 12 -24 11 -8 0 0 Z" fill="${contourOnly ? 'none' : '#059669'}" fill-opacity="0.46" stroke="${strokeMain}" stroke-width="0.95"/>
+          <line x1="0" y1="0" x2="0" y2="-28" stroke="${strokeSec}" stroke-width="0.75"/>
+          <line x1="0" y1="-10" x2="-6" y2="-15" stroke="${bgCol}" stroke-width="1.1"/>
+          <line x1="0" y1="-17" x2="6" y2="-21" stroke="${bgCol}" stroke-width="1.1"/>
+        </g>`;
+      });
+      art += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rOut + 4).toFixed(1)}" fill="none" stroke="${strokeMain}" stroke-width="0.85" stroke-dasharray="5 3" opacity="0.6"/>`;
+      art += barDividers(strokeMain, 0.7);
+    } else if (th.id === 'titanium_precision') {
+      if (!contourOnly) {
+        for (let y = gy; y < gy + gh; y += 2.5) {
+          art += `<line x1="${gx}" y1="${y.toFixed(1)}" x2="${gx + gw}" y2="${y.toFixed(1)}" stroke="#94a3b8" stroke-width="0.45" opacity="${((y % 5 === 0) ? 0.16 : 0.08)}"/>`;
+        }
+      }
+      art += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rOut + 5).toFixed(1)}" fill="none" stroke="${strokeMain}" stroke-width="0.8" stroke-dasharray="1.5 2"/>`;
+      art += barDividers(strokeMain, 0.9);
+    } else if (th.id === 'season_spring') {
+      for (let i = 0; i < 14; i++) {
+        const a = i * 25.7;
+        const p = polarPt(cx, cy, rOut + 7 + (i % 3) * 6, a);
+        art += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${contourOnly ? 'none' : '#f472b6'}" fill-opacity="0.5" stroke="${strokeMain}" stroke-width="0.65"/>`;
+      }
+      art += `<path d="M ${gx} ${(gy + 22).toFixed(1)} Q ${(gx + gw * 0.35).toFixed(1)} ${(gy + 6).toFixed(1)} ${(gx + gw * 0.72).toFixed(1)} ${(gy + 24).toFixed(1)}" fill="none" stroke="${contourOnly ? strokeMain : '#831843'}" stroke-width="1.4" opacity="0.55"/>`;
+      art += barDividers(strokeMain, 0.7);
+    } else if (th.id === 'season_summer') {
+      for (let i = 0; i < 16; i++) {
+        const p1 = polarPt(cx, cy, rOut + 2, i * 22.5);
+        const p2 = polarPt(cx, cy, rOut + 15, i * 22.5);
+        art += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${strokeSec}" stroke-width="1.35" stroke-linecap="round" opacity="0.68"/>`;
+      }
+      for (let w = 0; w < 3; w++) {
+        const yy = gy + gh - 18 + w * 6;
+        art += `<path d="M ${gx} ${yy} Q ${(gx + gw * 0.25).toFixed(1)} ${(yy - 4).toFixed(1)} ${(gx + gw * 0.5).toFixed(1)} ${yy} T ${(gx + gw).toFixed(1)} ${yy}" fill="none" stroke="${strokeMain}" stroke-width="1.2" opacity="0.6"/>`;
+      }
+      art += barDividers(strokeMain, 0.7);
+    } else if (th.id === 'season_autumn') {
+      const mPts = [[gx + 10, gy + 18], [gx + gw - 10, gy + 20], [gx + 14, gy + gh - 18], [gx + gw - 14, gy + gh - 18], [cx, gy + 14]];
+      mPts.forEach(([mx, my], idx) => {
+        art += `<g transform="translate(${mx.toFixed(1)},${my.toFixed(1)}) rotate(${idx * 27 - 30})">
+          <path d="M 0 -8 L 2.5 -2.5 L 8 -2 L 3.2 2 L 5 7.5 L 0 4 L -5 7.5 L -3.2 2 L -8 -2 L -2.5 -2.5 Z" fill="${contourOnly ? 'none' : (idx % 2 ? '#ea580c' : '#d97706')}" fill-opacity="0.58" stroke="${strokeMain}" stroke-width="0.7"/>
+        </g>`;
+      });
+      art += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rOut + 5).toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="1.0" opacity="0.55"/>`;
+      art += barDividers(strokeMain, 0.75);
+    } else if (th.id === 'season_winter') {
+      for (let i = 0; i < 6; i++) {
+        const a = i * 60;
+        const p1 = polarPt(cx, cy, rIn * 0.4, a);
+        const p2 = polarPt(cx, cy, rOut + 12, a);
+        art += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${strokeMain}" stroke-width="1.0" opacity="0.62"/>`;
+        const bPt = polarPt(cx, cy, rOut + 6, a);
+        const bL = polarPt(cx, cy, rOut + 11, a - 14);
+        const bR = polarPt(cx, cy, rOut + 11, a + 14);
+        art += `<path d="M ${bL.x.toFixed(1)} ${bL.y.toFixed(1)} L ${bPt.x.toFixed(1)} ${bPt.y.toFixed(1)} L ${bR.x.toFixed(1)} ${bR.y.toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="0.8"/>`;
+      }
+      art += barDividers(strokeMain, 0.75);
+    } else if (th.id === 'holiday_christmas') {
+      art += `<rect x="${(gx + 3.5).toFixed(1)}" y="${(gy + 3.5).toFixed(1)}" width="${(gw - 7).toFixed(1)}" height="${(gh - 7).toFixed(1)}" rx="6" fill="none" stroke="${strokeSec}" stroke-width="1.8" stroke-dasharray="6 3"/>`;
+      [[gx + 12, gy + 12], [gx + gw - 12, gy + 12], [cx, gy + 10], [gx + 12, gy + gh - 12], [gx + gw - 12, gy + gh - 12]].forEach(([sx, sy]) => {
+        art += `<path d="M ${sx} ${(sy - 5).toFixed(1)} L ${(sx + 1.5).toFixed(1)} ${(sy - 1.5).toFixed(1)} L ${(sx + 5).toFixed(1)} ${sy} L ${(sx + 1.5).toFixed(1)} ${(sy + 1.5).toFixed(1)} L ${sx} ${(sy + 5).toFixed(1)} L ${(sx - 1.5).toFixed(1)} ${(sy + 1.5).toFixed(1)} L ${(sx - 5).toFixed(1)} ${sy} L ${(sx - 1.5).toFixed(1)} ${(sy - 1.5).toFixed(1)} Z" fill="${contourOnly ? 'none' : '#fbbf24'}" stroke="${strokeMain}" stroke-width="0.6"/>`;
+      });
+      art += barDividers(strokeMain, 0.75);
+    } else if (th.id === 'holiday_easter') {
+      for (let i = 0; i < 12; i++) {
+        const a = i * 30;
+        const p = polarPt(cx, cy, rOut + 8, a);
+        art += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="3.2" ry="4.4" transform="rotate(${a.toFixed(1)} ${p.x.toFixed(1)} ${p.y.toFixed(1)})" fill="${contourOnly ? 'none' : (i % 2 ? '#bae6fd' : '#fef08a')}" fill-opacity="0.58" stroke="${strokeMain}" stroke-width="0.65"/>`;
+      }
+      art += `<path d="M ${gx} ${(gy + gh - 14).toFixed(1)} Q ${(gx + gw * 0.25).toFixed(1)} ${(gy + gh - 24).toFixed(1)} ${(gx + gw * 0.5).toFixed(1)} ${(gy + gh - 14).toFixed(1)} T ${(gx + gw).toFixed(1)} ${(gy + gh - 14).toFixed(1)}" fill="none" stroke="${strokeSec}" stroke-width="1.3"/>`;
+      art += barDividers(strokeMain, 0.7);
+    }
+
+    const wrapped = `<g transform="translate(${(cx + panX).toFixed(2)},${(cy + panY).toFixed(2)}) scale(${scale.toFixed(3)}) translate(${(-cx).toFixed(2)},${(-cy).toFixed(2)})" opacity="${opA}">${art}</g>`;
+    if (o.rawInner) return wrapped;
+    return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${lm.viewBox}">${out}${wrapped}</svg>`);
+  }
+
+  function buildAiPromptForLayout(modelOrId, touchZones, facia, styleDesc) {
+    const lm = extractStencilLayoutMetrics(modelOrId, touchZones, facia);
+    const keepClear = lm.safeZones.slice(0, 12).map(z => `- ${z.label}: x=${z.pct.x}% y=${z.pct.y}% w=${z.pct.w}% h=${z.pct.h}%`).join('\n');
+    const style = styleDesc || 'minimalist architectural botanical & warm gold filigree';
+    return `Create a flat print-ready smart wall switch overlay background for MiBoxer ${lm.modelId} (${lm.width_mm}mm x ${lm.height_mm}mm, 300 DPI, aspect ratio ${(lm.width_mm / lm.height_mm).toFixed(2)}:1, 2mm bleed on all sides).
+Style: ${style}.
+CRITICAL — Keep these control safe zones low-contrast, clean, and uncluttered so white/luminous button icons stay crisp:
+${keepClear}
+Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mockups. Flat top-down 2D graphic only.`;
+  }
+
+  const StencilArtEngine = {
+    THEMES: STENCIL_DYNAMIC_THEMES,
+    extractLayoutMetrics: extractStencilLayoutMetrics,
+    renderDynamicStencilThemeSvg,
+    buildAiPromptForLayout
+  };
+
   function buildDynamicFaciaArtwork(modelOrId, touchZones, presetId, artOpts) {
+    const dynMatch = STENCIL_DYNAMIC_THEMES.find(t => t.id === presetId);
+    if (dynMatch) {
+      const lm = extractStencilLayoutMetrics(modelOrId, touchZones, artOpts && artOpts.facia);
+      return renderDynamicStencilThemeSvg(presetId, lm, artOpts);
+    }
     const m = typeof modelOrId === 'string' ? (MODELS.find(x => x.id === modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
     const bp = getPanelBlueprint(m);
     const gx = bp.glass.x, gy = bp.glass.y, gw = bp.glass.w, gh = bp.glass.h;
@@ -1897,43 +2559,52 @@
     return svgToDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${gx} ${gy} ${gw} ${gh}">${out}</svg>`);
   }
 
-  const FACIA_BG_GALLERY = [
+  const FACIA_BG_GALLERY = STENCIL_DYNAMIC_THEMES.map(t => ({
+    id: t.id,
+    category: t.category,
+    emoji: t.emoji,
+    name: `${t.emoji} ${t.name}`,
+    nameZh: `${t.emoji} ${t.nameZh}`,
+    dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20,
+    prefTheme: t.prefTheme, prefInnerStyle: t.prefPadStyle,
+    bg: t.bg, accent: t.accent, accent2: t.accent2, ink: t.ink
+  })).concat([
     {
       id: 'sunflower_auto',
-      name: '\uD83C\uDF3B Golden Sunflower Petals (Petal-Only Zoom + Custom BG)',
-      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 18, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+      name: '\uD83C\uDF3B Golden Sunflower Petals (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 18, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'botanical_stem_auto',
-      name: '\uD83C\uDF3F Botanical Green Leaves & Living Stem (Cradles Buttons & Ring)',
-      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 22, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+      name: '\uD83C\uDF3F Botanical Green Leaves & Living Stem (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 22, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'lotus_stem_auto',
-      name: '\uD83E\uDEB7 Rose Lotus Blossom & Emerald Stem Leaves (Petal-Only Zoom)',
-      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+      name: '\uD83E\uDEB7 Rose Lotus Blossom & Emerald Stem Leaves (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'aurora_petal_auto',
-      name: '\uD83D\uDCA0 Sapphire Aurora Corolla Petals (Petal-Only Zoom + Custom BG)',
-      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill'
+      name: '\uD83D\uDCA0 Sapphire Aurora Corolla Petals (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 96, padAlpha: 20, prefTheme: 'matte_black', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'env_zones_auto',
-      name: '\uD83E\uDDED Environmental Day / Breeze / Night / Garden (Hardware-Aligned Zones)',
-      dynamic: true, fit: 'stretch', opacity: 95, padAlpha: 20, prefTheme: 'pure_white', prefInnerStyle: 'dark_pill'
+      name: '\uD83E\uDDED Environmental Day / Breeze / Night / Garden (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 95, padAlpha: 20, prefTheme: 'pure_white', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'perkins_auto',
-      name: '\uD83D\uDC41\uFE0F Perkins Low-Vision Yellow & Black (>80% LRV Hardware-Aligned)',
-      dynamic: true, fit: 'stretch', opacity: 98, padAlpha: 15, prefTheme: 'ink_bw', prefInnerStyle: 'dark_pill'
+      name: '\uD83D\uDC41\uFE0F Perkins Low-Vision Yellow & Black (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 98, padAlpha: 15, prefTheme: 'ink_bw', prefInnerStyle: 'dark_pill', legacy: true
     },
     {
       id: 'brass_inlay_auto',
-      name: '\uD83E\uDEB5 Walnut & Brushed Brass Inlay (Custom-Fit to Every Button)',
-      dynamic: true, fit: 'stretch', opacity: 94, padAlpha: 35, prefTheme: 'charcoal_brass', prefInnerStyle: 'dark_pill'
+      name: '\uD83E\uDEB5 Walnut & Brushed Brass Inlay (Legacy)',
+      dynamic: true, fit: 'stretch', opacity: 94, padAlpha: 35, prefTheme: 'charcoal_brass', prefInnerStyle: 'dark_pill', legacy: true
     }
-  ];
+  ]);
 
   const SLIDER_GRAPHICS = {
     none:        { name: 'None (Clean Track & Arrows Only)' },
@@ -2091,6 +2762,26 @@
       return { vw: 190, vh: 250, outer: { x: 4, y: 4, w: 182, h: 242, rx: 8 }, glass: { x: 9, y: 9, w: 172, h: 232, rx: 5 }, titleY: 24, slots };
     }
 
+    if (m.layout === 'k0') {
+      const isZone = Boolean(m.zonesMode);
+      const slots = isZone
+        ? [
+            { key: 'zone_1', type: 'rect', act: 'zone', zone: 1, x: 14, y: 14, w: 82, h: 82, rx: 7, label: '1 ZONE' },
+            { key: 'zone_2', type: 'rect', act: 'zone', zone: 2, x: 104, y: 14, w: 82, h: 82, rx: 7, label: '2 ZONE' },
+            { key: 'zone_3', type: 'rect', act: 'zone', zone: 3, x: 14, y: 104, w: 82, h: 82, rx: 7, label: '3 ZONE' },
+            { key: 'zone_4', type: 'rect', act: 'zone', zone: 4, x: 104, y: 104, w: 82, h: 82, rx: 7, label: '4 ZONE' },
+            { key: 'knob_center', type: 'circle', act: 'on', cx: 100, cy: 100, r: 44, cutout: true, stencilPrintable: false, label: 'KNOB CUTOUT' }
+          ]
+        : [
+            { key: 'scene_1', type: 'rect', act: 'scene', scene: 1, x: 14, y: 14, w: 82, h: 82, rx: 7, label: '1*' },
+            { key: 'scene_2', type: 'rect', act: 'scene', scene: 2, x: 104, y: 14, w: 82, h: 82, rx: 7, label: '2*' },
+            { key: 'scene_3', type: 'rect', act: 'scene', scene: 3, x: 14, y: 104, w: 82, h: 82, rx: 7, label: '3*' },
+            { key: 'scene_4', type: 'rect', act: 'scene', scene: 4, x: 104, y: 104, w: 82, h: 82, rx: 7, label: '4*' },
+            { key: 'knob_center', type: 'circle', act: 'on', cx: 100, cy: 100, r: 44, cutout: true, stencilPrintable: false, label: 'KNOB CUTOUT' }
+          ];
+      return { vw: 200, vh: 200, outer: { x: 8, y: 8, w: 184, h: 184, rx: 10 }, glass: { x: 12, y: 12, w: 176, h: 176, rx: 7 }, titleY: 22, slots };
+    }
+
     if (m.layout === 'b0') {
       const slots = [
         { key: 'sat_bar', type: 'vbar', surf: 'sat_bar', act: 'saturation', x: 28, y: 43, w: 15, h: 80, label: 'CCT' },
@@ -2117,8 +2808,8 @@
         slots.push({ key: 'cct_bar', type: 'hbar', surf: 'cct_bar', act: 'kelvin', x: 26, y: 40, w: 158, h: 18, label: 'CCT' });
         slots.push({ key: 'bri_bar', type: 'hbar', surf: 'bri_bar', act: 'brightness', x: 26, y: 68, w: 158, h: 18, label: 'DIM' });
       } else if (m.kind === 'b3') {
-        slots.push({ key: 'hue_ring', type: 'hbar', surf: 'hue_ring', act: 'hue', x: 26, y: 40, w: 158, h: 18, label: 'COLOR' });
-        slots.push({ key: 'bri_bar',  type: 'hbar', surf: 'bri_bar',  act: 'brightness', x: 26, y: 68, w: 158, h: 18, label: 'DIM' });
+        slots.push({ key: 'cct_bar', type: 'hbar', surf: 'cct_bar', act: 'kelvin', x: 26, y: 40, w: 158, h: 18, label: 'CCT' });
+        slots.push({ key: 'bri_bar', type: 'hbar', surf: 'bri_bar', act: 'brightness', x: 26, y: 68, w: 158, h: 18, label: 'DIM' });
       } else {
         // B4 / T4
         slots.push({ key: 'hue_ring', type: 'hbar', surf: 'hue_ring', act: 'hue', x: 26, y: 39, w: 158, h: 18, label: 'COLOR' });
@@ -2239,7 +2930,8 @@
       };
     }
 
-    if (m.layout === 'fut089') {
+    if (m.layout === 'fut089' || m.layout === 'fut089s') {
+      const isSix = m.layout === 'fut089s' || Boolean(m.sixZone);
       const slots = [
         { key: 'hue_ring', type: 'ring', surf: 'hue_ring', act: 'hue', cx: 62, cy: 50, rIn: 16, rOut: 33, label: 'COLOR' },
         { key: 'cct_bar',  type: 'hbar', surf: 'cct_bar', act: 'kelvin',     x: 22, y: 95,  w: 80, h: 10, label: 'CCT / SAT' },
@@ -2251,10 +2943,17 @@
         { key: 'btn_m',    type: 'rect', act: 'mode',            x: 50, y: 154, w: 24, h: 15, rx: 2.5, label: 'M' },
         { key: 'btn_sup',  type: 'rect', act: 'mode_speed_up',   x: 78, y: 154, w: 24, h: 15, rx: 2.5, label: 'S+' }
       ];
-      for (let r = 0; r < 4; r++) {
+      const maxPairs = isSix ? 3 : 4;
+      for (let r = 0; r < maxPairs; r++) {
         const zL = r * 2 + 1, zR = r * 2 + 2;
         slots.push({ key: `zone_${zL}`, type: 'rocker', act: 'zone', zone: zL, x: 22, y: 178 + r * 17, w: 38, h: 14, rx: 2.5, label: `${zL}` });
         slots.push({ key: `zone_${zR}`, type: 'rocker', act: 'zone', zone: zR, x: 64, y: 178 + r * 17, w: 38, h: 14, rx: 2.5, label: `${zR}` });
+      }
+      if (isSix) {
+        slots.push({ key: 'scene_1', type: 'rect', act: 'scene_1', x: 22, y: 229, w: 19, h: 14, rx: 2.5, label: 'S1' });
+        slots.push({ key: 'scene_2', type: 'rect', act: 'scene_2', x: 41, y: 229, w: 19, h: 14, rx: 2.5, label: 'S2' });
+        slots.push({ key: 'scene_3', type: 'rect', act: 'scene_3', x: 64, y: 229, w: 19, h: 14, rx: 2.5, label: 'S3' });
+        slots.push({ key: 'scene_4', type: 'rect', act: 'scene_4', x: 83, y: 229, w: 19, h: 14, rx: 2.5, label: 'S4' });
       }
       return { vw: 124, vh: 288, outer: { x: 12, y: 4, w: 100, h: 280, rx: 15 }, glass: { x: 15, y: 7, w: 94, h: 274, rx: 13 }, titleY: 16, slots };
     }
@@ -2285,8 +2984,8 @@
       slots.push({ key: `bri_z${z}`, type: 'vbar', act: 'brightness', zone: z, x, y: 42, w: 24, h: 84, label: `Z${z}` });
       slots.push({ key: `zone_${z}`, type: 'rocker', act: 'zone', zone: z, x, y: 134, w: 24, h: 52, rx: 5, label: `${z}` });
     }
-    ['S1','S2','S3','S4'].forEach((s, i) => slots.push({ key: `btn_s${i+1}`, type: 'rect', act: 'mode', x: 160, y: 42 + i * 31, w: 28, h: 20, rx: 4, label: s }));
-    slots.push({ key: 'btn_60s', type: 'rect', act: 'night_mode', x: 160, y: 166, w: 28, h: 20, rx: 4, label: '60S' });
+    ['S1','S2','S3','S4'].forEach((s, i) => slots.push({ key: `scene_${i+1}`, type: 'rect', act: `scene_${i+1}`, x: 160, y: 42 + i * 31, w: 28, h: 20, rx: 4, label: s }));
+    slots.push({ key: 'btn_60s', type: 'rect', act: 'btn_60s', x: 160, y: 166, w: 28, h: 20, rx: 4, label: '60S' });
     return { vw: 210, vh: 210, outer: { x: 6, y: 6, w: 198, h: 198, rx: 11 }, glass: { x: 11, y: 11, w: 188, h: 188, rx: 8 }, titleY: 27, slots };
   }
 
@@ -2331,22 +3030,60 @@
     }
     const lumCfg = facia.luminous || {};
     const darkPreview = Boolean(o.luminousPreview && !o.stencilMode);
-    const LUM_INK = '#6ee7b7';      // Strontium aluminate yellow-green/aqua emission
-    const LUM_CORE = '#ecfdf5';     // Bright phosphor core
+    const LUM_PALETTES = {
+      green: { ink: '#4ade80', core: '#ecfdf5' },
+      cyan:  { ink: '#38bdf8', core: '#e0f2fe' },
+      amber: { ink: '#fbbf24', core: '#fef3c7' }
+    };
+    const lumColorKey = LUM_PALETTES[String(lumCfg.color || 'green').toLowerCase()] ? String(lumCfg.color || 'green').toLowerCase() : 'green';
+    const lumIntensity = Math.max(0.4, Math.min(1.5, Number(lumCfg.intensity ?? 1.0) || 1.0));
+    const LUM_INK = LUM_PALETTES[lumColorKey].ink;      // Configurable phosphor emission
+    const LUM_CORE = LUM_PALETTES[lumColorKey].core;    // Bright phosphor core
     const DIM_NIGHT_INK = '#334155'; // Unlit ink in dark room
-    const anyLum = Boolean(darkPreview || lumCfg.enabled || lumCfg.border || lumCfg.header || lumCfg.slots || Object.values(pads).some(p => p && p.luminous));
+    const glowLayers = Object.assign({
+      iconsLabels: lumCfg.slots !== undefined ? Boolean(lumCfg.slots) : true,
+      outlines: lumCfg.slots !== undefined ? Boolean(lumCfg.slots) : true,
+      slidersWheel: lumCfg.slots !== undefined ? Boolean(lumCfg.slots) : true,
+      titleFrame: (lumCfg.border !== undefined || lumCfg.header !== undefined) ? Boolean(lumCfg.border || lumCfg.header) : true,
+      artContours: false
+    }, lumCfg.glowLayers || {});
+    const anyLum = Boolean(darkPreview || lumCfg.enabled || lumCfg.border || lumCfg.header || lumCfg.slots || Object.values(pads).some(p => p && (p.luminous || p.glowMode === 'spotlight')));
     if (anyLum) {
+      const blur1 = ((darkPreview ? 3.4 : 1.9) * lumIntensity).toFixed(2);
+      const blur2 = ((darkPreview ? 1.3 : 0.7) * lumIntensity).toFixed(2);
+      const blurHi1 = (Number(blur1) * 1.45).toFixed(2);
+      const blurHi2 = (Number(blur2) * 1.45).toFixed(2);
       defs += `<filter id="glow_${u}" x="-45%" y="-45%" width="190%" height="190%">
-        <feGaussianBlur stdDeviation="${darkPreview ? '3.4' : '1.9'}" result="blur1"/>
-        <feGaussianBlur stdDeviation="${darkPreview ? '1.3' : '0.7'}" result="blur2"/>
+        <feGaussianBlur stdDeviation="${blur1}" result="blur1"/>
+        <feGaussianBlur stdDeviation="${blur2}" result="blur2"/>
         <feMerge><feMergeNode in="blur1"/><feMergeNode in="blur2"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>`;
+      defs += `<filter id="glow_hi_${u}" x="-55%" y="-55%" width="210%" height="210%">
+        <feGaussianBlur stdDeviation="${blurHi1}" result="hb1"/>
+        <feGaussianBlur stdDeviation="${blurHi2}" result="hb2"/>
+        <feMerge><feMergeNode in="hb1"/><feMergeNode in="hb2"/><feMergeNode in="hb1"/><feMergeNode in="SourceGraphic"/></feMerge>
       </filter>`;
     }
     defs += `</defs>`;
 
-    const isSlotLum = (cfg) => Boolean((lumCfg.enabled && lumCfg.slots) || (cfg && cfg.luminous));
-    const isBdrLum = Boolean(lumCfg.enabled && lumCfg.border);
-    const isHdrLum = Boolean(lumCfg.enabled && lumCfg.header);
+    const getPadGlowState = (cfg, isSliderOrWheel) => {
+      const gm = (cfg && cfg.glowMode) || 'standard';
+      if (gm === 'stealth') return { active: false, strokeLum: false, iconLum: false, filter: '', boosted: false };
+      if (gm === 'spotlight') return { active: true, strokeLum: true, iconLum: true, filter: ` filter="url(#glow_hi_${u})"`, boosted: true };
+      const baseOn = Boolean((lumCfg.enabled && (isSliderOrWheel ? glowLayers.slidersWheel : (glowLayers.iconsLabels || glowLayers.outlines))) || (cfg && cfg.luminous));
+      const strokeOn = Boolean(lumCfg.enabled ? (isSliderOrWheel ? glowLayers.slidersWheel : glowLayers.outlines) : (cfg && cfg.luminous));
+      const iconOn = Boolean(lumCfg.enabled ? (isSliderOrWheel ? (glowLayers.slidersWheel || glowLayers.iconsLabels) : glowLayers.iconsLabels) : (cfg && cfg.luminous));
+      return {
+        active: baseOn,
+        strokeLum: strokeOn,
+        iconLum: iconOn,
+        filter: (baseOn && darkPreview) ? ` filter="url(#glow_${u})"` : (strokeOn ? ` filter="url(#glow_${u})"` : ''),
+        boosted: false
+      };
+    };
+    const isSlotLum = (cfg, isSliderOrWheel) => getPadGlowState(cfg, isSliderOrWheel).active;
+    const isBdrLum = Boolean(lumCfg.enabled && (lumCfg.glowLayers ? glowLayers.titleFrame : lumCfg.border));
+    const isHdrLum = Boolean(lumCfg.enabled && (lumCfg.glowLayers ? glowLayers.titleFrame : lumCfg.header));
 
     const bgCol = darkPreview ? '#070b14' : (facia.bgColor || col.bg);
     const glassCol = darkPreview ? '#0b1220' : (facia.bgColor || col.glass);
@@ -2591,7 +3328,8 @@
     let bgImgMarkup = '';
     if (bgImg) {
       const clipId = `bgclip_${u}`;
-      const isDynMotif = Boolean(bgImg.presetId && /^(sunflower|botanical_stem|lotus_stem|aurora_petal|env_zones|quad_accessible|b8_banded|perkins|brass_inlay|walnut)/.test(bgImg.presetId));
+      const isNewDyn = Boolean(bgImg.presetId && STENCIL_DYNAMIC_THEMES.some(t => t.id === bgImg.presetId));
+      const isDynMotif = isNewDyn || Boolean(bgImg.presetId && /^(sunflower|botanical_stem|lotus_stem|aurora_petal|env_zones|quad_accessible|b8_banded|perkins|brass_inlay|walnut)/.test(bgImg.presetId));
       const zScale = isDynMotif ? 1.0 : Math.max(0.3, Math.min(3.0, Number(bgImg.scale ?? 100) / 100));
       const panX = isDynMotif ? 0 : Number(bgImg.x ?? 0);
       const panY = isDynMotif ? 0 : Number(bgImg.y ?? 0);
@@ -2601,12 +3339,29 @@
       const ix = bp.glass.x + (bp.glass.w - iw) / 2 + (panX / 100) * bp.glass.w;
       const iy = bp.glass.y + (bp.glass.h - ih) / 2 + (panY / 100) * bp.glass.h;
       const rawOp = Math.max(0.05, Math.min(1, Number(bgImg.opacity ?? 88) / 100));
-      const effOp = darkPreview ? (rawOp * 0.18) : rawOp;
+      const effOp = darkPreview ? (glowLayers.artContours ? 0.08 : rawOp * 0.16) : rawOp;
       const liveBgHref = isDynMotif
-        ? buildDynamicFaciaArtwork(m, tz, bgImg.presetId, { scale: bgImg.scale, x: bgImg.x, y: bgImg.y, bgColor: bgImg.bgColor || facia.bgColor })
+        ? buildDynamicFaciaArtwork(m, tz, bgImg.presetId, { scale: bgImg.scale, x: bgImg.x, y: bgImg.y, bgColor: bgImg.bgColor || facia.bgColor, facia })
         : bgImg.dataUrl;
+      let contourOverlay = '';
+      if (darkPreview && lumCfg.enabled && glowLayers.artContours && isNewDyn) {
+        const lmC = extractStencilLayoutMetrics(m, tz, facia);
+        contourOverlay = `<g filter="url(#glow_${u})" opacity="0.62" pointer-events="none">${renderDynamicStencilThemeSvg(bgImg.presetId, lmC, { rawInner: true, contourOnly: true, contourColor: LUM_INK, scale: bgImg.scale, x: bgImg.x, y: bgImg.y })}</g>`;
+      }
+      // Control Safe-Zone Contrast Shield (feathered translucent halo behind controls so artwork never harms legibility)
+      let safeShieldMarkup = '';
+      if (!darkPreview && facia.bgSafeShield !== false) {
+        const shFill = (col.mono || (facia.theme === 'pure_white')) ? 'rgba(255,255,255,0.42)' : 'rgba(9,13,22,0.46)';
+        const shId = `sh_${u}`;
+        safeShieldMarkup = `<defs><filter id="${shId}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.6"/></filter></defs><g filter="url(#${shId})" pointer-events="none">`;
+        bp.slots.forEach(ss => {
+          if (ss.type === 'circle') safeShieldMarkup += `<circle cx="${ss.cx}" cy="${ss.cy}" r="${(ss.r + 2.2).toFixed(1)}" fill="${shFill}"/>`;
+          else if (ss.type === 'rect' || ss.type === 'rocker' || ss.type === 'vbar' || ss.type === 'hbar') safeShieldMarkup += `<rect x="${(ss.x - 1.8).toFixed(1)}" y="${(ss.y - 1.8).toFixed(1)}" width="${(ss.w + 3.6).toFixed(1)}" height="${(ss.h + 3.6).toFixed(1)}" rx="5" fill="${shFill}"/>`;
+        });
+        safeShieldMarkup += `</g>`;
+      }
       bgImgMarkup = `<defs><clipPath id="${clipId}"><rect x="${bp.glass.x}" y="${bp.glass.y}" width="${bp.glass.w}" height="${bp.glass.h}" rx="${bp.glass.rx}"/></clipPath></defs>` +
-        `<g clip-path="url(#${clipId})" pointer-events="none" style="pointer-events:none"><image pointer-events="none" style="pointer-events:none" href="${escXml(liveBgHref)}" x="${ix.toFixed(2)}" y="${iy.toFixed(2)}" width="${iw.toFixed(2)}" height="${ih.toFixed(2)}" preserveAspectRatio="${par}" opacity="${effOp.toFixed(2)}"/></g>`;
+        `<g clip-path="url(#${clipId})" pointer-events="none" style="pointer-events:none"><image pointer-events="none" style="pointer-events:none" href="${escXml(liveBgHref)}" x="${ix.toFixed(2)}" y="${iy.toFixed(2)}" width="${iw.toFixed(2)}" height="${ih.toFixed(2)}" preserveAspectRatio="${par}" opacity="${effOp.toFixed(2)}"/>${contourOverlay}${safeShieldMarkup}</g>`;
     }
 
     let body = `${defs}
@@ -2756,14 +3511,15 @@
 
       const rawLbl = (cfg && cfg.label !== undefined) ? String(cfg.label) : (fallbackLbl || '');
       const rawSub = (cfg && cfg.sublabel !== undefined) ? String(cfg.sublabel) : '';
-      const slotLum = isSlotLum(cfg);
+      const gsTxt = getPadGlowState(cfg, Boolean(cfg && cfg._isSliderSlot));
+      const slotLum = gsTxt.iconLum;
       const effSt = (cfg && cfg.style) || defStyle;
       const forcedInk = effSt === 'dark_pill' ? '#ffffff' : (effSt === 'light_pill' ? '#0f172a' : null);
       const forcedSub = effSt === 'dark_pill' ? '#cbd5e1' : (effSt === 'light_pill' ? '#334155' : null);
       const ink = darkPreview ? (slotLum ? LUM_CORE : DIM_NIGHT_INK) : ((cfg && cfg.color) || forcedInk || col.ink);
       const effSubInk = darkPreview ? (slotLum ? LUM_INK : DIM_NIGHT_INK) : (forcedSub || col.subInk);
       const haloAttr = (!darkPreview && ((bgImg && effSt === 'minimal') || (cfg && cfg.sliderGraphic && cfg.sliderGraphic !== 'none'))) ? ` paint-order="stroke" stroke="${ink === '#ffffff' || ink === '#f8fafc' ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.82)'}" stroke-width="0.55" stroke-linejoin="round"` : '';
-      const glowGrp = (darkPreview && slotLum) ? ` filter="url(#glow_${u})"` : '';
+      const glowGrp = (darkPreview && slotLum) ? (gsTxt.filter || ` filter="url(#glow_${u})"`) : '';
       const pf = resolvePadFont(cfg);
 
       const padW = Math.max(8, bw - 2.6);
@@ -2886,37 +3642,40 @@
       return glowGrp ? `<g${glowGrp}>${out}</g>` : out;
     }
 
-    function padColors(cfg) {
+    function padColors(cfg, isSliderOrWheel) {
       const st = (cfg && cfg.style) || defStyle;
-      const slotLum = isSlotLum(cfg);
+      const gs = getPadGlowState(cfg, Boolean(isSliderOrWheel));
+      const slotLum = gs.strokeLum;
       if (darkPreview) {
-        if (st === 'blank') return { st, fill: '#0b1220', stroke: 'none', dash: '', op: '0.25', lum: false };
+        if (st === 'blank') return { st, fill: '#0b1220', stroke: 'none', dash: '', op: '0.25', lum: false, glowFilter: '', gs };
         return {
           st,
-          fill: slotLum ? 'rgba(16, 185, 129, 0.13)' : '#0f172a',
-          stroke: slotLum ? LUM_INK : '#1e293b',
+          fill: gs.boosted ? 'rgba(16, 185, 129, 0.20)' : (slotLum ? 'rgba(16, 185, 129, 0.11)' : '#0f172a'),
+          stroke: slotLum ? (gs.boosted ? LUM_CORE : LUM_INK) : '#1e293b',
           dash: '',
           op: '1',
-          lum: slotLum
+          lum: slotLum,
+          glowFilter: gs.filter,
+          gs
         };
       }
       const pStroke = slotLum ? '#10b981' : (facia.boundaryColor || col.padStroke);
-      if (st === 'blank') return { st, fill: glassCol, stroke: showStencilSlots ? pStroke : 'none', dash: showStencilSlots ? '2 2' : '', op: showStencilSlots ? '0.45' : '1', lum: slotLum };
-      if (st === 'minimal') return { st, fill: glassCol, stroke: showStencilSlots ? pStroke : 'none', dash: showStencilSlots ? '1.5 1.5' : '', op: '1', lum: slotLum };
-      if (st === 'outline') return { st, fill: glassCol, stroke: pStroke, dash: '', op: '1', lum: slotLum };
+      if (st === 'blank') return { st, fill: glassCol, stroke: showStencilSlots ? pStroke : 'none', dash: showStencilSlots ? '2 2' : '', op: showStencilSlots ? '0.45' : '1', lum: slotLum, glowFilter: '', gs };
+      if (st === 'minimal') return { st, fill: glassCol, stroke: showStencilSlots ? pStroke : 'none', dash: showStencilSlots ? '1.5 1.5' : '', op: '1', lum: slotLum, glowFilter: '', gs };
+      if (st === 'outline') return { st, fill: glassCol, stroke: pStroke, dash: '', op: '1', lum: slotLum, glowFilter: '', gs };
       if (st === 'dark_pill') {
         const a = bgImg ? Math.max(0.76, Number(bgImg.padAlpha ?? 86) / 100) : 0.92;
-        return { st: 'dark_pill', fill: `rgba(15, 23, 42, ${a.toFixed(2)})`, stroke: slotLum ? '#10b981' : '#f8fafc', dash: '', op: '1', lum: slotLum, forceInk: '#ffffff', forceSub: '#cbd5e1' };
+        return { st: 'dark_pill', fill: `rgba(15, 23, 42, ${a.toFixed(2)})`, stroke: slotLum ? '#10b981' : '#f8fafc', dash: '', op: '1', lum: slotLum, forceInk: '#ffffff', forceSub: '#cbd5e1', glowFilter: '', gs };
       }
       if (st === 'light_pill') {
         const a = bgImg ? Math.max(0.82, Number(bgImg.padAlpha ?? 88) / 100) : 0.95;
-        return { st: 'light_pill', fill: `rgba(255, 255, 255, ${a.toFixed(2)})`, stroke: slotLum ? '#10b981' : '#0f172a', dash: '', op: '1', lum: slotLum, forceInk: '#0f172a', forceSub: '#334155' };
+        return { st: 'light_pill', fill: `rgba(255, 255, 255, ${a.toFixed(2)})`, stroke: slotLum ? '#10b981' : '#0f172a', dash: '', op: '1', lum: slotLum, forceInk: '#0f172a', forceSub: '#334155', glowFilter: '', gs };
       }
       const padAlphaPct = bgImg ? Number(bgImg.padAlpha ?? 72) : 100;
       const pFill = (cfg && cfg.fill)
         || (bgImg ? hexToRgba(col.padFill || '#ffffff', padAlphaPct / 100) : (facia.bgColor ? 'rgba(255,255,255,0.06)' : col.padFill));
       const bgStroke = bgImg ? (facia.boundaryColor || (col.mono ? col.padStroke : 'rgba(15,23,42,0.75)')) : pStroke;
-      return { st: 'keycap', fill: pFill, stroke: slotLum ? '#10b981' : bgStroke, dash: '', op: '1', lum: slotLum };
+      return { st: 'keycap', fill: pFill, stroke: slotLum ? '#10b981' : bgStroke, dash: '', op: '1', lum: slotLum, glowFilter: '', gs };
     }
 
     function selRingRect(x, y, w, h, rx) {
@@ -2937,13 +3696,13 @@
           for (let i = 0; i < n; i++) {
             const sKey = `hue_seg_${i + 1}`;
             const cfg = pads[sKey] || {};
-            const pc = padColors(cfg);
+            const pc = padColors(cfg, true);
             const sDeg = off + i * span + 3.0, eDeg = off + (i + 1) * span - 3.0;
             const midDeg = ((off + (i + 0.5) * span) % 360 + 360) % 360;
             const d = ringWedgePath(s.cx, s.cy, s.rIn, s.rOut, sDeg, eDeg);
             const isSelected = selKey === sKey;
-            const isLumSeg = Boolean((lumCfg.enabled && lumCfg.slots) || cfg.luminous);
-            const glowSeg = isLumSeg ? ` filter="url(#glow_${u})"` : '';
+            const isLumSeg = pc.lum;
+            const glowSeg = pc.glowFilter || '';
             const hasSegGfx = Boolean(!darkPreview && cfg && cfg.sliderGraphic && cfg.sliderGraphic !== 'none');
             const ringTransBg = Boolean(!darkPreview && bgImg && cfg.style !== 'dark_pill' && cfg.style !== 'light_pill');
             if (hasSegGfx && pc.st !== 'blank') {
@@ -3130,7 +3889,7 @@
 
         // Continuous Ring (not segmented)
         const cfg = pads[s.key] || {};
-        const pc = padColors(cfg);
+        const pc = padColors(cfg, true);
         const rMid = (s.rIn + s.rOut) / 2, rw = s.rOut - s.rIn;
         if (pc.st === 'blank') {
           if (facia.showUnusedSlots === false) return;
@@ -3138,7 +3897,7 @@
           return;
         }
         if (darkPreview) {
-          const glowR = pc.lum ? ` filter="url(#glow_${u})"` : '';
+          const glowR = pc.glowFilter || '';
           body += `<circle cx="${s.cx}" cy="${s.cy}" r="${s.rOut}" fill="none" stroke="${pc.stroke}" stroke-width="1.1"${glowR}/>`;
           body += `<circle cx="${s.cx}" cy="${s.cy}" r="${s.rIn}" fill="none" stroke="${pc.stroke}" stroke-width="1.1"${glowR}/>`;
           body += `<circle cx="${s.cx}" cy="${s.cy}" r="${rMid}" fill="none" stroke="${pc.lum ? LUM_INK : DIM_NIGHT_INK}" stroke-width="1.4" stroke-dasharray="2.4 3.0" opacity="0.85"${glowR} pointer-events="none"/>`;
@@ -3165,7 +3924,7 @@
           for (let i = 0; i < n; i++) {
             const sKey = `${pref}${i + 1}`;
             const cfg = pads[sKey] || {};
-            const pc = padColors(cfg);
+            const pc = padColors(cfg, true);
             const idx = vert ? (n - 1 - i) : i;
             const rx = vert ? s.x : s.x + idx * ((s.w + gap) / n);
             const ry = vert ? s.y + idx * ((s.h + gap) / n) : s.y;
@@ -3178,7 +3937,7 @@
               body += `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="${Math.min(rw, rh, 6) / 2}" fill="${col.padFill}" pointer-events="none"/>`;
               body += renderSliderGraphicOverlay({ shape: 'rect', uid: `${u}_bsg_${s.key}_${i}`, graphic: cfg.sliderGraphic, x: rx, y: ry, w: rw, h: rh, vert, sMin: cfg.sliderMin ?? 0, sMax: cfg.sliderMax ?? 100 });
             }
-            body += `<rect class="mbx-seg-hit" data-seg-act="${sKey}" data-pad-key="${sKey}" ${pc.st === 'blank' ? 'data-blanked="1"' : ''} x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="4" fill="${(barTransBg || hasBarSegGfx) ? 'rgba(0,0,0,0.001)' : pc.fill}" pointer-events="all" stroke="${isSelected ? col.accent : ((barTransBg || hasBarSegGfx) ? 'rgba(255,255,255,0.65)' : pc.stroke)}" stroke-width="${isSelected ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''}${pc.lum ? ` filter="url(#glow_${u})"` : ''} style="cursor:pointer"/>`;
+            body += `<rect class="mbx-seg-hit" data-seg-act="${sKey}" data-pad-key="${sKey}" ${pc.st === 'blank' ? 'data-blanked="1"' : ''} x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="4" fill="${(barTransBg || hasBarSegGfx) ? 'rgba(0,0,0,0.001)' : pc.fill}" pointer-events="all" stroke="${isSelected ? col.accent : ((barTransBg || hasBarSegGfx) ? 'rgba(255,255,255,0.65)' : pc.stroke)}" stroke-width="${isSelected ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''}${pc.glowFilter || ''} style="cursor:pointer"/>`;
             const defL = (surfCfg.labels && surfCfg.labels[i]) || `${i + 1}`;
             if (pc.st !== 'blank') {
               const barInk = (cfg && cfg.color) || col.ink;
@@ -3208,7 +3967,7 @@
 
         // Continuous Bar (not segmented) — supports full Stencil Slider customisation (arrows, dot pitch, text, dual icons & luminous glow!)
         const cfg = pads[s.key] || {};
-        const pc = padColors(cfg);
+        const pc = padColors(cfg, true);
         if (pc.st === 'blank') {
           if (facia.showUnusedSlots === false) return;
           if (showStencilSlots) body += `<rect class="mbx-hit" data-act="${s.act}" data-pad-key="${s.key}" data-blanked="1" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${Math.min(s.w, s.h) / 2}" fill="none" stroke="${col.padStroke}" stroke-dasharray="2 2" opacity="0.35" style="cursor:pointer"/>`;
@@ -3239,13 +3998,19 @@
           gradFill = pc.fill;
         }
         const rad = Math.min(6, Math.min(s.w, s.h) / 2);
-        const glowBar = pc.lum ? ` filter="url(#glow_${u})"` : '';
+        const glowBar = pc.glowFilter || '';
         const barStroke = selKey === s.key ? col.accent : pc.stroke;
         const hasContGfx = Boolean(!darkPreview && cfg && cfg.sliderGraphic && cfg.sliderGraphic !== 'none');
         if (hasContGfx) {
           body += renderSliderGraphicOverlay({ shape: 'rect', uid: `${u}_cbg_${s.key}`, graphic: cfg.sliderGraphic, x: s.x, y: s.y, w: s.w, h: s.h, vert, sMin: cfg.sliderMin ?? 0, sMax: cfg.sliderMax ?? 100 });
         }
-        body += `<rect class="mbx-hit" data-act="${s.act}" ${s.zone !== undefined ? `data-zone="${s.zone}"` : ''} data-pad-key="${s.key}" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${rad}" fill="${hasContGfx ? 'rgba(0,0,0,0.001)' : gradFill}" pointer-events="all" stroke="${barStroke}" stroke-width="${selKey === s.key ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''} opacity="${pc.op}"${glowBar} style="cursor:pointer"/>`;
+        body += `<rect class="mbx-hit" data-act="${s.act}" data-bar-mode="${s.act === 'hue' ? 'rgb' : ((s.act === 'kelvin' || s.act === 'saturation') ? 'cct' : 'bri')}" ${s.zone !== undefined ? `data-zone="${s.zone}"` : ''} data-pad-key="${s.key}" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${rad}" fill="${hasContGfx ? 'rgba(0,0,0,0.001)' : gradFill}" pointer-events="all" stroke="${barStroke}" stroke-width="${selKey === s.key ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''} opacity="${pc.op}"${glowBar} style="cursor:pointer"/>`;
+        if (vert && (cfg.topCapLabel || cfg.bottomCapLabel)) {
+          const capInk = darkPreview ? (pc.lum ? LUM_CORE : DIM_NIGHT_INK) : ((cfg && cfg.color) || col.subInk);
+          const capGlow = (darkPreview && pc.gs && pc.gs.iconLum) ? (pc.glowFilter || '') : '';
+          if (cfg.topCapLabel) body += `<text x="${(s.x + s.w / 2).toFixed(1)}" y="${(s.y - 2.2).toFixed(1)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="3.6" font-weight="800" fill="${capInk}"${capGlow} pointer-events="none">${escXml(String(cfg.topCapLabel).slice(0, 8))}</text>`;
+          if (cfg.bottomCapLabel) body += `<text x="${(s.x + s.w / 2).toFixed(1)}" y="${(s.y + s.h + 4.4).toFixed(1)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="3.6" font-weight="800" fill="${capInk}"${capGlow} pointer-events="none">${escXml(String(cfg.bottomCapLabel).slice(0, 8))}</text>`;
+        }
 
         if (hasCustomLook) {
           const trkCol = darkPreview ? (pc.lum ? LUM_INK : DIM_NIGHT_INK) : mlrsResolveSliderTrackAutoColor({ cfg, facia, pc, col, bgImg, hasGfx: hasContGfx, isRing: false, isSegBar: false, segIdx: 0 });
@@ -3317,10 +4082,9 @@
 
       if (s.type === 'circle') {
         const cfg = pads[s.key] || {};
-        const pc = padColors(cfg);
+        const pc = padColors(cfg, false);
         const zAttr = (s.zone !== undefined && s.zone !== null) ? `data-zone="${s.zone}"` : '';
-        const isLumC = Boolean((facia.luminous && facia.luminous.enabled && facia.luminous.slots) || (cfg && cfg.luminous));
-        const glowAttrC = isLumC ? ` filter="url(#glow_${u})"` : '';
+        const glowAttrC = pc.glowFilter || '';
         body += `<circle class="mbx-hit" data-act="${s.act}" ${zAttr} data-pad-key="${s.key}" ${pc.st === 'blank' ? 'data-blanked="1"' : ''} cx="${s.cx}" cy="${s.cy}" r="${s.r}" fill="${pc.fill}" stroke="${selKey === s.key ? col.accent : pc.stroke}" stroke-width="${selKey === s.key ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''} opacity="${pc.op}"${glowAttrC} style="cursor:pointer"/>`;
         if (pc.st !== 'blank') {
           body += drawGlyphContent(s.cx, s.cy, s.r * 1.85, s.r * 1.85, cfg, s.label, s.sublabel || '');
@@ -3335,7 +4099,7 @@
         const cfg = pads[s.key] || {};
         const pc = padColors(cfg);
         const z = s.zone ?? 1;
-        const glowRocker = pc.lum ? ` filter="url(#glow_${u})"` : '';
+        const glowRocker = pc.glowFilter || '';
         const pipInk = darkPreview ? (pc.lum ? LUM_INK : DIM_NIGHT_INK) : col.subInk;
         body += `<g data-pad-key="${s.key}">
           <rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.rx || 5}" fill="${pc.fill}" stroke="${selKey === s.key ? col.accent : pc.stroke}" stroke-width="${selKey === s.key ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''} opacity="${pc.op}"${glowRocker}/>`;
@@ -3355,17 +4119,17 @@
       const pc = padColors(cfg);
       const zAttr = (s.zone !== undefined && s.zone !== null) ? `data-zone="${s.zone}"` : '';
       const vAttr = (s.val !== undefined && s.val !== null) ? `data-val="${s.val}"` : '';
-      const glowRect = pc.lum ? ` filter="url(#glow_${u})"` : '';
+      const glowRect = pc.glowFilter || '';
       body += `<rect class="mbx-hit" data-act="${s.act}" ${zAttr} ${vAttr} data-pad-key="${s.key}" ${pc.st === 'blank' ? 'data-blanked="1"' : ''} x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.rx || 4}" fill="${pc.fill}" stroke="${selKey === s.key ? col.accent : pc.stroke}" stroke-width="${selKey === s.key ? 1.9 : 1.0}" ${pc.dash ? `stroke-dasharray="${pc.dash}"` : ''} opacity="${pc.op}"${glowRect} style="cursor:pointer"/>`;
       if (pc.st !== 'blank') {
         body += drawGlyphContent(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, cfg, s.label, s.sublabel || '');
       }
     });
 
-    // Mode A / Mode B matte-vinyl silent-zone mask plates on B8 & B3 (D31)
+    // Mode A / Mode B matte-vinyl silent-zone mask plates on B8 (B3 has transmitting rockers per B_SERIES.pdf p.6)
     const _panelMode = (facia && facia.panelMode) || '';
     const _actRooms = Number((facia && facia.activeRoomCount) || 0);
-    if (!o.xrayPeel && (m.layout === 'b8' || (m.layout === 'b_strip' && m.kind === 'b3'))) {
+    if (!o.xrayPeel && m.layout === 'b8') {
       const isDarkFace = (m.finish === 'black') || /black/i.test(String(facia.theme || ''));
       const mFill = darkPreview ? '#0f172a' : (isDarkFace ? '#111827' : '#f1f5f9');
       const mStroke = darkPreview ? '#334155' : (isDarkFace ? '#334155' : '#cbd5e1');
@@ -3386,12 +4150,6 @@
           }
         });
         if (unusedSvg) body += `<g data-masked-unused-zones="1" pointer-events="none">${unusedSvg}</g>`;
-      } else if (m.layout === 'b_strip' && m.kind === 'b3' && _panelMode === 'dedicated_panel') {
-        body += `<g data-masked-silent-deck="1" pointer-events="none">
-          <rect x="22" y="129" width="166" height="60" rx="6" fill="${mFill}" stroke="${mStroke}" stroke-width="0.9"/>
-          <text x="105" y="156" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.6" font-weight="800" letter-spacing="0.4" fill="${mInk}">DEDICATED PANEL · ALL ZONES 0–4</text>
-          <text x="105" y="165" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.0" font-weight="700" fill="${mInk}" opacity="0.8">Silent latch pads masked under matte vinyl</text>
-        </g>`;
       }
     }
 
@@ -4323,7 +5081,7 @@
     if (!vbW || !vbH || (vbW / vbH) > 0.90) return svgStr; // Already square!
 
     const lay = String((m && m.layout) || '');
-    const isRoundOrSquare = /^(k_display|k6|s_puck|fut087|b0|b_strip|b5|k0|k1|k2|k3|k4|esr2t|push3)$/i.test(lay)
+    const isRoundOrSquare = /^(k_display|k6|k5|s_puck|fut087|b0|b_strip|b5|k0|k1|k2|k3|k4|esr2t|push3)$/i.test(lay)
       || /^(K[0-6]|S[12]|B[0-5]|FUT087|ESR2T|PUSH3)/i.test(String((m && m.id) || ''));
     if (!isRoundOrSquare) return svgStr;
 
@@ -4435,23 +5193,32 @@
     const zones = Number(m.zones || 1);
     const proto = String(m.proto || 'fut089');
     const isMultiZoneLatching = zones > 1;
-    const hasRgb = /rgb|fut089|fut092|fut096|k6/i.test(proto + ' ' + String(m.cat || ''));
-    const hasCct = hasRgb || /cct|fut091/i.test(proto + ' ' + String(m.cat || ''));
+    const hasRgb = !m.noRgb && /rgb|fut089|fut092|fut096|k6/i.test(proto + ' ' + String(m.cat || ''));
+    const hasCct = !m.noCct && ((hasRgb && !/rgbw|fut095|fut096/i.test(proto + ' ' + String(m.id || ''))) || /cct|fut091/i.test(proto + ' ' + String(m.cat || '')));
     const sharedControls = ['Brightness'];
     if (hasCct) sharedControls.push('CCT/Kelvin');
     if (hasRgb) sharedControls.push('ColorWheel', 'W', 'M', 'S+/S-');
     const silentZoneLatchPads = Boolean(m.silentZoneLatchPads);
     const transmittingZoneRockers = Boolean(m.transmittingZoneRockers);
     const singleZoneFixed = Boolean(m.singleZoneFixed);
-    const dualModeLeftSlider = Array.isArray(m.dualModeLeftSlider) ? m.dualModeLeftSlider.slice() : null;
+    const dualModeLeftSlider = m.separateCctSatSliders ? null : (Array.isArray(m.dualModeLeftSlider) ? m.dualModeLeftSlider.slice() : null);
     return {
       id: m.id,
       baseId: m.base || m.id,
+      pcbFamily: m.pcbFamily || null,
       zones,
       proto,
       isMultiZoneLatching,
       hasRgb,
       hasCct,
+      hasSat: hasRgb && !m.noSat && !/rgbw|fut095|fut096/i.test(proto + ' ' + String(m.id || '')),
+      noWhiteBtn: Boolean(m.noWhiteBtn),
+      noCct: Boolean(m.noCct),
+      separateCctSatSliders: Boolean(m.separateCctSatSliders),
+      whiteSpeedSaturation: Boolean(m.whiteSpeedSaturation),
+      hasWheelModeBtn: Boolean(m.hasWheelModeBtn),
+      noCenterBtn: Boolean(m.noCenterBtn),
+      companionHexXor: m.companionHexXor || null,
       silentZoneLatchPads,
       transmittingZoneRockers,
       singleZoneFixed,
@@ -4475,6 +5242,558 @@
     };
   }
 
+  // === BEGIN CERTIFIED_REMOTE_PROFILES (AUTO-GENERATED) ===
+  var CERTIFIED_HARDWARE_PHYSICS = {"B0":{"p":"fut089","z":[0,1],"m":"rgb_cct"},"B1":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color"},"B2":{"p":"fut089","z":[0,1,2,3,4],"m":"cct_only"},"B3":{"p":"rgbw","z":[0,1,2,3,4],"m":"rgbw"},"B4":{"p":"fut089","z":[0,1,2,3,4],"m":"rgb_cct"},"B5":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color","b":[9,137]},"C1":{"p":"cct","z":[0,1,2,3,4],"m":"single_color","cx":"0x0080"},"C12":{"p":"fut089","z":[1,2,3,4],"m":"cct_only"},"C2":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color","b":[10]},"C3":{"p":"fut089","z":[1],"m":"cct_only","flags":["ledBO"]},"C3P":{"p":"fut089","z":[1],"m":"single_color"},"C4":{"p":"fut089","z":[1],"m":"rgb_cct","flags":["ledGRO"]},"C5":{"p":"fut089","z":[0,1,2,3,4],"m":"rgbw","cx":"0x0080"},"C8":{"p":"fut089","z":[0,1,2,3,4,5,6,7,8],"m":"rgb_cct"},"FUT006":{"p":"cct","z":[0,1,2,3,4],"m":"cct_only","flags":["rev3s"]},"FUT007":{"p":"cct","z":[0,1,2,3,4],"m":"cct_only"},"FUT087-B":{"p":"fut089","z":[1],"m":"single_color"},"FUT088":{"p":"fut089","z":[1],"m":"rgb_cct","b":[17]},"FUT089S":{"p":"fut089","z":[0,1,2,3,4,5,6],"m":"rgb_cct","b":[9,137]},"FUT092-B":{"p":"fut089","z":[0,1,2,3,4],"m":"rgb_cct","b":[17],"flags":["sepCS"]},"FUT094":{"p":"fut089","z":[0,1,2,3,4],"m":"cct_only","b":[9,137]},"FUT095":{"p":"rgbw","z":[0,1,2,3,4],"m":"rgbw","flags":["noCct"]},"FUT096":{"p":"rgbw","z":[0,1,2,3,4],"m":"rgbw","flags":["noCct"]},"FUT100":{"p":"fut089","z":[0,1,2,3,4,5],"m":"rgb_cct","b":[9,137]},"K0":{"p":"fut089","z":[1],"m":"cct_only","b":[9,137]},"K0S":{"p":"fut089","z":[1,2,3,4],"m":"cct_only"},"K1":{"p":"fut089","z":[1],"m":"cct_only"},"K2":{"p":"cct","z":[1],"m":"cct_only"},"K3":{"p":"fut089","z":[1],"m":"cct_only","flags":["wheelOn"]},"K3P":{"p":"fut089","z":[1],"m":"cct_only","flags":["wheelOn"]},"K3S":{"p":"fut089","z":[1],"m":"single_color","flags":["wheelOn","noCct"]},"K4":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color"},"K5":{"p":"fut089","z":[0,1,4],"m":"cct_only","b":[9,137],"flags":["masterZ1"]},"K6":{"p":"fut089","z":[1],"m":"rgb_cct","b":[9,137]},"PUSH3":{"p":"fut089","z":[0,2],"m":"single_color","flags":["hidUnlk"]},"PUSH3-2":{"p":"fut089","z":[0,1,3],"m":"single_color","flags":["hidUnlk"]},"S1-W":{"p":"fut089","z":[1],"m":"cct_only","flags":["rev3s"]},"S1W+":{"p":"fut089","z":[0,1,2,3,4],"m":"cct_only","flags":["rev3s"]},"S2-W":{"p":"fut089","z":[1],"m":"rgb_cct"},"S2W+":{"p":"fut089","z":[1,2,3,4],"m":"rgb_cct"},"U1":{"p":"fut089","z":[0,1,2,3],"m":"single_color","b":[9,137],"flags":["t60s"]},"U2":{"p":"fut089","z":[0,1,2,3],"m":"cct_only","b":[9,137],"flags":["t60s"]},"U3":{"p":"fut089","z":[0,1,2,3],"m":"rgbw","cx":"0x0080","flags":["noCctSlider"]},"Y1":{"p":"fut089","z":[0,1,2,3],"m":"single_color","b":[9,137]},"Y2":{"p":"fut089","z":[0,1,2,3],"m":"cct_only","b":[9,137]},"Y3":{"p":"fut089","z":[0,1,2,3],"m":"rgbw","cx":"0x0080"},"B0-B":{"p":"fut089","z":[0,1],"m":"rgb_cct","via":"B0","st":"full"},"B1-B":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color","via":"B1","st":"full"},"B2-B":{"p":"fut089","z":[0,1,2,3,4],"m":"cct_only","via":"B2","st":"full"},"B3-B":{"p":"rgbw","z":[0,1,2,3,4],"m":"rgbw","via":"B3","st":"full"},"B4-B":{"p":"fut089","z":[0,1,2,3,4],"m":"rgb_cct","via":"B4","st":"full"},"B5-B":{"p":"fut089","z":[0,1,2,3,4],"m":"single_color","via":"B5","st":"full","b":[9,137]},"FUT007-B":{"p":"cct","z":[0,1,2,3,4],"m":"cct_only","via":"FUT007","st":"none"},"FUT087":{"p":"fut089","z":[1],"m":"single_color","via":"FUT087-B","st":"none"},"FUT092":{"p":"fut089","z":[0,1,2,3,4],"m":"rgb_cct","via":"FUT092-B","st":"none","b":[17],"flags":["sepCS"]},"FUT096-B":{"p":"rgbw","z":[0,1,2,3,4],"m":"rgbw","via":"FUT095","st":"none","flags":["noCct"]},"K2-B":{"p":"cct","z":[1],"m":"cct_only","via":"K2","st":"none"},"K2S":{"p":"cct","z":[1],"m":"cct_only","via":"K2","st":"partial"},"K2S-B":{"p":"cct","z":[1],"m":"cct_only","via":"K2","st":"partial"},"S1-B":{"p":"fut089","z":[1],"m":"cct_only","via":"S1-W","st":"partial","flags":["rev3s"]},"S2-B":{"p":"fut089","z":[1],"m":"rgb_cct","via":"S2-W","st":"partial"}};
+  var CERTIFIED_OPCODE_RULES = [{"model":"B5","proto":"fut089","groupId":0,"button_id":9,"argument":0,"slotId":"scene","gesture":"single","gestureId":"short_recall_scene","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"B5 Scene Keys (S1..S4)"},{"model":"B5","proto":"fut089","groupId":0,"button_id":137,"argument":0,"slotId":"scene","gesture":"long","gestureId":"hold_save_scene","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"B5 Scene Keys (S1..S4) (Hold 3s)"},{"model":"C2","proto":"fut089","groupId":4,"button_id":10,"argument":0,"slotId":"timer_0p5h","gesture":"single","gestureId":"tap_timer","action":"timer_0p5h_tap_timer","triggerType":"discrete_trigger","isNativeHold":false,"label":"C2 Timer Key (0.5h)"},{"model":"C2","proto":"fut089","groupId":4,"button_id":10,"argument":1,"slotId":"timer_1h","gesture":"single","gestureId":"tap_timer","action":"timer_1h_tap_timer","triggerType":"discrete_trigger","isNativeHold":false,"label":"C2 Timer Key (1h)"},{"model":"C2","proto":"fut089","groupId":4,"button_id":10,"argument":2,"slotId":"timer_2h","gesture":"single","gestureId":"tap_timer","action":"timer_2h_tap_timer","triggerType":"discrete_trigger","isNativeHold":false,"label":"C2 Timer Key (2h)"},{"model":"C2","proto":"fut089","groupId":4,"button_id":10,"argument":3,"slotId":"timer_4h","gesture":"single","gestureId":"tap_timer","action":"timer_4h_tap_timer","triggerType":"discrete_trigger","isNativeHold":false,"label":"C2 Timer Key (4h)"},{"model":"C2","proto":"fut089","groupId":4,"button_id":10,"argument":4,"slotId":"timer_8h","gesture":"single","gestureId":"tap_timer","action":"timer_8h_tap_timer","triggerType":"discrete_trigger","isNativeHold":false,"label":"C2 Timer Key (8h)"},{"model":"FUT088","proto":"fut089","groupId":1,"button_id":17,"argument":10,"slotId":"off","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT088 OFF Touch Key"},{"model":"FUT088","proto":"fut089","groupId":1,"button_id":17,"argument":18,"slotId":"mode_speed_up","gesture":"single","gestureId":"hold_2s_static_save","action":"delay_off_10m","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT088 Speed+ (S+)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_scene_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT089S Scene 1 Button (1␣)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT089S Scene 1 Button (1␣) (Hold 3s)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_scene_recall","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT089S Scene 2 Button (2␣)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT089S Scene 2 Button (2␣) (Hold 3s)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_scene_recall","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT089S Scene 3 Button (3␣)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT089S Scene 3 Button (3␣) (Hold 3s)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":9,"argument":3,"slotId":"scene_4","gesture":"single","gestureId":"short_scene_recall","action":"scene_4","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT089S Scene 4 Button (4␣)"},{"model":"FUT089S","proto":"fut089","groupId":1,"button_id":137,"argument":3,"slotId":"scene_4","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_4_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT089S Scene 4 Button (4␣) (Hold 3s)"},{"model":"FUT092-B","proto":"fut089","groupId":0,"button_id":17,"argument":9,"slotId":"off","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Master OFF (O)"},{"model":"FUT092-B","proto":"fut089","groupId":1,"button_id":17,"argument":10,"slotId":"zone_1","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Zone 1 Rocker (| / O)"},{"model":"FUT092-B","proto":"fut089","groupId":2,"button_id":17,"argument":11,"slotId":"zone_2","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Zone 2 Rocker (| / O)"},{"model":"FUT092-B","proto":"fut089","groupId":3,"button_id":17,"argument":12,"slotId":"zone_3","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Zone 3 Rocker (| / O)"},{"model":"FUT092-B","proto":"fut089","groupId":4,"button_id":17,"argument":13,"slotId":"zone_4","gesture":"single","gestureId":"hold_night","action":"night_mode","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Zone 4 Rocker (| / O)"},{"model":"FUT092-B","proto":"fut089","groupId":1,"button_id":17,"argument":1,"slotId":"hold_on_white","gesture":"single","gestureId":"hold_on_white","action":"hold_on_white_hold_on_white","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT092-B Long-Press Master | or Zone | (ON) — White Mode (NO 'W' button)"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_scene_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT094 Scene S1 Button"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT094 Scene S1 Button (Hold 3s)"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_scene_recall","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT094 Scene S2 Button"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT094 Scene S2 Button (Hold 3s)"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_scene_recall","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT094 Scene S3 Button"},{"model":"FUT094","proto":"fut089","groupId":4,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT094 Scene S3 Button (Hold 3s)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_scene_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT100 Scene 1 Button (1␣)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT100 Scene 1 Button (1␣) (Hold 3s)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_scene_recall","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT100 Scene 2 Button (2␣)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT100 Scene 2 Button (2␣) (Hold 3s)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_scene_recall","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"FUT100 Scene 3 Button (3␣)"},{"model":"FUT100","proto":"fut089","groupId":5,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT100 Scene 3 Button (3␣) (Hold 3s)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_scene_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"K0 Scene 1 Corner Button (Top-Left · 1*)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K0 Scene 1 Corner Button (Top-Left · 1*) (Hold 3s)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_scene_recall","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"K0 Scene 2 Corner Button (Top-Right · 2*)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K0 Scene 2 Corner Button (Top-Right · 2*) (Hold 3s)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_scene_recall","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"K0 Scene 3 Corner Button (Bottom-Left · 3*)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K0 Scene 3 Corner Button (Bottom-Left · 3*) (Hold 3s)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":9,"argument":3,"slotId":"scene_4","gesture":"single","gestureId":"short_scene_recall","action":"scene_4","triggerType":"discrete_trigger","isNativeHold":false,"label":"K0 Scene 4 Corner Button (Bottom-Right · 4*)"},{"model":"K0","proto":"fut089","groupId":1,"button_id":137,"argument":3,"slotId":"scene_4","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_4_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K0 Scene 4 Corner Button (Bottom-Right · 4*) (Hold 3s)"},{"model":"K5","proto":"fut089","groupId":1,"button_id":9,"argument":0,"slotId":"zone_1","gesture":"single","gestureId":"short_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"K5 Scene / Zone 1 Button"},{"model":"K5","proto":"fut089","groupId":1,"button_id":137,"argument":0,"slotId":"zone_1","gesture":"long","gestureId":"long_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K5 Scene / Zone 1 Button (Hold 3s)"},{"model":"K5","proto":"fut089","groupId":1,"button_id":9,"argument":1,"slotId":"zone_2","gesture":"single","gestureId":"short_recall","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"K5 Scene / Zone 2 Button"},{"model":"K5","proto":"fut089","groupId":1,"button_id":137,"argument":1,"slotId":"zone_2","gesture":"long","gestureId":"long_save","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K5 Scene / Zone 2 Button (Hold 3s)"},{"model":"K5","proto":"fut089","groupId":1,"button_id":9,"argument":2,"slotId":"zone_3","gesture":"single","gestureId":"short_recall","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"K5 Scene / Zone 3 Button"},{"model":"K5","proto":"fut089","groupId":1,"button_id":137,"argument":2,"slotId":"zone_3","gesture":"long","gestureId":"long_save","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K5 Scene / Zone 3 Button (Hold 3s)"},{"model":"K5","proto":"fut089","groupId":1,"button_id":9,"argument":3,"slotId":"zone_4","gesture":"single","gestureId":"short_recall","action":"scene_4","triggerType":"discrete_trigger","isNativeHold":false,"label":"K5 Scene / Zone 4 Button"},{"model":"K5","proto":"fut089","groupId":1,"button_id":137,"argument":3,"slotId":"zone_4","gesture":"long","gestureId":"long_save","action":"scene_4_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K5 Scene / Zone 4 Button (Hold 3s)"},{"model":"K6","proto":"fut089","groupId":1,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_scene_recall","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"K6 Scene 1 Key (1␣)"},{"model":"K6","proto":"fut089","groupId":1,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_3s_scene_save","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"K6 Scene 1 Key (1␣) (Hold 3s)"},{"model":"U1","proto":"fut089","groupId":3,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_recall_scene","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"U1 Scene 1 Key"},{"model":"U1","proto":"fut089","groupId":3,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_save_scene","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U1 Scene 1 Key (Hold 3s)"},{"model":"U1","proto":"fut089","groupId":3,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_recall_scene","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"U1 Scene 2 Key"},{"model":"U1","proto":"fut089","groupId":3,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_save_scene","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U1 Scene 2 Key (Hold 3s)"},{"model":"U1","proto":"fut089","groupId":3,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_recall_scene","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"U1 Scene 3 Key"},{"model":"U1","proto":"fut089","groupId":3,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_save_scene","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U1 Scene 3 Key (Hold 3s)"},{"model":"U2","proto":"fut089","groupId":3,"button_id":9,"argument":0,"slotId":"scene_1","gesture":"single","gestureId":"short_recall_scene","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"U2 Scene 1 Key"},{"model":"U2","proto":"fut089","groupId":3,"button_id":137,"argument":0,"slotId":"scene_1","gesture":"long","gestureId":"hold_save_scene","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U2 Scene 1 Key (Hold 3s)"},{"model":"U2","proto":"fut089","groupId":3,"button_id":9,"argument":1,"slotId":"scene_2","gesture":"single","gestureId":"short_recall_scene","action":"scene_2","triggerType":"discrete_trigger","isNativeHold":false,"label":"U2 Scene 2 Key"},{"model":"U2","proto":"fut089","groupId":3,"button_id":137,"argument":1,"slotId":"scene_2","gesture":"long","gestureId":"hold_save_scene","action":"scene_2_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U2 Scene 2 Key (Hold 3s)"},{"model":"U2","proto":"fut089","groupId":3,"button_id":9,"argument":2,"slotId":"scene_3","gesture":"single","gestureId":"short_recall_scene","action":"scene_3","triggerType":"discrete_trigger","isNativeHold":false,"label":"U2 Scene 3 Key"},{"model":"U2","proto":"fut089","groupId":3,"button_id":137,"argument":2,"slotId":"scene_3","gesture":"long","gestureId":"hold_save_scene","action":"scene_3_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"U2 Scene 3 Key (Hold 3s)"},{"model":"Y1","proto":"fut089","groupId":3,"button_id":9,"argument":0,"slotId":"scene","gesture":"single","gestureId":"short_recall_scene","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"Y1 Scene Keys (1..3)"},{"model":"Y1","proto":"fut089","groupId":3,"button_id":137,"argument":0,"slotId":"scene","gesture":"long","gestureId":"hold_save_scene","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"Y1 Scene Keys (1..3) (Hold 3s)"},{"model":"Y2","proto":"fut089","groupId":3,"button_id":9,"argument":0,"slotId":"scene","gesture":"single","gestureId":"short_recall_scene","action":"scene_1","triggerType":"discrete_trigger","isNativeHold":false,"label":"Y2 Scene Keys (1..3)"},{"model":"Y2","proto":"fut089","groupId":3,"button_id":137,"argument":0,"slotId":"scene","gesture":"long","gestureId":"hold_save_scene","action":"scene_1_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"Y2 Scene Keys (1..3) (Hold 3s)"},{"model":"FUT088","proto":"fut089","groupId":1,"button_id":17,"argument":19,"slotId":"mode_speed_down","gesture":"long","gestureId":"hold_2s_60s_timer","action":"delay_off_60s","aliasAction":"mode_speed_down_hold","triggerType":"native_hardware_hold","isNativeHold":true,"label":"FUT088 S− (Defensive 60s Off Timer)"}];
+  var CERTIFIED_REMOTE_PROFILES = {};
+  Object.keys(CERTIFIED_HARDWARE_PHYSICS).forEach(function (k) {
+    var cp = CERTIFIED_HARDWARE_PHYSICS[k];
+    CERTIFIED_REMOTE_PROFILES[k] = {
+      model: k, rfCertified: true, confirmedProto: cp.p, certifiedVia: cp.via || null,
+      companionHexIds: cp.cx ? [{ xor: cp.cx }] : [],
+      wireSignatureHints: { proto: cp.p, groupIds: cp.z || [1], buttonIds: cp.b || [] },
+      lightingRules: { activeZones: cp.z || [1], colorCapabilities: { mode: cp.m || 'cct_only' } },
+      flags: cp.flags || []
+    };
+  });
+  // === END CERTIFIED_REMOTE_PROFILES ===
+
+  function getCertifiedProfile(modelOrId) {
+    var id = typeof modelOrId === 'string' ? modelOrId : (modelOrId && (modelOrId.baseId || modelOrId.base || modelOrId.id || modelOrId.modelCode || modelOrId.visual_model));
+    if (!id) return null;
+    var key = String(id).toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
+    if (CERTIFIED_REMOTE_PROFILES[key]) return CERTIFIED_REMOTE_PROFILES[key];
+    var rawKey = String(id).toUpperCase().replace(/^CUST_/, '');
+    if (CERTIFIED_REMOTE_PROFILES[rawKey]) return CERTIFIED_REMOTE_PROFILES[rawKey];
+    return null;
+  }
+
+  function getPcbFamilySiblings(modelOrId) {
+    if (!modelOrId) return [];
+    var m = typeof modelOrId === 'string'
+      ? MODELS.find(function (x) { return String(x.id).toUpperCase() === String(modelOrId).toUpperCase(); })
+      : modelOrId;
+    if (!m || !m.pcbFamily) return [];
+    return MODELS.filter(function (x) { return x && !x.isCustom && x.pcbFamily === m.pcbFamily; });
+  }
+
+  function isRfCertified(modelOrId) {
+    return Boolean(getCertifiedProfile(modelOrId));
+  }
+
+  /* === VIRTUAL_REMOTE_STATE_MACHINE_V1 === */
+  function createVirtualRemoteStateMachine(modelOrId, opts) {
+    var cfg = opts || {};
+    var mc = String(typeof modelOrId === 'string' ? modelOrId : ((modelOrId && (modelOrId.baseModel || modelOrId.base || modelOrId.id)) || '')).toUpperCase();
+    var mObj = MODELS.find(function (x) { return String(x.id).toUpperCase() === mc; }) || EXCLUDED_SPI_MODELS[mc] || {};
+    var isB8 = /^B8(-B)?$/.test(mc);
+    var isB3 = /^B3(-B)?$/.test(mc);
+    var isFut100 = mc === 'FUT100';
+    var isC12 = mc === 'C12';
+    var isK5 = mc === 'K5';
+    var isK6 = /^K6(-B)?$/.test(mc);
+    var isK3Family = /^K3(P|S)?$/.test(mc);
+    var isK3S = mc === 'K3S';
+    var isS2 = /^S2(-[WB]|W\+)$/.test(mc);
+    var isS1 = /^S1(-[WB]|W\+)$/.test(mc);
+    var isFut006 = mc === 'FUT006';
+    var isFut007 = /^FUT007(-B)?$/.test(mc);
+    var isK2Family = /^K2(S)?(-B)?$/.test(mc);
+    var isC3 = mc === 'C3';
+    var isC3P = mc === 'C3P';
+    var isC4 = mc === 'C4';
+    var isFut092 = /^FUT092(-B)?$/.test(mc);
+    var isB4 = /^B4(-B)?$/.test(mc);
+    var isU3 = mc === 'U3';
+    var isFut095_096 = /^FUT09(5|6)(-B)?$/.test(mc);
+    var isU1U2 = /^U[12]$/.test(mc);
+    var isPush3 = /^PUSH3(-2)?$/.test(mc);
+
+    var setT = cfg.setTimeoutFn || (typeof setTimeout === 'function' ? function (fn, ms) { return setTimeout(fn, ms); } : function () { return null; });
+    var clrT = cfg.clearTimeoutFn || (typeof clearTimeout === 'function' ? function (id) { return clearTimeout(id); } : function () {});
+    var setI = cfg.setIntervalFn || (typeof setInterval === 'function' ? function (fn, ms) { return setInterval(fn, ms); } : function () { return null; });
+    var clrI = cfg.clearIntervalFn || (typeof clearInterval === 'function' ? function (id) { return clearInterval(id); } : function () {});
+    var onEmit = typeof cfg.onEmit === 'function' ? cfg.onEmit : function () {};
+    var onStateChange = typeof cfg.onStateChange === 'function' ? cfg.onStateChange : function () {};
+    var svgEl = cfg.svgEl || null;
+
+    var state = {
+      model: mc,
+      activeZone: isPush3 && mc === 'PUSH3' ? 2 : (isK5 ? 1 : 1),
+      bank: 0,
+      isOn: cfg.initialOn !== undefined ? Boolean(cfg.initialOn) : false,
+      panelMode: 'zone', // 'zone' | 'scene' (C12, K5)
+      ringMode: 'brightness', // 'brightness' | 'cct' | 'hue' | 'saturation'
+      colorOrWhiteMode: isU3 ? 'white' : (isFut095_096 ? 'color' : 'white'),
+      brightness: 100,
+      kelvin: 4000,
+      hue: 359,
+      saturation: 100,
+      scene: 0,
+      countdownSec: 0,
+      ledColor: isC4 ? '#22c55e' : (isC3 ? '#0ea5e9' : null),
+      ledText: isK6 ? '359' : (isK5 ? '100%' : null),
+      lastHint: '',
+      nonSequentialZones: isPush3 ? (mc === 'PUSH3' ? [2] : [1, 3]) : null
+    };
+
+    var revertTimer = null;
+    var countdownInterval = null;
+    var c2Hint = isFut007 || isK2Family;
+
+    function clearRevert() {
+      if (revertTimer !== null) { clrT(revertTimer); revertTimer = null; }
+    }
+    function scheduleRevert(ms) {
+      clearRevert();
+      revertTimer = setT(function () {
+        revertTimer = null;
+        if (state.ringMode !== 'brightness') {
+          state.ringMode = 'brightness';
+          if (isC4) state.ledColor = '#22c55e';
+          if (isC3) state.ledColor = '#0ea5e9';
+          state.lastHint = 'Auto-reverted to Brightness';
+          syncDom();
+          onStateChange(snapshot());
+        }
+      }, ms || 3000);
+    }
+
+    function formatKDisplay() {
+      if (state.scene >= 1 && state.scene <= 4) return 'S-' + state.scene;
+      if (state.ringMode === 'cct') return String(Math.round((state.kelvin || 4000) / 100));
+      if (state.ringMode === 'hue') return String(Math.round(((state.hue || 0) % 360 + 360) % 360));
+      if (state.ringMode === 'saturation') return (Math.max(0, Math.min(100, Number(state.saturation) || 0)) / 100).toFixed(2);
+      return Math.round(Math.max(1, Math.min(100, Number(state.brightness) || 100))) + '%';
+    }
+
+    function syncDom() {
+      if (!svgEl || !svgEl.querySelector) return;
+      if (isC3 || isC4) {
+        var led = svgEl.querySelector('[data-vsm-led="1"]');
+        if (led && state.ledColor) led.setAttribute('fill', state.ledColor);
+      }
+      if (isK5 || isK6) {
+        state.ledText = formatKDisplay();
+        var scr = svgEl.querySelector('[data-led-screen="1"] text');
+        if (scr) scr.textContent = state.ledText;
+      }
+      var pill = svgEl.parentElement && svgEl.parentElement.querySelector ? svgEl.parentElement.querySelector('[data-vsm-mode-pill="1"]') : null;
+      if (pill) {
+        var lbl = state.ringMode.toUpperCase();
+        if (isC3) lbl = state.ringMode === 'cct' ? 'ORANGE · CCT' : 'BLUE/GREEN · BRI';
+        if (isC4) lbl = state.ringMode === 'cct' ? 'ORANGE · CCT' : (state.ringMode === 'hue' ? 'RED · RGB' : 'GREEN · BRI');
+        if (isC12 || isK5) lbl = state.panelMode.toUpperCase() + ' · ' + lbl;
+        if (isK3Family) lbl = (state.isOn ? 'ON · ' : 'OFF (Wheel Gated) · ') + (isK3S ? 'BRI' : lbl);
+        pill.textContent = lbl;
+      }
+      var tm = svgEl.parentElement && svgEl.parentElement.querySelector ? svgEl.parentElement.querySelector('[data-vsm-timer="1"]') : null;
+      if (tm) {
+        if (state.countdownSec > 0) {
+          tm.style.display = 'inline-flex';
+          tm.textContent = '60S OFF: ' + state.countdownSec + 's';
+        } else {
+          tm.style.display = 'none';
+        }
+      }
+    }
+
+    function snapshot() {
+      return Object.assign({}, state);
+    }
+
+    function finishEmit(res) {
+      if (isK5 || isK6) state.ledText = formatKDisplay();
+      syncDom();
+      onStateChange(snapshot());
+      if (res && res.emitRf) onEmit(res);
+      return res;
+    }
+
+    function stopCountdown() {
+      if (countdownInterval !== null) { clrI(countdownInterval); countdownInterval = null; }
+      state.countdownSec = 0;
+    }
+
+    function press(padKeyOrAction, value, zoneOverride, pressOpts) {
+      var opts2 = pressOpts || {};
+      var key = String(padKeyOrAction || '').toLowerCase();
+      var isHold = Boolean(opts2.hold || opts2.gesture === 'long');
+      var z = (zoneOverride !== undefined && zoneOverride !== null && Number.isFinite(Number(zoneOverride))) ? Number(zoneOverride) : state.activeZone;
+      if (isK5 && (key === 'on' || key === 'off' || key === 'turn_on_all' || key === 'turn_off_all' || key === 'master_on' || key === 'master_off')) {
+        z = 1; // K5 Master always transmits on group_id = 1
+      }
+
+      // (a) Silent local-MCU latches
+      if (isB8 || isB3 || isFut100) {
+        if (key === 'bank' || key === 'bank_toggle') {
+          state.bank = state.bank ? 0 : 1;
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'bank_latch', bank: state.bank });
+        }
+        var zm = key.match(/^zone_(\d+)$/) || key.match(/^z(\d+)$/);
+        if (zm || key === 'zone' || key === 'zone_select') {
+          var nz = zm ? Number(zm[1]) : Number(value || 0);
+          if (nz >= 0) state.activeZone = nz;
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'zone_latch', groupId: state.activeZone });
+        }
+      }
+      if (isC12) {
+        if (key === 'mode_combo' || key === 'hold_3_4' || (isHold && key === 'combo_3_4')) {
+          state.panelMode = state.panelMode === 'zone' ? 'scene' : 'zone';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'c12_panel_mode', panelMode: state.panelMode });
+        }
+        if (key === 'wheel_click' || key === 'scroll_wheel_click' || key === 'wheel_mode_btn') {
+          state.ringMode = state.ringMode === 'brightness' ? 'cct' : 'brightness';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'c12_wheel_mode', ringMode: state.ringMode });
+        }
+      }
+      if (isK5) {
+        if (key === 'hold_1_4_sce' || key === 'combo_1_4') {
+          state.panelMode = 'scene';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'k5_sce_mode', panelMode: 'scene' });
+        }
+        if (key === 'hold_2_3_zon' || key === 'combo_2_3') {
+          state.panelMode = 'zone';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'k5_zon_mode', panelMode: 'zone' });
+        }
+        var k5s = key.match(/^(?:scene|zone)_([1-4])$/);
+        if (k5s) {
+          var sn = Number(k5s[1]);
+          state.scene = sn;
+          return finishEmit({
+            emitRf: true, action: isHold ? 'scene_' + sn + '_hold' : 'scene_' + sn,
+            command: isHold ? 'scene_save' : 'scene_recall',
+            button_id: isHold ? 137 : 9, argument: sn - 1, groupId: 1
+          });
+        }
+      }
+
+      // (b) S2-W / S2-B / S2W+ 3-button Touch-Ring mux
+      if (isS2) {
+        if (key === 'mode_bri' || key === 'bri_key' || key === 'brightness_mode') {
+          state.ringMode = 'brightness';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 's2_bri_latch', ringMode: 'brightness' });
+        }
+        if (key === 'set_white' || key === 'white' || key === 'w') {
+          state.ringMode = 'cct';
+          return finishEmit({ emitRf: true, action: 'set_white', command: 'set_white', groupId: z, ringMode: 'cct' });
+        }
+        if (key === 'mode_rgb_sat' || key === 'rgb_sat') {
+          state.ringMode = state.ringMode === 'hue' ? 'saturation' : 'hue';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 's2_rgb_sat_toggle', ringMode: state.ringMode });
+        }
+        if (key === 'touch_ring') {
+          var fld = state.ringMode === 'cct' ? 'kelvin' : (state.ringMode === 'hue' ? 'hue' : (state.ringMode === 'saturation' ? 'saturation' : 'brightness'));
+          if (value !== undefined) state[fld] = Number(value);
+          return finishEmit({ emitRf: true, action: fld, value: Number(value), groupId: z, ringMode: state.ringMode });
+        }
+      }
+
+      // (b2) S1-W / S1-B / S1W+ Touch-Ring mux with 3000ms auto-revert
+      if (isS1) {
+        if (key === 'bri_key' || key === 'mode_bri' || key === 'dim') {
+          clearRevert();
+          state.ringMode = 'brightness';
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 's1_bri_latch', ringMode: 'brightness' });
+        }
+        if (key === 'cct_key' || key === 'set_white' || key === 'cct') {
+          state.ringMode = 'cct';
+          scheduleRevert(3000);
+          return finishEmit({ emitRf: true, action: 'set_white', command: 'set_white', groupId: z, ringMode: 'cct', autoRevertMs: 3000 });
+        }
+        if (key === 'touch_ring') {
+          var s1f = state.ringMode === 'cct' ? 'kelvin' : 'brightness';
+          if (value !== undefined) state[s1f] = Number(value);
+          if (state.ringMode === 'cct') scheduleRevert(3000);
+          return finishEmit({ emitRf: true, action: s1f, value: Number(value), groupId: z, ringMode: state.ringMode });
+        }
+      }
+
+      // (c) FUT006 (3s auto-revert) vs FUT007 / K2 / K2S Mired-corrected discrete ring
+      if (isFut006 && key === 'wheel_mode_btn') {
+        state.ringMode = 'cct';
+        scheduleRevert(3000);
+        return finishEmit({ emitRf: false, silentLatch: true, reason: 'fut006_cct_latch', ringMode: 'cct', autoRevertMs: 3000 });
+      }
+      if (isFut006 && (key === 'wheel' || key === 'touch_ring' || key === 'bri_bar')) {
+        var f6f = state.ringMode === 'cct' ? 'kelvin' : 'brightness';
+        if (state.ringMode === 'cct') scheduleRevert(3000);
+        return finishEmit({ emitRf: true, action: f6f, value: Number(value), groupId: z, ringMode: state.ringMode });
+      }
+      if (c2Hint) {
+        if (key === 'ring_cct_plus' || key === 'cct_cool' || key === 'cct_plus') {
+          return finishEmit({ emitRf: true, action: 'temperature_down', command: 'temperature_down', miredDir: 'cooler_+K', groupId: z });
+        }
+        if (key === 'ring_cct_minus' || key === 'cct_warm' || key === 'cct_minus') {
+          return finishEmit({ emitRf: true, action: 'temperature_up', command: 'temperature_up', miredDir: 'warmer_-K', groupId: z });
+        }
+        if (key === 'ring_bri_up' || key === 'bri_up') {
+          return finishEmit({ emitRf: true, action: 'brightness_up', command: 'brightness_up', groupId: z });
+        }
+        if (key === 'ring_bri_down' || key === 'bri_down') {
+          return finishEmit({ emitRf: true, action: 'brightness_down', command: 'brightness_down', groupId: z });
+        }
+      }
+
+      // (d) C3 / C3P & C4 live virtual slider LEDs
+      if (isC3 || isC3P) {
+        if (key === 'on' || key === 'btn_on') {
+          if (state.isOn && isC3) {
+            state.ringMode = state.ringMode === 'brightness' ? 'cct' : 'brightness';
+            state.ledColor = state.ringMode === 'cct' ? '#f97316' : '#0ea5e9';
+            return finishEmit({ emitRf: true, action: 'on', state: 'ON', groupId: z, ringMode: state.ringMode, ledColor: state.ledColor });
+          }
+          state.isOn = true;
+          state.ringMode = 'brightness';
+          state.ledColor = '#0ea5e9';
+          return finishEmit({ emitRf: true, action: 'on', state: 'ON', groupId: z, ringMode: state.ringMode, ledColor: state.ledColor });
+        }
+        if (key === 'off' || key === 'btn_off') {
+          state.isOn = false;
+          return finishEmit({ emitRf: true, action: isHold ? 'night_mode' : 'off', state: isHold ? undefined : 'OFF', command: isHold ? 'night_mode' : undefined, groupId: z });
+        }
+        if (key === 'slot_slider') {
+          var c3f = (isC3 && state.ringMode === 'cct') ? 'kelvin' : 'brightness';
+          return finishEmit({ emitRf: true, action: c3f, value: Number(value), groupId: z, ringMode: state.ringMode, ledColor: state.ledColor });
+        }
+      }
+      if (isC4) {
+        if (key === 'on' || key === 'btn_on') {
+          if (state.isOn) {
+            if (state.ringMode === 'brightness') { state.ringMode = 'hue'; state.ledColor = '#ef4444'; }
+            else if (state.ringMode === 'hue') { state.ringMode = 'cct'; state.ledColor = '#f97316'; }
+            else { state.ringMode = 'brightness'; state.ledColor = '#22c55e'; }
+            if (state.ringMode !== 'brightness') scheduleRevert(3000);
+          } else {
+            state.isOn = true;
+            state.ringMode = 'brightness';
+            state.ledColor = '#22c55e';
+          }
+          return finishEmit({ emitRf: true, action: 'on', state: 'ON', groupId: z, ringMode: state.ringMode, ledColor: state.ledColor });
+        }
+        if (key === 'slot_slider') {
+          if (state.ringMode !== 'brightness') scheduleRevert(3000);
+          var c4f = state.ringMode === 'hue' ? 'hue' : (state.ringMode === 'cct' ? 'kelvin' : 'brightness');
+          return finishEmit({ emitRf: true, action: c4f, value: Number(value), groupId: z, ringMode: state.ringMode, ledColor: state.ledColor });
+        }
+      }
+
+      // (e) K3 / K3P / K3S ON-gated wheel & no Night Mode
+      if (isK3Family) {
+        if (key === 'on' || key === 'btn_on' || (key === 'knob_center' && !isHold && !state.isOn)) {
+          state.isOn = true;
+          return finishEmit({ emitRf: true, action: 'on', state: 'ON', groupId: z });
+        }
+        if (key === 'off' || key === 'btn_off' || (key === 'knob_center' && !isHold && state.isOn)) {
+          if (isHold) {
+            state.lastHint = 'No Night Mode on ' + mc;
+            return finishEmit({ emitRf: false, silentLatch: true, reason: 'k3_no_night_mode' });
+          }
+          state.isOn = false;
+          return finishEmit({ emitRf: true, action: 'off', state: 'OFF', groupId: z });
+        }
+        if (isHold && (key === 'knob_center' || key === 'wheel_center' || key === 'btn_power')) {
+          if (!isK3S) {
+            state.ringMode = state.ringMode === 'brightness' ? 'cct' : 'brightness';
+            return finishEmit({ emitRf: false, silentLatch: true, reason: 'k3_hold_cct_toggle', ringMode: state.ringMode });
+          }
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'k3s_no_cct' });
+        }
+        if (key === 'rotary_ring' || key === 'wheel' || key === 'bri_bar' || key === 'cct_bar') {
+          if (!state.isOn) {
+            state.lastHint = 'Toggle ON first (wheel gated while OFF)';
+            return finishEmit({ emitRf: false, blocked: true, reason: 'wheel_requires_on' });
+          }
+          var k3f = (!isK3S && state.ringMode === 'cct') ? 'kelvin' : 'brightness';
+          if (value !== undefined) state[k3f] = Number(value);
+          return finishEmit({ emitRf: true, action: k3f, value: Number(value), groupId: z, ringMode: isK3S ? 'brightness' : state.ringMode });
+        }
+      }
+
+      // (f) K5 / K6 live 3-digit LED screen updates on rotary/scene
+      if (isK6 && (key === 'rotary_ring' || key === 'wheel')) {
+        var k6f = state.ringMode === 'cct' ? 'kelvin' : (state.ringMode === 'hue' ? 'hue' : (state.ringMode === 'saturation' ? 'saturation' : 'brightness'));
+        state.scene = 0;
+        if (value !== undefined) state[k6f] = Number(value);
+        return finishEmit({ emitRf: true, action: k6f, value: Number(value), groupId: z, ledText: formatKDisplay() });
+      }
+
+      // (g) FUT092 / FUT092-B / B4 independent sliders + Hold | -> White (0x11 arg=0..8)
+      if (isFut092 || isB4) {
+        if (isHold && (key === 'on' || key === 'zone_on' || key === 'master_on')) {
+          state.colorOrWhiteMode = 'white';
+          return finishEmit({ emitRf: true, action: 'set_white', command: 'set_white', button_id: 17, argument: z, groupId: z });
+        }
+        if (isHold && (key === 'off' || key === 'zone_off' || key === 'master_off')) {
+          return finishEmit({ emitRf: true, action: 'night_mode', command: 'night_mode', button_id: 17, argument: 9 + z, groupId: z });
+        }
+        if (key === 'kelvin' || key === 'cct_bar') {
+          return finishEmit({ emitRf: true, action: 'kelvin', value: Number(value), opcode: 0x03, groupId: z });
+        }
+        if (key === 'saturation' || key === 'sat_bar') {
+          return finishEmit({ emitRf: true, action: 'saturation', value: Number(value), opcode: 0x04, groupId: z });
+        }
+      }
+
+      // (h) U3 no-CCT slider -> S-/S+ adjust CCT in White Mode, Sat after RGB slider
+      if (isU3) {
+        if (key === 'set_white' || key === 'w') {
+          state.colorOrWhiteMode = 'white';
+          return finishEmit({ emitRf: true, action: 'set_white', command: 'set_white', groupId: z });
+        }
+        if (key === 'hue' || key === 'hue_bar' || key === 'rgb_bar') {
+          state.colorOrWhiteMode = 'rgb';
+          return finishEmit({ emitRf: true, action: 'hue', value: Number(value), groupId: z });
+        }
+        if (key === 'mode_speed_up' || key === 'mode_speed_down') {
+          var dir = key === 'mode_speed_up' ? 1 : -1;
+          var tgt = state.colorOrWhiteMode === 'rgb' ? 'saturation_step' : 'kelvin_step';
+          return finishEmit({ emitRf: true, action: tgt, command: key, direction: dir, modeContext: state.colorOrWhiteMode, groupId: z });
+        }
+      }
+
+      // (i) FUT095 / FUT096 / FUT096-B no-CCT, Hold | = White Mode, White + S+/S- = Sat
+      if (isFut095_096) {
+        if (isHold && (key === 'on' || key === 'zone_on')) {
+          state.colorOrWhiteMode = 'white';
+          return finishEmit({ emitRf: true, action: 'set_white', command: 'set_white', groupId: z });
+        }
+        if (key === 'mode_speed_up' || key === 'mode_speed_down') {
+          return finishEmit({
+            emitRf: true,
+            action: state.colorOrWhiteMode === 'white' ? 'saturation_step' : key,
+            command: key,
+            direction: key === 'mode_speed_up' ? 1 : -1,
+            groupId: z
+          });
+        }
+      }
+
+      // (j) U1 / U2 local 60-second countdown timer (0 RF on tap, sends OFF group_id=0 at 0s)
+      if (isU1U2 && (key === 'btn_60s' || key === 'timer_60s' || key === '60s')) {
+        if (state.countdownSec > 0) {
+          stopCountdown();
+          return finishEmit({ emitRf: false, silentLatch: true, reason: 'u_timer_cancelled', countdownSec: 0 });
+        }
+        state.countdownSec = 60;
+        countdownInterval = setI(function () {
+          state.countdownSec = Math.max(0, state.countdownSec - 1);
+          if (state.countdownSec === 0) {
+            stopCountdown();
+            finishEmit({ emitRf: true, action: 'off', state: 'OFF', groupId: 0, reason: 'u_timer_elapsed' });
+          } else {
+            syncDom();
+            onStateChange(snapshot());
+          }
+        }, 1000);
+        return finishEmit({ emitRf: false, silentLatch: true, reason: 'u_timer_started', countdownSec: 60 });
+      }
+
+      // Default pass-through
+      if (key === 'on' || key === 'zone_on') state.isOn = true;
+      if (key === 'off' || key === 'zone_off') state.isOn = false;
+      if (key === 'brightness' && value !== undefined) state.brightness = Number(value);
+      if (key === 'kelvin' && value !== undefined) state.kelvin = Number(value);
+      if (key === 'hue' && value !== undefined) state.hue = Number(value);
+      if (key === 'saturation' && value !== undefined) state.saturation = Number(value);
+      return finishEmit({ emitRf: true, action: key, value: value, groupId: z, isHold: isHold });
+    }
+
+    function applyIncomingState(pkt) {
+      if (!pkt || typeof pkt !== 'object') return;
+      if (pkt.state === 'ON') state.isOn = true;
+      if (pkt.state === 'OFF') state.isOn = false;
+      if (pkt.brightness !== undefined) {
+        state.brightness = Math.round(Number(pkt.brightness) / (Number(pkt.brightness) > 100 ? 2.55 : 1));
+        state.ringMode = 'brightness';
+        state.scene = 0;
+      }
+      if (pkt.color_temp !== undefined) {
+        var m = Number(pkt.color_temp);
+        state.kelvin = m > 600 ? m : Math.round(1000000 / Math.max(153, m));
+        state.ringMode = 'cct';
+        state.scene = 0;
+      }
+      if (pkt.hue !== undefined) { state.hue = Number(pkt.hue); state.ringMode = 'hue'; state.scene = 0; }
+      if (pkt.saturation !== undefined) { state.saturation = Number(pkt.saturation); state.ringMode = 'saturation'; state.scene = 0; }
+      if (pkt.scene !== undefined) { state.scene = Number(pkt.scene); }
+      if (isK5 || isK6) state.ledText = formatKDisplay();
+      syncDom();
+      onStateChange(snapshot());
+    }
+
+    function destroy() {
+      clearRevert();
+      stopCountdown();
+    }
+
+    syncDom();
+    return {
+      model: mc,
+      meta: mObj,
+      getState: snapshot,
+      press: press,
+      applyIncomingState: applyIncomingState,
+      setSvgEl: function (el) { svgEl = el; syncDom(); },
+      destroy: destroy
+    };
+  }
+  /* === END VIRTUAL_REMOTE_STATE_MACHINE_V1 === */
+
+  function rankSniffCandidates(pkt) {
+    var p = pkt || {};
+    var proto = String(p.protocol || p.proto || '').toLowerCase();
+    var grp = Number.isFinite(Number(p.group_id !== undefined ? p.group_id : p.groupId)) ? Number(p.group_id !== undefined ? p.group_id : p.groupId) : null;
+    var btnId = p.button_id !== undefined && Number.isFinite(Number(p.button_id)) ? Number(p.button_id) : null;
+    var arg = p.argument !== undefined && Number.isFinite(Number(p.argument)) ? Number(p.argument) : null;
+    var cmd = p.command ? String(p.command).toLowerCase() : '';
+    var scored = [];
+    for (var i = 0; i < MODELS.length; i++) {
+      var m = MODELS[i];
+      if (!m || m.isCustom) continue;
+      var score = 0;
+      var reasons = [];
+      var mProto = String(m.proto || '').toLowerCase();
+      if (proto && mProto === proto) { score += 40; reasons.push('proto=' + proto); }
+      else if (proto && Array.isArray(m.altProtos) && m.altProtos.some(function (a) { return String(a || '').toLowerCase() === proto; })) { score += 32; reasons.push('altProto=' + proto); }
+      if (grp !== null) {
+        if (grp > 4 && Number(m.zones || 1) >= 8) { score += 20; reasons.push('zones>=8'); }
+        else if (grp >= 2 && grp <= 4 && Number(m.zones || 1) >= 4) { score += 10; reasons.push('zones>=4'); }
+        else if (grp === 1 && Number(m.zones || 1) === 1) { score += 8; reasons.push('1Z'); }
+      }
+      var prof = getCertifiedProfile(m);
+      if (prof) {
+        score += 12;
+        var hints = prof.wireSignatureHints || {};
+        if (proto && String(prof.confirmedProto || '').toLowerCase() === proto) {
+          score += 35;
+          reasons.push('certified proto=' + proto);
+        }
+        if (btnId !== null && Array.isArray(hints.buttonIds) && hints.buttonIds.indexOf(btnId) >= 0) {
+          score += 120;
+          reasons.push('Matched certified ' + prof.model + ' opcode (button_id=' + btnId + (arg !== null ? ', arg=' + arg : '') + ')');
+        }
+        if (cmd && Array.isArray(hints.commands) && hints.commands.indexOf(cmd) >= 0) {
+          score += 45;
+          reasons.push('command=' + cmd);
+        }
+      }
+      scored.push({
+        id: m.id,
+        model: m,
+        score: score,
+        rfCertified: Boolean(prof),
+        reason: reasons.join(' · ') || 'catalog fallback'
+      });
+    }
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.rfCertified !== b.rfCertified) return a.rfCertified ? -1 : 1;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return scored;
+  }
+
   root.MiBoxerCatalog = {
     MODELS,
     FACTORY_MODELS,
@@ -4484,6 +5803,17 @@
     FACIA_THEMES,
     FACIA_FONTS,
     FACIA_BG_GALLERY,
+    STENCIL_DYNAMIC_THEMES,
+    StencilArtEngine,
+    CERTIFIED_REMOTE_PROFILES,
+    EXCLUDED_SPI_MODELS,
+    CERTIFIED_OPCODE_RULES,
+    CERTIFIED_HARDWARE_PHYSICS: (typeof CERTIFIED_HARDWARE_PHYSICS !== "undefined" ? CERTIFIED_HARDWARE_PHYSICS : {}),
+    createVirtualRemoteStateMachine,
+    getCertifiedProfile,
+    getPcbFamilySiblings,
+    isRfCertified,
+    rankSniffCandidates,
     autoContrastInk: mlrsCatalogAutoContrastInk,
     resolveSliderTrackAutoColor: mlrsResolveSliderTrackAutoColor,
     buildDynamicFaciaArtwork,

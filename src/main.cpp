@@ -39,6 +39,7 @@
   #include <SPI.h>
   #include <HspiNRF24MiLightRadio.h>
   #include <V2RFEncoding.h>
+  #include <FUT090PacketFormatter.h>
   #include <freertos/FreeRTOS.h>
   #include <freertos/task.h>
   #include <freertos/queue.h>
@@ -69,6 +70,260 @@ struct UnkCaptureSlot {
 };
 static UnkCaptureSlot g_unkRing[16] = {};
 static volatile uint32_t g_unkRingSeq = 0;
+
+// Ultra-lean RAM-only Super Sniff raw 2.4 GHz capture hook (hard millis() watchdog <= 15s)
+#ifdef ENABLE_RF_LAB_SNIFFER
+struct SuperSniffFrame {
+  uint32_t seq;
+  uint32_t t_ms;
+  uint8_t radio;    // 1 = vspi_txrx, 2 = hspi_rx
+  uint8_t cfgIx;    // 0..4 (ALL_CONFIGS)
+  uint8_t ch;
+  uint8_t len;
+  uint8_t crc_ok;
+  uint8_t raw[12];
+};
+static constexpr size_t SS_RING_CAP = 128;
+static SuperSniffFrame g_ssRing[SS_RING_CAP];
+static portMUX_TYPE g_ssMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool g_superSniffActive = false;
+static volatile bool g_superSniffIncludeCrcFail = true;
+static volatile uint32_t g_superSniffExpiresAt = 0;
+static volatile uint32_t g_ssSeq = 0;
+static volatile uint32_t g_ssWriteCount = 0;
+static volatile uint32_t g_ssWsSentCount = 0;
+static volatile uint32_t g_ssDroppedCrcFail = 0;
+static volatile bool g_ssNeedRestoreRadio = false;
+static volatile bool g_ssStatusDirty = false;
+static const char* const SS_PROTO_NAMES[5] = { "rgbw", "cct", "rgb_cct", "rgb", "fut020" };
+
+static uint32_t ssRemainingMs() {
+  if (!g_superSniffActive) return 0;
+  int32_t rem = (int32_t)(g_superSniffExpiresAt - millis());
+  return rem > 0 ? (uint32_t)rem : 0;
+}
+
+static void startSuperSniff(uint32_t durationMs, bool includeCrcFail) {
+  if (durationMs < 500) durationMs = 500;
+  if (durationMs > 15000) durationMs = 15000;
+  portENTER_CRITICAL(&g_ssMux);
+  g_ssWriteCount = 0;
+  g_ssWsSentCount = 0;
+  g_ssDroppedCrcFail = 0;
+  g_superSniffIncludeCrcFail = includeCrcFail;
+  g_superSniffExpiresAt = millis() + durationMs;
+  g_superSniffActive = true;
+  g_ssNeedRestoreRadio = false;
+  g_ssStatusDirty = true;
+  portEXIT_CRITICAL(&g_ssMux);
+}
+
+static void stopSuperSniff() {
+  portENTER_CRITICAL(&g_ssMux);
+  if (g_superSniffActive) {
+    g_superSniffActive = false;
+    g_superSniffExpiresAt = 0;
+    g_ssNeedRestoreRadio = true;
+    g_ssStatusDirty = true;
+  }
+  portEXIT_CRITICAL(&g_ssMux);
+}
+
+static void ssPushFrame(uint8_t radioId, uint8_t cfgIx, uint8_t ch, const uint8_t* raw, size_t len, bool crcOk) {
+  if (len == 0) return;
+  if (len > 12) len = 12;
+  if (!crcOk) {
+    if (!g_superSniffIncludeCrcFail) return;
+    static uint32_t s_tbMs = 0;
+    static int8_t s_tbTokens = 4;
+    uint32_t now = millis();
+    if (now - s_tbMs >= 85) {
+      int32_t add = (int32_t)((now - s_tbMs) / 85);
+      s_tbMs = now;
+      int32_t next = (int32_t)s_tbTokens + add;
+      s_tbTokens = (next > 4) ? 4 : (int8_t)next;
+    }
+    if (s_tbTokens <= 0) {
+      g_ssDroppedCrcFail++;
+      return;
+    }
+    s_tbTokens--;
+  }
+  portENTER_CRITICAL(&g_ssMux);
+  uint32_t idx = g_ssWriteCount & (SS_RING_CAP - 1);
+  SuperSniffFrame& dst = g_ssRing[idx];
+  dst.seq = ++g_ssSeq;
+  dst.t_ms = millis();
+  dst.radio = radioId;
+  dst.cfgIx = cfgIx;
+  dst.ch = ch;
+  dst.len = (uint8_t)len;
+  dst.crc_ok = crcOk ? 1 : 0;
+  memcpy(dst.raw, raw, len);
+  g_ssWriteCount++;
+  portEXIT_CRITICAL(&g_ssMux);
+}
+
+static void ssBytesToHex(const uint8_t* b, size_t len, char* out, size_t outCap) {
+  size_t pos = 0;
+  for (size_t i = 0; i < len && pos + 3 < outCap; i++) {
+    pos += snprintf(out + pos, outCap - pos, "%s%02X", i ? " " : "", b[i]);
+  }
+  if (pos < outCap) out[pos] = '\0';
+}
+
+static void formatSuperSniffFrameJson(const SuperSniffFrame& f, char* out, size_t outCap) {
+  char rawHex[40] = {0};
+  char unsHex[40] = {0};
+  uint8_t dec[12] = {0};
+  size_t copyLen = f.len <= 12 ? f.len : 12;
+  memcpy(dec, f.raw, copyLen);
+  ssBytesToHex(f.raw, copyLen, rawHex, sizeof(rawHex));
+
+  if (f.cfgIx == 2 && copyLen == 9) {
+    V2RFEncoding::decodeV2Packet(dec);
+    ssBytesToHex(dec, copyLen, unsHex, sizeof(unsHex));
+  } else if (f.cfgIx == 2 && copyLen == 11) {
+    uint8_t d11[11];
+    FUT090PacketFormatter::decodeFut090(f.raw, d11);
+    ssBytesToHex(d11, 11, unsHex, sizeof(unsHex));
+  } else {
+    strncpy(unsHex, rawHex, sizeof(unsHex) - 1);
+  }
+
+  const char* reason = "crc_fail";
+  char decJson[220];
+  strncpy(decJson, "null", sizeof(decJson));
+  if (f.crc_ok && f.cfgIx < 5) {
+    const MiLightRemoteConfig* rc = MiLightRemoteConfig::fromReceivedPacket(
+      MiLightRadioConfig::ALL_CONFIGS[f.cfgIx], f.raw, copyLen
+    );
+    if (rc == nullptr) {
+      reason = "unhandled_proto";
+    } else {
+      StaticJsonDocument<192> doc;
+      JsonObject uObj = doc.to<JsonObject>();
+      BulbId bid = rc->packetFormatter->parsePacket(f.raw, uObj);
+      if (uObj.size() > 0) {
+        reason = "ok";
+        char uBuf[140] = "{}";
+        serializeJson(uObj, uBuf, sizeof(uBuf));
+        snprintf(decJson, sizeof(decJson), "{\"rt\":\"%s\",\"di\":%u,\"gi\":%u,\"u\":%s}",
+          MiLightRemoteTypeHelpers::remoteTypeToString(bid.deviceType),
+          (unsigned)bid.deviceId, (unsigned)bid.groupId, uBuf);
+      } else {
+        reason = "unknown_cmd";
+      }
+    }
+  }
+
+  const char* proto = (f.cfgIx < 5) ? SS_PROTO_NAMES[f.cfgIx] : "unk";
+  const char* radioName = (f.radio == 2) ? "hspi_rx" : "vspi_txrx";
+  snprintf(out, outCap,
+    "{\"t\":\"super_sniff\",\"seq\":%u,\"t_ms\":%u,\"radio\":\"%s\",\"proto\":\"%s\",\"ch\":%u,\"len\":%u,\"crc_ok\":%s,\"raw_hex\":\"%s\",\"unscrambled_hex\":\"%s\",\"decoded\":%s,\"decode_reason\":\"%s\"}",
+    (unsigned)f.seq, (unsigned)f.t_ms, radioName, proto, (unsigned)f.ch, (unsigned)f.len,
+    f.crc_ok ? "true" : "false", rawHex, unsHex, decJson, reason);
+}
+
+extern RadioSwitchboard* radios;
+extern RadioSwitchboard* rxRadios;
+extern PacketSender* packetSender;
+extern MiLightHttpServer *httpServer;
+
+static void pollSuperSniffOnce() {
+  if ((int32_t)(millis() - g_superSniffExpiresAt) >= 0) {
+    stopSuperSniff();
+    return;
+  }
+  static uint8_t s_step = 0;
+  static uint32_t s_lastStepMs = 0;
+  uint32_t now = millis();
+  if (now - s_lastStepMs >= 6) {
+    s_lastStepMs = now;
+    s_step = (uint8_t)((s_step + 1) % 15);
+  }
+  uint8_t cfgIx = s_step / 3;
+  uint8_t chIx = s_step % 3;
+  uint8_t raw[12];
+  size_t rawLen = 0;
+  bool crcOk = false;
+  uint8_t actualCh = 0;
+
+  if (rxRadios != nullptr && cfgIx < rxRadios->getNumRadios()) {
+    auto r2 = rxRadios->switchRadio(cfgIx);
+    if (r2 != nullptr) {
+      for (int p = 0; p < 2; p++) {
+        if (r2->readRawSuperSniff(chIx, raw, rawLen, crcOk, actualCh)) {
+          ssPushFrame(2, cfgIx, actualCh, raw, rawLen, crcOk);
+        }
+      }
+    }
+  }
+  if (radios != nullptr && (packetSender == nullptr || !packetSender->isSending()) && cfgIx < radios->getNumRadios()) {
+    auto r1 = radios->switchRadio(cfgIx);
+    if (r1 != nullptr && r1->readRawSuperSniff(chIx, raw, rawLen, crcOk, actualCh)) {
+      ssPushFrame(1, cfgIx, actualCh, raw, rawLen, crcOk);
+    }
+  }
+}
+
+static void restoreRadiosAfterSuperSniff() {
+  if (!g_ssNeedRestoreRadio) return;
+  g_ssNeedRestoreRadio = false;
+  if (rxRadios != nullptr) {
+    for (size_t i = 0; i < rxRadios->getNumRadios(); i++) {
+      auto r = rxRadios->switchRadio(i);
+      if (r != nullptr) r->restoreNormalChannel();
+    }
+    rxRadios->switchRadio(2 % rxRadios->getNumRadios());
+  }
+  if (radios != nullptr) {
+    for (size_t i = 0; i < radios->getNumRadios(); i++) {
+      auto r = radios->switchRadio(i);
+      if (r != nullptr) r->restoreNormalChannel();
+    }
+  }
+}
+
+static void drainSuperSniffFrames() {
+  if (g_superSniffActive && (int32_t)(millis() - g_superSniffExpiresAt) >= 0) {
+    stopSuperSniff();
+  }
+  if (httpServer == nullptr) return;
+  if (g_ssStatusDirty) {
+    g_ssStatusDirty = false;
+    char sbuf[144];
+    snprintf(sbuf, sizeof(sbuf),
+      "{\"t\":\"super_sniff_status\",\"active\":%s,\"remaining_ms\":%u,\"restored\":%s}",
+      g_superSniffActive ? "true" : "false",
+      (unsigned)ssRemainingMs(),
+      (!g_superSniffActive && !g_ssNeedRestoreRadio) ? "true" : "false");
+    httpServer->broadcastWsText(sbuf);
+  }
+  uint8_t sent = 0;
+  while (sent < 8) {
+    SuperSniffFrame f;
+    bool have = false;
+    portENTER_CRITICAL(&g_ssMux);
+    uint32_t wr = g_ssWriteCount;
+    uint32_t rd = g_ssWsSentCount;
+    if (wr - rd > SS_RING_CAP) rd = wr - SS_RING_CAP;
+    if (rd < wr) {
+      f = g_ssRing[rd & (SS_RING_CAP - 1)];
+      g_ssWsSentCount = rd + 1;
+      have = true;
+    }
+    portEXIT_CRITICAL(&g_ssMux);
+    if (!have) break;
+    if (httpServer->hasWsClients()) {
+      char jbuf[512];
+      formatSuperSniffFrameJson(f, jbuf, sizeof(jbuf));
+      httpServer->broadcastWsText(jbuf);
+    }
+    sent++;
+  }
+}
+#endif // ENABLE_RF_LAB_SNIFFER
 #endif
 static volatile bool g_pendingApplySettings = false;
 static String g_lastAppliedHwSig = "";
@@ -990,7 +1245,18 @@ void core0RadioTask(void* param) {
   packetSender->loop();
     }
     if (radios != nullptr || rxRadios != nullptr) {
+#ifdef ENABLE_RF_LAB_SNIFFER
+      if (g_superSniffActive) {
+        pollSuperSniffOnce();
+      } else {
+        if (g_ssNeedRestoreRadio) {
+          restoreRadiosAfterSuperSniff();
+        }
+        pollRadioListenOnce();
+      }
+#else
       pollRadioListenOnce();
+#endif
     }
     g_core0LoopTicks++;
 
@@ -1523,6 +1789,75 @@ void postConnectSetup() {
     SSDP.schema(httpServer->client());
 #pragma GCC diagnostic pop
   });
+#ifdef ESP32
+  httpServer->on("/rf_super_sniff", HTTP_OPTIONS, []() {
+    httpServer->sendHttpOptions();
+  });
+#ifdef ENABLE_RF_LAB_SNIFFER
+  httpServer->on("/rf_super_sniff", HTTP_POST, []() {
+    StaticJsonDocument<160> doc;
+    DeserializationError err = deserializeJson(doc, httpServer->httpArg("plain"));
+    bool enable = !err && doc["enable"].as<bool>();
+    if (enable) {
+      uint32_t dur = doc["duration_ms"] | 11500;
+      bool incFail = doc.containsKey("include_crc_fail") ? doc["include_crc_fail"].as<bool>() : true;
+      startSuperSniff(dur, incFail);
+    } else {
+      stopSuperSniff();
+    }
+    char out[160];
+    snprintf(out, sizeof(out),
+      "{\"ok\":true,\"active\":%s,\"remaining_ms\":%u,\"include_crc_fail\":%s,\"restored\":%s}",
+      g_superSniffActive ? "true" : "false",
+      (unsigned)ssRemainingMs(),
+      g_superSniffIncludeCrcFail ? "true" : "false",
+      (!g_superSniffActive) ? "true" : "false");
+    httpServer->sendHttpJson(200, out);
+  });
+  httpServer->on("/rf_super_sniff", HTTP_GET, []() {
+    if (g_superSniffActive && (int32_t)(millis() - g_superSniffExpiresAt) >= 0) {
+      stopSuperSniff();
+    }
+    uint32_t sinceSeq = (uint32_t)strtoul(httpServer->httpArg("since").c_str(), nullptr, 10);
+    httpServer->streamHttpBegin(200, "application/json");
+    char hdr[180];
+    snprintf(hdr, sizeof(hdr),
+      "{\"active\":%s,\"remaining_ms\":%u,\"include_crc_fail\":%s,\"dropped_crc_fail\":%u,\"frames\":[",
+      g_superSniffActive ? "true" : "false",
+      (unsigned)ssRemainingMs(),
+      g_superSniffIncludeCrcFail ? "true" : "false",
+      (unsigned)g_ssDroppedCrcFail);
+    httpServer->streamHttpChunk(hdr);
+    uint32_t wr, start;
+    portENTER_CRITICAL(&g_ssMux);
+    wr = g_ssWriteCount;
+    start = (wr > SS_RING_CAP) ? (wr - SS_RING_CAP) : 0;
+    portEXIT_CRITICAL(&g_ssMux);
+    bool first = true;
+    for (uint32_t i = start; i < wr; i++) {
+      SuperSniffFrame f;
+      portENTER_CRITICAL(&g_ssMux);
+      f = g_ssRing[i & (SS_RING_CAP - 1)];
+      portEXIT_CRITICAL(&g_ssMux);
+      if (f.seq <= sinceSeq) continue;
+      char jbuf[512];
+      formatSuperSniffFrameJson(f, jbuf, sizeof(jbuf));
+      if (!first) httpServer->streamHttpChunk(",");
+      first = false;
+      httpServer->streamHttpChunk(jbuf);
+    }
+    httpServer->streamHttpChunk("]}");
+    httpServer->streamHttpEnd();
+  });
+#else
+  httpServer->on("/rf_super_sniff", HTTP_POST, []() {
+    httpServer->sendHttpJson(501, "{\"ok\":false,\"error\":\"super_sniff_disabled_in_prod_build\"}");
+  });
+  httpServer->on("/rf_super_sniff", HTTP_GET, []() {
+    httpServer->sendHttpJson(501, "{\"ok\":false,\"active\":false,\"frames\":[],\"error\":\"super_sniff_disabled_in_prod_build\"}");
+  });
+#endif
+#endif
   httpServer->begin();
 
   transitions.addListener(
@@ -1708,6 +2043,9 @@ void loop() {
     }
 
 #ifdef ESP32
+#ifdef ENABLE_RF_LAB_SNIFFER
+    drainSuperSniffFrames();
+#endif
     if (g_core0RadioTaskHandle != nullptr) {
       drainCore0RadioEvents();
     } else {

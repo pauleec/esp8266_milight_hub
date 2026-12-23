@@ -200,19 +200,15 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     uint8_t level = constrain(arg, 0, 100);
     result[GroupStateFieldNames::BRIGHTNESS] = Units::rescale<uint8_t, uint8_t>(level, 255, 100);
   } else if (command == 0x04) {
-    // B8 & 3.0 App send 0x04 in Color Mode, whereas handheld FUT089 sends 0x04 in BOTH modes!
-    // If W (set_white) was explicitly pressed on this zone without a subsequent Color Ring touch, decode as CCT!
+    // Dedicated Saturation opcode (FUT092 / FUT092-B / B4 / T4 separate sliders & B8 in Color Mode).
+    // NEVER infer CCT from explicitWhiteMask on 0x04 — single-shared-slider FUT089 uses 0x07!
     uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
-    bool forcedWhite = ((s_zones[slot].explicitWhiteMask & zBit) != 0) && ((s_zones[slot].colorModeMask & zBit) == 0);
+    if (bulbId.groupId == 0) { s_zones[slot].colorModeMask = 0xFFFF; s_zones[slot].explicitWhiteMask = 0; }
+    else { s_zones[slot].colorModeMask |= zBit; s_zones[slot].explicitWhiteMask &= ~zBit; }
     uint8_t pct = 100 - constrain(arg, 0, 100);
-    if (forcedWhite) {
-      result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(pct, 100);
-    } else {
-      s_zones[slot].colorModeMask |= zBit;
-      result[GroupStateFieldNames::SATURATION] = pct;
-    }
+    result[GroupStateFieldNames::SATURATION] = pct;
   } else if (command == FUT089_SATURATION) {
-    // Opcode 0x07: resolved by W vs Color Ring tracker (+ GroupState fallback)
+    // Opcode 0x07: shared CCT/Sat slider on FUT089 — resolved by W vs Color Ring tracker (+ GroupState fallback)
     uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
     bool inColor = ((s_zones[slot].colorModeMask & zBit) != 0);
     if (!inColor && ((s_zones[slot].explicitWhiteMask & zBit) == 0)) {
@@ -227,6 +223,49 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     }
   } else if (command == FUT089_MODE) {
     result[GroupStateFieldNames::MODE] = arg + 1;
+  } else if (command == 0x09) {
+    // Scene recall (0x09) / 3s save (0x89): C1 (companion hex), K0, FUT089S
+    result["button_id"] = rawCmdByte;
+    result["argument"] = arg;
+    result[GroupStateFieldNames::COMMAND] = isHold ? "scene_save" : "scene_recall";
+    result["scene"] = arg + 1;
+  } else if (command == 0x0A) {
+    // C2 4-zone smart switch/plug timer keys (arg 0..4)
+    static const char* kC2Timers[5] = { "timer_0p5h", "timer_1h", "timer_2h", "timer_4h", "timer_8h" };
+    result["button_id"] = rawCmdByte;
+    result["argument"] = arg;
+    if (arg < 5) {
+      result[GroupStateFieldNames::COMMAND] = kC2Timers[arg];
+    }
+  } else if (command == 0x11) {
+    // Empirically proven on FUT092-B (0x0D48): long-press flag cmd=0x11 (button_id=17)
+    // arg 0..8 -> Long-Press Master/Zone '|' (ON) = White Mode
+    // arg 9..17 -> Long-Press Master/Zone 'O' (OFF) = Night Mode
+    if (arg <= 8) {
+      bulbId.groupId = arg;
+      s_zones[slot].group = arg;
+      uint16_t zBit = (uint16_t)(1u << (bulbId.groupId & 0x0F));
+      if (bulbId.groupId == 0) { s_zones[slot].colorModeMask = 0; s_zones[slot].explicitWhiteMask = 0xFFFF; }
+      else { s_zones[slot].colorModeMask &= ~zBit; s_zones[slot].explicitWhiteMask |= zBit; }
+      result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::SET_WHITE;
+    } else if (arg >= 9 && arg <= 17) {
+      bulbId.groupId = arg - 9;
+      s_zones[slot].group = bulbId.groupId;
+      result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::NIGHT_MODE;
+    } else if (arg == 18) {
+      // Empirically proven on FUT088 (0xFEF0): S+ 2s hold -> cmd=0x11 (17), arg=18 (0x12)
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+      result[GroupStateFieldNames::COMMAND] = "delay_off_10m";
+    } else if (arg == 19) {
+      // Defensive companion for FUT088 S- 2s hold -> cmd=0x11 (17), arg=19 (0x13)
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+      result[GroupStateFieldNames::COMMAND] = "delay_off_60s";
+    } else {
+      result["button_id"] = rawCmdByte;
+      result["argument"] = arg;
+    }
   } else {
     result["button_id"] = rawCmdByte;
     result["argument"] = arg;

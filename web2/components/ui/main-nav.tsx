@@ -135,15 +135,11 @@ export function MainNav({
           >
             <a href="#/dashboard" className={pillCls(isOverviewTab)}>
               <Lightbulb size={13.5} />
-              <span>{isZh ? "总览" : "Overview"}</span>
+              <span>{isZh ? "灯光" : "Lights"}</span>
             </a>
             <a href="#/remotes?view=studio" className={pillCls(isRemoteSetupTab)}>
               <Sliders size={13.5} />
               <span>{isZh ? "遥控器" : "Remotes"}</span>
-            </a>
-            <a href="#/remotes?view=stencils" className={pillCls(isStencilsTab)}>
-              <Palette size={13.5} />
-              <span>{isZh ? "贴膜" : "Stencils"}</span>
             </a>
           </nav>
 
@@ -223,7 +219,7 @@ export function MainNav({
                   </button>
                   <button type="button" onClick={() => fireHubAction("add-group")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>✨</span>
-                    <span>{isZh ? "+ 新建灯具群组" : "+ New Light Group"}</span>
+                    <span>{isZh ? "+ 新建分区灯组" : "+ New Zone Group"}</span>
                   </button>
                   <button type="button" onClick={() => fireHubAction("manage-areas")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <MapPin size={13} className="text-sky-600" />
@@ -240,8 +236,12 @@ export function MainNav({
 
                   <div className="sm:col-span-2 my-1 border-t border-slate-200 dark:border-slate-800" />
                   <div className="sm:col-span-2 px-2.5 pt-0.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                    {isZh ? "遥控与射频工具" : "Remotes & RF Diagnostics"}
+                    {isZh ? "遥控、贴膜与射频工具" : "Remotes, Stencils & RF"}
                   </div>
+                  <a href="#/remotes?view=stencils" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-cyan-800 dark:text-cyan-200">
+                    <Palette size={13} className="text-cyan-600 dark:text-cyan-300" />
+                    <span>{isZh ? "智能贴膜工作台" : "Smart Stencils"}</span>
+                  </a>
                   <button type="button" onClick={() => fireHubAction("add-remote")} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <span>📡</span>
                     <span>{isZh ? "配对 / 添加遥控器" : "Pair / Add Remote"}</span>
@@ -346,7 +346,7 @@ export function MainNav({
         aria-label={isZh ? "底部主导航" : "Primary mobile navigation"}
         className="md:hidden fixed bottom-0 inset-x-0 z-[5000] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-2xl backdrop-saturate-150 bg-white/88 dark:bg-slate-950/90 border-t border-cyan-500/25 dark:border-cyan-400/20 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.18)]"
       >
-        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+        <div className="grid grid-cols-3 gap-1 max-w-md mx-auto">
           <a
             href="#/dashboard"
             className={cn(
@@ -363,25 +363,13 @@ export function MainNav({
             href="#/remotes?view=studio"
             className={cn(
               "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
-              isRemoteSetupTab
+              isRemoteSetupTab || isStencilsTab
                 ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
                 : "text-slate-600 dark:text-slate-300"
             )}
           >
             <Sliders size={17} />
-            <span>{isZh ? "遥控" : "Remotes"}</span>
-          </a>
-          <a
-            href="#/remotes?view=stencils"
-            className={cn(
-              "min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-extrabold transition",
-              isStencilsTab
-                ? "bg-cyan-600/14 dark:bg-cyan-400/18 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
-                : "text-slate-600 dark:text-slate-300"
-            )}
-          >
-            <Palette size={17} />
-            <span>{isZh ? "贴膜" : "Stencils"}</span>
+            <span>{isZh ? "遥控器" : "Remotes"}</span>
           </a>
           <a
             href="#/settings"
@@ -393,7 +381,7 @@ export function MainNav({
             )}
           >
             <Settings size={17} />
-            <span>{isZh ? "配置" : "Setup"}</span>
+            <span>{isZh ? "设置" : "Setup"}</span>
           </a>
         </div>
       </div>

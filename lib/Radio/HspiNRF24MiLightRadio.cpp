@@ -218,4 +218,69 @@ uint16_t HspiNRF24MiLightRadio::calcCrc(const uint8_t* data, size_t data_length)
   }
   return state;
 }
+
+bool HspiNRF24MiLightRadio::readRawSuperSniff(uint8_t chIx, uint8_t* outBuf, size_t& outLen, bool& crcOk, uint8_t& actualCh) {
+  outLen = 0;
+  crcOk = false;
+  actualCh = _config.channels[chIx % 3];
+  if (_ssCh != actualCh) {
+    digitalWrite(_cePin, LOW);
+    writeReg(0x05, 2 + actualCh);
+    flushRx();
+    writeReg(0x07, 0x70);
+    digitalWrite(_cePin, HIGH);
+    delayMicroseconds(130);
+    _ssCh = actualCh;
+  }
+
+  uint8_t status = readReg(0x07);
+  uint8_t fifoStatus = readReg(0x17);
+  if (status == 0xFF || fifoStatus == 0xFF || fifoStatus == 0x00) return false;
+  if ((fifoStatus & 0x01) != 0 && !(status & 0x40)) return false;
+
+  uint8_t tmp[32];
+  memset(tmp, 0, sizeof(tmp));
+  size_t readLen = (_rxLen <= sizeof(tmp)) ? _rxLen : sizeof(tmp);
+  readPayload(tmp, readLen);
+  writeReg(0x07, 0x40);
+
+  uint8_t orAll = 0x00, andAll = 0xFF;
+  for (size_t i = 0; i < readLen; i++) {
+    tmp[i] = reverseBits(tmp[i]);
+    orAll |= tmp[i];
+    andAll &= tmp[i];
+  }
+  if (readLen < 4 || orAll == 0x00 || andAll == 0xFF) return false;
+
+  uint8_t dLen = tmp[0];
+  if (dLen >= 5 && dLen <= 11 && (size_t)(dLen + 3U) <= readLen) {
+    size_t pLen = (size_t)dLen + 1U;
+    uint16_t crc = calcCrc(tmp, pLen);
+    uint16_t recvCrc = ((uint16_t)tmp[pLen + 1] << 8) | tmp[pLen];
+    if (crc == recvCrc) {
+      crcOk = true;
+      outLen = dLen;
+      memcpy(outBuf, tmp + 1, dLen);
+      return true;
+    }
+  }
+  size_t rawCopy = (readLen > 2) ? (readLen - 2) : readLen;
+  if (rawCopy > 12) rawCopy = 12;
+  outLen = rawCopy;
+  memcpy(outBuf, tmp, rawCopy);
+  digitalWrite(_cePin, LOW);
+  flushRx();
+  writeReg(0x07, 0x70);
+  digitalWrite(_cePin, HIGH);
+  return true;
+}
+
+void HspiNRF24MiLightRadio::restoreNormalChannel() {
+  _ssCh = 0xFF;
+  digitalWrite(_cePin, LOW);
+  writeReg(0x05, 2 + _config.channels[1]);
+  flushRx();
+  writeReg(0x07, 0x70);
+  digitalWrite(_cePin, HIGH);
+}
 #endif

@@ -147,6 +147,8 @@ declare global {
       MODELS: CatalogModel[];
       renderModelSvg: (model: CatalogModel, opts?: any) => string;
       isCapacitiveFlatPanel?: (model: any) => boolean;
+      isRfCertified?: (model: any) => boolean;
+      getCertifiedProfile?: (model: any) => any;
       syncCustomModelsFromHub?: (hubBase?: string) => Promise<CatalogModel[]>;
     };
     MiLightRemoteStudio?: any;
@@ -977,7 +979,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [embeddedOverview]);
-  const [showWipRemotes, setShowWipRemotes] = useState<boolean>(false);
+  const [remoteLifecycleTab, setRemoteLifecycleTab] = useState<'lighting' | 'wip' | 'samples'>('lighting');
   const [dashHydrated, setDashHydrated] = useState<boolean>(false);
   const _dashI18nCtx: any = useI18n();
   const isZh = (() => {
@@ -2214,7 +2216,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       }
     }, 15);
     return () => clearTimeout(timer);
-  }, [remoteViewMode, kioskParams, catalogReady, dashHydrated, remotes, catalogModels, catalogTick, studioMetaMap, sendVirtualTx, pulseMiniTile, showWipRemotes, tileNightMap]);
+  }, [remoteViewMode, kioskParams, catalogReady, dashHydrated, remotes, catalogModels, catalogTick, studioMetaMap, sendVirtualTx, pulseMiniTile, remoteLifecycleTab, tileNightMap]);
 
   // Mount Read-Only View Modal Stage (Single Native Blue Peel Bar, Compact Zero-Scroll Height!)
   useEffect(() => {
@@ -2487,20 +2489,29 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             }
           }
 
+          // Universal MiBoxer ^ 0x0080 companion-hex merge (C1, U3, Y3, C5, and hybrid remotes)
+          const rawDevId = Number(ev.device_id || 0);
+          let effDevId = rawDevId;
+          if (!isVirtual && rawDevId > 0 && !remotesRef.current.some((r) => r.device_id === rawDevId)) {
+            const xorId = rawDevId ^ 0x0080;
+            const xorParent = remotesRef.current.find((r) => r.device_id === xorId);
+            if (xorParent) effDevId = xorParent.device_id;
+          }
+
           // DASHBOARD_ALL_REMOTE_PULSE
-          pulseMiniTile(ev.device_id, ev.action, ev.group_id, !isVirtual, ev.value, ev.label);
-          const evRelay = zoneBridgesRef.current.find((b: any) => Number(b.source_device_id) === ev.device_id && Number(b.target_device_id) !== ev.device_id);
+          pulseMiniTile(effDevId, ev.action, ev.group_id, !isVirtual, ev.value, ev.label);
+          const evRelay = zoneBridgesRef.current.find((b: any) => Number(b.source_device_id) === effDevId && Number(b.target_device_id) !== effDevId);
           if (evRelay && !isVirtual) {
             pulseMiniTile(Number(evRelay.target_device_id), ev.action, ev.group_id, true, ev.value, 'Relayed from ' + ev.hex_id);
           }
           for (const rLinked of remotesRef.current) {
-            if (rLinked.linked_device_id === ev.device_id) {
+            if (rLinked.linked_device_id === effDevId) {
               pulseMiniTile(rLinked.device_id, ev.action, ev.group_id, !isVirtual, ev.value, ev.label);
             }
           }
           const selRem = remotesRef.current.find((r) => r.device_id === selectedIdRef.current);
-          const evRem = remotesRef.current.find((r) => r.device_id === ev.device_id);
-          const isDirect = ev.device_id === selectedIdRef.current;
+          const evRem = remotesRef.current.find((r) => r.device_id === effDevId);
+          const isDirect = effDevId === selectedIdRef.current;
           const isLinkedPhysToCustom = Boolean(selRem && selRem.linked_device_id === ev.device_id);
           const isLinkedCustomToPhys = Boolean(selRem && evRem && evRem.linked_device_id === selRem.device_id);
 
@@ -3812,14 +3823,21 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
   const applyRoutingMode = (mode: 'rf_relay' | 'virtual_only' | 'both', targetIdOverride?: number) =>
     applyRoutingModeFor(currentRemote, mode, targetIdOverride);
 
-  const sortedDashboardRemotes = [...remotes]
-    .filter((r) => !isVirtualShowcaseRemote(r) ? (showWipRemotes || isDeployedRemote(r)) : Boolean(r.linked_device_id && r.linked_device_id > 0))
-    .sort((a, b) => {
-      const ra = classifyRemoteRole(a).sortRank;
-      const rb = classifyRemoteRole(b).sortRank;
-      if (ra !== rb) return ra - rb;
-      return a.device_id - b.device_id;
-    });
+  const sortRemotesByRole = (arr: RegisteredRemote[]) => [...arr].sort((a, b) => {
+    const ra = classifyRemoteRole(a).sortRank;
+    const rb = classifyRemoteRole(b).sortRank;
+    if (ra !== rb) return ra - rb;
+    return a.device_id - b.device_id;
+  });
+  const sampleDashboardRemotes = sortRemotesByRole(remotes.filter((r) => isVirtualShowcaseRemote(r)));
+  const wipDashboardRemotes = sortRemotesByRole(remotes.filter((r) => !isVirtualShowcaseRemote(r) && !isDeployedRemote(r)));
+  const lightingDashboardRemotes = sortRemotesByRole(remotes.filter((r) => !isVirtualShowcaseRemote(r) && isDeployedRemote(r)));
+  const sortedDashboardRemotes =
+    remoteLifecycleTab === 'samples'
+      ? sampleDashboardRemotes
+      : remoteLifecycleTab === 'wip'
+      ? wipDashboardRemotes
+      : lightingDashboardRemotes;
 
   const houseOrg: HouseOrgConfig = (() => {
     const raw = (studioMetaMap as any)?._house_org;
@@ -3995,7 +4013,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
   const activeAreaObj = selectedAreaId !== "all" ? houseOrg.areas.find((a) => a.id === selectedAreaId) || null : null;
   const activeAreaTheme = activeAreaObj ? AREA_ACCENT_THEMES[(activeAreaObj.accent as AreaAccentKey) || "sky"] : null;
   const ActiveAreaWatermarkIcon = activeAreaObj?.icon ? (AREA_ICON_CATALOG[activeAreaObj.icon] || AreaIconHome) : null;
-  const hiddenWipCount = remotes.filter((r) => !isDeployedRemote(r)).length;
+  const hiddenWipCount = wipDashboardRemotes.length;
   const inspectedRemote = inspectedId !== null ? remotes.find((r) => r.device_id === inspectedId) || null : null;
 
   const curBridges = currentRemote ? getRemoteBridges(currentRemote.device_id) : [];
@@ -4211,18 +4229,6 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
                   <button
                     type="button"
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer flex items-center justify-between"
-                    onClick={() => {
-                      setHubToolsOpen(false);
-                      window.open("http://192.168.6.196:8595", "_blank", "noopener");
-                    }}
-                  >
-                    <span>🧪 {isZh ? "物理射频实验室" : "Physical RF Lab"}</span>
-                    <span className="text-[10px] text-cyan-700 dark:text-cyan-300 font-mono">:8595</span>
-                  </button>
-
-                  <button
-                    type="button"
                     className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
                     onClick={() => {
                       setHubToolsOpen(false);
@@ -4409,6 +4415,43 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         );
       })()}
       {remoteViewMode === "dashboard" && !embeddedOverview && (
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl p-1 border border-cyan-600/25 bg-white/70 dark:bg-slate-900/65 backdrop-blur-md" data-hub-lifecycle-tabs="1" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={remoteLifecycleTab === 'lighting'}
+            onClick={() => setRemoteLifecycleTab('lighting')}
+            className={`min-h-[40px] rounded-xl px-2 py-1 text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${remoteLifecycleTab === 'lighting' ? 'bg-gradient-to-b from-white to-sky-100 dark:from-cyan-700/70 dark:to-sky-800/70 text-cyan-950 dark:text-white border border-cyan-500/45 shadow-sm' : 'text-slate-600 dark:text-slate-300 border border-transparent hover:bg-white/40'}`}
+          >
+            <span>💡</span>
+            <span className="truncate">{isZh ? "照明遥控" : "Lighting"}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-600/15 dark:bg-sky-400/25">{lightingDashboardRemotes.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={remoteLifecycleTab === 'wip'}
+            onClick={() => setRemoteLifecycleTab('wip')}
+            className={`min-h-[40px] rounded-xl px-2 py-1 text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${remoteLifecycleTab === 'wip' ? 'bg-gradient-to-b from-white to-sky-100 dark:from-cyan-700/70 dark:to-sky-800/70 text-cyan-950 dark:text-white border border-cyan-500/45 shadow-sm' : 'text-slate-600 dark:text-slate-300 border border-transparent hover:bg-white/40'}`}
+          >
+            <span>🛠️</span>
+            <span className="truncate">{isZh ? "草稿" : "WIP"}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-600/15 dark:bg-sky-400/25">{wipDashboardRemotes.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={remoteLifecycleTab === 'samples'}
+            onClick={() => setRemoteLifecycleTab('samples')}
+            className={`min-h-[40px] rounded-xl px-2 py-1 text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${remoteLifecycleTab === 'samples' ? 'bg-gradient-to-b from-white to-sky-100 dark:from-cyan-700/70 dark:to-sky-800/70 text-cyan-950 dark:text-white border border-cyan-500/45 shadow-sm' : 'text-slate-600 dark:text-slate-300 border border-transparent hover:bg-white/40'}`}
+          >
+            <span>🏡</span>
+            <span className="truncate">{isZh ? "示例" : "Samples"}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-600/15 dark:bg-sky-400/25">{sampleDashboardRemotes.length}</span>
+          </button>
+        </div>
+      )}
+      {remoteViewMode === "dashboard" && !embeddedOverview && (
         <div className={`relative z-10 rounded-2xl px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2 transition-all ${CRYSTAL_DOCK_BAR_CLS}`}>
           <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto py-0.5">
             <button
@@ -4475,13 +4518,13 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          {remoteViewMode === "dashboard" && hiddenWipCount > 0 && (
+          {remoteViewMode === "dashboard" && hiddenWipCount > 0 && remoteLifecycleTab !== 'wip' && (
             <button
               type="button"
-              onClick={() => setShowWipRemotes((v) => !v)}
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded border cursor-pointer ${showWipRemotes ? "bg-amber-500/20 border-amber-500/50 text-foreground" : "bg-background/80 text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setRemoteLifecycleTab('wip')}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded border cursor-pointer bg-background/80 text-muted-foreground hover:text-foreground"
             >
-              {showWipRemotes ? dtx("wipHide", { n: hiddenWipCount }) : dtx("wipHidden", { n: hiddenWipCount })}
+              {dtx("wipHidden", { n: hiddenWipCount })}
             </button>
           )}
           <button type="button" onClick={() => setShowKeymap((v) => !v)} className="text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer px-2 py-0.5 rounded border bg-background/80">
@@ -5662,7 +5705,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <button
                     type="button"
                     onClick={() => setQrPopover({ devId: qRem.device_id, surface: "raw" })}
-                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "raw" ? "bg-violet-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`py-1 rounded text-xs font-bold cursor-pointer ${qSurf === "raw" ? "bg-sky-700 text-white" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {dtx("kioskStandardBadge")} ({qShell})
                   </button>
@@ -7965,6 +8008,21 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                       )}
                     </div>
 
+                    {(() => {
+                      const cp = window.MiBoxerCatalog?.getCertifiedProfile?.(currentCatalogModel);
+                      if (!cp) return null;
+                      const lr = cp.lightingRules || {};
+                      return (
+                        <details data-confirmed-ops-card="1" open className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px] space-y-1">
+                          <summary className="cursor-pointer font-extrabold text-emerald-800 dark:text-emerald-300">
+                            ✅ {isZh ? "已射频认证 · 已确认照明操作" : "RF Certified · Confirmed Lighting Operation"} ({cp.model} · {cp.confirmedProto})
+                          </summary>
+                          <div className="text-slate-700 dark:text-slate-200 leading-snug">
+                            <b>{lr.colorCapabilities?.label || "Standard"}</b> · Z{(lr.activeZones || [1]).join(",Z")} · {lr.linkingProcedure || ""} / {lr.unlinkingProcedure || ""}
+                          </div>
+                        </details>
+                      );
+                    })()}
                     {isCapPanel ? (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1">

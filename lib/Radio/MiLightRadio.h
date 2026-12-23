@@ -21,6 +21,11 @@ class MiLightRadio {
     virtual int resend() = 0;
     virtual int configure() = 0;
     virtual const MiLightRadioConfig& config() = 0;
+    virtual bool readRawSuperSniff(uint8_t chIx, uint8_t* outBuf, size_t& outLen, bool& crcOk, uint8_t& actualCh) {
+      (void)chIx; (void)outBuf; (void)outLen; (void)crcOk; (void)actualCh;
+      return false;
+    }
+    virtual void restoreNormalChannel() {}
 
 };
 

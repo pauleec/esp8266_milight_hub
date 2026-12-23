@@ -766,6 +766,7 @@ bool GroupState::patch(JsonObject state) {
   }
   if (isOn() && state.containsKey(GroupStateFieldNames::SATURATION)) {
     changes |= setSaturation(state[GroupStateFieldNames::SATURATION]);
+    changes |= setBulbMode(BULB_MODE_COLOR);
   }
   if (isOn() && state.containsKey(GroupStateFieldNames::MODE)) {
     changes |= setMode(state[GroupStateFieldNames::MODE]);

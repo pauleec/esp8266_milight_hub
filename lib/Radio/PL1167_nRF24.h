@@ -27,6 +27,7 @@ class PL1167_nRF24 {
     int writeFIFO(const uint8_t data[], size_t data_length);
     int transmit(uint8_t channel);
     int receive(uint8_t channel);
+    int receiveRaw(uint8_t channel, uint8_t* outBuf, size_t& outLen, bool& crcOk);
     int readFIFO(uint8_t data[], size_t &data_length);
 
   private:
