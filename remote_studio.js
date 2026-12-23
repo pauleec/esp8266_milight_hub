@@ -1804,6 +1804,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     if (window.__mlrsMountedStages) {
       window.__mlrsMountedStages.forEach(stApi => {
         if (!stApi || !stApi.svgEl || !stApi.svgEl.isConnected) return;
+        if (typeof stApi.svgEl.getClientRects === 'function' && stApi.svgEl.getClientRects().length === 0) return;
         const isModalEditor = stApi.svgEl.closest && Boolean(stApi.svgEl.closest('.mlrs-modal'));
         const matchHex = !stApi.hexId || stApi.hexId === '0X0000' || stApi.hexId === hex
           || (payload.linkedHex && stApi.hexId === payload.linkedHex)
@@ -1835,6 +1836,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       });
     }
     targets.forEach(t => {
+      if (!t || !t.isConnected) return;
+      if (typeof t.getClientRects === 'function' && t.getClientRects().length === 0) return;
       t.classList.remove('mlrs-rf-pulse');
       try { void t.getBoundingClientRect(); } catch (_) {}
       t.classList.add('mlrs-rf-pulse');
@@ -2785,6 +2788,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     }
 
     function pulseAction(action, zone, isRf, value) {
+      if (!svgEl || !svgEl.isConnected || (typeof svgEl.getClientRects === 'function' && svgEl.getClientRects().length === 0)) return;
       if (!isRf && (Date.now() - lastLocalScrubMs < 400)) {
         if (zone !== undefined && zone !== null && !isNaN(Number(zone))) {
           activeZone = Number(zone);
