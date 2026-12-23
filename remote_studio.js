@@ -4318,9 +4318,146 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     return mlrsBuildMobileQrSvg(targetUrl, pxSize || 210);
   }
 
+  function mlrsSummarizeRemoteControls(remOrEntry, baseMod, zh) {
+    const r = remOrEntry || {};
+    const m = baseMod || {};
+    const mid = String(m.id || r.baseModelId || r.model || 'B8').toUpperCase();
+    const isRot = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(mid);
+    const isK0S = /^K0S$/i.test(mid);
+    const isK6 = /^K6(-B)?$/i.test(mid);
+    const isK5 = /^K5$/i.test(mid);
+    const shortFn = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
+    const gMap = {
+      rotary_push_1x: zh ? '👆 单击中央旋钮' : '👆 1× Center Press',
+      rotary_turn_free: zh ? '○↻ 轻转旋钮' : '○↻ Free Turn',
+      rotary_turn_pushed: zh ? '⏱️ 按住旋转 (3s色温)' : '⏱️ Hold + Turn (3s CCT)',
+      rotary_push_2x: zh ? '👆👆 双击旋钮' : '👆👆 Double-Push 2×',
+      rotary_hold: zh ? '🌙 长按 2 秒' : '🌙 Long Hold 2s',
+      knob_center: zh ? '👆 中央旋钮' : '👆 Center Knob',
+      btn_on: zh ? '⏻ 开启' : '⏻ ON',
+      btn_off: zh ? '○ 关闭 / 夜灯' : '○ OFF / Night',
+      btn_white: zh ? 'W 白光模式' : 'W White Mode',
+      bri_bar: zh ? '🎚️ 亮度滑条' : '🎚️ Brightness Slider',
+      cct_bar: zh ? '🌡️ 色温滑条' : '🌡️ Kelvin Slider',
+      sat_bar: zh ? '💧 饱和度滑条' : '💧 Saturation Slider',
+      hue_ring: zh ? '🎨 色环' : '🎨 Color Wheel',
+      scene_1: zh ? '场景 1' : 'Scene 1',
+      scene_2: zh ? '场景 2' : 'Scene 2',
+      scene_3: zh ? '场景 3' : 'Scene 3',
+      scene_4: zh ? '场景 4' : 'Scene 4'
+    };
+    const aMap = {
+      brightness: zh ? '亮度 %' : 'Brightness %',
+      kelvin: zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K',
+      hue: zh ? 'RGB 色相' : 'RGB Hue 0–359°',
+      saturation: zh ? '饱和度 %' : 'Saturation %',
+      toggle: zh ? '开关切换' : 'Toggle ON/OFF',
+      blind: zh ? '卷帘位置 %' : 'Blind Position %',
+      fan: zh ? '风扇档位' : 'Fan Speed',
+      ac: zh ? '空调温度 °C' : 'AC Temp °C',
+      scene: zh ? '智能场景' : 'Smart Scene',
+      night_mode: zh ? '夜灯模式' : 'Nightlight'
+    };
+    const rows = [];
+    const pads = (r.facia && r.facia.pads && typeof r.facia.pads === 'object') ? r.facia.pads : {};
+    Object.keys(pads).forEach((k) => {
+      const p = pads[k];
+      if (!p || typeof p !== 'object') return;
+      if (!isRot && /^rotary_/i.test(k)) return;
+      const hasInfo = Boolean((p.label && String(p.label).trim()) || p.targetPreset || p.aspect || p.smartBind);
+      if (!hasInfo) return;
+      let gLbl = gMap[k];
+      if (!gLbl) {
+        const zm = k.match(/^zone_(\d+)$/i);
+        const sm = k.match(/^(hue|sat|cct|bri)_seg_(\d+)$/i);
+        if (zm) gLbl = (zh ? '分区 ' : 'Zone ') + zm[1];
+        else if (sm) gLbl = `${sm[1].toUpperCase()} #${sm[2]}`;
+        else gLbl = k.replace(/_/g, ' ');
+      }
+      const tgt = shortFn((p.smartBind && p.smartBind.deviceName) || p.label || (r.zoneAliases && r.zoneAliases[k]) || '', 18);
+      const act = aMap[String(p.aspect || '').toLowerCase()] || (p.sublabel ? String(p.sublabel) : (p.segmentMode === 'slider' ? (zh ? '连续滑条' : 'Continuous Slider') : (zh ? '点按控制' : 'Tap Control')));
+      rows.push({ gesture: gLbl, target: tgt || (zh ? '已绑定分区' : 'Linked Zone'), action: act });
+    });
+    if (rows.length === 0) {
+      const zAlias = r.zoneAliases || {};
+      if (isK6) {
+        rows.push({ gesture: zh ? '○↻ 外圈旋转' : '○↻ Outer Ring Turn', target: mid, action: zh ? '亮度 / 色温 / RGB / 饱和度' : 'Bri / CCT / RGB 0–359° / Sat' });
+        rows.push({ gesture: zh ? '⏻ 电源键' : '⏻ Power Key', target: mid, action: zh ? '开关 · 长按(关)夜灯' : 'ON/OFF · Hold(OFF) Nightlight' });
+        rows.push({ gesture: zh ? 'M 模式 / 1␣ 场景' : 'M Mode / 1␣ Scene', target: mid, action: zh ? '9 种动态 · 场景保存/调用' : 'P01–P09 Modes · Scene Save/Recall' });
+      } else if (isK5) {
+        rows.push({ gesture: zh ? '○↻ 外圈旋转' : '○↻ Outer Ring Turn', target: mid, action: zh ? '亮度 / 色温 2700–6500K' : 'Brightness % / Kelvin 2700–6500K' });
+        rows.push({ gesture: zh ? '1–4 角键' : '1–4 Corner Keys', target: mid, action: zh ? '场景调用或 4 分区开关' : 'Scene Recall/Save or Zones 1–4' });
+      } else if (isK0S) {
+        rows.push({ gesture: zh ? '👆 单击中央旋钮' : '👆 1× Center Press', target: mid, action: zh ? '开启 3 秒色温旋钮模式' : 'Arm 3s CCT Dial Mode' });
+        rows.push({ gesture: zh ? '○↻ 轻转旋钮' : '○↻ Free Turn', target: mid, action: zh ? '亮度 % (色温模式下调 K)' : 'Brightness % (CCT in 3s Mode)' });
+        rows.push({ gesture: zh ? '1–4 分区角键' : '1–4 Zone Pads', target: mid, action: zh ? '切换 4 个灯光分区' : 'Select Zones 1–4' });
+      } else if (isRot) {
+        rows.push({ gesture: zh ? '👆 单击中央旋钮' : '👆 1× Center Press', target: mid, action: zh ? '开关切换 ON/OFF' : 'Toggle ON/OFF' });
+        rows.push({ gesture: zh ? '○↻ 轻转旋钮' : '○↻ Free Turn', target: mid, action: zh ? '亮度 %' : 'Brightness %' });
+        rows.push({ gesture: zh ? '⏱️ 长按(开)+旋转' : '⏱️ Hold (ON) + Turn (3s CCT)', target: mid, action: zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K' });
+        rows.push({ gesture: zh ? '🌙 长按(关)' : '🌙 Long Hold (OFF)', target: mid, action: zh ? '夜灯模式' : 'Nightlight' });
+        if (/^K0$/i.test(mid)) rows.push({ gesture: zh ? '1–4 场景角键' : '1–4 Corner Scenes', target: mid, action: zh ? '短按调用 / 长按 3s 保存' : 'Short: Recall · Hold 3s: Save' });
+      } else {
+        const zCnt = Math.min(8, Math.max(1, Number(m.zones || r.num_zones || 4)));
+        for (let zi = 1; zi <= zCnt && rows.length < 4; zi++) {
+          const zn = zAlias[zi] || zAlias[String(zi)] || (zh ? `分区 ${zi}` : `Zone ${zi}`);
+          rows.push({ gesture: `Z${zi}`, target: zn, action: zh ? '开关 / 调光调色' : 'ON/OFF · Dim & Color' });
+        }
+        rows.push({ gesture: zh ? '🎚️ 滑条 / 色环' : '🎚️ Sliders / Wheel', target: zh ? '当前选中分区' : 'Active Zone', action: zh ? '亮度 · 色温 · RGB' : 'Brightness · CCT · RGB' });
+      }
+    }
+    return rows;
+  }
+
+  function ensureQrModalCss() {
+    if (typeof document === 'undefined' || document.getElementById('mlrsQrModalResponsiveCss')) return;
+    const st = document.createElement('style');
+    st.id = 'mlrsQrModalResponsiveCss';
+    st.textContent = `
+      .mlrs-qr-bd { padding: 10px !important; box-sizing: border-box; overflow-x: hidden; }
+      .mlrs-qr-dlg { width: min(860px, calc(100vw - 20px)) !important; max-width: 100% !important; height: auto !important; max-height: 92dvh !important; overflow-x: hidden !important; box-sizing: border-box; display: flex; flex-direction: column; }
+      .mlrs-qr-body { padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; align-items: start; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; }
+      .mlrs-qr-preview { order: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      .mlrs-qr-hero { order: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; min-width: 0; }
+      .mlrs-qr-svg-wrap { background: #ffffff; padding: 14px; border-radius: 14px; border: 2px solid #0369a1; box-shadow: 0 8px 24px rgba(2,132,199,0.16); display: inline-flex; align-items: center; justify-content: center; margin: 0 auto; max-width: calc(100vw - 44px); box-sizing: border-box; line-height: 0; }
+      .mlrs-qr-svg-wrap svg[data-qr-iso="1"], .mlrs-qr-svg-wrap svg { width: min(236px, calc(100vw - 72px)) !important; height: min(236px, calc(100vw - 72px)) !important; aspect-ratio: 1 / 1; display: block; max-width: 100%; }
+      .mlrs-qr-input-row { display: flex; gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
+      .mlrs-qr-input-row input { flex: 1 1 auto; min-width: 0; width: 0; box-sizing: border-box; }
+      .mlrs-qr-input-row button { flex: 0 0 auto; white-space: nowrap; }
+      .mlrs-qr-prev-stage { height: 220px; display: flex; align-items: center; justify-content: center; }
+      .mlrs-qr-prev-card { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--mlrs-border); border-radius: 12px; padding: 12px; transition: background .2s; box-sizing: border-box; min-width: 0; }
+      .mlrs-qr-actions-det { width: 100%; border: 1px solid var(--mlrs-border); border-radius: 12px; padding: 8px 10px; background: rgba(240,249,255,0.68); box-sizing: border-box; text-align: left; }
+      .mlrs-qr-actions-det summary { cursor: pointer; font-size: 11.5px; font-weight: 800; color: #0c4a6e; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+      .mlrs-qr-actions-list { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
+      .mlrs-qr-act-row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 1.3; padding: 4px 6px; border-radius: 8px; background: rgba(255,255,255,0.88); border: 1px solid rgba(148,163,184,0.28); }
+      .mlrs-qr-act-row span:first-child { font-weight: 800; color: #0f172a; white-space: nowrap; }
+      .mlrs-qr-act-row span:last-child { color: #334155; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .mlrs-dark .mlrs-qr-actions-det { background: rgba(15,23,42,0.58); }
+      .mlrs-dark .mlrs-qr-actions-det summary { color: #bae6fd; }
+      .mlrs-dark .mlrs-qr-act-row { background: rgba(30,41,59,0.75); border-color: rgba(148,163,184,0.26); }
+      .mlrs-dark .mlrs-qr-act-row span:first-child { color: #f8fafc; }
+      .mlrs-dark .mlrs-qr-act-row span:last-child { color: #cbd5e1; }
+      @media (max-width: 640px) {
+        .mlrs-qr-bd { padding: 8px !important; }
+        .mlrs-qr-dlg { width: calc(100vw - 16px) !important; max-height: 94dvh !important; border-radius: 16px !important; }
+        .mlrs-qr-body { display: flex !important; flex-direction: column !important; gap: 12px !important; padding: 12px !important; align-items: stretch !important; }
+        .mlrs-qr-hero { order: 1 !important; width: 100%; }
+        .mlrs-qr-preview { order: 2 !important; width: 100%; }
+        .mlrs-qr-prev-stage { height: 128px !important; }
+        .mlrs-qr-prev-stage svg { max-height: 118px !important; }
+        .mlrs-qr-svg-wrap { padding: 14px !important; }
+        .mlrs-qr-input-row input { font-size: 16px !important; }
+        .mlrs-qr-input-row button { min-height: 38px; padding: 6px 11px !important; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
   function openPublishQrModal(pubEntry, opts) {
     injectStudioStyles();
+    ensureQrModalCss();
     const o = opts || {};
+    const zh = Boolean(o.isZh || String((typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || '').startsWith('zh'));
     const Cat = root.MiBoxerCatalog;
     const baseMod = Cat && Cat.MODELS
       ? (Cat.MODELS.find(m => m.id === pubEntry.baseModelId && !m.isCustom) || Cat.MODELS[0])
@@ -4339,7 +4476,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     } catch (_) {}
 
     const backdrop = document.createElement('div');
-    backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+    backdrop.className = 'mlrs-modal-backdrop mlrs-qr-bd' + (isHostDark() ? ' mlrs-dark' : '');
     let qrNightGlow = false;
 
     function buildTargetUrl() {
@@ -4356,8 +4493,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
     function renderQrModal() {
       const shareUrl = buildTargetUrl();
-      const qrSvgHtml = buildQrCodeSvgHtml(shareUrl, 210);
+      const qrSvgHtml = buildQrCodeSvgHtml(shareUrl, 236);
       const isSt = Boolean(pubEntry.facia && pubEntry.facia.enabled !== false && (!Cat || !Cat.isStencilCapable || Cat.isStencilCapable(baseMod)));
+      const controlRows = mlrsSummarizeRemoteControls(pubEntry, baseMod, zh);
       const previewSvg = (Cat && Cat.renderModelSvg)
         ? Cat.renderModelSvg(baseMod.id, {
             size: 'large',
@@ -4370,49 +4508,56 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         : '';
 
       backdrop.innerHTML = `
-        <div class="mlrs-modal" data-universal-qr-modal="1" style="max-width:860px;height:auto;max-height:92vh" onclick="event.stopPropagation()">
-          <div class="mlrs-topbar">
-            <div>
-              <div style="font-size:16px;font-weight:800">📱 Virtual Remote QR — ${pubEntry.name}</div>
-              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">100% offline ISO/IEC 18004 QR code. Scan on any phone/tablet on your Wi-Fi with zero login wall.</div>
+        <div class="mlrs-modal mlrs-qr-dlg" data-universal-qr-modal="1" onclick="event.stopPropagation()">
+          <div class="mlrs-topbar" style="gap:8px;flex-wrap:nowrap;">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:15px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📱 ${zh ? '虚拟遥控二维码' : 'Virtual Remote QR'} — ${pubEntry.name}</div>
+              <div style="font-size:11.5px;color:var(--mlrs-muted-fg);margin-top:2px;">${zh ? '100% 离线 ISO/IEC 18004 二维码 · 局域网免登录扫码即用' : 'Offline ISO/IEC 18004 QR · Scan on Wi-Fi, zero login wall'}</div>
             </div>
-            <button type="button" class="mlrs-btn" id="mlrsQrCloseBtn">✕ Close</button>
+            <button type="button" class="mlrs-btn" id="mlrsQrCloseBtn" style="flex-shrink:0;white-space:nowrap;">✕ ${zh ? '关闭' : 'Close'}</button>
           </div>
 
-          <div style="padding:18px 22px;display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:center;overflow-y:auto">
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:${qrNightGlow ? '#050914' : 'var(--mlrs-muted)'};border:1px solid var(--mlrs-border);border-radius:12px;padding:16px;transition:background .2s">
-              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:8px;gap:6px">
-                <span style="font-size:11.5px;font-weight:700;color:${qrNightGlow ? '#e2e8f0' : 'var(--mlrs-muted-fg)'}">${isSt ? 'Live Stencil Twin' : '1:1 Virtual Remote'} (${baseMod.id})</span>
-                ${isSt ? `<button type="button" class="mlrs-btn" id="mlrsQrNightToggleBtn" style="padding:2px 8px;font-size:10.5px;font-weight:700">${qrNightGlow ? '☀️ Daylight' : '🌙 Night Glow'}</button>` : ''}
+          <div class="mlrs-qr-body">
+            <div class="mlrs-qr-preview">
+              <div class="mlrs-qr-prev-card" style="background:${qrNightGlow ? '#050914' : 'var(--mlrs-muted)'};">
+                <div style="display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:6px;gap:6px">
+                  <span style="font-size:11.5px;font-weight:700;color:${qrNightGlow ? '#e2e8f0' : 'var(--mlrs-muted-fg)'}">${isSt ? (zh ? '实时贴膜分身' : 'Live Stencil Twin') : (zh ? '1:1 虚拟遥控' : '1:1 Virtual Remote')} (${baseMod.id})</span>
+                  ${isSt ? `<button type="button" class="mlrs-btn" id="mlrsQrNightToggleBtn" style="padding:3px 9px;font-size:10.5px;font-weight:700;white-space:nowrap;">${qrNightGlow ? (zh ? '☀️ 日间' : '☀️ Daylight') : (zh ? '🌙 夜光' : '🌙 Night Glow')}</button>` : ''}
+                </div>
+                <div class="mlrs-qr-prev-stage">
+                  ${previewSvg.replace(/<svg /, '<svg style="max-height:208px;width:auto;max-width:100%" ')}
+                </div>
+                ${pubEntry.relayTargetHex ? `<div data-qr-relay-pill="1" style="margin-top:8px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(2,132,199,0.14);color:#0369a1;border:1px solid rgba(2,132,199,0.32)">⇄ Relays taps via ${pubEntry.relayTargetHex} (shows ${baseMod.id} shell)</div>` : ''}
               </div>
-              <div style="height:260px;display:flex;align-items:center;justify-content:center">
-                ${previewSvg.replace(/<svg /, '<svg style="max-height:245px;width:auto;max-width:100%" ')}
-              </div>
-              ${pubEntry.relayTargetHex ? `<div data-qr-relay-pill="1" style="margin-top:8px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(2,132,199,0.14);color:#0369a1;border:1px solid rgba(2,132,199,0.32)">⇄ Relays taps via ${pubEntry.relayTargetHex} (shows ${baseMod.id} shell)</div>` : ''}
+              <details open class="mlrs-qr-actions-det" data-qr-actions-summary="1">
+                <summary><span>🎛️ ${zh ? `已配置按键与动作 (${controlRows.length})` : `Configured Button Actions (${controlRows.length})`}</span><span style="opacity:.65;font-size:10px;">▾</span></summary>
+                <div class="mlrs-qr-actions-list">
+                  ${controlRows.map(rw => `<div class="mlrs-qr-act-row"><span>${rw.gesture}</span><span>${rw.target ? `${rw.target} · ` : ''}${rw.action}</span></div>`).join('')}
+                </div>
+                <button type="button" class="mlrs-btn" id="mlrsQrEditBtnsBtn" data-qr-edit-buttons="1" style="width:100%;justify-content:center;margin-top:8px;font-weight:800;border-color:#0284c7;color:#0369a1;">✏️ ${zh ? '编辑按键与动作' : 'Edit Buttons & Actions'}</button>
+              </details>
             </div>
 
-            <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
-              <div data-qr-svg-wrap="1" style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0369a1;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
+            <div class="mlrs-qr-hero">
+              <div class="mlrs-qr-svg-wrap" data-qr-svg-wrap="1">
                 ${qrSvgHtml}
               </div>
-              <div style="font-size:12px;font-weight:700;color:#059669">✅ Scannable Offline LAN QR — Zero Cloud / Login Wall</div>
+              <div style="font-size:12px;font-weight:700;color:#059669">✅ ${zh ? '可扫描离线局域网二维码 — 零云端依赖' : 'Scannable Offline LAN QR — Zero Cloud / Login Wall'}</div>
               <div style="width:100%;text-align:left">
-                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">LAN Twin Endpoint URL:</label>
-                <div style="display:flex;gap:6px">
-                  <input type="text" class="mlrs-input" id="mlrsQrBaseInp" value="${basePageUrl.replace(/"/g, '&quot;')}" style="font-size:11.5px"/>
-                  <button type="button" class="mlrs-btn" id="mlrsQrUpdateBtn">Update QR</button>
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">${zh ? '局域网分身地址:' : 'LAN Twin Endpoint URL:'}</label>
+                <div class="mlrs-qr-input-row">
+                  <input type="text" class="mlrs-input" id="mlrsQrBaseInp" value="${basePageUrl.replace(/"/g, '&quot;')}" style="font-size:13px"/>
+                  <button type="button" class="mlrs-btn" id="mlrsQrUpdateBtn">${zh ? '更新' : 'Update'}</button>
                 </div>
               </div>
               <div style="width:100%;text-align:left">
-                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">Direct Mobile Twin Link:</label>
-                <div style="display:flex;gap:6px">
-                  <input type="text" class="mlrs-input" id="mlrsQrFullUrl" readonly value="${shareUrl.replace(/"/g, '&quot;')}" style="font-size:11px;font-family:monospace"/>
-                  <button type="button" class="mlrs-btn primary" id="mlrsQrCopyBtn">📋 Copy Link</button>
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">${zh ? '手机直达链接:' : 'Direct Mobile Twin Link:'}</label>
+                <div class="mlrs-qr-input-row">
+                  <input type="text" class="mlrs-input" id="mlrsQrFullUrl" readonly value="${shareUrl.replace(/"/g, '&quot;')}" style="font-size:11.5px;font-family:monospace"/>
+                  <button type="button" class="mlrs-btn primary" id="mlrsQrCopyBtn">📋 ${zh ? '复制' : 'Copy'}</button>
                 </div>
               </div>
-              <div style="display:flex;gap:8px;width:100%;margin-top:4px">
-                <a href="${shareUrl.replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="mlrs-btn primary" id="mlrsQrOpenTabBtn" style="flex:1;justify-content:center;padding:8px 12px;text-decoration:none">↗ Open Virtual Remote in New Tab</a>
-              </div>
+              <a href="${shareUrl.replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="mlrs-btn primary" id="mlrsQrOpenTabBtn" style="width:100%;display:flex;justify-content:center;padding:10px 14px;text-decoration:none;box-sizing:border-box;font-weight:800;">↗ ${zh ? '在新标签页打开虚拟遥控' : 'Open Virtual Remote in New Tab'}</a>
             </div>
           </div>
         </div>
@@ -4421,6 +4566,28 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       backdrop.querySelector('#mlrsQrCloseBtn').onclick = () => backdrop.remove();
       const ntBtn = backdrop.querySelector('#mlrsQrNightToggleBtn');
       if (ntBtn) ntBtn.onclick = () => { qrNightGlow = !qrNightGlow; renderQrModal(); };
+      const editBtnsBtn = backdrop.querySelector('#mlrsQrEditBtnsBtn');
+      if (editBtnsBtn) editBtnsBtn.onclick = () => {
+        backdrop.remove();
+        if (typeof o.onEditButtons === 'function') {
+          o.onEditButtons(pubEntry);
+          return;
+        }
+        if (typeof openFaciaDesigner === 'function') {
+          openFaciaDesigner({
+            model: baseMod.id,
+            hexId: pubEntry.hexId || '0x0000',
+            remoteName: pubEntry.name || baseMod.id,
+            facia: pubEntry.facia || null,
+            touchZones: pubEntry.touchZones || null,
+            initialMode: 'edit',
+            initialStep: 'controls',
+            platform: o.platform || 'ha',
+            hass: o.hass || null,
+            isZh: zh
+          });
+        }
+      };
       backdrop.querySelector('#mlrsQrUpdateBtn').onclick = () => {
         const v = (backdrop.querySelector('#mlrsQrBaseInp').value || '').trim();
         if (v) { basePageUrl = v; renderQrModal(); }
@@ -4429,8 +4596,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         const u = backdrop.querySelector('#mlrsQrFullUrl').value;
         try { await navigator.clipboard.writeText(u); } catch (_) {}
         const b = backdrop.querySelector('#mlrsQrCopyBtn');
-        b.textContent = '✅ Copied!';
-        setTimeout(() => { if (b.isConnected) b.textContent = '📋 Copy Link'; }, 2000);
+        b.textContent = zh ? '✅ 已复制' : '✅ Copied!';
+        setTimeout(() => { if (b.isConnected) b.textContent = zh ? '📋 复制' : '📋 Copy'; }, 2000);
       };
     }
 
@@ -6650,7 +6817,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           </div>
           <div id="mlrsMobThumbDeck" data-w23-lower-deck="1" ${mobStep === 'controls' ? 'data-mob-slot-sheet="1"' : ''}></div>
           <div data-mob-stencil-footer="1">
-            <button type="button" class="w22-mob-ftr-btn" id="mlrsMobTestQrBtn">${zhNow ? '📱 手机测试' : '📱 Test QR'}</button>
+            <button type="button" class="w22-mob-ftr-btn" id="mlrsMobTestQrBtn" ${mobStep === 'zones' ? 'data-w33-step1-config="1"' : ''}>${mobStep === 'zones' ? (zhNow ? '🎛️ 配置按键 →' : '🎛️ Configure Buttons →') : (zhNow ? '✅ 确认并测试二维码' : '✅ Confirm & Test QR')}</button>
             <button type="button" class="w22-mob-ftr-btn pri" id="mlrsMobOrderBtn">${mobStep === 'order' ? (zhNow ? '✅ 保存并生效' : '✅ Save Stencil') : (zhNow ? '下一步 →' : 'Next Step →')}</button>
           </div>
         </div>
@@ -7836,7 +8003,17 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (mobClosePnl) mobClosePnl.onclick = () => { mobPanelOpen = false; renderModal(); };
       const mobQrBtn = backdrop.querySelector('#mlrsMobTestQrBtn');
       if (mobQrBtn) mobQrBtn.onclick = () => {
-        openUniversalRemoteQrModal({ id: hexId || model.id, name: customModelName || model.id, baseModelId: model.id, model: model.id, hexId: hexId || '', facia: draft, touchZones: tz }, { platform: opts.platform || 'ha', hass: opts.hass || null, hubBase });
+        if (mobStep === 'zones') {
+          mobStep = 'controls';
+          visitedSteps.add('controls');
+          mode = 'edit';
+          renderModal();
+          return;
+        }
+        openUniversalRemoteQrModal({ id: hexId || model.id, name: customModelName || model.id, baseModelId: model.id, model: model.id, hexId: hexId || '', facia: draft, touchZones: tz }, {
+          platform: opts.platform || 'ha', hass: opts.hass || null, hubBase, isZh: zhNow,
+          onEditButtons: () => { mobStep = 'controls'; mode = 'edit'; renderModal(); }
+        });
       };
       const mobOrdBtn = backdrop.querySelector('#mlrsMobOrderBtn');
       if (mobOrdBtn) mobOrdBtn.onclick = () => {
@@ -11552,7 +11729,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const zh = w22IsZh(opts);
     const seedRem = opts.seedFrom3dRemote || null;
     const excludedSpi = new Set(['B6', 'C6', 'C9', 'C10']);
-    const seedModelRaw = String(opts.preselectedModel || (seedRem && (seedRem.baseModelId || seedRem.visual_model || seedRem.model)) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
+    const seedModelRaw = String(opts.preselectedModel || opts.seedModel || (seedRem && (seedRem.baseModelId || seedRem.visual_model || seedRem.model)) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
     const seedModel = (seedModelRaw && !excludedSpi.has(seedModelRaw)) ? seedModelRaw : '';
 
     // Normalize real devices via Wave 20 curator when available (keep lights included!)
@@ -11608,7 +11785,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const realRooms = Array.from(realRoomsMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
     // State
-    let step = (opts.initialStep !== undefined && [0, 1, 2, 3].includes(Number(opts.initialStep))) ? Number(opts.initialStep) : 0;
+    let step = (opts.initialStep === 'SURFACES' || opts.initialStep === 'READY')
+      ? opts.initialStep
+      : ((opts.initialStep !== undefined && [0, 1, 2, 3].includes(Number(opts.initialStep))) ? Number(opts.initialStep) : 0);
     let sourceMode = opts.sourceMode || ((Array.isArray(opts.seedVirtualDevices) && opts.seedVirtualDevices.length) ? 'virtual_3d' : (realDevices.length ? 'real' : 'virtual_3d'));
     if (opts.seedFrom3dRemote && !opts.sourceMode) sourceMode = 'virtual_3d';
     let scope = opts.scope || 'single_room';
@@ -12253,18 +12432,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </span>
             </div>` : ''}
             ${isNativeFit ? `<div style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="w22-btn pri" id="w30CustomizeSurfacesBtn" data-w30-open-surfaces="1">🎛️ ${zh ? `自定义 ${activeRec.id} 按键与旋钮表面 →` : `Customize My Control Surfaces →`}</button>
-              <button type="button" class="w22-btn ok-pri" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? `立即创建我的 ${activeRec.id} — 完成！` : `Create My ${activeRec.id} Now — Done!`}</button>
+              <button type="button" class="w22-btn pri" id="w30CustomizeSurfacesBtn" data-w30-open-surfaces="1">🎛️ ${zh ? `配置 ${activeRec.id} 按键与旋钮 →` : `Configure ${activeRec.id} Buttons & Actions →`}</button>
+              <button type="button" class="w22-btn ok-pri" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? `自动分配并确认 ${activeRec.id} 配置 →` : `Auto-Map & Review ${activeRec.id} Setup →`}</button>
               ${activeRec.stencilSupport !== 'none' && usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
             </div>` : `<div style="display:flex;flex-direction:column;gap:6px;">
               <button type="button" class="w22-btn pri" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `设计与配置我的 ${activeRec.id} →` : `Design & Setup My ${activeRec.id} →`}</button>
-              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '快速确认映射并保存' : 'Quick Confirm & Save Layout'}</button>
+              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配并确认配置 →' : 'Auto-Map & Review Setup →'}</button>
             </div>`}
           </div>
         </div>`;
         footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
           <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
-          <button type="button" class="w22-btn ${isNativeFit ? 'ok-pri' : 'pri'}" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${isNativeFit ? (zh ? `⚡ 创建 ${activeRec.id} →` : `⚡ Create ${activeRec.id} →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
+          <button type="button" class="w22-btn pri" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${isNativeFit ? (zh ? `🎛️ 配置 ${activeRec.id} 按键 →` : `🎛️ Configure ${activeRec.id} Buttons →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
         </div>`;
       } else if (step === 'SURFACES') {
         const CatS = root.MiBoxerCatalog;
@@ -12333,18 +12512,35 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>`;
         footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
           <button type="button" class="w22-btn" id="w30SurfBackBtn">← ${zh ? '返回' : 'Back'}</button>
-          <button type="button" class="w22-btn pri" id="w30SurfSaveBtn" style="flex:1;">✅ ${zh ? '保存并完成 →' : 'Save & Launch →'}</button>
+          <button type="button" class="w22-btn pri" id="w30SurfSaveBtn" style="flex:1;">✅ ${zh ? '确认配置清单 →' : 'Review & Confirm Setup →'}</button>
         </div>`;
       } else if (step === 'READY') {
         const vr = savedTryOutResult && savedTryOutResult.virtRem;
-        bodyHtml = `<div data-w24-ready-screen="1" style="display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;padding:8px 0;">
-          <div style="width:54px;height:54px;border-radius:999px;background:rgba(16,185,129,.16);border:1.5px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px;">✅</div>
-          <div>
-            <strong style="font-size:16px;display:block;">${(vr && vr.name) || panelName}</strong>
-            <span style="font-size:12px;opacity:.76;">${zh ? `已基于 ${activeRec.id} 自动创建并映射 ${pickedScenes.length ? `${pickedScenes.length} 个场景（${sceneDevCount} 设备）` : `${picked.length} 个设备`}` : `Saved on ${activeRec.id} with ${pickedScenes.length ? `${pickedScenes.length} scene(s) (${sceneDevCount} devices)` : `${picked.length} devices`} auto-mapped`}</span>
+        const sumEntry = Object.assign({}, vr || {}, {
+          baseModelId: activeRec.id,
+          facia: (vr && vr.facia) || (opts._w30SurfacePads ? { enabled: true, pads: opts._w30SurfacePads } : null)
+        });
+        const confRows = mlrsSummarizeRemoteControls(sumEntry, activeRec.mod, zh);
+        bodyHtml = `<div data-w24-ready-screen="1" data-w33-confirm-setup="1" style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">
+          <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(16,185,129,.12);border:1.5px solid rgba(16,185,129,.42);">
+            <div style="width:40px;height:40px;flex-shrink:0;border-radius:999px;background:rgba(16,185,129,.18);display:flex;align-items:center;justify-content:center;font-size:20px;">✅</div>
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:14.5px;display:block;color:#065f46;">${zh ? '确认您的遥控器配置' : 'Confirm Your Remote Setup'}</strong>
+              <span style="font-size:11.5px;opacity:.82;">${(vr && vr.name) || panelName} · <b>${activeRec.id}</b> · ${pickedScenes.length ? (zh ? `${pickedScenes.length} 个场景 (${sceneDevCount} 设备)` : `${pickedScenes.length} scene(s) (${sceneDevCount} devices)`) : (zh ? `${picked.length} 个设备` : `${picked.length} device(s)`)}</span>
+            </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr;gap:7px;width:100%;max-width:340px;">
-            <button type="button" class="w22-btn pri" id="w24ReadyQrBtn">📱 ${zh ? '打开手机二维码遥控' : 'Open Phone QR'}</button>
+          <div data-w33-configured-summary="1" style="display:flex;flex-direction:column;gap:5px;padding:10px;border-radius:14px;background:rgba(240,249,255,.82);border:1px solid rgba(2,132,199,.25);">
+            <div style="font-size:11px;font-weight:800;color:#0c4a6e;display:flex;justify-content:space-between;align-items:center;">
+              <span>🎛️ ${zh ? `已配置控制摘要 (${confRows.length})` : `Configured Controls Summary (${confRows.length})`}</span>
+            </div>
+            ${confRows.map(rw => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.3;padding:5px 7px;border-radius:9px;background:rgba(255,255,255,.92);border:1px solid rgba(148,163,184,.28);">
+              <span style="font-weight:800;color:#0f172a;white-space:nowrap;">${rw.gesture}</span>
+              <span style="color:#334155;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;">${rw.target ? `${rw.target} · ` : ''}${rw.action}</span>
+            </div>`).join('')}
+          </div>
+          <div style="display:grid;grid-template-columns:1fr;gap:7px;width:100%;">
+            <button type="button" class="w22-btn pri" id="w24ReadyQrBtn">✅ ${zh ? '确认并打开手机二维码 →' : 'Confirm & Open Mobile QR →'}</button>
+            <button type="button" class="w22-btn" id="w33ConfirmEditBtns" data-w33-edit-buttons="1">✏️ ${zh ? '编辑按键与动作' : 'Edit Buttons & Actions'}</button>
             <button type="button" class="w22-btn sub-cta" id="w24Ready3dBtn">🏡 ${zh ? '在 3D 虚拟家中测试' : 'Test in 3D Home'}</button>
             ${usageMode !== 'qr_only' ? `<button type="button" class="w22-btn" id="w24ReadyPairBtn">📡 ${zh ? '配对实体硬件' : 'Pair Hardware'}</button>` : ''}
           </div>
@@ -12643,7 +12839,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
       const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
-      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? fastFinish : launchDesigner;
+      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? () => { step = 'SURFACES'; render(); } : launchDesigner;
       const w30OpenSurf = dlg.querySelector('#w30CustomizeSurfacesBtn');
       if (w30OpenSurf) w30OpenSurf.onclick = () => { step = 'SURFACES'; render(); };
       const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
@@ -12659,6 +12855,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         }
         step = 'READY'; render();
       };
+      const w33EditBtn = dlg.querySelector('#w33ConfirmEditBtns');
+      if (w33EditBtn) w33EditBtn.onclick = () => { step = 'SURFACES'; render(); };
       dlg.querySelectorAll('[data-w30-c-tgt]').forEach(sel => {
         sel.onchange = () => {
           const sk = sel.getAttribute('data-w30-c-tgt');
@@ -12679,7 +12877,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const w30CAuto = dlg.querySelector('[data-w30-c-automap="1"]');
       if (w30CAuto) w30CAuto.onclick = () => {
         opts._w30SurfacePads = {};
-        const keysA = ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold', 'zone_1', 'zone_2', 'zone_3', 'zone_4'];
+        const isRotAuto = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+        const keysA = isRotAuto
+          ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+          : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4))));
         keysA.forEach((sk, idx) => {
           const d = picked[idx % Math.max(1, picked.length)];
           if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: d.name || d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle') };
@@ -12696,8 +12897,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const rqBtn = dlg.querySelector('#w24ReadyQrBtn');
       if (rqBtn) rqBtn.onclick = () => {
         const vr = savedTryOutResult && savedTryOutResult.virtRem;
+        const snapNow = snapshotState();
         bd.remove();
-        if (vr && typeof openUniversalRemoteQrModal === 'function') openUniversalRemoteQrModal(vr, opts);
+        if (vr && typeof openUniversalRemoteQrModal === 'function') {
+          openUniversalRemoteQrModal(vr, Object.assign({}, opts, {
+            isZh: zh,
+            onEditButtons: () => openGuidedRemoteConcierge(Object.assign({}, opts, snapNow, { _w30SurfacePads: opts._w30SurfacePads, initialStep: 'SURFACES' }))
+          }));
+        }
       };
       const r3Btn = dlg.querySelector('#w24Ready3dBtn');
       if (r3Btn) r3Btn.onclick = () => {
