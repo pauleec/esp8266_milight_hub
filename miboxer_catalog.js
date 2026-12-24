@@ -7007,6 +7007,109 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     };
   }
 
+  function stepContinuousRotaryBinding(padCfg, dir, opts) {
+    const p = padCfg && typeof padCfg === 'object' ? padCfg : null;
+    if (!p) return null;
+    const tp = String(p.targetPreset || '');
+    const sb = (p.smartBind && typeof p.smartBind === 'object') ? p.smartBind : null;
+    if (tp.startsWith('scene:') || tp.startsWith('scene_id:') || (sb && sb.kind === 'scene')) return null;
+    const targetId = (sb && (sb.entityId || sb.id || sb.targetKey)) || (tp.startsWith('dev:') ? tp.slice(4) : '');
+    if (!targetId) return null;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const zh = Boolean(o.isZh);
+    const dSign = Number(dir) < 0 ? -1 : 1;
+    const rawAsp = String(p.aspect || (sb && sb.aspect) || '').toLowerCase();
+    const rawKind = String((sb && sb.kind) || '').toLowerCase();
+    let aspect = rawAsp;
+    if (!aspect) {
+      if (rawKind === 'cover' || rawKind === 'blind' || rawKind === 'shade') aspect = 'position';
+      else if (rawKind === 'fan') aspect = 'fan';
+      else if (rawKind === 'media' || rawKind === 'speaker') aspect = 'volume';
+      else if (rawKind === 'climate' || rawKind === 'ac') aspect = 'ac';
+      else aspect = 'brightness';
+    }
+    const stepPct = (Number.isFinite(Number(o.stepPct)) && Number(o.stepPct) > 0) ? Number(o.stepPct) : 5;
+    const specMap = {
+      position:     { min: 0, max: 100, step: stepPct, def: 50, inv: false, wrap: false, unit: '%', lblEn: 'Height', lblZh: '卷帘高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      blind:        { min: 0, max: 100, step: stepPct, def: 50, inv: false, wrap: false, unit: '%', lblEn: 'Height', lblZh: '卷帘高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      position_inv: { min: 0, max: 100, step: stepPct, def: 50, inv: true,  wrap: false, unit: '%', lblEn: 'Height', lblZh: '反向高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      tilt:         { min: 0, max: 100, step: 10,      def: 50, inv: false, wrap: false, unit: '%', lblEn: 'Tilt',   lblZh: '百叶角度', emoji: '🪟', kind: 'cover', action: 'tilt',               key: 'tilt' },
+      brightness:   { min: 0, max: 100, step: stepPct, def: 50, inv: false, wrap: false, unit: '%', lblEn: 'Brightness', lblZh: '亮度', emoji: '💡', kind: 'light', action: 'brightness',     key: 'bri' },
+      kelvin:       { min: 2700, max: 6500, step: 200, def: 4000, inv: false, wrap: false, unit: 'K', lblEn: 'Color Temp', lblZh: '色温', emoji: '🌡️', kind: 'light', action: 'kelvin',       key: 'kelvin' },
+      hue:          { min: 0, max: 359, step: 15,      def: 180, inv: false, wrap: true,  unit: '°', lblEn: 'Hue',    lblZh: '色相', emoji: '🎨', kind: 'light', action: 'hue',                key: 'hue' },
+      fan:          { min: 0, max: 100, step: 10,      def: 50, inv: false, wrap: false, unit: '%', lblEn: 'Speed',  lblZh: '风速', emoji: '🌀', kind: 'fan',   action: 'fan',                key: 'speed' },
+      volume:       { min: 0, max: 100, step: stepPct, def: 40, inv: false, wrap: false, unit: '%', lblEn: 'Volume', lblZh: '音量', emoji: '🔊', kind: 'media', action: 'volume',             key: 'volume' },
+      ac:           { min: 16, max: 30, step: 1,       def: 22, inv: false, wrap: false, unit: '°C', lblEn: 'Temp',  lblZh: '温度', emoji: '🌡️', kind: 'climate', action: 'ac',              key: 'temp' }
+    };
+    const spec = specMap[aspect];
+    if (!spec) return null;
+    const tHint = (sb && sb.targetHint) || p.targetHint || '';
+    const store = o.stateStore || null;
+    const isNum = (v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+    const readCur = () => {
+      if (store && typeof store.getDeviceState === 'function') {
+        const st = store.getDeviceState(targetId, tHint || undefined);
+        if (st && typeof st === 'object') {
+          if (isNum(st[spec.key])) return Number(st[spec.key]);
+          if (spec.key === 'bri' && isNum(st.brightness)) return Number(st.brightness);
+          if (spec.key === 'kelvin' && isNum(st.colorTemp)) return Number(st.colorTemp);
+        }
+      } else if (store && typeof store === 'object' && store[targetId] && isNum(store[targetId][spec.key])) {
+        return Number(store[targetId][spec.key]);
+      }
+      return spec.def;
+    };
+    const prevVal = readCur();
+    const effDelta = (spec.inv ? -dSign : dSign) * spec.step;
+    let nextVal = prevVal + effDelta;
+    let railHit = false;
+    if (spec.wrap) {
+      nextVal = ((nextVal % 360) + 360) % 360;
+    } else {
+      nextVal = Math.max(spec.min, Math.min(spec.max, nextVal));
+      railHit = (nextVal === prevVal && (nextVal === spec.min || nextVal === spec.max));
+    }
+    const patch = { [spec.key]: nextVal };
+    if (spec.key === 'bri') { patch.brightness = nextVal; patch.on = nextVal > 0; }
+    else if (spec.key === 'kelvin') { patch.colorTemp = nextVal; patch.on = true; }
+    else if (spec.key === 'position') { patch.open = nextVal > 0; patch.on = nextVal > 0; }
+    else if (spec.key === 'speed') patch.on = nextVal > 0;
+    else patch.on = true;
+    if (store && typeof store.setDeviceState === 'function') {
+      try { store.setDeviceState(targetId, patch, tHint || undefined); } catch (_) {}
+    } else if (store && typeof store === 'object') {
+      store[targetId] = Object.assign({}, store[targetId] || {}, patch);
+    }
+    const cueEng = o.cueEngine || (typeof MiBoxerCueEngine !== 'undefined' ? MiBoxerCueEngine : null);
+    if (cueEng && o.skipCue !== true && typeof cueEng.play === 'function') {
+      try {
+        cueEng.play(railHit ? 'slider_rail_limit' : (dSign > 0 ? 'dial_free_cw' : 'dial_free_ccw'), { userGesture: o.userGesture !== false });
+      } catch (_) {}
+    }
+    const rawName = (sb && sb.deviceName) || p.label || targetId;
+    const gLbl = o.gestureLabel || (zh ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+    const dirCh = dSign > 0 ? '+' : '−';
+    const invTag = spec.inv ? (zh ? ' (反向)' : ' (Inv)') : '';
+    const railTag = railHit ? (zh ? ' · 已达限位' : ' · Limit') : '';
+    const hudText = zh
+      ? `${gLbl} ${dirCh} · ${spec.emoji} ${rawName} ${spec.lblZh} ${nextVal}${spec.unit}${invTag}${railTag}`
+      : `${gLbl} ${dirCh} · ${spec.emoji} ${rawName} ${spec.lblEn} ${nextVal}${spec.unit}${invTag}${railTag}`;
+    return {
+      handled: true,
+      targetId,
+      targetHint: tHint,
+      deviceName: rawName,
+      kind: rawKind || spec.kind,
+      aspect,
+      value: nextVal,
+      prevValue: prevVal,
+      railHit,
+      hudText,
+      patch,
+      dispatchAction: spec.action
+    };
+  }
+
   root.MiBoxerCatalog = {
     MODELS,
     FACTORY_MODELS,
@@ -7030,6 +7133,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     formatSceneOffLabel,
     buildSceneInactiveActions,
     createSmartSceneToggleEngine,
+    stepContinuousRotaryBinding,
     attachCircularRotaryTwist,
     getRotaryProfile: _getRotaryProfile,
     createVirtualRemoteStateMachine,

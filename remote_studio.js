@@ -2559,6 +2559,31 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           vsm,
           actionHud,
           onStep: (dir, deg) => {
+            const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
+            const rotPads = opts.surfaceBindings || (opts.facia && opts.facia.pads) || null;
+            const rotKey = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
+            const boundPad = rotPads ? (rotPads[rotKey] || null) : null;
+            if (boundPad && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
+              const gLbl = rotKey === 'rotary_turn_pushed'
+                ? (opts.isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')
+                : (opts.isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+              const cRes = Cat.stepContinuousRotaryBinding(boundPad, dir, {
+                stateStore: opts.continuousStateStore || w37GetSceneEngine(),
+                isZh: Boolean(opts.isZh),
+                gestureLabel: gLbl,
+                userGesture: true
+              });
+              if (cRes && cRes.handled) {
+                if (actionHud && !(stPre && stPre.tempMode)) actionHud.show(cRes.hudText);
+                if (typeof opts.onAction === 'function') {
+                  opts.onAction(cRes.dispatchAction, cRes.value, activeZone, cRes.hudText, {
+                    padKey: rotKey, targetHint: cRes.targetHint || '', gesture: 'rotary_twist', dir, dialAngleDeg: deg, cuePlayed: true, hudText: cRes.hudText, continuousResult: cRes
+                  });
+                }
+                if (typeof opts.onRotaryStep === 'function') opts.onRotaryStep(dir, deg, cRes, stPre);
+                return;
+              }
+            }
             if (!vsm) return;
             const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
             const stNow = vsm.getState ? vsm.getState() : null;
@@ -4337,8 +4362,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const shortFn = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
     const gMap = {
       rotary_push_1x: zh ? '👆 单击中央旋钮' : '👆 1× Center Press',
-      rotary_turn_free: zh ? '○↻ 轻转旋钮' : '○↻ Free Turn',
-      rotary_turn_pushed: zh ? '⏱️ 按住旋转 (3s色温)' : '⏱️ Hold + Turn (3s CCT)',
+      rotary_turn_free: zh ? '○↻ 轻转调节' : '○↻ No-Push Turn',
+      rotary_turn_pushed: zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn',
       rotary_push_2x: zh ? '👆👆 双击旋钮' : '👆👆 Double-Push 2×',
       rotary_hold: zh ? '🌙 长按 2 秒' : '🌙 Long Hold 2s',
       knob_center: zh ? '👆 中央旋钮' : '👆 Center Knob',
@@ -4355,14 +4380,18 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       scene_4: zh ? '场景 4' : 'Scene 4'
     };
     const aMap = {
-      brightness: zh ? '亮度 %' : 'Brightness %',
-      kelvin: zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K',
-      hue: zh ? 'RGB 色相' : 'RGB Hue 0–359°',
+      brightness: zh ? '亮度 (0–100%)' : 'Brightness (0–100%)',
+      kelvin: zh ? '色温 (2700–6500K)' : 'Color Temp (2700–6500K)',
+      hue: zh ? '色相 (0–359°)' : 'Hue (0–359°)',
       saturation: zh ? '饱和度 %' : 'Saturation %',
       toggle: zh ? '开关切换' : 'Toggle ON/OFF',
-      blind: zh ? '卷帘位置 %' : 'Blind Position %',
-      fan: zh ? '风扇档位' : 'Fan Speed',
-      ac: zh ? '空调温度 °C' : 'AC Temp °C',
+      position: zh ? '卷帘高度 (0–100%)' : 'Blind Height (0–100%)',
+      position_inv: zh ? '反向高度 (100–0%)' : 'Blind Height Inverted (100–0%)',
+      blind: zh ? '卷帘高度 (0–100%)' : 'Blind Height (0–100%)',
+      tilt: zh ? '百叶角度 (0–100%)' : 'Slat Tilt (0–100%)',
+      fan: zh ? '风扇转速 (0–100%)' : 'Fan Speed (0–100%)',
+      volume: zh ? '音量 (0–100%)' : 'Volume (0–100%)',
+      ac: zh ? '目标温度 (16–30°C)' : 'Target Temp (16–30°C)',
       scene: zh ? '智能场景' : 'Smart Scene',
       night_mode: zh ? '夜灯模式' : 'Nightlight'
     };
@@ -4372,6 +4401,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       const p = pads[k];
       if (!p || typeof p !== 'object') return;
       if (!isRot && /^rotary_/i.test(k)) return;
+      if (isK0S && /^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(k)) return;
       const hasInfo = Boolean((p.label && String(p.label).trim()) || p.targetPreset || p.aspect || p.smartBind);
       if (!hasInfo) return;
       let gLbl = gMap[k];
@@ -4401,7 +4431,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         rows.push({ gesture: gLbl, target: `✨ ${shortFn(scName, 20)}`, action: actTxt });
         return;
       }
-      const tgt = shortFn((p.smartBind && p.smartBind.deviceName) || p.label || (r.zoneAliases && r.zoneAliases[k]) || '', 18);
+      const fullTgt = String((p.smartBind && p.smartBind.deviceName) || p.label || (r.zoneAliases && r.zoneAliases[k]) || '').trim();
+      const rawTgt = fullTgt.length > 22 ? (fullTgt.slice(0, 21) + '…') : fullTgt;
+      const tgtEmoji = (p.smartBind && p.smartBind.emoji) ? (p.smartBind.emoji + ' ') : '';
+      const tgt = rawTgt ? `${tgtEmoji}${rawTgt}` : '';
       const act = aMap[String(p.aspect || '').toLowerCase()] || (p.sublabel ? String(p.sublabel) : (p.segmentMode === 'slider' ? (zh ? '连续滑条' : 'Continuous Slider') : (zh ? '点按控制' : 'Tap Control')));
       rows.push({ gesture: gLbl, target: tgt || (zh ? '已绑定分区' : 'Linked Zone'), action: act });
     });
@@ -7537,12 +7570,16 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const catObj = W23_ICON_CATS.find(c => c.key === labelIconCat) || W23_ICON_CATS[0];
           const friendlyCur = humanizeSlotName(selectedPadKey, baseModel, tz, zhNow);
           const w30AspectList = [
-            ['brightness', zhNow ? '亮度 %' : 'Brightness %'],
-            ['kelvin', zhNow ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
-            ['hue', zhNow ? 'RGB 色相' : 'Hue Spectrum'],
-            ['blind', zhNow ? '卷帘位置 %' : 'Blind Position %'],
-            ['fan', zhNow ? '风扇档位 1–4' : 'Fan Speed 1–4'],
-            ['ac', zhNow ? '空调温度 °C' : 'AC Temp °C'],
+            ['brightness', zhNow ? '💡 亮度 (0–100%)' : '💡 Brightness (0–100%)'],
+            ['kelvin', zhNow ? '🌡️ 色温 (2700–6500K)' : '🌡️ Color Temp (2700–6500K)'],
+            ['hue', zhNow ? '🎨 色相 (0–359°)' : '🎨 Hue (0–359°)'],
+            ['position', zhNow ? '🪟 卷帘高度 (0–100%)' : '🪟 Blind Height (0–100%)'],
+            ['position_inv', zhNow ? '🪟 反向高度 (100–0%)' : '🪟 Blind Height Inverted (100–0%)'],
+            ['blind', zhNow ? '🪟 卷帘位置 %' : '🪟 Blind Position %'],
+            ['tilt', zhNow ? '🪟 百叶角度 (0–100%)' : '🪟 Slat Tilt (0–100%)'],
+            ['fan', zhNow ? '🌀 风扇转速 (0–100%)' : '🌀 Fan Speed (0–100%)'],
+            ['volume', zhNow ? '🔊 音量 (0–100%)' : '🔊 Volume (0–100%)'],
+            ['ac', zhNow ? '🌡️ 目标温度 (16–30°C)' : '🌡️ Target Temp (16–30°C)'],
             ['toggle', zhNow ? '开关切换' : 'Toggle On/Off'],
             ['toggle_scene', zhNow ? '🔄 切换场景 (首次开 · 再次关)' : '🔄 Toggle Scene (1st Tap ON · 2nd Tap OFF)'],
             ['activate_scene', zhNow ? '▶️ 仅激活场景 (单向开启)' : '▶️ Activate Scene Only (1-Way ON)'],
@@ -7695,7 +7732,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               const val = sel.value;
               if (!draft.pads) draft.pads = {};
               const shortLbl = val.includes(':') ? shortHelper(val.split(':').slice(1).join(':'), 10) : '';
-              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { targetPreset: val, label: shortLbl || (draft.pads[sk] && draft.pads[sk].label) || '' });
+              const isContMat = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+              const selDevObj = val.startsWith('dev:') && Array.isArray(opts.selectedDevices) ? opts.selectedDevices.find(d => `dev:${d.id}` === val) : null;
+              const nextAspPatch = (selDevObj && selDevObj.kind === 'cover') ? { aspect: isContMat ? 'position' : 'blind' } : {};
+              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { targetPreset: val, label: (selDevObj && shortHelper(selDevObj.name, 10)) || shortLbl || (draft.pads[sk] && draft.pads[sk].label) || '' }, nextAspPatch);
               selectedPadKey = sk;
               scheduleWipAutoSave(); renderModal();
             };
@@ -11744,7 +11784,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     </div>`;
   }
 
-  function w34AspectOptsForDomain(kind, isScene, zh) {
+  function w34AspectOptsForDomain(kind, isScene, zh, isContinuous) {
     if (isScene) {
       return [
         ['toggle_scene', zh ? '🔄 切换场景 (首次开 · 再次关)' : '🔄 Toggle Scene (1st Tap ON · 2nd Tap OFF)'],
@@ -11753,9 +11793,40 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       ];
     }
     const k = String(kind || 'light').toLowerCase();
+    if (isContinuous) {
+      if (k === 'cover' || k === 'blind' || k === 'shade') {
+        return [
+          ['position', zh ? '🪟 卷帘高度 (0–100%)' : '🪟 Blind Height (0–100%)'],
+          ['position_inv', zh ? '🪟 反向高度 (100–0%)' : '🪟 Blind Height Inverted (100–0%)'],
+          ['tilt', zh ? '🪟 百叶角度 (0–100%)' : '🪟 Slat Tilt (0–100%)']
+        ];
+      }
+      if (k === 'fan') {
+        return [['fan', zh ? '🌀 风扇转速 (0–100%)' : '🌀 Fan Speed (0–100%)']];
+      }
+      if (k === 'media' || k === 'speaker') {
+        return [['volume', zh ? '🔊 音量 (0–100%)' : '🔊 Volume (0–100%)']];
+      }
+      if (k === 'climate' || k === 'ac') {
+        return [['ac', zh ? '🌡️ 目标温度 (16–30°C)' : '🌡️ Target Temp (16–30°C)']];
+      }
+      if (k === 'light') {
+        return [
+          ['brightness', zh ? '💡 亮度 (0–100%)' : '💡 Brightness (0–100%)'],
+          ['kelvin', zh ? '🌡️ 色温 (2700–6500K)' : '🌡️ Color Temp (2700–6500K)'],
+          ['hue', zh ? '🎨 色相 (0–359°)' : '🎨 Hue (0–359°)']
+        ];
+      }
+      return [
+        ['brightness', zh ? '💡 亮度 (0–100%)' : '💡 Brightness (0–100%)'],
+        ['position', zh ? '🪟 卷帘高度 (0–100%)' : '🪟 Blind Height (0–100%)']
+      ];
+    }
     if (k === 'cover' || k === 'blind' || k === 'shade') {
       return [
-        ['blind', zh ? '卷帘位置 %' : 'Blind Position %'],
+        ['blind', zh ? '🪟 卷帘高度 (0–100%)' : '🪟 Blind Height (0–100%)'],
+        ['position', zh ? '🪟 卷帘位置 (0–100%)' : '🪟 Blind Position (0–100%)'],
+        ['position_inv', zh ? '🪟 反向高度 (100–0%)' : '🪟 Blind Height Inverted (100–0%)'],
         ['tilt', zh ? '叶片角度' : 'Slat Tilt'],
         ['toggle', zh ? '开/关/停' : 'Open / Stop / Close']
       ];
@@ -11880,7 +11951,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
 
       // Wave 34: Mixed 2–4 device spaces (+ Smart Scene) elevate K0S 4-quadrant latching rotary!
-      if (isMixedPatioOrCompact && up === 'K0S') {
+      if ((isMixedPatioOrCompact || (sceneCount >= 1 && sliderCount >= 1 && selectedDeviceCount <= 4)) && up === 'K0S') {
         score += (sceneCount >= 1 ? 44 : 28);
         reasons.unshift('★ 4 Latching Zone Quadrants + Rotary Twist + Hold for Scene');
         reasonsZh.unshift('★ 4 锁存分区象限 + 旋钮精调 + 长按场景');
@@ -12093,6 +12164,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let savedTryOutResult = null;
     let confirmDeleteSceneId = '';
     let sceneToastMsg = '';
+    let userExplicitlyPickedDevs = Array.isArray(opts.selectedIds) && opts.selectedIds.length > 0;
     const visited = new Set([0, step]);
     if (step === 3 || step === 'SURFACES' || step === 'READY') { visited.add(1); visited.add(2); visited.add(3); }
     if (step === 'SURFACES' || step === 'READY') visited.add('SURFACES');
@@ -12347,10 +12419,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function snapshotState() {
+      const curPicked = (step2Mode === 'scenes' && !userExplicitlyPickedDevs) ? [] : Array.from(selectedIds);
       return {
         sourceMode, scope, selectedRoom, usageMode, placement, darkRoom,
         controlDepth, chosenModelId, hardwareIntent, chosenFinish,
-        panelName, selectedIds: Array.from(selectedIds)
+        panelName, step2Mode,
+        selectedIds: curPicked,
+        selectedSceneIds: Array.from(selectedSceneIds)
       };
     }
 
@@ -12378,7 +12453,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const pool = getSourcePool();
       const worldKey = sourceMode === 'virtual_3d' ? '3d' : 'real';
       const worldScenes = (typeof loadSmartScenes === 'function') ? loadSmartScenes(worldKey) : [];
-      const picked = step2Mode === 'scenes' ? [] : pool.filter(d => selectedIds.has(d.id));
+      const picked = (step2Mode === 'scenes' && !userExplicitlyPickedDevs) ? [] : pool.filter(d => selectedIds.has(d.id));
       const pickedScenes = worldScenes.filter(s => selectedSceneIds.has(s.id));
       const sliderCount = picked.filter(d => d.continuous && d.kind !== 'switch').length;
       const levelDeviceCount = picked.filter(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water').length;
@@ -12576,15 +12651,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
         const selectedHereCount = roomPool.filter(d => selectedIds.has(d.id)).length;
         const selectedElsewhereCount = picked.length - selectedHereCount;
-        const summaryTxt = step2Mode === 'scenes'
+        const summaryTxt = (picked.length > 0 && pickedScenes.length > 0)
           ? (zh
-            ? `已选 ${pickedScenes.length} 个场景（含 ${sceneDevCount} 个设备）`
-            : `Selected: ${pickedScenes.length} ${pickedScenes.length === 1 ? 'scene' : 'scenes'} (${sceneDevCount} ${sceneDevCount === 1 ? 'device' : 'devices'})`)
-          : (roomFilter2 !== 'all'
-            ? (selectedElsewhereCount > 0
-              ? (zh ? `已选：本房 ${selectedHereCount} · 其他房间 +${selectedElsewhereCount}` : `Selected: ${selectedHereCount} here · +${selectedElsewhereCount} in other rooms`)
-              : (zh ? `已选：${activeRmName} ${selectedHereCount} 项` : `Selected: ${selectedHereCount} in ${activeRmName}`))
-            : (zh ? `已选 ${picked.length} 项（${sliderCount} 个滑条）` : `Selected: ${picked.length} (${sliderCount} ${sliderCount === 1 ? 'slider' : 'sliders'})`));
+            ? `已选: ${picked.length} 个设备 + ${pickedScenes.length} 个场景`
+            : `Selected: ${picked.length} ${picked.length === 1 ? 'device' : 'devices'} + ${pickedScenes.length} ${pickedScenes.length === 1 ? 'scene' : 'scenes'}`)
+          : (step2Mode === 'scenes'
+            ? (zh
+              ? `已选 ${pickedScenes.length} 个场景（含 ${sceneDevCount} 个设备）`
+              : `Selected: ${pickedScenes.length} ${pickedScenes.length === 1 ? 'scene' : 'scenes'} (${sceneDevCount} ${sceneDevCount === 1 ? 'device' : 'devices'})`)
+            : (roomFilter2 !== 'all'
+              ? (selectedElsewhereCount > 0
+                ? (zh ? `已选：本房 ${selectedHereCount} · 其他房间 +${selectedElsewhereCount}` : `Selected: ${selectedHereCount} here · +${selectedElsewhereCount} in other rooms`)
+                : (zh ? `已选：${activeRmName} ${selectedHereCount} 项` : `Selected: ${selectedHereCount} in ${activeRmName}`))
+              : (zh ? `已选 ${picked.length} 项（${sliderCount} 个滑条）` : `Selected: ${picked.length} (${sliderCount} ${sliderCount === 1 ? 'slider' : 'sliders'})`)));
 
         bodyHtml = `<div data-concierge-step="2" style="display:flex;flex-direction:column;gap:9px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -12592,8 +12671,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <span style="font-size:10.5px;opacity:.72;font-weight:700;">${zh ? '← 返回步骤 0 切换世界' : '← Back to Step 0 to switch world'}</span>
           </div>
           <div class="w24-seg-src" data-w26-step2-mode="1">
-            <button type="button" class="w24-seg-btn ${step2Mode === 'devices' ? 'active' : ''}" data-w26-s2m="devices">🎛️ ${zh ? '单个设备' : 'Individual Devices'}</button>
-            <button type="button" class="w24-seg-btn ${step2Mode === 'scenes' ? 'active' : ''}" data-w26-s2m="scenes">🎬 ${zh ? `智能场景 (${worldScenes.length})` : `Smart Scenes (${worldScenes.length})`}</button>
+            <button type="button" class="w24-seg-btn ${step2Mode === 'devices' ? 'active' : ''}" data-w26-s2m="devices">🎛️ ${zh ? `单个设备 (${picked.length})` : `Individual Devices (${picked.length})`}</button>
+            <button type="button" class="w24-seg-btn ${step2Mode === 'scenes' ? 'active' : ''}" data-w26-s2m="scenes">🎬 ${zh ? `智能场景 (${worldScenes.length})` : `Smart Scenes (${worldScenes.length})`}${pickedScenes.length > 0 ? ` · ✓${pickedScenes.length}` : ''}</button>
           </div>
           ${step2Mode === 'scenes' ? `
             <div style="display:flex;flex-direction:column;gap:8px;" data-w26-scenes-list="1">
@@ -12797,10 +12876,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           : (isRotM
             ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
             : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
-        const domDefaultAsp = (d) => {
-          if (!d) return 'toggle';
+        const isContSurfKey = (sk) => /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(String(sk || ''));
+        const domDefaultAsp = (d, isCont) => {
+          if (!d) return isCont ? 'brightness' : 'toggle';
           const k = String(d.kind || 'light').toLowerCase();
-          if (k === 'cover' || k === 'blind' || k === 'shade') return 'blind';
+          if (k === 'cover' || k === 'blind' || k === 'shade') return isCont ? 'position' : 'blind';
           if (k === 'gate' || k === 'lock') return 'lock';
           if (k === 'fan') return 'fan';
           if (k === 'climate' || k === 'ac') return 'ac';
@@ -12817,11 +12897,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               const it = zoneItemsInit[idx];
               if (!it) return;
               if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: shortFn(it.s.name || it.s.id, 12), aspect: 'scene' };
-              else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFn(it.d.name || it.d.id, 12), aspect: domDefaultAsp(it.d) };
+              else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFn(it.d.name || it.d.id, 12), aspect: domDefaultAsp(it.d, false) };
             });
             const contDev = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
             if (contDev) {
-              opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${contDev.id}`, label: shortFn(contDev.name || contDev.id, 12), aspect: domDefaultAsp(contDev) };
+              opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${contDev.id}`, label: shortFn(contDev.name || contDev.id, 12), aspect: domDefaultAsp(contDev, true) };
             }
             const holdSc = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
             if (holdSc) {
@@ -12833,7 +12913,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 opts._w30SurfacePads[sk] = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
               } else {
                 const d = picked[idx];
-                if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? domDefaultAsp(d) : 'toggle') };
+                if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? domDefaultAsp(d, true) : 'toggle') };
               }
             });
           } else if (pickedScenes[0]) {
@@ -12854,19 +12934,65 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const scNameCounts = {};
         surfScenePool.forEach(sc => { const nm = String(sc.name || sc.id); scNameCounts[nm] = (scNameCounts[nm] || 0) + 1; });
         const scNameSeen = {};
-        const devChoices = [['', zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —']]
-          .concat(picked.map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${shortFn(d.name || d.id, 18)}`]))
-          .concat(surfScenePool.map(sc => {
-            const nm = String(sc.name || sc.id);
-            let disp = nm;
-            if (scNameCounts[nm] > 1) {
-              scNameSeen[nm] = (scNameSeen[nm] || 0) + 1;
-              const dCnt = Array.isArray(sc.actions) ? sc.actions.length : 0;
-              disp = `${nm} (${dCnt} dev #${scNameSeen[nm]})`;
+        const formatSceneOpt = (sc) => {
+          const nm = String(sc.name || sc.id);
+          let disp = nm;
+          if (scNameCounts[nm] > 1) {
+            scNameSeen[nm] = (scNameSeen[nm] || 0) + 1;
+            const dCnt = Array.isArray(sc.actions) ? sc.actions.length : 0;
+            disp = `${nm} (${dCnt} dev #${scNameSeen[nm]})`;
+          }
+          return [`scene:${sc.id}`, `✨ ${disp}`];
+        };
+        const orderedScenes = pickedScenes.slice();
+        surfScenePool.forEach(sc => { if (sc && !orderedScenes.some(x => x.id === sc.id)) orderedScenes.push(sc); });
+        const sceneOptPairs = orderedScenes.map(formatSceneOpt);
+        const isContinuousDev = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
+        const escOpt = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const sceneMemberDevIds = new Set();
+        pickedScenes.forEach(sc => {
+          (Array.isArray(sc.actions) ? sc.actions : []).forEach(a => {
+            if (a && a.id) sceneMemberDevIds.add(String(a.id));
+            else if (a && a.entityId) sceneMemberDevIds.add(String(a.entityId));
+            else if (a && a.targetHint) sceneMemberDevIds.add(String(a.targetHint));
+          });
+        });
+        const priorityDevs = [];
+        const prioSeen = new Set();
+        picked.forEach(d => { if (d && !prioSeen.has(d.id)) { prioSeen.add(d.id); priorityDevs.push(d); } });
+        pool.forEach(d => {
+          if (d && !prioSeen.has(d.id) && (sceneMemberDevIds.has(d.id) || (d.entity_id && sceneMemberDevIds.has(d.entity_id)))) {
+            prioSeen.add(d.id); priorityDevs.push(d);
+          }
+        });
+        const moreSpaceDevs = pool.filter(d => d && !prioSeen.has(d.id));
+        if (scope === 'single_room' && selectedRoom) {
+          moreSpaceDevs.sort((a, b) => (devRoomKey(a) === selectedRoom ? 0 : 1) - (devRoomKey(b) === selectedRoom ? 0 : 1));
+        }
+        const devDispName = (d) => {
+          const nm = String((d && (d.name || d.id)) || '');
+          return nm.length > 26 ? nm.slice(0, 25) + '…' : nm;
+        };
+        const devOptHtml = (arr, curVal) => arr.map(d => `<option value="${escOpt(`dev:${d.id}`)}" ${curVal === `dev:${d.id}` ? 'selected' : ''}>${escOpt(d.emoji || '⚡')} ${escOpt(devDispName(d))}</option>`).join('');
+        const buildSurfaceTargetOptionsHtml = (sk, curVal) => {
+          const isCont = isContSurfKey(sk);
+          const parts = [`<option value="">${isCont ? (zh ? '— 选择目标设备 —' : '— Choose Target —') : (zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —')}</option>`];
+          if (isCont) {
+            const priCont = priorityDevs.filter(isContinuousDev);
+            const moreCont = moreSpaceDevs.filter(isContinuousDev);
+            if (priCont.length) parts.push(`<optgroup label="${escOpt(zh ? '★ 已选设备 (0–100%)' : '★ Your Selected Devices (0–100%)')}">${devOptHtml(priCont, curVal)}</optgroup>`);
+            if (moreCont.length) parts.push(`<optgroup label="${escOpt(zh ? '本空间更多设备 (0–100%)' : 'More Devices in This Space (0–100%)')}">${devOptHtml(moreCont, curVal)}</optgroup>`);
+            if (curVal && String(curVal).startsWith('scene:')) {
+              const curSc = sceneOptPairs.find(([v]) => v === curVal);
+              if (curSc) parts.push(`<optgroup label="${escOpt(zh ? '已绑定场景' : 'Current Scene')}"><option value="${escOpt(curSc[0])}" selected>${escOpt(curSc[1])}</option></optgroup>`);
             }
-            return [`scene:${sc.id}`, `✨ ${disp}`];
-          }))
-          .concat([['__new_scene__', zh ? '➕ 新建智能场景…' : '➕ Create New Smart Scene…']]);
+          } else {
+            parts.push(`<optgroup label="${escOpt(zh ? '🎬 智能场景' : '🎬 Smart Scenes')}">${sceneOptPairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}<option value="__new_scene__">${escOpt(zh ? '➕ 新建智能场景…' : '➕ Create New Smart Scene…')}</option></optgroup>`);
+            if (priorityDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '★ 已选设备' : '★ Your Selected Devices')}">${devOptHtml(priorityDevs, curVal)}</optgroup>`);
+            if (moreSpaceDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 本空间全部设备' : '🏠 All Devices in Space')}">${devOptHtml(moreSpaceDevs, curVal)}</optgroup>`);
+          }
+          return parts.join('');
+        };
         const resolveTargetMeta = (preset) => {
           const s = String(preset || '');
           if (s.startsWith('scene:')) {
@@ -12874,8 +13000,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             return { isScene: true, kind: 'scene', sceneId: sc ? sc.id : s.slice(6), emoji: (sc && sc.emoji) || '✨', name: (sc && sc.name) || 'Scene' };
           }
           if (s.startsWith('dev:')) {
-            const dv = picked.find(x => `dev:${x.id}` === s);
-            return { isScene: false, kind: (dv && dv.kind) || 'light', emoji: (dv && dv.emoji) || '💡', name: (dv && dv.name) || '' };
+            const devId = s.slice(4);
+            const dv = pool.find(x => x.id === devId || x.entity_id === devId) || picked.find(x => x.id === devId);
+            if (dv) return { isScene: false, kind: dv.kind || 'light', emoji: dv.emoji || '💡', name: dv.name || devId };
+            for (let si = 0; si < surfScenePool.length; si++) {
+              const acts = Array.isArray(surfScenePool[si].actions) ? surfScenePool[si].actions : [];
+              const hit = acts.find(a => a && (a.id === devId || a.entityId === devId));
+              if (hit) return { isScene: false, kind: hit.kind || 'light', emoji: hit.emoji || '💡', name: hit.name || devId };
+            }
+            return { isScene: false, kind: 'light', emoji: '💡', name: '' };
           }
           return { isScene: false, kind: 'light', emoji: '', name: '' };
         };
@@ -12946,7 +13079,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   label: ''
                 };
                 const tm = resolveTargetMeta(cur.targetPreset);
-                const rowAspOpts = w34AspectOptsForDomain(tm.kind, tm.isScene, zh);
+                const rowAspOpts = w34AspectOptsForDomain(tm.kind, tm.isScene, zh, isContSurfKey(sk));
                 const normCurAsp = tm.isScene && CatS && CatS.normalizeSceneActionMode ? CatS.normalizeSceneActionMode(cur.actionMode || cur.aspect) : cur.aspect;
                 const effAsp = rowAspOpts.some(([ak]) => ak === normCurAsp) ? normCurAsp : rowAspOpts[0][0];
                 if (opts._w30SurfacePads[sk]) {
@@ -12971,7 +13104,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   </div>
                   <div class="w36-surf-sel-grid">
                     <select class="mlrs-select w36-surf-sel" data-w30-c-tgt="${sk}">
-                      ${devChoices.map(([v, l]) => `<option value="${v}" ${cur.targetPreset === v ? 'selected' : ''}>${l}</option>`).join('')}
+                      ${buildSurfaceTargetOptionsHtml(sk, cur.targetPreset)}
                     </select>
                     <select class="mlrs-select w36-surf-sel" data-w30-c-asp="${sk}">
                       ${rowAspOpts.map(([ak, al]) => `<option value="${ak}" ${effAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
@@ -12999,7 +13132,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <div style="width:40px;height:40px;flex-shrink:0;border-radius:999px;background:rgba(16,185,129,.18);display:flex;align-items:center;justify-content:center;font-size:20px;">✅</div>
             <div style="min-width:0;flex:1;">
               <strong style="font-size:14.5px;display:block;color:#065f46;">${zh ? '确认您的遥控器配置' : 'Confirm Your Remote Setup'}</strong>
-              <span style="font-size:11.5px;opacity:.82;">${(vr && vr.name) || panelName} · <b>${activeRec.id}</b> · ${pickedScenes.length ? (zh ? `${pickedScenes.length} 个场景 (${sceneDevCount} 设备)` : `${pickedScenes.length} scene(s) (${sceneDevCount} devices)`) : (zh ? `${picked.length} 个设备` : `${picked.length} device(s)`)}</span>
+              <span style="font-size:11.5px;opacity:.82;">${(vr && vr.name) || panelName} · <b>${activeRec.id}</b> · ${(picked.length > 0 && pickedScenes.length > 0) ? (zh ? `${picked.length} 个设备 + ${pickedScenes.length} 个场景` : `${picked.length} device(s) + ${pickedScenes.length} scene(s)`) : (pickedScenes.length ? (zh ? `${pickedScenes.length} 个场景 (${sceneDevCount} 设备)` : `${pickedScenes.length} scene(s) (${sceneDevCount} devices)`) : (zh ? `${picked.length} 个设备` : `${picked.length} device(s)`))}</span>
             </div>
           </div>
           <div data-w33-configured-summary="1" style="display:flex;flex-direction:column;gap:5px;padding:10px;border-radius:14px;background:rgba(240,249,255,.82);border:1px solid rgba(2,132,199,.25);">
@@ -13072,14 +13205,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           scope = b.getAttribute('data-w24-scope');
           userPickedModel = false;
           ensureDefaultRoomSelection();
-          if (scope === 'single_room') { selectedIds.clear(); pruneSelectionsForActiveScope(); ensureDefaultDevices(); }
+          if (scope === 'single_room') { selectedIds.clear(); userExplicitlyPickedDevs = false; pruneSelectionsForActiveScope(); ensureDefaultDevices(); }
           render();
         };
       });
       dlg.querySelectorAll('[data-w24-room]').forEach(b => {
         b.onclick = () => {
           const nextRm = b.getAttribute('data-w24-room');
-          if (nextRm !== selectedRoom) { selectedRoom = nextRm; selectedIds.clear(); ensureDefaultDevices(); }
+          if (nextRm !== selectedRoom) { selectedRoom = nextRm; selectedIds.clear(); userExplicitlyPickedDevs = false; ensureDefaultDevices(); }
           userPickedModel = false;
           render();
         };
@@ -13253,6 +13386,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const clearSelBtn = dlg.querySelector('[data-w27-clear-sel="1"]');
       if (clearSelBtn) clearSelBtn.onclick = () => {
         selectedIds.clear();
+        userExplicitlyPickedDevs = false;
         userPickedModel = false;
         render();
       };
@@ -13261,6 +13395,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const id = b.getAttribute('data-w24-dev-card');
           if (selectedIds.has(id)) selectedIds.delete(id);
           else selectedIds.add(id);
+          userExplicitlyPickedDevs = true;
           userPickedModel = false;
           render();
         };
@@ -13430,6 +13565,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           Object.keys(opts._w30SurfacePads).forEach(sk => {
             const p = Object.assign({}, opts._w30SurfacePads[sk] || {});
             const tp = String(p.targetPreset || '');
+            if (!tp) return;
             if (tp.startsWith('scene:')) {
               const sid = tp.slice(6);
               const scObj = allScSv.find(x => x && x.id === sid) || null;
@@ -13452,14 +13588,60 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const cObj = allScSv.find(x => x && x.id === cid);
                 if (cObj && !seenSc.has(cid)) { seenSc.add(cid); scRefs.push(cObj); }
               }
+            } else if (tp.startsWith('dev:')) {
+              const devId = tp.slice(4);
+              const dv = pool.find(x => x && (x.id === devId || x.entity_id === devId)) || null;
+              const isContSk = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+              const effAsp = p.aspect || (dv && dv.kind === 'cover' ? (isContSk ? 'position' : 'blind') : 'brightness');
+              p.aspect = effAsp;
+              p.smartBind = {
+                kind: (dv && dv.kind) || (effAsp === 'position' || effAsp === 'position_inv' || effAsp === 'blind' ? 'cover' : 'light'),
+                id: devId,
+                targetKey: devId,
+                targetHint: (dv && dv.targetHint) || '',
+                entityId: (dv && dv.entity_id) || devId,
+                deviceName: (dv && dv.name) || p.label || devId,
+                emoji: (dv && dv.emoji) || (effAsp === 'position' || effAsp === 'position_inv' || effAsp === 'blind' ? '🪟' : '💡'),
+                world: worldKey,
+                aspect: effAsp
+              };
+              if (!p.label && dv && dv.name) {
+                const shortFnSv = (CatSv && CatSv.mlrsSmartShortLabel) ? CatSv.mlrsSmartShortLabel : (s => String(s || ''));
+                p.label = shortFnSv(dv.name, 12);
+              }
             }
             hydrated[sk] = p;
           });
           savedTryOutResult.virtRem.facia = Object.assign({ enabled: true, pads: {} }, savedTryOutResult.virtRem.facia || {});
-          savedTryOutResult.virtRem.facia.pads = Object.assign({}, savedTryOutResult.virtRem.facia.pads || {}, hydrated);
+          const prevPadsSv = savedTryOutResult.virtRem.facia.pads || {};
+          const mergedPadsSv = {};
+          const isK0sSv = /^K0S(-B|-W)?$/i.test(activeRec.id);
+          if (!isK0sSv) {
+            ['bri_bar', 'cct_bar', 'sat_bar', 'hue_ring'].forEach(bk => {
+              if (prevPadsSv[bk] && !hydrated[bk]) mergedPadsSv[bk] = prevPadsSv[bk];
+            });
+          }
+          Object.assign(mergedPadsSv, hydrated);
+          savedTryOutResult.virtRem.facia.pads = mergedPadsSv;
           savedTryOutResult.virtRem.surfaceBindings = hydrated;
           if (scRefs.length) savedTryOutResult.virtRem.smartScenes = scRefs;
           if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedTryOutResult.virtRem);
+          if (typeof buildUniversalRemotePubRec === 'function' && typeof savePublishedRemoteRecord === 'function') {
+            const refreshedPub = buildUniversalRemotePubRec(savedTryOutResult.virtRem, opts);
+            savedTryOutResult.pubRec = refreshedPub;
+            savePublishedRemoteRecord(refreshedPub);
+            const lanHostSv = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+              ? window.location.hostname : '192.168.6.196';
+            try {
+              if ((opts.platform || 'hb') === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+                opts.hass.callApi('POST', 'milight_remote_studio/twin_register', { remote: refreshedPub }).catch(() => {});
+              } else {
+                fetch(`http://${lanHostSv}:8588/api/published_remote`, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(refreshedPub)
+                }).catch(() => {});
+              }
+            } catch (_) {}
+          }
         }
         visited.add('SURFACES'); visited.add('READY');
         step = 'READY'; render();
@@ -13558,6 +13740,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               squareHeight: '198px',
               maxHeight: '198px',
               suppressOwnHud: true,
+              isZh: zh,
+              surfaceBindings: opts._w30SurfacePads || {},
+              continuousStateStore: w37GetSceneEngine(),
               quadrantBadges: opts._w34ZoneBadges || {},
               facia: /^K0S(-B|-W)?$/i.test(activeRec.id) ? null : { enabled: true, pads: opts._w30SurfacePads || {} },
               onZoneChange: (z, zMeta) => {
@@ -13595,6 +13780,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const sv = liveHost.querySelector('svg');
                 if (sv) mlrsHighlightSurfaceOnSvg(sv, 'rotary_turn_free');
                 if (dlg.querySelector('[data-w30-mat-row="rotary_turn_free"]')) updateRowFocusInPlace('rotary_turn_free', false);
+                if (res && res.handled && res.hudText) {
+                  setLiveHud(`🔊 ${res.hudText}`);
+                  if (typeof opts.onSendTo3d === 'function') {
+                    try { opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', action: res.dispatchAction, targetId: res.targetId, targetHint: res.targetHint || '', kind: res.kind, aspect: res.aspect, value: res.value, patch: res.patch }); } catch (_) {}
+                  }
+                  return;
+                }
                 const valTxt = (res && res.action === 'kelvin')
                   ? `CCT ${res.kelvin || (2700 + Math.round((res.value || 0) * 38))}K`
                   : (res && res.value !== undefined ? `Brightness ${res.value}%` : `${Math.round(deg)}°`);
@@ -13701,7 +13893,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           opts._w30UserCleared = false;
           if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
           const lbl = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.replace(/^[^\w\u4e00-\u9fa5]+/, '').trim() : '';
-          opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: sel.value, label: lbl });
+          const nextTp = sel.value;
+          const isContSk = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+          let nextAspPatch = {};
+          if (nextTp.startsWith('dev:')) {
+            const devIdN = nextTp.slice(4);
+            const dvN = pool.find(x => x.id === devIdN || x.entity_id === devIdN);
+            const kN = String((dvN && dvN.kind) || 'light').toLowerCase();
+            const optsN = w34AspectOptsForDomain(kN, false, zh, isContSk);
+            nextAspPatch = { aspect: optsN[0][0] };
+          } else if (nextTp.startsWith('scene:')) {
+            nextAspPatch = { aspect: 'toggle_scene', actionMode: 'toggle_scene' };
+          }
+          opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: nextTp, label: nextTp ? lbl : '' }, nextAspPatch);
           render();
         };
       });
@@ -13740,9 +13944,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         opts._w30SurfacePads = {};
         const isK0sA = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const isRotAuto = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
-        const domAspA = (d) => {
+        const domAspA = (d, isCont) => {
           const k = String((d && d.kind) || 'light').toLowerCase();
-          if (k === 'cover' || k === 'blind' || k === 'shade') return 'blind';
+          if (k === 'cover' || k === 'blind' || k === 'shade') return isCont ? 'position' : 'blind';
           if (k === 'gate' || k === 'lock') return 'lock';
           if (k === 'fan') return 'fan';
           if (k === 'climate' || k === 'ac') return 'ac';
@@ -13766,13 +13970,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
           if (sk === 'rotary_turn_free') {
             const cd = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
-            if (cd) opts._w30SurfacePads[sk] = { targetPreset: `dev:${cd.id}`, label: cd.name || cd.id, aspect: domAspA(cd) };
+            if (cd) opts._w30SurfacePads[sk] = { targetPreset: `dev:${cd.id}`, label: cd.name || cd.id, aspect: domAspA(cd, true) };
             return;
           }
           const it = zoneItemsA[idx];
           if (!it) return;
           if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: it.s.name || it.s.id, aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: it.s.inactiveMode || 'quiet_off' };
-          else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: it.d.name || it.d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(it.d) };
+          else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: it.d.name || it.d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(it.d, false) };
         });
         render();
       };
@@ -26162,6 +26366,10 @@ span > button {
         squareHeight: isFocusedEntry ? '222px' : '280px',
         onRotaryStep: (dir, deg, res, stNow) => {
           rotaryRingDeg = deg;
+          if (res && res.handled) {
+            if (telMsgEl && res.hudText) telMsgEl.textContent = res.hudText;
+            return;
+          }
           if (stNow && Number.isFinite(Number(stNow.brightness))) rotaryValFree = Number(stNow.brightness);
           if (stNow && Number.isFinite(Number(stNow.kelvin))) rotaryValPushed = Number(stNow.kelvin);
           if (stNow && stNow.ringMode === 'cct') rotaryPushedMode = true;
