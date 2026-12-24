@@ -12597,7 +12597,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>
           ${step2Mode === 'scenes' ? `
             <div style="display:flex;flex-direction:column;gap:8px;" data-w26-scenes-list="1">
-              <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" style="width:100%;">＋ ${zh ? '新建智能场景' : 'Build a Smart Scene'}</button>
+              <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" data-build-or-edit-scene-btn="1" style="width:100%;">${worldScenes.length > 0 ? (zh ? `🎬 创建或编辑智能场景 (已有 ${worldScenes.length} 个)` : `🎬 Build or Edit a Smart Scene (${worldScenes.length} Saved)`) : (zh ? '🎬 + 创建智能场景 (一键联动多设备)' : '🎬 + Build a Smart Scene (1 Button Runs Many)')}</button>
               ${sceneToastMsg ? `<div class="w35-sc-toast" data-w35-scene-toast="1"><span>${sceneToastMsg}</span><button type="button" data-w35-toast-dismiss="1" aria-label="Dismiss">✕</button></div>` : ''}
               ${worldScenes.length === 0 ? `<div class="w24-hint-bubble"><span>🎬</span><span>${zh ? '当前世界还没有保存的场景。点击上方「新建智能场景」，一键编排窗帘、空调、风扇与灯光色彩。' : 'No smart scenes in this world yet. Tap "Build a Smart Scene" above to orchestrate blinds, AC, fan & lights together.'}</span></div>` : `<div class="w35-scene-grid" data-w26-scene-grid="1">
                 ${worldScenes.map(sc => {
@@ -12662,7 +12662,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               <span>${zh ? `正在显示全屋全部 ${filteredPool.length} 个「${expandedFromCatLabel || categoryFilter}」` : `Showing all ${filteredPool.length} ${expandedFromCatLabel.replace(/^[^\w\s]+\s*/,'') || categoryFilter} across ${sourceMode === 'virtual_3d' ? '3D Virtual Home' : 'Home'}`}</span>
               <button type="button" class="w24-depth-pill" data-w27-back-room="${expandedFromRoom}">↩ ${zh ? `返回${prevRmName}` : `Back to ${prevRmName}`}</button>
             </div>` : ''}
-            <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" style="min-height:36px;font-size:11.5px;">🎬 ＋ ${zh ? '编排多设备智能场景（1键控多设备）' : 'Build a Smart Scene (1 Button Runs Many)'}</button>
+            <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" data-build-or-edit-scene-btn="1" style="min-height:36px;font-size:11.5px;width:100%;">${worldScenes.length > 0 ? (zh ? `🎬 创建或编辑智能场景 (已有 ${worldScenes.length} 个)` : `🎬 Build or Edit a Smart Scene (${worldScenes.length} Saved)`) : (zh ? '🎬 + 创建智能场景 (一键联动多设备)' : '🎬 + Build a Smart Scene (1 Button Runs Many)')}</button>
             ${pool.length === 0 ? `<div class="w24-hint-bubble" style="flex-direction:column;gap:8px;align-items:flex-start;">
               <span>🏠 ${zh ? '当前还未发现真实的智能家居设备。可返回步骤 0 切换到 3D 虚拟家居体验，或稍后再配对灯具。' : 'No real smart home devices found yet. Go back to Step 0 to explore the 3D Virtual Home, or pair a light later.'}</span>
             </div>` : `<div class="w24-dev-grid" data-w24-dev-grid="1">
@@ -13185,15 +13185,25 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const bldScBtn = dlg.querySelector('#w26BuildSceneInConcBtn');
       if (bldScBtn) bldScBtn.onclick = () => {
         if (typeof openGuidedSceneComposer === 'function') {
+          const checkedDevsW38 = pool.filter(d => selectedIds.has(d.id));
+          const effRmId = (roomFilter2 && roomFilter2 !== 'all') ? roomFilter2 : (scope === 'single_room' ? selectedRoom : 'master');
+          const rmObjW38 = (worldKey === '3d' && typeof W24_VIRTUAL_ROOMS !== 'undefined') ? W24_VIRTUAL_ROOMS.find(x => x && x.id === effRmId) : null;
+          const rmLblW38 = rmObjW38 ? (zh ? (rmObjW38.nameZh || rmObjW38.name) : rmObjW38.name) : (checkedDevsW38[0] && (checkedDevsW38[0].roomLabel || checkedDevsW38[0].room)) || '';
           openGuidedSceneComposer({
             world: worldKey,
-            selectedRoom: scope === 'single_room' ? selectedRoom : 'master',
+            selectedRoom: effRmId,
+            preselectedDevices: checkedDevsW38,
+            preselectedRoomLabel: rmLblW38,
             devicePool: pool,
             hass: opts.hass || null,
             isZh: zh,
-            onSave: (savedScn) => {
+            onScenesChanged: () => { render(); },
+            onSave: (savedScn, meta) => {
               if (savedScn && savedScn.id) {
                 selectedSceneIds.add(savedScn.id);
+                sceneToastMsg = (meta && meta.created === false)
+                  ? (zh ? `✓ 已更新「${savedScn.name}」` : `✓ Updated "${savedScn.name}"`)
+                  : (zh ? `✓ 已保存「${savedScn.name}」` : `✓ Saved "${savedScn.name}"`);
                 step2Mode = 'scenes';
                 userPickedModel = false;
                 render();
@@ -13656,6 +13666,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               const shortFnN = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
               openGuidedSceneComposer({
                 world: worldKey,
+                forceCreateNew: true,
                 selectedRoom: scope === 'single_room' ? selectedRoom : 'patio',
                 devicePool: pool,
                 hass: opts.hass || null,
@@ -14723,6 +14734,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w37-off-lbl, .mlrs-dark .w37-off-lbl { color:#bae6fd; }
       .w37-off-hint { font-size:10px; font-weight:600; line-height:1.3; color:#334155; word-break:break-word; overflow-wrap:anywhere; }
       .w22-bd.mlrs-dark .w37-off-hint, .mlrs-dark .w37-off-hint { color:#cbd5e1; }
+      .w24-stepper.is-four { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; padding:7px 9px 0; }
+      .w24-stepper.is-four .w24-step-pill { font-size:9.5px; padding:4px 3px; min-height:28px; }
+      .w38-new-card { appearance:none; display:flex; align-items:flex-start; gap:10px; width:100%; padding:11px 12px; border-radius:14px; border:1.5px solid #0284c7; background:linear-gradient(135deg,rgba(224,242,254,.96),rgba(255,255,255,.94)); color:#0c4a6e; text-align:left; cursor:pointer; box-sizing:border-box; touch-action:manipulation; box-shadow:0 5px 14px -8px rgba(2,132,199,.45); }
+      .w22-bd.mlrs-dark .w38-new-card { background:linear-gradient(135deg,rgba(2,132,199,.34),rgba(15,23,42,.88)); border-color:#38bdf8; color:#e0f2fe; }
+      .w38-pick-list { display:flex; flex-direction:column; gap:7px; }
+      .w38-pick-card { display:flex; flex-direction:column; gap:6px; padding:10px 11px; border-radius:14px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.9); color:#0f172a; cursor:pointer; box-sizing:border-box; min-width:0; }
+      .w38-pick-card:hover { border-color:#0284c7; }
+      .w22-bd.mlrs-dark .w38-pick-card { background:rgba(30,41,59,.82); border-color:rgba(148,163,184,.32); color:#f1f5f9; }
+      .w38-pick-top { display:flex; align-items:flex-start; gap:8px; min-width:0; }
+      .w38-pick-foot { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+      .w38-switcher-bar { display:flex; align-items:center; gap:6px; padding:6px 11px 0; flex-shrink:0; min-width:0; box-sizing:border-box; }
+      .w38-sw-lbl { font-size:10.5px; font-weight:800; color:#0c4a6e; white-space:nowrap; flex-shrink:0; }
+      .w22-bd.mlrs-dark .w38-sw-lbl { color:#bae6fd; }
+      .w38-sw-sel { flex:1 1 auto; min-width:0; width:0; max-width:100%; min-height:32px !important; padding:4px 28px 4px 8px !important; font-size:11.5px !important; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; box-sizing:border-box; }
+      .w38-sw-new { appearance:none; flex-shrink:0; min-height:32px; padding:4px 9px; border-radius:999px; border:1px solid rgba(2,132,199,.38); background:rgba(224,242,254,.92); color:#0c4a6e; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+      .w22-bd.mlrs-dark .w38-sw-new { background:rgba(14,165,233,.22); border-color:rgba(56,189,248,.42); color:#e0f2fe; }
     `;
     document.head.appendChild(st);
   }
@@ -15372,8 +15399,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     w25InjectCss();
     w26InjectCss();
     const zh = w26IsZh(opts);
-    const editScene = opts.existingScene || null;
-    const world = opts.world === '3d' ? '3d' : (opts.world === 'real' ? 'real' : (editScene && editScene.world === '3d' ? '3d' : 'real'));
+    const getWorldScenes = (w) => (typeof loadSmartScenes === 'function' ? loadSmartScenes(w) : []);
+    const initialEditRaw = opts.existingScene || (opts.editSceneId ? loadSmartScenes().find(x => x && x.id === opts.editSceneId) : null) || null;
+    const world = opts.world === '3d' ? '3d' : (opts.world === 'real' ? 'real' : (initialEditRaw && initialEditRaw.world === '3d' ? '3d' : 'real'));
+    let editScene = (initialEditRaw && (!initialEditRaw.world || initialEditRaw.world === world)) ? initialEditRaw : null;
     const isVirtFn = (root.MiLightRemoteStudio && root.MiLightRemoteStudio.mlrsIsVirtualEntity) || ((x) => Boolean(x && x.isVirtual));
     const virtRooms = [
       { id: 'master', name: 'Master Suite', nameZh: '主卧套房', emoji: '🛏️' },
@@ -15389,6 +15418,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const v = isVirtFn(d);
       return world === '3d' ? v : !v;
     });
+    const preSelDevs = (Array.isArray(opts.preselectedDevices) ? opts.preselectedDevices : []).filter(d => {
+      if (!d || !d.id) return false;
+      return pool.some(p => p.id === d.id);
+    });
+    const preSelRoomLbl = opts.preselectedRoomLabel || (preSelDevs[0] && (preSelDevs[0].roomLabel || preSelDevs[0].room)) || '';
 
     const roomMap = new Map();
     if (world === '3d') virtRooms.forEach(r => roomMap.set(r.id, r));
@@ -15401,7 +15435,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
     const roomsList = Array.from(roomMap.values());
 
-    let step = 1;
+    const initWorldScenes = getWorldScenes(world);
+    const showStep0Tab = !opts.forceCreateNew && initWorldScenes.length > 0;
+    let step = (!editScene && !opts.forceCreateNew && !opts.defaultRecipe && opts.initialStep !== 1 && initWorldScenes.length > 0) ? 0 : 1;
+    let confirmDelStep0Id = '';
+    let step0Toast = '';
     let previewPhase = 'active';
     let recipeKey = (editScene && editScene.recipe) || opts.defaultRecipe || (opts.selectedRoom === 'patio' ? 'alfresco' : 'bedtime');
     let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all'));
@@ -15474,6 +15512,42 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     document.body.appendChild(bd);
     const dlg = bd.querySelector('.w22-dlg');
 
+    function hydrateSceneForEdit(scObj) {
+      if (!scObj) return;
+      editScene = scObj;
+      bd.setAttribute('data-scene-composer-mode', 'edit');
+      recipeKey = scObj.recipe || 'custom';
+      selectedRoom = scObj.room || selectedRoom;
+      sceneName = scObj.name || '';
+      inactiveMode = scObj.inactiveMode || 'quiet_off';
+      previewPhase = 'active';
+      selectedMap.clear();
+      (Array.isArray(scObj.actions) ? scObj.actions : []).forEach(a => {
+        if (a && a.id) selectedMap.set(a.id, Object.assign({}, a));
+      });
+    }
+    function startBrandNewScene(usePreselected) {
+      editScene = null;
+      bd.setAttribute('data-scene-composer-mode', 'create');
+      previewPhase = 'active';
+      if (usePreselected && preSelDevs.length > 0) {
+        const rm0 = (world === '3d' ? preSelDevs[0].room : (preSelDevs[0].room ? String(preSelDevs[0].room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) || selectedRoom;
+        selectedRoom = rm0;
+        recipeKey = rm0 === 'patio' ? 'alfresco' : 'custom';
+        sceneName = preSelRoomLbl ? (zh ? `${preSelRoomLbl}场景` : `${preSelRoomLbl} Scene`) : (zh ? '新智能场景' : 'New Smart Scene');
+        inactiveMode = 'quiet_off';
+        selectedMap.clear();
+        preSelDevs.forEach(d => {
+          const matchPool = pool.find(p => p.id === d.id) || d;
+          selectedMap.set(matchPool.id, w26BuildDefaultActionForDevice(matchPool, recipeKey));
+        });
+      } else {
+        recipeKey = selectedRoom === 'patio' ? 'alfresco' : 'bedtime';
+        applyRecipeDefaults(recipeKey, selectedRoom);
+      }
+      step = 1;
+    }
+
     function buildSceneDraft() {
       const rObj = recipes.find(x => x.key === recipeKey) || recipes[0];
       return {
@@ -15490,14 +15564,76 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function render() {
+      const worldScenesNow = getWorldScenes(world);
+      const hasStep0 = showStep0Tab && worldScenesNow.length > 0;
+      const CatC = root.MiBoxerCatalog;
       const acts = Array.from(selectedMap.values());
-      const stLbls = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
+      const stLbls3 = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
+      const stLbls4 = zh ? ['0. 选择/新建', '1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['0. Pick or New', '1. Mood & Space', '2. When Active', '3. Inactive & Test'];
       const worldBadge = world === '3d'
         ? `<span class="w22-badge alt" data-w26-scene-world-badge="3d">🏡 ${zh ? '3D 虚拟家居' : '3D Virtual Home'}</span>`
         : `<span class="w22-badge" data-w26-scene-world-badge="real">🏠 ${zh ? '真实智能家居' : 'Real Home'}</span>`;
 
       let bodyHtml = '';
-      if (step === 1) {
+      if (step === 0) {
+        const preEmojis = preSelDevs.slice(0, 5).map(d => d.emoji || '💡').join(' ');
+        const preSub = preSelDevs.length > 0
+          ? (zh ? `预填已选的 ${preSelDevs.length} 个${preSelRoomLbl ? ' ' + preSelRoomLbl + ' ' : ''}设备 ${preEmojis}` : `Pre-fills your ${preSelDevs.length} selected${preSelRoomLbl ? ' ' + preSelRoomLbl : ''} devices ${preEmojis}`)
+          : (zh ? '一键编排灯光、窗帘、空调、风扇与大门' : 'Orchestrate lights, blinds, AC, fan & gate together');
+        bodyHtml = `<div data-w26-scene-step="0" style="display:flex;flex-direction:column;gap:9px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:12px;">${zh ? '新建或选择已有场景编辑' : 'Start Fresh or Edit Saved Scene'}</strong>
+            ${worldBadge}
+          </div>
+          ${step0Toast ? `<div class="w35-sc-toast" data-w38-step0-toast="1"><span>${step0Toast}</span><button type="button" data-w38-toast-x="1" aria-label="Dismiss">✕</button></div>` : ''}
+          <button type="button" class="w38-new-card" data-composer-start-new="1">
+            <span style="font-size:22px;line-height:1;">➕</span>
+            <div style="min-width:0;flex:1;">
+              <strong style="font-size:13px;display:block;">${zh ? '创建全新智能场景' : 'Build a Brand-New Smart Scene'}</strong>
+              <span style="font-size:11px;font-weight:700;opacity:.82;display:block;margin-top:2px;">${preSub}</span>
+            </div>
+          </button>
+          <div style="font-size:11.5px;font-weight:800;color:#0c4a6e;margin-top:2px;">✏️ ${zh ? `编辑已有智能场景 (${worldScenesNow.length})` : `Edit an Existing Smart Scene (${worldScenesNow.length})`}</div>
+          <div class="w38-pick-list" data-w38-pick-list="1">
+            ${worldScenesNow.map(sc => {
+              const actsArr = Array.isArray(sc.actions) ? sc.actions : [];
+              const dCnt = actsArr.length;
+              const emojis = actsArr.slice(0, 5).map(a => (a && a.emoji) || (a && a.kind === 'cover' ? '🪟' : a && a.kind === 'fan' ? '🌀' : a && a.kind === 'climate' ? '❄️' : a && a.kind === 'gate' ? '🔒' : a && a.kind === 'water' ? '⛲' : '💡')).join(' ');
+              const offLbl = (CatC && CatC.formatSceneOffLabel) ? CatC.formatSceneOffLabel(sc.inactiveMode || 'quiet_off', worldScenesNow, zh, true) : (sc.inactiveMode || 'quiet_off');
+              const rmMeta = roomsList.find(r => r.id === sc.room);
+              const rmTxt = rmMeta ? (zh ? (rmMeta.nameZh || rmMeta.name) : rmMeta.name) : (sc.room || '');
+              const usage = (typeof getSmartSceneUsage === 'function') ? getSmartSceneUsage(sc.id) : { linked: false, label: '' };
+              const provTxt = usage.linked ? (zh ? `已绑定 · ${usage.label}` : `Linked · ${usage.label}`) : (zh ? '草稿 · 未绑定' : 'Unused draft');
+              const isConfirmDel = confirmDelStep0Id === sc.id;
+              return `<div role="button" tabindex="0" class="w38-pick-card" data-composer-pick-edit="${sc.id}">
+                <div class="w38-pick-top">
+                  <span style="font-size:21px;line-height:1;flex-shrink:0;">${sc.emoji || '🎬'}</span>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:13px;font-weight:900;line-height:1.25;word-break:break-word;">${sc.name}</div>
+                    <div style="font-size:10.5px;font-weight:700;opacity:.76;margin-top:2px;">${rmTxt ? rmTxt + ' · ' : ''}${dCnt} ${zh ? '设备' : (dCnt === 1 ? 'device' : 'devices')} · ${offLbl}</div>
+                    ${emojis ? `<div style="font-size:12px;margin-top:3px;" aria-hidden="true">${emojis}${dCnt > 5 ? ` <span style="font-size:9.5px;opacity:.7;">+${dCnt - 5}</span>` : ''}</div>` : ''}
+                  </div>
+                </div>
+                <div class="w38-pick-foot">
+                  <span class="w35-sc-prov ${usage.linked ? 'is-linked' : 'is-unused'}">${provTxt}</span>
+                  <span style="display:inline-flex;gap:4px;flex-wrap:wrap;">
+                    <button type="button" class="w35-sc-act" data-composer-edit-btn="${sc.id}">✏️ ${zh ? '编辑 →' : 'Edit →'}</button>
+                    <button type="button" class="w35-sc-act" data-composer-dup-btn="${sc.id}" title="${zh ? '复制场景' : 'Duplicate scene'}">📋 ${zh ? '复制' : 'Duplicate'}</button>
+                    <button type="button" class="w35-sc-act del" data-composer-del-btn="${sc.id}" aria-label="${zh ? '删除场景' : 'Delete scene'}">🗑️</button>
+                  </span>
+                </div>
+                ${isConfirmDel ? `<div class="w35-sc-confirm" data-w38-confirm-del="${sc.id}">
+                  <span>${zh ? `确定删除？已绑定到 ${usage.label}` : `Confirm? Linked to ${usage.label}`}</span>
+                  <span style="display:inline-flex;gap:4px;">
+                    <button type="button" class="w35-sc-act danger" data-w38-confirm-del-yes="${sc.id}">${zh ? '删除' : 'Delete'}</button>
+                    <button type="button" class="w35-sc-act" data-w38-confirm-del-no="${sc.id}">${zh ? '取消' : 'Cancel'}</button>
+                  </span>
+                </div>` : ''}
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      } else if (step === 1) {
         const visibleDevs = selectedRoom === 'all' ? pool : pool.filter(d => {
           const rk = world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
           return rk === selectedRoom;
@@ -15622,13 +15758,27 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>`;
       }
 
+      const switcherHtml = (step >= 1 && worldScenesNow.length > 0)
+        ? `<div class="w38-switcher-bar" data-composer-scene-switcher="1">
+            <span class="w38-sw-lbl">${editScene ? (zh ? '编辑:' : 'Editing:') : (zh ? '新建:' : 'New:')}</span>
+            <select class="mlrs-select w38-sw-sel" data-composer-switcher-sel="1">
+              <option value="__new__" ${!editScene ? 'selected' : ''}>➕ ${zh ? '新建智能场景' : 'New Smart Scene'}</option>
+              <optgroup label="${zh ? '切换编辑已有场景' : 'Switch to Saved Scene'}">
+                ${worldScenesNow.map(sc => `<option value="${sc.id}" ${editScene && editScene.id === sc.id ? 'selected' : ''}>${sc.emoji || '🎬'} ${sc.name}</option>`).join('')}
+              </optgroup>
+            </select>
+            ${editScene ? `<button type="button" class="w38-sw-new" data-composer-switcher-new="1">+ ${zh ? '新建' : 'New'}</button>` : ''}
+          </div>`
+        : '';
+
       dlg.innerHTML = `
         <div class="w22-hdr">
-          <h3>${editScene ? `✏️ ${zh ? '编辑智能场景' : 'Edit Smart Scene'}` : `🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}`}</h3>
+          <h3>${step === 0 ? `🎬 ${zh ? '创建或编辑智能场景' : 'Build or Edit Smart Scene'}` : (editScene ? `✏️ ${zh ? '编辑智能场景' : 'Edit Smart Scene'}` : `🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}`)}</h3>
           <button type="button" class="w22-x" data-sc-x="1" aria-label="Close">✕</button>
         </div>
-        <div class="w24-stepper" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-          ${[1, 2, 3].map(idx => `<button type="button" class="w24-step-pill ${step === idx ? 'active' : (idx < step ? 'done' : '')}" data-sc-jump="${idx}">${stLbls[idx - 1]}</button>`).join('')}
+        ${switcherHtml}
+        <div class="w24-stepper ${hasStep0 ? 'is-four' : ''}" style="${hasStep0 ? '' : 'grid-template-columns:repeat(3,minmax(0,1fr));'}">
+          ${(hasStep0 ? [0, 1, 2, 3] : [1, 2, 3]).map((idx, pos) => `<button type="button" class="w24-step-pill ${step === idx ? 'active' : (idx < step ? 'done' : '')}" data-sc-jump="${idx}">${(hasStep0 ? stLbls4 : stLbls3)[pos]}</button>`).join('')}
         </div>
         <div class="w22-body">${bodyHtml}</div>
         <div class="w22-ftr">
@@ -15636,10 +15786,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ? `<button type="button" class="w22-btn sub-cta" id="w36SaveCopyBtn" data-scene-save-copy-for-surface="1" style="width:100%;justify-content:center;white-space:nowrap;">➕ ${zh ? `另存为 ${opts.copyForSurfaceLabel} 副本` : `Save as Copy for ${opts.copyForSurfaceLabel}`}</button>`
             : ''}
           <div class="w22-ftr-row">
-            <button type="button" class="w22-btn" id="w26BackBtn">${step === 1 ? (zh ? '取消' : 'Cancel') : (zh ? '← 上一步' : '← Back')}</button>
-            ${step < 3
-              ? `<button type="button" class="w22-btn pri" id="w26NextBtn" ${acts.length === 0 ? 'disabled style="opacity:.5"' : ''}>${zh ? '下一步 →' : 'Next →'}</button>`
-              : `<button type="button" class="w22-btn ok-pri" id="w26SaveSceneBtn" data-w26-save-scene="1">✓ ${editScene ? (zh ? '更新智能场景' : 'Update Smart Scene') : (zh ? '保存智能场景' : 'Save Smart Scene')}</button>`}
+            <button type="button" class="w22-btn" id="w26BackBtn">${(step === 0 || (step === 1 && !hasStep0)) ? (zh ? '取消' : 'Cancel') : (zh ? '← 上一步' : '← Back')}</button>
+            ${step === 0
+              ? `<button type="button" class="w22-btn pri" id="w38StartNewFtrBtn">➕ ${zh ? '新建场景 →' : 'Build New Scene →'}</button>`
+              : (step < 3
+                ? `<button type="button" class="w22-btn pri" id="w26NextBtn" ${acts.length === 0 ? 'disabled style="opacity:.5"' : ''}>${zh ? '下一步 →' : 'Next →'}</button>`
+                : `<button type="button" class="w22-btn ok-pri" id="w26SaveSceneBtn" data-w26-save-scene="1">✓ ${editScene ? (zh ? '更新智能场景' : 'Update Smart Scene') : (zh ? '保存智能场景' : 'Save Smart Scene')}</button>`)}
           </div>
         </div>
       `;
@@ -15673,6 +15825,85 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const cleanupCoach = () => document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"], .mlrs-coach-inline-chip[data-coach-stage="scene_composer"]').forEach(e => e.remove());
       dlg.querySelector('[data-sc-x="1"]').onclick = () => { bd.remove(); cleanupCoach(); };
       dlg.querySelectorAll('[data-sc-jump]').forEach(b => { b.onclick = () => { step = Number(b.getAttribute('data-sc-jump')); render(); }; });
+      const swSel = dlg.querySelector('[data-composer-switcher-sel="1"]');
+      if (swSel) swSel.onchange = () => {
+        const val = swSel.value;
+        if (val === '__new__') { startBrandNewScene(true); render(); return; }
+        const scHit = worldScenesNow.find(x => x.id === val);
+        if (scHit) { hydrateSceneForEdit(scHit); render(); }
+      };
+      const swNewBtn = dlg.querySelector('[data-composer-switcher-new="1"]');
+      if (swNewBtn) swNewBtn.onclick = () => { startBrandNewScene(true); render(); };
+      const stNewTop = dlg.querySelector('[data-composer-start-new="1"]');
+      if (stNewTop) stNewTop.onclick = () => { startBrandNewScene(true); render(); };
+      const stNewFtr = dlg.querySelector('#w38StartNewFtrBtn');
+      if (stNewFtr) stNewFtr.onclick = () => { startBrandNewScene(true); render(); };
+      const tX0 = dlg.querySelector('[data-w38-toast-x="1"]');
+      if (tX0) tX0.onclick = () => { step0Toast = ''; render(); };
+      dlg.querySelectorAll('[data-composer-pick-edit]').forEach(card => {
+        card.onclick = (ev) => {
+          if (ev.target && ev.target.closest('[data-composer-dup-btn],[data-composer-del-btn],[data-w38-confirm-del]')) return;
+          const sid = card.getAttribute('data-composer-pick-edit');
+          const scHit = worldScenesNow.find(x => x.id === sid);
+          if (scHit) { hydrateSceneForEdit(scHit); step = 1; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-composer-edit-btn]').forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const sid = btn.getAttribute('data-composer-edit-btn');
+          const scHit = worldScenesNow.find(x => x.id === sid);
+          if (scHit) { hydrateSceneForEdit(scHit); step = 1; render(); }
+        };
+      });
+      dlg.querySelectorAll('[data-composer-dup-btn]').forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const sid = btn.getAttribute('data-composer-dup-btn');
+          const scHit = worldScenesNow.find(x => x.id === sid);
+          if (!scHit) return;
+          const dupRec = saveSmartScene(Object.assign({}, JSON.parse(JSON.stringify(scHit)), {
+            id: `scn_${world}_${scHit.recipe || 'custom'}_${Date.now().toString(36)}`,
+            name: `${scHit.name} (${zh ? '副本' : 'Copy'})`,
+            createdAt: new Date().toISOString()
+          }));
+          step0Toast = dupRec ? (zh ? `已复制「${dupRec.name}」` : `Duplicated "${dupRec.name}"`) : '';
+          if (typeof opts.onScenesChanged === 'function') { try { opts.onScenesChanged(); } catch (_) {} }
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-composer-del-btn]').forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const sid = btn.getAttribute('data-composer-del-btn');
+          const scHit = worldScenesNow.find(x => x.id === sid);
+          if (!scHit) return;
+          const usage = (typeof getSmartSceneUsage === 'function') ? getSmartSceneUsage(sid) : { linked: false };
+          if (usage.linked) { confirmDelStep0Id = (confirmDelStep0Id === sid) ? '' : sid; render(); return; }
+          if (typeof deleteSmartScene === 'function') deleteSmartScene(sid);
+          confirmDelStep0Id = '';
+          step0Toast = zh ? `已删除「${scHit.name}」` : `Deleted "${scHit.name}"`;
+          if (typeof opts.onScenesChanged === 'function') { try { opts.onScenesChanged(); } catch (_) {} }
+          if (getWorldScenes(world).length === 0) { startBrandNewScene(true); }
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w38-confirm-del-yes]').forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const sid = btn.getAttribute('data-w38-confirm-del-yes');
+          const scHit = worldScenesNow.find(x => x.id === sid);
+          if (typeof deleteSmartScene === 'function') deleteSmartScene(sid);
+          confirmDelStep0Id = '';
+          step0Toast = scHit ? (zh ? `已删除「${scHit.name}」` : `Deleted "${scHit.name}"`) : '';
+          if (typeof opts.onScenesChanged === 'function') { try { opts.onScenesChanged(); } catch (_) {} }
+          if (getWorldScenes(world).length === 0) { startBrandNewScene(true); }
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w38-confirm-del-no]').forEach(btn => {
+        btn.onclick = (ev) => { ev.stopPropagation(); confirmDelStep0Id = ''; render(); };
+      });
 
       dlg.querySelectorAll('[data-w26-recipe]').forEach(b => {
         b.onclick = () => { applyRecipeDefaults(b.getAttribute('data-w26-recipe'), selectedRoom); render(); };
@@ -15719,17 +15950,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       };
 
       dlg.querySelector('#w26BackBtn').onclick = () => {
-        if (step > 1) { step -= 1; render(); }
+        if (step > (hasStep0 ? 0 : 1)) { step -= 1; render(); }
         else { bd.remove(); cleanupCoach(); }
       };
       const nxt = dlg.querySelector('#w26NextBtn');
       if (nxt) nxt.onclick = () => { if (acts.length > 0) { step += 1; render(); } };
       const sav = dlg.querySelector('#w26SaveSceneBtn');
       if (sav) sav.onclick = () => {
+        const wasEdit = Boolean(editScene);
         const saved = saveSmartScene(buildSceneDraft());
         bd.remove();
         cleanupCoach();
-        if (typeof opts.onSave === 'function') { try { opts.onSave(saved); } catch (_) {} }
+        if (typeof opts.onSave === 'function') { try { opts.onSave(saved, { created: !wasEdit }); } catch (_) {} }
       };
       const savCopy = dlg.querySelector('#w36SaveCopyBtn');
       if (savCopy) savCopy.onclick = () => {
