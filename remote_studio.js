@@ -3058,7 +3058,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             zNext = fixedZone;
             activeZone = zNext;
             updateZoneHighlight();
-            if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext);
+            if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext, { fromTap: true });
           }
           el.classList.add('fire-ui');
           if (window.MiBoxerKineticTiles) window.MiBoxerKineticTiles.fireGestureBurst(svgEl, px, py, 'long_hold');
@@ -3104,7 +3104,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           zNext = fixedZone;
           activeZone = zNext;
           updateZoneHighlight();
-          if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext);
+          if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext, { fromTap: true });
         }
         const sp = clientToSvgPoint(ev.clientX, ev.clientY);
         const bb = el.getBBox ? el.getBBox() : null;
@@ -3117,7 +3117,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const zTag = zNext === 0 ? 'All' : ('Zone ' + zNext);
           const latchMsg = `Latched ${zTag} locally (no RF sent yet) — tap ON/OFF or slide to transmit`;
           showFingerPuck(px, py, zNext === 0 ? 'All Latch' : `Z${zNext} Latch`, false, 'ui_btn');
-          const ceL = cueEng(); if (ceL) ceL.play('zone_latch_pip', { stepIndex: zNext, stepCount: Number(model.zones || 8) });
+          const ceL = cueEng(); if (ceL) ceL.play('zone_latch_pip', { stepIndex: zNext, stepCount: Number(model.zones || 8), userGesture: true });
           if (typeof opts.onStatus === 'function') opts.onStatus(latchMsg, { silentLocalLatch: true, zone: zNext });
           notifyActionWithModeSync(baseAct, 0, zNext, latchMsg, { gesture: 'local_latch', padKey: pKey, zoneSelectOnly: true, silentLocalLatch: true, noRfTx: true, cuePlayed: true, hudText: `🔘 ${zTag} Armed · ${model.id}` });
           return;
@@ -3130,7 +3130,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           stepCounters[pKey] = st;
           const badge = `${padCfg.label || pKey}: ${mf.unit || 'Step'} ${st.step}/${maxS} (Tap)`;
           showFingerPuck(px, py, `${st.step}/${maxS}`, false, 'ui_btn');
-          const ceM = cueEng(); if (ceM) ceM.play('mode_step_cycle', { stepIndex: st.step, stepCount: maxS });
+          const ceM = cueEng(); if (ceM) ceM.play('mode_step_cycle', { stepIndex: st.step, stepCount: maxS, userGesture: true });
           notifyActionWithModeSync(baseAct, Math.round((st.step / maxS) * 100), zNext, badge, { gesture: 'single_tap', padKey: pKey, cuePlayed: true, hudText: badge });
           return;
         }
@@ -3143,7 +3143,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         showFingerPuck(px, py, shortLbl.slice(0, 10), false, 'ui_btn');
         const ceT = cueEng();
         let playedTap = false;
-        if (gestKey === 'double_tap' && ceT) { ceT.play('button_double_push'); playedTap = true; }
+        if (gestKey === 'double_tap' && ceT) { ceT.play('button_double_push', { userGesture: true }); playedTap = true; }
+        else if (baseAct === 'zone' && ceT) { ceT.play('zone_latch_pip', { stepIndex: zNext, stepCount: Number(model.zones || 8), userGesture: true }); playedTap = true; }
         const hudTap = gestKey === 'double_tap' ? `👆👆 2× Push · ${shortLbl}` : (baseAct === 'zone' ? `🔘 Zone ${zNext === 0 ? 'All' : zNext} Armed · ${model.id}` : `👆 ${shortLbl}`);
         notifyActionWithModeSync(baseAct, fixedVal !== null ? fixedVal : 100, zNext, niceMsg, { gesture: gestKey, tapCount: tapStreak, padKey: pKey, zoneSelectOnly: baseAct === 'zone', cuePlayed: playedTap, hudText: hudTap });
       };
@@ -3188,7 +3189,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           zNext = fixedZone;
           activeZone = zNext;
           updateZoneHighlight();
-          if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext);
+          if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext, { fromTap: true });
         }
         const sp = clientToSvgPoint(ev.clientX, ev.clientY);
         const bb = el.getBBox ? el.getBBox() : null;
@@ -7513,11 +7514,11 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                         <span style="font-size:9.5px;opacity:.7;">${shortHelper(pItem.label || '', 12)}</span>
                       </span>
                     </div>
-                    <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:4px;">
-                      <select class="mlrs-select" data-w30-mat-tgt="${sk}" style="font-size:11px;padding:3px 5px;min-height:32px;">
+                    <div class="w36-surf-sel-grid">
+                      <select class="mlrs-select w36-surf-sel" data-w30-mat-tgt="${sk}">
                         ${allMatrixOpts.map(([val, txt]) => `<option value="${val}" ${pItem.targetPreset === val ? 'selected' : ''}>${txt}</option>`).join('')}
                       </select>
-                      <select class="mlrs-select" data-w30-mat-asp="${sk}" style="font-size:11px;padding:3px 5px;min-height:32px;">
+                      <select class="mlrs-select w36-surf-sel" data-w30-mat-asp="${sk}">
                         ${w30AspectList.map(([ak, al]) => `<option value="${ak}" ${curAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
                       </select>
                     </div>
@@ -7588,10 +7589,11 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             row.onclick = (e) => { if (e.target && (e.target.tagName === 'SELECT' || e.target.closest('[data-facia-edit-scene]'))) return; jumpTo(row.getAttribute('data-w30-mat-row')); };
           });
           deckEl.querySelectorAll('[data-facia-edit-scene]').forEach(btn => {
+            btn.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); });
             btn.onclick = (e) => {
               e.stopPropagation();
               const sid = btn.getAttribute('data-facia-edit-scene');
-              const scObj = savedScenesW28.find(x => x.id === sid);
+              const scObj = savedScenesW28.find(x => x.id === sid) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x.id === sid) : null);
               if (!scObj || typeof openGuidedSceneComposer !== 'function') return;
               openGuidedSceneComposer({
                 existingScene: scObj,
@@ -11005,7 +11007,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     st.id = 'mlrs-w22-css';
     st.setAttribute('data-w24', '1');
     st.textContent = `
-      .w22-bd { --mlrs-bg:#fff; --mlrs-muted:#f1f5f9; --mlrs-fg:#0f172a; --mlrs-border:rgba(148,163,184,.42); position:fixed; inset:0; z-index:2147483500; background:rgba(15,23,42,.56); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:8px; box-sizing:border-box; }
+      .w22-bd { --mlrs-bg:#fff; --mlrs-muted:#f1f5f9; --mlrs-fg:#0f172a; --mlrs-border:rgba(148,163,184,.42); position:fixed; inset:0; z-index:100000; background:rgba(15,23,42,.56); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:8px; box-sizing:border-box; }
       .w22-bd.mlrs-dark { --mlrs-bg:#0f172a; --mlrs-muted:#1e293b; --mlrs-fg:#f8fafc; --mlrs-border:rgba(148,163,184,.32); }
       .w22-dlg { width:min(620px,100%); max-height:94dvh; display:flex; flex-direction:column; overflow:hidden; border-radius:22px; background:rgba(248,252,255,.97); border:1px solid rgba(255,255,255,.92); box-shadow:0 24px 56px -12px rgba(15,23,42,.42); color:#0f172a; font-family:"IBM Plex Sans","SF Pro Text","PingFang SC",system-ui,sans-serif; box-sizing:border-box; }
       .w22-bd.mlrs-dark .w22-dlg { background:rgba(15,23,42,.96); border-color:rgba(125,211,252,.3); color:#f8fafc; }
@@ -11018,6 +11020,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w22-ftr { background:rgba(15,23,42,.88); }
       .w22-ftr-row { display:flex; align-items:center; justify-content:space-between; gap:7px; width:100%; flex-wrap:wrap; }
       .w24-stepper { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:8px 13px 0; flex-shrink:0; }
+      .w24-stepper.is-five { grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; padding:7px 9px 0; }
+      .w24-stepper.is-five .w24-step-pill { font-size:9.5px; padding:4px 2px; min-height:28px; letter-spacing:-0.01em; }
       .w24-step-pill { appearance:none; border:1px solid rgba(148,163,184,.36); background:rgba(226,232,240,.48); color:#475569; border-radius:999px; padding:5px 3px; font-size:10.5px; font-weight:800; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; min-height:30px; box-sizing:border-box; touch-action:manipulation; }
       .w24-step-pill.active { background:#0284c7; border-color:#0284c7; color:#fff; box-shadow:0 3px 10px -4px rgba(2,132,199,.5); }
       .w24-step-pill.done { background:rgba(2,132,199,.12); border-color:rgba(2,132,199,.36); color:#0369a1; }
@@ -11856,6 +11860,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return { topMatches, allCompatible, verdict, verdictReason, verdictReasonZh, minimalistUnlocked };
   }
 
+  function mlrsNextTopModalZ(minZ) {
+    let maxZ = Math.max(99999, Number(minZ || 100050) - 50);
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.w22-bd, .mlrs-modal-backdrop, .mc-bd').forEach(el => {
+        const zv = parseInt((el.style && el.style.zIndex) || getComputedStyle(el).zIndex || '0', 10);
+        if (Number.isFinite(zv) && zv > maxZ) maxZ = zv;
+      });
+    }
+    return Math.min(2147483620, Math.max(Number(minZ || 100050), maxZ + 50));
+  }
+
   function openGuidedRemoteConcierge(opts) {
     opts = opts || {};
     if (typeof window !== 'undefined' && typeof window.mlrsCloseAllToolsMenus === 'function') {
@@ -11950,6 +11965,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let confirmDeleteSceneId = '';
     let sceneToastMsg = '';
     const visited = new Set([0, step]);
+    if (step === 3 || step === 'SURFACES' || step === 'READY') { visited.add(1); visited.add(2); visited.add(3); }
+    if (step === 'SURFACES' || step === 'READY') visited.add('SURFACES');
+    if (step === 'READY') visited.add('READY');
     const selectedIds = new Set(Array.isArray(opts.selectedIds) ? opts.selectedIds : []);
     const selectedSceneIds = new Set(Array.isArray(opts.selectedSceneIds) ? opts.selectedSceneIds : []);
 
@@ -12216,8 +12234,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     bd.onclick = () => bd.remove();
     document.body.appendChild(bd);
     const dlg = bd.querySelector('.w22-dlg');
+    let _w36CueListener = null;
+    const cleanupConciergeListeners = () => {
+      if (_w36CueListener && typeof window !== 'undefined') {
+        try { window.removeEventListener('mlrs:cue-played', _w36CueListener); } catch (_) {}
+        _w36CueListener = null;
+      }
+    };
+    const closeConcierge = () => { cleanupConciergeListeners(); bd.remove(); };
+    bd.onclick = closeConcierge;
 
     function render() {
+      cleanupConciergeListeners();
       const pool = getSourcePool();
       const worldKey = sourceMode === 'virtual_3d' ? '3d' : 'real';
       const worldScenes = (typeof loadSmartScenes === 'function') ? loadSmartScenes(worldKey) : [];
@@ -12252,13 +12280,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               : step === 2 ? (zh ? '🎛️ 选择设备' : '🎛️ Choose Devices')
                 : (zh ? '🎯 最佳遥控推荐' : '🎯 Best Remote Matches')));
 
-      const stepperHtml = (step === 'READY' || step === 'SURFACES') ? '' : `<div class="w24-stepper" data-w24-stepper="1">
-        ${[0, 1, 2, 3].map(idx => {
-          const canJump = visited.has(idx);
-          const cls = step === idx ? 'active' : (canJump ? 'done' : '');
-          return `<button type="button" class="w24-step-pill ${cls}" data-w24-jump="${idx}" ${canJump ? '' : 'disabled'}>${stLabels[idx]}</button>`;
-        }).join('')}
-      </div>`;
+      const stLabels5 = zh ? ['1. 场景', '2. 设备', '3. 推荐', '4. 按键', '5. 确认'] : ['1. Space', '2. Devices', '3. Matches', '4. Surfaces', '5. Confirm'];
+      const stKeys5 = [1, 2, 3, 'SURFACES', 'READY'];
+      const stepperHtml = step === 0
+        ? `<div class="w24-stepper" data-w24-stepper="1">
+            ${[0, 1, 2, 3].map(idx => {
+              const canJump = visited.has(idx);
+              const cls = step === idx ? 'active' : (canJump ? 'done' : '');
+              return `<button type="button" class="w24-step-pill ${cls}" data-w24-jump="${idx}" ${canJump ? '' : 'disabled'}>${stLabels[idx]}</button>`;
+            }).join('')}
+          </div>`
+        : `<div class="w24-stepper is-five" data-w24-stepper="1">
+            ${stKeys5.map((sk, idx) => {
+              const canJump = visited.has(sk) || (sk === 'SURFACES' && (step === 'SURFACES' || step === 'READY' || visited.has('SURFACES')));
+              const cls = step === sk ? 'active' : (canJump ? 'done' : '');
+              return `<button type="button" class="w24-step-pill ${cls}" data-w24-jump="${sk}" ${canJump ? '' : 'disabled'}>${stLabels5[idx]}</button>`;
+            }).join('')}
+          </div>`;
 
       let bodyHtml = '';
       let footerHtml = '';
@@ -12642,26 +12680,35 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           return 'brightness';
         };
         if (!opts._w30UserCleared && !surfKeys.some(sk => opts._w30SurfacePads[sk] && opts._w30SurfacePads[sk].targetPreset)) {
+          const zoneItemsInit = picked.length > 0
+            ? picked.map(d => ({ isScene: false, d }))
+            : pickedScenes.map(s => ({ isScene: true, s }));
           if (isK0sModel) {
             ['zone_1', 'zone_2', 'zone_3', 'zone_4'].forEach((sk, idx) => {
-              const d = picked[idx];
-              if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: domDefaultAsp(d) };
+              const it = zoneItemsInit[idx];
+              if (!it) return;
+              if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: shortFn(it.s.name || it.s.id, 12), aspect: 'scene' };
+              else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFn(it.d.name || it.d.id, 12), aspect: domDefaultAsp(it.d) };
             });
-            opts._w30SurfacePads.rotary_turn_free = picked[0]
-              ? { targetPreset: `dev:${picked[0].id}`, label: shortFn(picked[0].name || picked[0].id, 12), aspect: domDefaultAsp(picked[0]) }
-              : { targetPreset: '', label: '', aspect: 'brightness' };
-            if (pickedScenes[0]) {
-              opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
+            const contDev = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
+            if (contDev) {
+              opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${contDev.id}`, label: shortFn(contDev.name || contDev.id, 12), aspect: domDefaultAsp(contDev) };
+            }
+            const holdSc = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
+            if (holdSc) {
+              opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${holdSc.id}`, label: shortFn(holdSc.name || holdSc.id, 12), aspect: 'scene' };
             }
           } else if (picked[0]) {
             surfKeys.forEach((sk, idx) => {
               if (sk === 'rotary_hold' && pickedScenes[0]) {
                 opts._w30SurfacePads[sk] = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
               } else {
-                const d = picked[idx % picked.length];
-                opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? domDefaultAsp(d) : 'toggle') };
+                const d = picked[idx];
+                if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? domDefaultAsp(d) : 'toggle') };
               }
             });
+          } else if (pickedScenes[0]) {
+            opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
           }
         }
         const surfNames = {
@@ -12671,15 +12718,30 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
           rotary_hold: zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'
         };
+        const surfLabelFn = (sk) => surfNames[sk] || ((sk.match(/^zone_(\d+)$/) ? (zh ? `分区 ${RegExp.$1}` : `Zone ${RegExp.$1}`) : sk));
         const surfScenePool = worldScenes.slice();
         pickedScenes.forEach(ps => { if (ps && !surfScenePool.some(x => x.id === ps.id)) surfScenePool.push(ps); });
+        // Disambiguate duplicate scene names in dropdown options
+        const scNameCounts = {};
+        surfScenePool.forEach(sc => { const nm = String(sc.name || sc.id); scNameCounts[nm] = (scNameCounts[nm] || 0) + 1; });
+        const scNameSeen = {};
         const devChoices = [['', zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —']]
-          .concat(picked.map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${shortFn(d.name || d.id, 14)}`]))
-          .concat(surfScenePool.map(sc => [`scene:${sc.id}`, `✨ ${sc.name || sc.id}`]));
+          .concat(picked.map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${shortFn(d.name || d.id, 18)}`]))
+          .concat(surfScenePool.map(sc => {
+            const nm = String(sc.name || sc.id);
+            let disp = nm;
+            if (scNameCounts[nm] > 1) {
+              scNameSeen[nm] = (scNameSeen[nm] || 0) + 1;
+              const dCnt = Array.isArray(sc.actions) ? sc.actions.length : 0;
+              disp = `${nm} (${dCnt} dev #${scNameSeen[nm]})`;
+            }
+            return [`scene:${sc.id}`, `✨ ${disp}`];
+          }))
+          .concat([['__new_scene__', zh ? '➕ 新建智能场景…' : '➕ Create New Smart Scene…']]);
         const resolveTargetMeta = (preset) => {
           const s = String(preset || '');
           if (s.startsWith('scene:')) {
-            const sc = surfScenePool.find(x => `scene:${x.id}` === s);
+            const sc = surfScenePool.find(x => `scene:${x.id}` === s) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => `scene:${x.id}` === s) : null);
             return { isScene: true, kind: 'scene', sceneId: sc ? sc.id : s.slice(6), emoji: (sc && sc.emoji) || '✨', name: (sc && sc.name) || 'Scene' };
           }
           if (s.startsWith('dev:')) {
@@ -12688,6 +12750,25 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
           return { isScene: false, kind: 'light', emoji: '', name: '' };
         };
+        // Detect duplicate scene (or same target+aspect) mappings across surfaces
+        const dupMap = {};
+        const dupWarnMsgs = [];
+        surfKeys.forEach(sk => {
+          const p = opts._w30SurfacePads[sk];
+          if (!p || !p.targetPreset) return;
+          const sig = p.targetPreset.startsWith('scene:') ? p.targetPreset : `${p.targetPreset}|${p.aspect || ''}`;
+          if (!dupMap[sig]) dupMap[sig] = [];
+          dupMap[sig].push(sk);
+        });
+        Object.keys(dupMap).forEach(sig => {
+          const arr = dupMap[sig];
+          if (arr.length > 1) {
+            const tKey = sig.split('|')[0];
+            const tmD = resolveTargetMeta(tKey);
+            const names = arr.map(surfLabelFn).join(' & ');
+            dupWarnMsgs.push(zh ? `⚠️ 重复分配：「${tmD.name || tKey}」同时绑定在 ${names}` : `⚠️ Duplicate: ${tmD.name || tKey} is mapped to ${names}`);
+          }
+        });
         const w34ActiveSurfKey = opts._w34ActiveSurfKey && surfKeys.includes(opts._w34ActiveSurfKey) ? opts._w34ActiveSurfKey : surfKeys[0];
         opts._w34ActiveSurfKey = w34ActiveSurfKey;
         const w34ZoneBadges = {};
@@ -12701,19 +12782,27 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           });
         }
         opts._w34ZoneBadges = w34ZoneBadges;
+        const cueE = root.MiBoxerCueEngine || (CatS && CatS.MiBoxerCueEngine) || null;
+        const pMeta = (cueE && typeof cueE.getProfileMeta === 'function') ? cueE.getProfileMeta(null, zh) : { icon: '🔊', short: zh ? '机械' : 'Tactile', label: zh ? '机械触感音' : 'Mechanical' };
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);">
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);box-sizing:border-box;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+              <span style="font-size:11px;font-weight:800;color:#0c4a6e;">${activeRec.id} ${zh ? '实景交互测试' : 'Live Faceplate Test'}</span>
+              <button type="button" class="w36-sound-pill" data-surfaces-sound-btn="1" data-cue-profile-btn="1" data-cue-zh="${zh ? '1' : '0'}" title="${zh ? '切换音效与触感震动' : 'Sound & Haptics settings'}">${pMeta.icon} ${pMeta.short} ▾</button>
+            </div>
             <div id="w34SurfLiveStage" data-w34-live-stage="1" style="width:206px;height:206px;display:flex;align-items:center;justify-content:center;position:relative;"></div>
-            <div style="font-size:10.5px;font-weight:700;color:#0369a1;margin-top:4px;text-align:center;">${zh ? '点击面板区域或下方任意行，双向联动高亮确认' : 'Tap any panel quadrant or row below to highlight & map'}</div>
+            <div class="w36-live-hud" data-surfaces-live-hud="1">🔊 ${zh ? '点击面板分区或旋转拨盘实时测试' : 'Tap a quadrant or twist the dial to test'}</div>
           </div>
           <div class="w23-card" data-w30-surface-matrix="1" style="margin:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
               <strong style="font-size:12px;">🎛️ ${zh ? `自定义 ${activeRec.id} 操控表面` : `Customize ${activeRec.id} Control Surfaces`}</strong>
-              <span style="display:inline-flex;gap:4px;">
+              <span style="display:inline-flex;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="w24-filter-pill" data-w36-jump-devices="1">🎬 ${zh ? '设备与场景' : 'Devices & Scenes'}</button>
                 <button type="button" class="w24-filter-pill" data-w30-c-automap="1">✨ ${zh ? '智能自动分配' : 'Smart Auto-Map'}</button>
                 <button type="button" class="w24-filter-pill" data-w30-c-clear="1">🧹 ${zh ? '清空自选' : 'Clear All'}</button>
               </span>
             </div>
+            ${dupWarnMsgs.length ? `<div class="w36-dup-warn" data-w36-dup-warn="1">${dupWarnMsgs.join('<br>')}</div>` : ''}
             <div style="display:flex;flex-direction:column;gap:5px;">
               ${surfKeys.map((sk, idx) => {
                 const cur = opts._w30SurfacePads[sk] || {
@@ -12726,20 +12815,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const effAsp = rowAspOpts.some(([ak]) => ak === cur.aspect) ? cur.aspect : rowAspOpts[0][0];
                 if (opts._w30SurfacePads[sk]) opts._w30SurfacePads[sk].aspect = effAsp;
                 const isFoc = sk === w34ActiveSurfKey;
-                const rowScObj = tm.isScene && tm.sceneId ? worldScenes.find(x => x.id === tm.sceneId) : null;
-                return `<div data-w30-mat-row="${sk}" class="${isFoc ? 'is-row-focused' : ''}" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-radius:10px;border:1.5px solid ${isFoc ? '#0284c7' : 'rgba(148,163,184,.34)'};background:${isFoc ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)'};cursor:pointer;">
+                const rowScObj = tm.isScene && tm.sceneId ? (surfScenePool.find(x => x.id === tm.sceneId) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x.id === tm.sceneId) : null)) : null;
+                return `<div data-w30-mat-row="${sk}" class="${isFoc ? 'is-row-focused' : ''}" style="display:flex;flex-direction:column;gap:5px;padding:7px 8px;border-radius:10px;border:1.5px solid ${isFoc ? '#0284c7' : 'rgba(148,163,184,.34)'};background:${isFoc ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)'};cursor:pointer;min-width:0;box-sizing:border-box;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;color:#0c4a6e;">
                     <span>${surfNames[sk] || (`Zone ${idx + 1}`)}</span>
                     <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
-                      ${rowScObj ? `<button type="button" class="w35-edit-scene-chip" data-edit-smart-scene="${rowScObj.id}" data-surf-edit-scene="${rowScObj.id}">✏️ ${zh ? '编辑场景' : 'Edit Scene'}</button>` : ''}
+                      ${rowScObj ? `<button type="button" class="w35-edit-scene-chip" data-edit-smart-scene="${rowScObj.id}" data-surf-edit-scene="${rowScObj.id}" data-surf-row-key="${sk}">✏️ ${zh ? '编辑场景' : 'Edit Scene'}</button>` : ''}
                       <span style="opacity:.78;">${tm.emoji ? tm.emoji + ' ' : ''}${shortFn(cur.label || '', 12)}</span>
                     </span>
                   </div>
-                  <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:5px;">
-                    <select class="mlrs-select" data-w30-c-tgt="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
+                  <div class="w36-surf-sel-grid">
+                    <select class="mlrs-select w36-surf-sel" data-w30-c-tgt="${sk}">
                       ${devChoices.map(([v, l]) => `<option value="${v}" ${cur.targetPreset === v ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
-                    <select class="mlrs-select" data-w30-c-asp="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
+                    <select class="mlrs-select w36-surf-sel" data-w30-c-asp="${sk}">
                       ${rowAspOpts.map(([ak, al]) => `<option value="${ak}" ${effAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
                     </select>
                   </div>
@@ -12799,11 +12888,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       `;
 
       // Wire events
-      dlg.querySelectorAll('[data-w22-close="1"]').forEach(b => { b.onclick = () => bd.remove(); });
+      dlg.querySelectorAll('[data-w22-close="1"]').forEach(b => { b.onclick = closeConcierge; });
       dlg.querySelectorAll('[data-w24-jump]').forEach(b => {
         b.onclick = () => {
-          const j = Number(b.getAttribute('data-w24-jump'));
-          if (visited.has(j)) { step = j; render(); }
+          const rawJ = b.getAttribute('data-w24-jump');
+          const j = (rawJ === 'SURFACES' || rawJ === 'READY') ? rawJ : Number(rawJ);
+          if (visited.has(j) || (j === 'SURFACES' && step === 'READY')) {
+            if (step === 'SURFACES') { userPickedModel = true; visited.add('SURFACES'); }
+            if (j === 2) userPickedModel = true;
+            step = j;
+            render();
+          }
         };
       });
 
@@ -13148,11 +13243,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
       const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
-      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? () => { step = 'SURFACES'; render(); } : launchDesigner;
+      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? () => { visited.add('SURFACES'); step = 'SURFACES'; render(); } : launchDesigner;
       const w30OpenSurf = dlg.querySelector('#w30CustomizeSurfacesBtn');
-      if (w30OpenSurf) w30OpenSurf.onclick = () => { step = 'SURFACES'; render(); };
+      if (w30OpenSurf) w30OpenSurf.onclick = () => { visited.add('SURFACES'); step = 'SURFACES'; render(); };
       const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
-      if (w30SurfBack) w30SurfBack.onclick = () => { step = 3; render(); };
+      if (w30SurfBack) w30SurfBack.onclick = () => { userPickedModel = true; step = 3; render(); };
       const w30SurfSave = dlg.querySelector('#w30SurfSaveBtn');
       if (w30SurfSave) w30SurfSave.onclick = () => {
         const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
@@ -13162,11 +13257,67 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           savedTryOutResult.virtRem.facia.pads = Object.assign({}, savedTryOutResult.virtRem.facia.pads || {}, opts._w30SurfacePads);
           if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedTryOutResult.virtRem);
         }
+        visited.add('SURFACES'); visited.add('READY');
         step = 'READY'; render();
       };
       const w33EditBtn = dlg.querySelector('#w33ConfirmEditBtns');
       if (w33EditBtn) w33EditBtn.onclick = () => { step = 'SURFACES'; render(); };
       if (step === 'SURFACES') {
+        const hudEl = dlg.querySelector('[data-surfaces-live-hud="1"]');
+        const sndBtn = dlg.querySelector('[data-surfaces-sound-btn="1"]');
+        const cueEngS = root.MiBoxerCueEngine || (root.MiBoxerCatalog && root.MiBoxerCatalog.MiBoxerCueEngine) || null;
+        let lastCuePlayedTs = 0;
+        const setLiveHud = (msg) => { if (hudEl) hudEl.textContent = msg; };
+        const updateRowFocusInPlace = (targetSk, doScroll) => {
+          opts._w34ActiveSurfKey = targetSk;
+          dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
+            const isM = rw.getAttribute('data-w30-mat-row') === targetSk;
+            rw.classList.toggle('is-row-focused', isM);
+            rw.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
+            rw.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
+            if (isM && doScroll) try { rw.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+          });
+        };
+        const syncK0sQuadrantInPlace = (sv, zNum) => {
+          if (!sv) return;
+          sv.querySelectorAll('[data-quadrant-active]').forEach(g => {
+            const gz = Number(g.getAttribute('data-zone') || '0');
+            const isA = gz === Number(zNum);
+            g.setAttribute('data-quadrant-active', isA ? '1' : '0');
+            const r = g.querySelector('rect');
+            if (r) {
+              r.setAttribute('fill', isA ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.025)');
+              r.setAttribute('stroke', isA ? '#38bdf8' : 'rgba(148,163,184,0.22)');
+              r.setAttribute('stroke-width', isA ? '2.2' : '1');
+            }
+            const dot = g.querySelector('circle');
+            if (dot) dot.setAttribute('fill', isA ? '#38bdf8' : '#475569');
+          });
+        };
+        _w36CueListener = (ev) => {
+          lastCuePlayedTs = Date.now();
+          if (sndBtn) {
+            sndBtn.classList.remove('is-cue-pulse');
+            try { void sndBtn.offsetWidth; } catch (_) {}
+            sndBtn.classList.add('is-cue-pulse');
+            setTimeout(() => { try { sndBtn.classList.remove('is-cue-pulse'); } catch (_) {} }, 380);
+          }
+          if (ev && ev.detail && ev.detail.cueId && /^dial_/.test(ev.detail.cueId) && !/zone/.test(String(hudEl && hudEl.textContent || ''))) {
+            // Live HUD updated cleanly by onRotaryStep below
+          }
+        };
+        if (typeof window !== 'undefined') window.addEventListener('mlrs:cue-played', _w36CueListener);
+        if (sndBtn && cueEngS && typeof cueEngS.openAuditionPopover === 'function') {
+          sndBtn.onclick = (ev) => { ev.stopPropagation(); cueEngS.openAuditionPopover(sndBtn, { isZh: zh }); };
+        }
+        const jmpDevBtn = dlg.querySelector('[data-w36-jump-devices="1"]');
+        if (jmpDevBtn) jmpDevBtn.onclick = () => {
+          userPickedModel = true;
+          visited.add('SURFACES');
+          if (pickedScenes.length > 0 && picked.length === 0) step2Mode = 'scenes';
+          step = 2;
+          render();
+        };
         const liveHost = dlg.querySelector('#w34SurfLiveStage');
         if (liveHost && typeof mountInteractiveStage === 'function') {
           try {
@@ -13180,29 +13331,33 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               suppressOwnHud: true,
               quadrantBadges: opts._w34ZoneBadges || {},
               facia: /^K0S(-B|-W)?$/i.test(activeRec.id) ? null : { enabled: true, pads: opts._w30SurfacePads || {} },
-              onZoneChange: (z) => {
-                opts._w34ActiveSurfKey = `zone_${z}`;
+              onZoneChange: (z, zMeta) => {
+                const zk = `zone_${z}`;
                 const sv = liveHost.querySelector('svg');
-                if (sv) mlrsHighlightSurfaceOnSvg(sv, opts._w34ActiveSurfKey);
-                dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
-                  const isM = rw.getAttribute('data-w30-mat-row') === opts._w34ActiveSurfKey;
-                  rw.classList.toggle('is-row-focused', isM);
-                  rw.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
-                  rw.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
-                  if (isM) try { rw.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
-                });
+                syncK0sQuadrantInPlace(sv, z);
+                if (sv) mlrsHighlightSurfaceOnSvg(sv, zk);
+                updateRowFocusInPlace(zk, false);
+                if ((!zMeta || !zMeta.fromTap) && cueEngS && Date.now() - lastCuePlayedTs > 150) {
+                  try { cueEngS.play('zone_latch_pip', { stepIndex: z, stepCount: Number(activeRec.zones || 4), userGesture: true }); } catch (_) {}
+                }
+                const pNow = (opts._w30SurfacePads && opts._w30SurfacePads[zk]) || {};
+                const lblNow = pNow.label ? ` (${pNow.label})` : '';
+                setLiveHud(zh ? `🔊 点击 · 分区 ${z} 已锁定${lblNow}` : `🔊 Click · Zone ${z} Latched${lblNow}`);
+              },
+              onRotaryStep: (dir, deg, res) => {
+                const sv = liveHost.querySelector('svg');
+                if (sv) mlrsHighlightSurfaceOnSvg(sv, 'rotary_turn_free');
+                if (dlg.querySelector('[data-w30-mat-row="rotary_turn_free"]')) updateRowFocusInPlace('rotary_turn_free', false);
+                const valTxt = (res && res.action === 'kelvin')
+                  ? `CCT ${res.kelvin || (2700 + Math.round((res.value || 0) * 38))}K`
+                  : (res && res.value !== undefined ? `Brightness ${res.value}%` : `${Math.round(deg)}°`);
+                setLiveHud(`🔊 ○↻ Twist ${dir > 0 ? '+' : '−'} · ${valTxt}`);
               },
               onSelectPad: (pk) => {
                 if (dlg.querySelector(`[data-w30-mat-row="${pk}"]`)) {
-                  opts._w34ActiveSurfKey = pk;
                   const sv = liveHost.querySelector('svg');
                   if (sv) mlrsHighlightSurfaceOnSvg(sv, pk);
-                  dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
-                    const isM = rw.getAttribute('data-w30-mat-row') === pk;
-                    rw.classList.toggle('is-row-focused', isM);
-                    rw.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
-                    rw.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
-                  });
+                  updateRowFocusInPlace(pk, false);
                 }
               }
             });
@@ -13211,18 +13366,37 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           } catch (_) {}
         }
         dlg.querySelectorAll('[data-surf-edit-scene]').forEach(btn => {
+          btn.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); });
           btn.onclick = (ev) => {
             ev.stopPropagation();
+            ev.preventDefault();
             const sid = btn.getAttribute('data-surf-edit-scene');
-            const scObj = worldScenes.find(x => x.id === sid);
+            const rowSk = btn.getAttribute('data-surf-row-key') || '';
+            const allScNow = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
+            const scObj = worldScenes.find(x => x.id === sid) || pickedScenes.find(x => x.id === sid) || allScNow.find(x => x.id === sid);
             if (!scObj || typeof openGuidedSceneComposer !== 'function') return;
             const shortFnS = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
+            const sharedRows = Object.keys(opts._w30SurfacePads || {}).filter(k => opts._w30SurfacePads[k] && opts._w30SurfacePads[k].targetPreset === 'scene:' + sid);
+            const rowNice = (rowSk.match(/^zone_(\d+)$/) ? (zh ? `分区 ${RegExp.$1}` : `Zone ${RegExp.$1}`) : (rowSk || 'Surface'));
             openGuidedSceneComposer({
               existingScene: scObj,
               world: worldKey,
               devicePool: pool,
               hass: opts.hass || null,
               isZh: zh,
+              copyForSurfaceLabel: sharedRows.length > 1 ? rowNice : '',
+              onSaveAsCopy: sharedRows.length > 1 ? (copied) => {
+                if (copied && copied.id) {
+                  selectedSceneIds.add(copied.id);
+                  if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+                  opts._w30SurfacePads[rowSk] = Object.assign({}, opts._w30SurfacePads[rowSk] || {}, {
+                    targetPreset: 'scene:' + copied.id,
+                    label: shortFnS(copied.name || copied.id, 12),
+                    aspect: 'scene'
+                  });
+                }
+                render();
+              } : null,
               onSave: (updated) => {
                 if (updated && updated.id && opts._w30SurfacePads) {
                   Object.keys(opts._w30SurfacePads).forEach(k => {
@@ -13240,21 +13414,41 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           rw.addEventListener('click', (ev) => {
             if (ev.target && (ev.target.tagName === 'SELECT' || ev.target.closest('[data-surf-edit-scene]'))) return;
             const sk = rw.getAttribute('data-w30-mat-row');
-            opts._w34ActiveSurfKey = sk;
-            dlg.querySelectorAll('[data-w30-mat-row]').forEach(other => {
-              const isM = other.getAttribute('data-w30-mat-row') === sk;
-              other.classList.toggle('is-row-focused', isM);
-              other.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
-              other.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
-            });
+            updateRowFocusInPlace(sk, false);
             const sv = dlg.querySelector('#w34SurfLiveStage svg');
             if (sv) mlrsHighlightSurfaceOnSvg(sv, sk);
+            const zmR = String(sk || '').match(/^zone_(\d+)$/);
+            if (zmR && sv) syncK0sQuadrantInPlace(sv, Number(zmR[1]));
           });
         });
       }
       dlg.querySelectorAll('[data-w30-c-tgt]').forEach(sel => {
+        const prevVal = sel.value;
         sel.onchange = () => {
           const sk = sel.getAttribute('data-w30-c-tgt');
+          if (sel.value === '__new_scene__') {
+            sel.value = prevVal;
+            if (typeof openGuidedSceneComposer === 'function') {
+              const shortFnN = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
+              openGuidedSceneComposer({
+                world: worldKey,
+                selectedRoom: scope === 'single_room' ? selectedRoom : 'patio',
+                devicePool: pool,
+                hass: opts.hass || null,
+                isZh: zh,
+                onSave: (created) => {
+                  if (created && created.id) {
+                    selectedSceneIds.add(created.id);
+                    if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+                    opts._w30SurfacePads[sk] = { targetPreset: 'scene:' + created.id, label: shortFnN(created.name || created.id, 12), aspect: 'scene' };
+                    opts._w30UserCleared = false;
+                  }
+                  render();
+                }
+              });
+            }
+            return;
+          }
           opts._w34ActiveSurfKey = sk;
           opts._w30UserCleared = false;
           if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
@@ -13293,13 +13487,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           : (isRotAuto
             ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
             : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
+        const zoneItemsA = picked.length > 0
+          ? picked.map(d => ({ isScene: false, d }))
+          : pickedScenes.map(s => ({ isScene: true, s }));
         keysA.forEach((sk, idx) => {
-          if (sk === 'rotary_hold' && pickedScenes[0]) {
-            opts._w30SurfacePads[sk] = { targetPreset: `scene:${pickedScenes[0].id}`, label: pickedScenes[0].name || pickedScenes[0].id, aspect: 'scene' };
+          if (sk === 'rotary_hold') {
+            const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
+            if (hs) opts._w30SurfacePads[sk] = { targetPreset: `scene:${hs.id}`, label: hs.name || hs.id, aspect: 'scene' };
             return;
           }
-          const d = picked[idx % Math.max(1, picked.length)];
-          if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: d.name || d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(d) };
+          if (sk === 'rotary_turn_free') {
+            const cd = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
+            if (cd) opts._w30SurfacePads[sk] = { targetPreset: `dev:${cd.id}`, label: cd.name || cd.id, aspect: domAspA(cd) };
+            return;
+          }
+          const it = zoneItemsA[idx];
+          if (!it) return;
+          if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: it.s.name || it.s.id, aspect: 'scene' };
+          else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: it.d.name || it.d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(it.d) };
         });
         render();
       };
@@ -14256,6 +14461,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w35-sc-toast { background:rgba(2,132,199,.26); color:#e0f2fe; border-color:rgba(56,189,248,.4); }
       .w35-edit-scene-chip { appearance:none; display:inline-flex; align-items:center; gap:3px; min-height:24px; padding:1px 7px; border-radius:999px; border:1px solid rgba(2,132,199,.36); background:rgba(224,242,254,.94); color:#0c4a6e; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
       .w22-bd.mlrs-dark .w35-edit-scene-chip { background:rgba(2,132,199,.28); color:#e0f2fe; border-color:rgba(56,189,248,.42); }
+      /* Wave 36: Zero-clip mobile selects, acoustic pulse pill, live HUD & duplicate badge */
+      .w36-surf-sel-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:6px; width:100%; min-width:0; }
+      @media (max-width:480px) { .w36-surf-sel-grid { grid-template-columns:minmax(0,1fr); gap:5px; } }
+      .w36-surf-sel { width:100% !important; min-width:0 !important; max-width:100% !important; box-sizing:border-box !important; min-height:38px !important; padding:6px 30px 6px 10px !important; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font-size:12px; }
+      .w36-sound-pill { appearance:none; display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:3px 9px; border-radius:999px; border:1px solid rgba(2,132,199,.38); background:rgba(255,255,255,.94); color:#0c4a6e; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; transition:box-shadow .18s ease, border-color .18s ease; }
+      .w36-sound-pill.is-cue-pulse { border-color:#10b981 !important; box-shadow:0 0 0 4px rgba(16,185,129,.28) !important; background:#ecfdf5 !important; color:#065f46 !important; }
+      .w22-bd.mlrs-dark .w36-sound-pill { background:rgba(15,23,42,.88); color:#bae6fd; border-color:rgba(56,189,248,.4); }
+      .w36-live-hud { width:100%; box-sizing:border-box; padding:5px 10px; border-radius:999px; background:rgba(15,23,42,.88); color:#e0f2fe; border:1px solid rgba(56,189,248,.38); font:700 10.5px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .w36-dup-warn { margin-bottom:6px; padding:6px 9px; border-radius:10px; background:rgba(254,243,199,.94); border:1px solid rgba(217,119,6,.42); color:#92400e; font-size:11px; font-weight:800; line-height:1.3; }
+      .w22-bd.mlrs-dark .w36-dup-warn { background:rgba(120,53,15,.44); border-color:rgba(251,191,36,.46); color:#fde68a; }
     `;
     document.head.appendChild(st);
   }
@@ -14978,6 +15193,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     bd.setAttribute('data-w26-scene-composer', '1');
     bd.setAttribute('data-w26-scene-world', world);
     bd.setAttribute('data-scene-composer-mode', editScene ? 'edit' : 'create');
+    bd.style.zIndex = String(mlrsNextTopModalZ(100050));
     bd.innerHTML = `<div class="w22-dlg" style="max-width:540px;" role="dialog" aria-modal="true" onclick="event.stopPropagation()"></div>`;
     bd.onclick = () => { bd.remove(); document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"], .mlrs-coach-inline-chip[data-coach-stage="scene_composer"]').forEach(e => e.remove()); };
     document.body.appendChild(bd);
@@ -15140,6 +15356,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>
         <div class="w22-body">${bodyHtml}</div>
         <div class="w22-ftr">
+          ${(step === 3 && editScene && opts.copyForSurfaceLabel && typeof opts.onSaveAsCopy === 'function')
+            ? `<button type="button" class="w22-btn sub-cta" id="w36SaveCopyBtn" data-scene-save-copy-for-surface="1" style="width:100%;justify-content:center;white-space:nowrap;">➕ ${zh ? `另存为 ${opts.copyForSurfaceLabel} 副本` : `Save as Copy for ${opts.copyForSurfaceLabel}`}</button>`
+            : ''}
           <div class="w22-ftr-row">
             <button type="button" class="w22-btn" id="w26BackBtn">${step === 1 ? (zh ? '取消' : 'Cancel') : (zh ? '← 上一步' : '← Back')}</button>
             ${step < 3
@@ -15235,6 +15454,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         bd.remove();
         cleanupCoach();
         if (typeof opts.onSave === 'function') { try { opts.onSave(saved); } catch (_) {} }
+      };
+      const savCopy = dlg.querySelector('#w36SaveCopyBtn');
+      if (savCopy) savCopy.onclick = () => {
+        const dCopy = Object.assign({}, buildSceneDraft(), {
+          id: `scn_${world}_${recipeKey}_${Date.now().toString(36)}`,
+          createdAt: new Date().toISOString()
+        });
+        const savedCopy = saveSmartScene(dCopy);
+        bd.remove();
+        cleanupCoach();
+        if (typeof opts.onSaveAsCopy === 'function') { try { opts.onSaveAsCopy(savedCopy); } catch (_) {} }
       };
     }
 

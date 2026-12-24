@@ -1464,7 +1464,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         return `
         <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer">
           <title>${pd.title}</title>
-          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.025)'}" stroke="${isActiveQ ? '#38bdf8' : 'rgba(148,163,184,0.22)'}" stroke-width="${isActiveQ ? '2.2' : '1'}"/>
+          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.025)'}" stroke="${isActiveQ ? '#38bdf8' : 'rgba(148,163,184,0.22)'}" stroke-width="${isActiveQ ? '2.2' : '1'}" pointer-events="all"/>
           ${isZone ? `<circle cx="${pd.z % 2 === 1 ? pd.x + 11 : pd.x + 76}" cy="${pd.z <= 2 ? pd.y + 11 : pd.y + 76}" r="2.8" fill="${isActiveQ ? '#38bdf8' : '#475569'}" pointer-events="none"/>` : ''}
           <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="${isActiveQ ? '#e0f2fe' : '#cbd5e1'}" font-size="${isZone ? 7.8 : 10}" font-weight="800" pointer-events="none">${pd.lbl}</text>
           ${badgeSvg}
@@ -5512,25 +5512,25 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   var MIBOXER_CUE_REGISTRY = (function () {
     var R = {};
     var rows = [
-      ['button_tap_on',     'buttons',   'Button On',        '按键开启',       ['triangle',980,1420,.036,.14,{hp:600}],        ['sine',1180,1620,.055,.1],          12],
-      ['button_tap_off',    'buttons',   'Button Off',       '按键关闭',       ['triangle',660,390,.042,.13,{hp:220}],         ['sine',780,520,.06,.09],            10],
-      ['button_double_push','buttons',   'Double Push (2×)', '双击 (2×)',      ['sine',1120,1580,.032,.12,{n:2,gap:.055}],   ['sine',1480,1960,.042,.09,{n:2,gap:.055}], [10,30,14]],
-      ['button_hold_charge','buttons',   'Hold Charge',      '长按蓄力',       ['sine',320,680,.24,.055],                      ['sine',440,880,.26,.04],            0],
-      ['button_hold_latch', 'buttons',   'Hold Latch',       '长按锁定',       ['triangle',185,110,.09,.17,{ch:880}],          ['sine',660,990,.11,.11,{ch:1320}],  [28]],
-      ['zone_latch_pip',    'toggles',   'Zone Latch Pip',   '分区锁定音',     ['sine',540,640,.028,.11,{pm:1}],               ['sine',840,1020,.04,.08,{pm:1}],    8],
-      ['mode_step_cycle',   'toggles',   'Mode Step Cycle',  '模式步进',       ['triangle',620,820,.032,.12,{pm:1}],           ['sine',920,1200,.046,.09,{pm:1}],   11],
-      ['dial_free_cw',      'rotary',    'Free Turn CW (+)', '轻转顺时针 (+)', ['square',1680,920,.008,.1,{hp:1200,thr:28}],   ['sine',1920,1400,.014,.07,{thr:28}],5],
-      ['dial_free_ccw',     'rotary',    'Free Turn CCW (−)','轻转逆时针 (−)', ['square',1240,700,.009,.1,{hp:900,thr:28}],    ['sine',1460,1060,.015,.07,{thr:28}],5],
-      ['dial_push_engage',  'rotary',    'Push & Turn In',   '按下旋钮接合',   ['triangle',290,125,.048,.19],                  ['sine',420,240,.055,.13],           [18]],
-      ['dial_push_cw',      'rotary',    'Push-Turn CW (+)', '按转顺时针 (+)', ['triangle',680,310,.018,.16,{thr:28}],         ['sine',840,520,.022,.11,{thr:28}],  10],
-      ['dial_push_ccw',     'rotary',    'Push-Turn CCW (−)','按转逆时针 (−)', ['triangle',510,240,.02,.16,{thr:28}],          ['sine',660,410,.024,.11,{thr:28}],  10],
-      ['dial_push_release', 'rotary',    'Push-Turn Release','按转松开回弹',   ['triangle',360,620,.032,.11],                  ['sine',560,860,.038,.08],           7],
-      ['slider_scrub_tick', 'sliders',   'Slider Micro-Tick','滑条微刻度音',   ['sine',1420,1120,.01,.06,{thr:36,pm:1}],       ['sine',1760,1520,.013,.05,{thr:36,pm:1}], 4],
-      ['wheel_hue_tick',    'sliders',   'Color Wheel Tick', '色环刻度音',     ['sine',960,1140,.012,.065,{thr:36}],           ['sine',1240,1480,.015,.055,{thr:36}], 4],
-      ['slider_rail_limit', 'sliders',   'Min / Max Stop',   '最小/最大限位',  ['triangle',210,92,.06,.18,{thr:140}],          ['sine',320,170,.068,.12,{thr:140}], [16]],
-      ['temp_mode_arm',     'temp_mode', '3s Mode Armed',    '3秒模式开启',    ['sine',660,990,.065,.12,{n:2,gap:.075,up:1}],  ['sine',880,1320,.08,.1,{n:2,gap:.075,up:1}], [10,24,14]],
-      ['temp_mode_tick',    'temp_mode', '3s Timer Tick',    '倒计时滴答音',   ['sine',1580,1200,.016,.045],                   ['sine',1860,1520,.02,.038],         3],
-      ['temp_mode_revert',  'temp_mode', '3s Mode Revert',   '模式自动复原',   ['sine',880,587,.075,.11,{n:2,gap:.08,dn:1}],   ['sine',1046,698,.09,.09,{n:2,gap:.08,dn:1}], [12,22,8]]
+      ['button_tap_on',     'buttons',   'Button On',        '按键开启',       ['triangle',1180,2200,.038,.26,{hp:620,ch:340}],  ['sine',1320,1920,.058,.2],           12],
+      ['button_tap_off',    'buttons',   'Button Off',       '按键关闭',       ['triangle',760,360,.044,.25,{hp:240,ch:260}],    ['sine',860,480,.062,.18],            10],
+      ['button_double_push','buttons',   'Double Push (2×)', '双击 (2×)',      ['sine',1220,1880,.034,.24,{n:2,gap:.055}],      ['sine',1560,2180,.044,.18,{n:2,gap:.055}], [10,30,14]],
+      ['button_hold_charge','buttons',   'Hold Charge',      '长按蓄力',       ['sine',340,760,.24,.11],                         ['sine',460,920,.26,.09],             0],
+      ['button_hold_latch', 'buttons',   'Hold Latch',       '长按锁定',       ['triangle',280,150,.09,.28,{ch:1120}],           ['sine',720,1180,.11,.2,{ch:1480}],   [28]],
+      ['zone_latch_pip',    'toggles',   'Zone Latch Pip',   '分区锁定音',     ['triangle',1150,2050,.032,.26,{pm:1,ch:380}],  ['sine',1080,1480,.044,.2,{pm:1}],    8],
+      ['mode_step_cycle',   'toggles',   'Mode Step Cycle',  '模式步进',       ['triangle',780,1240,.036,.24,{pm:1}],            ['sine',980,1420,.048,.19,{pm:1}],    11],
+      ['dial_free_cw',      'rotary',    'Free Turn CW (+)', '轻转顺时针 (+)', ['square',1920,1120,.01,.2,{hp:1100,thr:28}],     ['sine',2150,1520,.016,.15,{thr:28}], 5],
+      ['dial_free_ccw',     'rotary',    'Free Turn CCW (−)','轻转逆时针 (−)', ['square',1480,860,.01,.2,{hp:900,thr:28}],       ['sine',1680,1180,.016,.15,{thr:28}], 5],
+      ['dial_push_engage',  'rotary',    'Push & Turn In',   '按下旋钮接合',   ['triangle',380,180,.05,.28],                     ['sine',480,280,.058,.22],            [18]],
+      ['dial_push_cw',      'rotary',    'Push-Turn CW (+)', '按转顺时针 (+)', ['triangle',860,420,.02,.25,{thr:28}],            ['sine',980,620,.024,.19,{thr:28}],   10],
+      ['dial_push_ccw',     'rotary',    'Push-Turn CCW (−)','按转逆时针 (−)', ['triangle',640,320,.02,.25,{thr:28}],            ['sine',780,480,.024,.19,{thr:28}],   10],
+      ['dial_push_release', 'rotary',    'Push-Turn Release','按转松开回弹',   ['triangle',420,760,.034,.22],                    ['sine',620,980,.04,.16],             7],
+      ['slider_scrub_tick', 'sliders',   'Slider Micro-Tick','滑条微刻度音',   ['sine',1540,1220,.012,.14,{thr:36,pm:1}],        ['sine',1840,1580,.014,.12,{thr:36,pm:1}], 4],
+      ['wheel_hue_tick',    'sliders',   'Color Wheel Tick', '色环刻度音',     ['sine',1060,1320,.014,.15,{thr:36}],             ['sine',1320,1620,.016,.13,{thr:36}], 4],
+      ['slider_rail_limit', 'sliders',   'Min / Max Stop',   '最小/最大限位',  ['triangle',280,140,.06,.26,{thr:140}],           ['sine',380,210,.07,.2,{thr:140}],    [16]],
+      ['temp_mode_arm',     'temp_mode', '3s Mode Armed',    '3秒模式开启',    ['sine',760,1180,.068,.22,{n:2,gap:.075,up:1}],   ['sine',960,1480,.082,.19,{n:2,gap:.075,up:1}], [10,24,14]],
+      ['temp_mode_tick',    'temp_mode', '3s Timer Tick',    '倒计时滴答音',   ['sine',1680,1280,.018,.12],                      ['sine',1960,1580,.02,.1],            3],
+      ['temp_mode_revert',  'temp_mode', '3s Mode Revert',   '模式自动复原',   ['sine',940,620,.078,.22,{n:2,gap:.08,dn:1}],     ['sine',1120,740,.092,.18,{n:2,gap:.08,dn:1}], [12,22,8]]
     ];
     function mk(a) { return Object.assign({ w: a[0], f0: a[1], f1: a[2], d: a[3], g: a[4] }, a[5]); }
     rows.forEach(function (r) {
@@ -5563,35 +5563,60 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         }
       } catch (_) {}
     }
-    function synth(r, o) {
+    function runWhenReady(fn) {
       var c = ac(); if (!c) return;
-      try {
-        if (c.state === 'suspended' && c.resume) c.resume().catch(function () {});
-        var now = c.currentTime + .002, pm = 1, n = r.n || 1, gap = r.gap || .05;
-        if (r.pm && o && Number.isFinite(+o.stepIndex)) pm = .84 + Math.max(0, Math.min(Math.max(2, +o.stepCount || 8), +o.stepIndex)) / Math.max(2, +o.stepCount || 8) * .44;
-        else if (o && Number.isFinite(+o.hueDeg)) pm = .88 + ((+o.hueDeg % 360 + 360) % 360) / 360 * .36;
-        else if (o && Number.isFinite(+o.valuePct)) pm = .9 + Math.max(0, Math.min(100, +o.valuePct)) / 100 * .28;
-        for (var i = 0; i < n; i++) {
-          var t = now + i * gap, d = +(r.d || .035), m = pm * (r.up && i ? 1.5 : r.dn && i ? .68 : 1);
-          var os = c.createOscillator(), g = c.createGain();
-          os.type = r.w || 'sine';
-          os.frequency.setValueAtTime(Math.max(40, +(r.freq || r.f0 || 880) * m), t);
-          os.frequency.exponentialRampToValueAtTime(Math.max(40, +(r.f1 || r.f0 * .8 || 660) * m), t + d);
-          g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(+(r.g || .11), t + Math.min(.004, d * .25)); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-          if (r.hp) { var fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.setValueAtTime(r.hp, t); os.connect(fl); fl.connect(g); } else os.connect(g);
-          g.connect(c.destination); os.start(t); os.stop(t + d + .015);
-        }
-        if (r.ch) { var o2 = c.createOscillator(), g2 = c.createGain(); o2.frequency.setValueAtTime(r.ch, now + .018); g2.gain.setValueAtTime(.0001, now + .018); g2.gain.linearRampToValueAtTime(.09, now + .025); g2.gain.exponentialRampToValueAtTime(.0001, now + .16); o2.connect(g2); g2.connect(c.destination); o2.start(now + .018); o2.stop(now + .18); }
-      } catch (_) {}
+      if (c.state === 'running') { fn(c); return; }
+      var t0 = Date.now();
+      if (c.resume) {
+        try {
+          c.resume().then(function () {
+            if (Date.now() - t0 <= 250 && c.state === 'running') fn(c);
+          }).catch(function () {});
+        } catch (_) {}
+      }
+    }
+    function synth(r, o) {
+      runWhenReady(function (c) {
+        try {
+          var now = c.currentTime + .002, pm = 1, n = r.n || 1, gap = r.gap || .05;
+          if (r.pm && o && Number.isFinite(+o.stepIndex)) pm = .84 + Math.max(0, Math.min(Math.max(2, +o.stepCount || 8), +o.stepIndex)) / Math.max(2, +o.stepCount || 8) * .44;
+          else if (o && Number.isFinite(+o.hueDeg)) pm = .88 + ((+o.hueDeg % 360 + 360) % 360) / 360 * .36;
+          else if (o && Number.isFinite(+o.valuePct)) pm = .9 + Math.max(0, Math.min(100, +o.valuePct)) / 100 * .28;
+          for (var i = 0; i < n; i++) {
+            var t = now + i * gap, d = +(r.d || .035), m = pm * (r.up && i ? 1.5 : r.dn && i ? .68 : 1);
+            var os = c.createOscillator(), g = c.createGain();
+            os.type = r.w || 'sine';
+            os.frequency.setValueAtTime(Math.max(40, +(r.freq || r.f0 || 880) * m), t);
+            os.frequency.exponentialRampToValueAtTime(Math.max(40, +(r.f1 || r.f0 * .8 || 660) * m), t + d);
+            g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(+(r.g || .2), t + Math.min(.004, d * .25)); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+            if (r.hp) { var fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.setValueAtTime(r.hp, t); os.connect(fl); fl.connect(g); } else os.connect(g);
+            g.connect(c.destination); os.start(t); os.stop(t + d + .015);
+          }
+          if (r.ch) { var o2 = c.createOscillator(), g2 = c.createGain(); o2.frequency.setValueAtTime(r.ch, now + .014); g2.gain.setValueAtTime(.0001, now + .014); g2.gain.linearRampToValueAtTime(.14, now + .02); g2.gain.exponentialRampToValueAtTime(.0001, now + .14); o2.connect(g2); g2.connect(c.destination); o2.start(now + .014); o2.stop(now + .16); }
+        } catch (_) {}
+      });
     }
     function playUrl(u, fb, o) {
-      var c = ac(); if (!c || !u) return synth(fb, o);
-      try {
-        if (bufCache[u]) { var b = c.createBufferSource(); b.buffer = bufCache[u]; b.connect(c.destination); b.start(); return; }
-        fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function (ab) { return c.decodeAudioData(ab); }).then(function (bf) { bufCache[u] = bf; var b = c.createBufferSource(); b.buffer = bf; b.connect(c.destination); b.start(); }).catch(function () { synth(fb, o); });
-      } catch (_) { synth(fb, o); }
+      if (!u) { synth(fb, o); return; }
+      runWhenReady(function (c) {
+        try {
+          if (bufCache[u]) { var b = c.createBufferSource(); b.buffer = bufCache[u]; b.connect(c.destination); b.start(); return; }
+          fetch(u).then(function (r) { return r.arrayBuffer(); }).then(function (ab) { return c.decodeAudioData(ab); }).then(function (bf) { bufCache[u] = bf; var b = c.createBufferSource(); b.buffer = bf; b.connect(c.destination); b.start(); }).catch(function () { synth(fb, o); });
+        } catch (_) { synth(fb, o); }
+      });
     }
-    function emit(dt) { lsns.forEach(function (f) { try { f(dt); } catch (_) {} }); try { if (typeof CustomEvent === 'function' && root.dispatchEvent) root.dispatchEvent(new CustomEvent('mlrs-cue', { detail: dt })); } catch (_) {} }
+    function emit(dt) {
+      lsns.forEach(function (f) { try { f(dt); } catch (_) {} });
+      try {
+        if (typeof CustomEvent === 'function' && root.dispatchEvent) {
+          root.dispatchEvent(new CustomEvent('mlrs-cue', { detail: dt }));
+          if (dt && dt.cueId) {
+            var regE = MIBOXER_CUE_REGISTRY[dt.cueId];
+            root.dispatchEvent(new CustomEvent('mlrs:cue-played', { detail: { cueId: dt.cueId, label: (regE && regE.labelEn) || dt.cueId, opts: dt.opts || {}, profile: dt.profile || profile } }));
+          }
+        }
+      } catch (_) {}
+    }
     function getRegistry() { var o = {}; Object.keys(MIBOXER_CUE_REGISTRY).forEach(function (k) { o[k] = Object.assign({}, MIBOXER_CUE_REGISTRY[k], customCues[k] || null); }); return o; }
     function getProfileMeta(p, zh) {
       p = p || profile;
@@ -5604,6 +5629,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       var b = MIBOXER_CUE_REGISTRY[id]; if (!b) return false;
       var ov = customCues[id] || {}, rec = Object.assign({}, profile === 'glass' ? b.glassRecipe : b.defaultRecipe, ov.recipe || ov);
       var op = o || {}, now = Date.now(), gap = +(rec.thr || 0);
+      if (op.userGesture) gestured = true;
       if (gap && !op.force && now - (lastMs[id] || 0) < gap) return false;
       lastMs[id] = now;
       var e = { cueId: id, profile: profile, ts: now, opts: op };
@@ -5650,7 +5676,12 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       var old = document.querySelector('[data-cue-audition-popover="1"]'); if (old) { old.remove(); if (old._a === anchor) return null; }
       var zh = o && typeof o.isZh === 'function' ? o.isZh() : Boolean((o && o.isZh) || String(document.documentElement.lang || '').startsWith('zh'));
       var bd = document.createElement('div'), dl = document.createElement('div'), reg = getRegistry();
-      bd.className = 'mc-bd'; bd.setAttribute('data-cue-audition-popover', '1'); bd._a = anchor; dl.className = 'mc-dl';
+      var maxZ = 100040;
+      document.querySelectorAll('.w22-bd,.mlrs-modal-backdrop,.mc-bd').forEach(function (x) {
+        var zv = parseInt(getComputedStyle(x).zIndex || '0', 10);
+        if (Number.isFinite(zv) && zv > maxZ) maxZ = zv;
+      });
+      bd.className = 'mc-bd'; bd.setAttribute('data-cue-audition-popover', '1'); bd._a = anchor; bd.style.zIndex = String(Math.min(2147483635, maxZ + 60)); dl.className = 'mc-dl';
       dl.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><strong>🔊 ' + (zh ? '触感音效与震动' : 'Sound & Haptics') + '</strong><button type="button" class="mc-t" data-cue-close="1">✕</button></div>'
         + '<div class="mc-pg">' + PROFS.map(function (p) { var m = getProfileMeta(p, zh); return '<button type="button" class="mc-b' + (p === profile ? ' on' : '') + '" data-cue-pick-profile="' + p + '">' + m.icon + ' ' + m.label + '</button>'; }).join('') + '</div>'
         + '<div style="color:#0369a1;font-weight:800;border-top:1px solid rgba(148,163,184,.3);padding-top:6px">🎵 ' + (zh ? '试听标准音效库' : 'Audition Cue Registry') + ' (' + Object.keys(reg).length + ')</div>'
@@ -5739,6 +5770,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var onDown = function (ev) {
       if (ev.button !== undefined && ev.button !== 0) return;
       if (isKFaceBtn(ev.target)) return;
+      try { if (root.MiBoxerCueEngine && typeof root.MiBoxerCueEngine.unlock === 'function') root.MiBoxerCueEngine.unlock(ev); } catch (_) {}
       var c = getCtr();
       active = true; twisting = false; pid = ev.pointerId; x0 = lx = ev.clientX; y0 = ly = ev.clientY;
       la = Math.atan2(ev.clientY - c.y, ev.clientX - c.x) * 180 / Math.PI;
