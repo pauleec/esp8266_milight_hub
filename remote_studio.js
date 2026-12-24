@@ -14975,6 +14975,44 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w38-sw-sel { flex:1 1 auto; min-width:0; width:0; max-width:100%; min-height:32px !important; padding:4px 28px 4px 8px !important; font-size:11.5px !important; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; box-sizing:border-box; }
       .w38-sw-new { appearance:none; flex-shrink:0; min-height:32px; padding:4px 9px; border-radius:999px; border:1px solid rgba(2,132,199,.38); background:rgba(224,242,254,.92); color:#0c4a6e; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
       .w22-bd.mlrs-dark .w38-sw-new { background:rgba(14,165,233,.22); border-color:rgba(56,189,248,.42); color:#e0f2fe; }
+      /* Wave 41: Compact, Label-Free Animated Smart Device Icons in Scene Test Strip */
+      @keyframes w41LightPulse { 0%,100% { opacity:.75; transform:scale(1); } 50% { opacity:1; transform:scale(1.07); } }
+      @keyframes w41WaterDrop { 0% { transform:translateY(3px); opacity:0; } 35% { opacity:1; } 100% { transform:translateY(-8px); opacity:0; } }
+      @keyframes w41WaterRipple { 0%,100% { opacity:.35; transform:scale(.92); } 50% { opacity:.9; transform:scale(1.08); } }
+      @keyframes w41FanSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+      @keyframes w41AirWave { 0%,100% { opacity:.4; transform:translateY(0px); } 50% { opacity:1; transform:translateY(2.5px); } }
+      @keyframes w41EqBar { 0%,100% { transform:scaleY(.35); } 50% { transform:scaleY(1); } }
+      @keyframes w41LockSnap { 0% { transform:scale(.92); } 60% { transform:scale(1.05); } 100% { transform:scale(1); } }
+      .w41-test-strip { display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 10px 11px; border-radius:16px; background:linear-gradient(145deg,rgba(240,249,255,.9),rgba(255,255,255,.76)); border:1px solid rgba(2,132,199,.26); box-shadow:inset 0 1.5px 1px rgba(255,255,255,.92),0 6px 18px -10px rgba(15,23,42,.22); backdrop-filter:blur(16px) saturate(180%); box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w41-test-strip { background:linear-gradient(145deg,rgba(15,23,42,.82),rgba(30,41,59,.74)); border-color:rgba(56,189,248,.32); box-shadow:inset 0 1px 0 rgba(125,211,252,.2),0 8px 20px -10px rgba(2,6,23,.5); }
+      .w41-test-pill { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:3px 11px; border-radius:999px; font-size:11px; font-weight:800; line-height:1.25; background:rgba(16,185,129,.14); color:#065f46; border:1px solid rgba(16,185,129,.38); max-width:100%; text-align:center; }
+      .w41-test-pill.is-inactive { background:rgba(2,132,199,.12); color:#0c4a6e; border-color:rgba(2,132,199,.32); }
+      .w22-bd.mlrs-dark .w41-test-pill { background:rgba(16,185,129,.22); color:#a7f3d0; border-color:rgba(52,211,153,.42); }
+      .w22-bd.mlrs-dark .w41-test-pill.is-inactive { background:rgba(56,189,248,.2); color:#bae6fd; border-color:rgba(56,189,248,.4); }
+      .w41-icon-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:9px; width:100%; }
+      .w41-icon-puck { width:42px; height:42px; min-width:42px; min-height:42px; border-radius:13px; display:flex; align-items:center; justify-content:center; padding:0; position:relative; overflow:hidden; border:1.5px solid rgba(255,255,255,.92); background:linear-gradient(145deg,rgba(255,255,255,.95),rgba(224,242,254,.72)); box-shadow:0 4px 12px -4px rgba(14,116,144,.32),inset 0 1.5px 1px rgba(255,255,255,.95); transition:transform .28s cubic-bezier(.22,1,.36,1),background .28s ease,border-color .28s ease,box-shadow .28s ease,opacity .28s ease; box-sizing:border-box; }
+      .w41-icon-puck.is-off { opacity:.68; background:linear-gradient(145deg,rgba(241,245,249,.9),rgba(203,213,225,.56)); border-color:rgba(148,163,184,.42); box-shadow:inset 0 1px 1px rgba(255,255,255,.7),0 2px 6px -3px rgba(15,23,42,.2); }
+      .w41-icon-puck[data-icon-kind="gate"][data-icon-state="locked"], .w41-icon-puck[data-icon-kind="lock"][data-icon-state="locked"] { opacity:1; border-color:rgba(16,185,129,.52); background:linear-gradient(145deg,rgba(236,253,245,.95),rgba(167,243,208,.48)); animation:w41LockSnap .32s cubic-bezier(.22,1,.36,1); }
+      .w41-icon-puck[data-icon-kind="gate"][data-icon-state="unlocked"], .w41-icon-puck[data-icon-kind="lock"][data-icon-state="unlocked"] { opacity:1; border-color:rgba(245,158,11,.55); background:linear-gradient(145deg,rgba(255,251,235,.96),rgba(253,230,138,.45)); }
+      .w22-bd.mlrs-dark .w41-icon-puck { background:linear-gradient(145deg,rgba(30,41,59,.92),rgba(15,23,42,.86)); border-color:rgba(125,211,252,.38); box-shadow:0 4px 12px -4px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.16); }
+      .w22-bd.mlrs-dark .w41-icon-puck.is-off { opacity:.6; background:rgba(15,23,42,.72); border-color:rgba(100,116,139,.38); }
+      .w41-anim-glyph { width:34px; height:34px; min-width:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; background:transparent !important; }
+      .w41-anim-glyph svg { width:32px; height:32px; display:block; overflow:visible; }
+      .w41-anim-glyph .w41-blind-slat-bar { transition:height .38s cubic-bezier(.22,1,.36,1); }
+      .w41-anim-glyph.is-light-on .w41-bulb-rays { transform-origin:18px 14px; animation:w41LightPulse 1.8s ease-in-out infinite; }
+      .w41-anim-glyph.water-on .w41-drop-1 { animation:w41WaterDrop 1.25s ease-out infinite; }
+      .w41-anim-glyph.water-on .w41-drop-2 { animation:w41WaterDrop 1.25s ease-out .4s infinite; }
+      .w41-anim-glyph.water-on .w41-drop-3 { animation:w41WaterDrop 1.25s ease-out .8s infinite; }
+      .w41-anim-glyph.water-on .w41-ripple { transform-origin:18px 25px; animation:w41WaterRipple 1.5s ease-in-out infinite; }
+      .w41-anim-glyph.fan-on .w41-fan-blades { transform-origin:18px 18px; animation:w41FanSpin .95s linear infinite; }
+      .w41-anim-glyph.ac-on .w41-air-waves { animation:w41AirWave 1.4s ease-in-out infinite; }
+      .w41-anim-glyph.media-on .w41-eq-1 { transform-origin:10px 26px; animation:w41EqBar .8s ease-in-out infinite; }
+      .w41-anim-glyph.media-on .w41-eq-2 { transform-origin:15px 26px; animation:w41EqBar .65s ease-in-out .15s infinite; }
+      .w41-anim-glyph.media-on .w41-eq-3 { transform-origin:21px 26px; animation:w41EqBar .9s ease-in-out .3s infinite; }
+      .w41-anim-glyph.media-on .w41-eq-4 { transform-origin:26px 26px; animation:w41EqBar .7s ease-in-out .1s infinite; }
+      .w41-anim-glyph .w41-shackle { transition:transform .32s cubic-bezier(.22,1,.36,1); transform-origin:23px 16px; }
+      .w41-anim-glyph.is-unlocked .w41-shackle { transform:translateY(-4px) rotate(14deg); }
+      .w41-blind-compat-slat { position:absolute; left:0; right:0; top:0; height:0%; pointer-events:none; opacity:0; }
     `;
     document.head.appendChild(st);
   }
@@ -15618,6 +15656,155 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return { ok: false, reason: 'engine_unavailable' };
   }
 
+  function w41FormatInactiveModeLabel(mode, zh, allScenes, isShort) {
+    const m = String(mode || 'quiet_off').toLowerCase();
+    if (m === 'restore_prev') {
+      if (isShort) return zh ? '↩️ 恢复先前状态' : '↩️ Restored Previous';
+      return zh ? '↩️ 已恢复先前状态' : '↩️ Restored Previous State';
+    }
+    if (m === 'exit_scene' || m === 'exit_open') {
+      if (isShort) return zh ? '☀️ 离开全开' : '☀️ Exit / Opened Up';
+      return zh ? '☀️ 离开 · 全开明亮' : '☀️ Exit / Opened Up';
+    }
+    if (m.startsWith('scene:')) {
+      if (root.MiBoxerCatalog && typeof root.MiBoxerCatalog.formatSceneOffLabel === 'function') {
+        return root.MiBoxerCatalog.formatSceneOffLabel(mode, allScenes || [], zh, Boolean(isShort));
+      }
+      return zh ? '🎬 切换场景' : '🎬 Counter-Scene';
+    }
+    if (isShort) return zh ? '🌙 静音关闭' : '🌙 Quiet Off';
+    return zh ? '🌙 静音关闭 · 保持窗帘关闭' : '🌙 Quiet Off';
+  }
+
+  function w41BuildContrastingPriorBaseline(acts, eng) {
+    return (Array.isArray(acts) ? acts : []).map(a => {
+      const k = String((a && a.kind) || 'light').toLowerCase();
+      const cur = (eng && typeof eng.getDeviceState === 'function') ? eng.getDeviceState(a.id, a.targetHint) : null;
+      const actOn = Boolean(a.on !== false && a.active !== false && a.mode !== 'off' && !(k === 'light' && a.bri !== undefined && !(Number(a.bri) > 0)) && !(k === 'fan' && a.speed !== undefined && !(Number(a.speed) > 0)) && !(k === 'media' && a.playState === 'paused'));
+      if (cur && typeof cur === 'object') {
+        let contrasts = false;
+        if (k === 'cover' || k === 'blind' || k === 'shade') {
+          const actPos = Number.isFinite(Number(a.position)) ? Number(a.position) : 0;
+          if (cur.position !== undefined && Number.isFinite(Number(cur.position)) && Math.abs(Number(cur.position) - actPos) >= 20) contrasts = true;
+        } else if (k === 'light') {
+          const cOn = Boolean(cur.on !== false && Number(cur.bri !== undefined ? cur.bri : (cur.on ? 75 : 0)) > 0);
+          if (cOn !== actOn || Math.abs(Number(cur.bri || 0) - Number(a.bri || 0)) >= 25) contrasts = true;
+        } else if (k === 'gate' || k === 'lock') {
+          const aLk = Boolean(a.locked !== false && Number(a.position || 0) <= 2);
+          const cLk = cur.locked !== undefined ? Boolean(cur.locked) : (Number(cur.position || 0) <= 2);
+          if (cLk !== aLk) contrasts = true;
+        } else if (k === 'fan') {
+          const cOn = Boolean(cur.on !== false && Number(cur.speed || 0) > 0);
+          if (cOn !== actOn || Math.abs(Number(cur.speed || 0) - Number(a.speed || 0)) >= 20) contrasts = true;
+        } else if (k === 'climate' || k === 'ac') {
+          const cOn = Boolean(cur.on !== false && cur.mode !== 'off');
+          if (cOn !== actOn) contrasts = true;
+        } else if (k === 'media' || k === 'speaker') {
+          const cOn = Boolean(cur.on !== false && cur.playState !== 'paused');
+          if (cOn !== actOn) contrasts = true;
+        } else {
+          if (Boolean(cur.on !== false) !== actOn) contrasts = true;
+        }
+        if (contrasts) return Object.assign({}, a, cur, { id: a.id, kind: a.kind, name: a.name, targetHint: a.targetHint });
+      }
+      if (k === 'cover' || k === 'blind' || k === 'shade') {
+        const isClosed = Number(a.position || 0) <= 20;
+        return Object.assign({}, a, isClosed ? { on: true, active: true, position: 75, tilt: 'view' } : { on: false, active: false, position: 0, tilt: 'closed' });
+      }
+      if (k === 'light') {
+        return Object.assign({}, a, actOn ? { on: false, active: false, bri: 0, colorPreset: 'off' } : { on: true, active: true, bri: 80, lightMode: 'cct', colorTemp: 3200, colorPreset: 'relax' });
+      }
+      if (k === 'gate' || k === 'lock') {
+        const aLk = Boolean(a.locked !== false && Number(a.position || 0) <= 2);
+        return Object.assign({}, a, aLk ? { on: true, active: true, locked: false, position: 100 } : { on: false, active: false, locked: true, position: 0 });
+      }
+      if (k === 'fan') {
+        return Object.assign({}, a, actOn ? { on: false, active: false, speed: 0 } : { on: true, active: true, speed: 50 });
+      }
+      if (k === 'climate' || k === 'ac') {
+        return Object.assign({}, a, actOn ? { on: false, active: false, mode: 'off' } : { on: true, active: true, mode: 'cool', temp: 22 });
+      }
+      if (k === 'media' || k === 'speaker') {
+        return Object.assign({}, a, actOn ? { on: false, active: false, playState: 'paused', volume: 0 } : { on: true, active: true, playState: 'playing', volume: 45 });
+      }
+      return Object.assign({}, a, actOn ? { on: false, active: false } : { on: true, active: true });
+    });
+  }
+
+  function w41RenderAnimatedDeviceIconPuck(a, zh) {
+    const escA = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const k = String((a && a.kind) || 'light').toLowerCase();
+    const nm = String((a && (a.name || a.id)) || '');
+    const idSafe = escA((a && a.id) || '');
+    const isOn = Boolean(a && a.on !== false && a.active !== false && a.mode !== 'off' && !(k === 'light' && a.bri !== undefined && !(Number(a.bri) > 0)) && !(k === 'fan' && a.speed !== undefined && !(Number(a.speed) > 0)) && !(k === 'media' && a.playState === 'paused'));
+    let stateKey = isOn ? 'on' : 'off';
+    let glyphCls = '';
+    let puckGlow = '';
+    let tip = `${nm}: ${isOn ? (zh ? '开启' : 'ON') : (zh ? '关闭' : 'OFF')}`;
+    let svgInner = '';
+    let compatHtml = '';
+
+    if (k === 'cover' || k === 'blind' || k === 'shade') {
+      const rawPos = (a.position !== undefined && Number.isFinite(Number(a.position))) ? Number(a.position) : (isOn ? 100 : 0);
+      const pos = Math.max(0, Math.min(100, rawPos));
+      const closedPct = 100 - pos;
+      const slatH = Math.max(3, Math.round((closedPct / 100) * 23));
+      stateKey = pos <= 2 ? 'closed' : (pos >= 98 ? 'open' : `pos_${pos}`);
+      tip = `${nm}: ${pos <= 2 ? (zh ? '闭合 0%' : 'Closed 0%') : (pos >= 98 ? (zh ? '全开 100%' : 'Open 100%') : (zh ? `开启 ${pos}%` : `Open ${pos}%`))}`;
+      const slatFill = pos <= 2 ? '#0369a1' : '#0ea5e9';
+      svgInner = `<rect x="5" y="5" width="26" height="26" rx="3" fill="${pos > 20 ? 'rgba(254,243,199,.85)' : 'rgba(226,232,240,.55)'}" stroke="#0284c7" stroke-width="2"/><rect class="w41-blind-slat-bar" x="6" y="6" width="24" height="${slatH}" rx="1.5" fill="${slatFill}"/><line x1="6" y1="${6 + Math.min(slatH, 5)}" x2="30" y2="${6 + Math.min(slatH, 5)}" stroke="rgba(255,255,255,.55)" stroke-width="1"/>${slatH > 10 ? `<line x1="6" y1="15" x2="30" y2="15" stroke="rgba(255,255,255,.55)" stroke-width="1"/>` : ''}${slatH > 18 ? `<line x1="6" y1="22" x2="30" y2="22" stroke="rgba(255,255,255,.55)" stroke-width="1"/>` : ''}<rect x="5" y="${6 + slatH - 1.5}" width="26" height="2.6" rx="1.3" fill="#0f172a"/>`;
+      compatHtml = `<div class="w34-sp-slat w41-blind-compat-slat" style="height:${closedPct}%;"></div>`;
+    } else if (k === 'gate' || k === 'lock') {
+      const lkd = Boolean(a.locked !== false && Number(a.position !== undefined ? a.position : 0) <= 2);
+      stateKey = lkd ? 'locked' : 'unlocked';
+      glyphCls = lkd ? 'is-locked' : 'is-unlocked';
+      tip = `${nm}: ${lkd ? (zh ? '已锁定' : 'Locked') : (zh ? '已解锁' : 'Unlocked')}`;
+      const bodyCol = lkd ? '#059669' : '#d97706';
+      const shCol = lkd ? '#047857' : '#b45309';
+      svgInner = `<g class="w41-shackle"><path d="M12 16v-4a6 6 0 0 1 12 0v4" fill="none" stroke="${shCol}" stroke-width="3" stroke-linecap="round"/></g><rect x="8" y="15.5" width="20" height="15" rx="4" fill="${bodyCol}"/><circle cx="18" cy="22" r="2.2" fill="#fff"/><rect x="17" y="23" width="2" height="4" rx="1" fill="#fff"/>`;
+    } else if (k === 'water' || k === 'fountain' || k === 'pump') {
+      glyphCls = isOn ? 'water-on' : '';
+      if (isOn) puckGlow = 'box-shadow:0 0 14px rgba(14,165,233,.48);border-color:rgba(14,165,233,.6);';
+      tip = `${nm}: ${isOn ? (zh ? '流水运行' : 'Flowing ON') : (zh ? '已停止' : 'OFF')}`;
+      const wCol = isOn ? '#0284c7' : '#64748b';
+      const dCol = isOn ? '#38bdf8' : '#94a3b8';
+      svgInner = `<ellipse class="w41-ripple" cx="18" cy="25" rx="11" ry="3.6" fill="none" stroke="${dCol}" stroke-width="${isOn ? '2' : '1.4'}"/><path d="M8 25c0 3.5 4.5 6 10 6s10-2.5 10-6" fill="${isOn ? 'rgba(56,189,248,.35)' : 'rgba(148,163,184,.25)'}" stroke="${wCol}" stroke-width="1.8"/><path d="M18 24v-6" stroke="${wCol}" stroke-width="2.2" stroke-linecap="round"/>${isOn ? `<circle class="w41-drop-1" cx="18" cy="14" r="2.1" fill="${dCol}"/><circle class="w41-drop-2" cx="13" cy="16" r="1.7" fill="${wCol}"/><circle class="w41-drop-3" cx="23" cy="16" r="1.7" fill="${wCol}"/>` : `<circle cx="18" cy="16" r="1.4" fill="#94a3b8" opacity=".5"/>`}`;
+    } else if (k === 'switch' || k === 'plug' || k === 'outlet') {
+      if (isOn) puckGlow = 'border-color:rgba(16,185,129,.55);box-shadow:0 0 12px rgba(16,185,129,.34);';
+      const sCol = isOn ? '#059669' : '#64748b';
+      tip = `${nm}: ${isOn ? (zh ? '已开启' : 'ON') : (zh ? '已关闭' : 'OFF')}`;
+      svgInner = `<circle cx="18" cy="18" r="11" fill="${isOn ? 'rgba(16,185,129,.18)' : 'rgba(148,163,184,.16)'}" stroke="${sCol}" stroke-width="2"/><path d="M18 11v6.5" stroke="${sCol}" stroke-width="2.4" stroke-linecap="round"/><path d="M13.5 14a6.2 6.2 0 1 0 9 0" fill="none" stroke="${sCol}" stroke-width="2.2" stroke-linecap="round"/>`;
+    } else if (k === 'fan') {
+      glyphCls = isOn ? 'fan-on' : '';
+      if (isOn) puckGlow = 'border-color:rgba(2,132,199,.5);box-shadow:0 0 12px rgba(56,189,248,.36);';
+      tip = `${nm}: ${isOn ? `${Number(a.speed || 50)}%` : (zh ? '停止' : 'OFF')}`;
+      const fCol = isOn ? '#0284c7' : '#64748b';
+      svgInner = `<circle cx="18" cy="18" r="13.5" fill="none" stroke="${isOn ? 'rgba(56,189,248,.38)' : 'rgba(148,163,184,.3)'}" stroke-width="1.4"/><g class="w41-fan-blades" fill="${fCol}"><ellipse cx="18" cy="10.5" rx="3.2" ry="5.5"/><ellipse cx="18" cy="25.5" rx="3.2" ry="5.5"/><ellipse cx="10.5" cy="18" rx="5.5" ry="3.2"/><ellipse cx="25.5" cy="18" rx="5.5" ry="3.2"/></g><circle cx="18" cy="18" r="3" fill="#fff" stroke="${fCol}" stroke-width="1.8"/>`;
+    } else if (k === 'climate' || k === 'ac') {
+      glyphCls = isOn ? 'ac-on' : '';
+      const isHeat = String(a.mode || '').toLowerCase() === 'heat';
+      const waveCol = isHeat ? '#f59e0b' : '#0284c7';
+      if (isOn) puckGlow = `border-color:${isHeat ? 'rgba(245,158,11,.5)' : 'rgba(2,132,199,.5)'};`;
+      tip = `${nm}: ${isOn ? `${Number(a.temp || 22)}°C` : (zh ? '关机' : 'OFF')}`;
+      svgInner = `<rect x="4" y="6" width="28" height="13" rx="3.5" fill="${isOn ? '#e0f2fe' : '#cbd5e1'}" stroke="${isOn ? waveCol : '#64748b'}" stroke-width="1.8"/><line x1="8" y1="15" x2="28" y2="15" stroke="${isOn ? waveCol : '#64748b'}" stroke-width="1.6" stroke-linecap="round"/>${isOn ? `<g class="w41-air-waves" fill="none" stroke="${waveCol}" stroke-width="1.8" stroke-linecap="round"><path d="M10 22c1 2-1 4 0 6"/><path d="M18 22c1 2-1 4 0 6"/><path d="M26 22c1 2-1 4 0 6"/></g>` : ''}`;
+    } else if (k === 'media' || k === 'speaker') {
+      glyphCls = isOn ? 'media-on' : '';
+      const bCol = isOn ? '#0284c7' : '#94a3b8';
+      tip = `${nm}: ${isOn ? `${Number(a.volume || 45)}%` : (zh ? '已暂停' : 'Paused')}`;
+      svgInner = `<rect class="w41-eq-1" x="8" y="14" width="3.5" height="12" rx="1.7" fill="${bCol}"/><rect class="w41-eq-2" x="13.5" y="9" width="3.5" height="17" rx="1.7" fill="${bCol}"/><rect class="w41-eq-3" x="19" y="12" width="3.5" height="14" rx="1.7" fill="${bCol}"/><rect class="w41-eq-4" x="24.5" y="15" width="3.5" height="11" rx="1.7" fill="${bCol}"/>`;
+    } else {
+      // light
+      glyphCls = isOn ? 'is-light-on' : '';
+      const clampCh = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0)));
+      const bulbCol = (isOn && a.lightMode === 'rgb' && a.rgb) ? `rgb(${clampCh(a.rgb.r)},${clampCh(a.rgb.g)},${clampCh(a.rgb.b)})` : (isOn ? (Number(a.colorTemp || 3000) >= 4800 ? '#7dd3fc' : '#fbbf24') : '#94a3b8');
+      if (isOn) puckGlow = `box-shadow:0 0 15px ${bulbCol};border-color:${bulbCol};`;
+      tip = `${nm}: ${isOn ? `${Number(a.bri || 75)}%` : (zh ? '关灯' : 'OFF')}`;
+      svgInner = `${isOn ? `<g class="w41-bulb-rays" stroke="${bulbCol}" stroke-width="2" stroke-linecap="round"><line x1="18" y1="2.5" x2="18" y2="5.5"/><line x1="7.5" y1="7" x2="9.7" y2="9.2"/><line x1="28.5" y1="7" x2="26.3" y2="9.2"/><line x1="4" y1="15.5" x2="7" y2="15.5"/><line x1="32" y1="15.5" x2="29" y2="15.5"/></g>` : ''}<path d="M18 7a8 8 0 0 0-5 14.2V24h10v-2.8A8 8 0 0 0 18 7Z" fill="${isOn ? bulbCol : 'rgba(148,163,184,.42)'}" stroke="${isOn ? '#92400e' : '#64748b'}" stroke-width="1.3"/><rect x="13.5" y="25.2" width="9" height="3" rx="1.4" fill="#475569"/><rect x="15" y="29" width="6" height="2" rx="1" fill="#64748b"/>`;
+    }
+    const isOffCls = (k === 'gate' || k === 'lock') ? '' : (isOn ? '' : 'is-off');
+    return `<div class="w41-icon-puck w34-sp-tile ${isOffCls}" style="${puckGlow}" data-scene-test-icon="${idSafe}" data-scene-mini-dev="${idSafe}" data-icon-kind="${escA(k)}" data-icon-state="${escA(stateKey)}" title="${escA(tip)}" aria-label="${escA(tip)}"><div class="w41-anim-glyph w34-sp-ico ${glyphCls}">${compatHtml}<svg viewBox="0 0 36 36" aria-hidden="true">${svgInner}</svg></div></div>`;
+  }
+
   function openGuidedSceneComposer(opts) {
     opts = opts || {};
     w22InjectCss();
@@ -15670,15 +15857,36 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let baselineSnapshot = '';
     let stepGuardMsg = '';
     let previewPhase = 'active';
+    let lastTestPhase = '';
+    let lastTestActions = null;
+    let testPriorSnapshot = null;
     let recipeKey = (editScene && editScene.recipe) || opts.defaultRecipe || (opts.selectedRoom === 'patio' ? 'alfresco' : 'bedtime');
     let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all'));
     let sceneName = (editScene && editScene.name) || (recipeKey === 'alfresco' ? (zh ? '庭院傍晚' : 'Alfresco Evening') : (zh ? '主卧就寝' : 'Bedtime'));
     let inactiveMode = (editScene && editScene.inactiveMode) || 'quiet_off';
     const selectedMap = new Map();
-    if (editScene && Array.isArray(editScene.actions)) {
-      editScene.actions.forEach(a => selectedMap.set(a.id, Object.assign({}, a)));
-    }
     const normRoomKey = (d) => world === '3d' ? String((d && d.room) || '') : (d && d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+    const populateEditActions = (scObj) => {
+      selectedMap.clear();
+      const rawActs = (scObj && Array.isArray(scObj.actions)) ? scObj.actions.filter(a => a && a.id) : [];
+      const isSubsetPool = Array.isArray(opts.devicePool) && opts.devicePool.length > 0 && opts.devicePool.length < 10 && world === '3d';
+      const validInPool = (!isSubsetPool && pool.length) ? rawActs.filter(a => pool.some(p => p.id === a.id)) : rawActs;
+      const baseActs = validInPool.length ? validInPool : rawActs;
+      let effActs = baseActs;
+      const effRoom = (scObj && scObj.room) || selectedRoom;
+      if (scObj && scObj.recipe === 'all_off' && effRoom && effRoom !== 'all' && pool.length) {
+        const roomMatched = baseActs.filter(a => {
+          const pMatch = pool.find(p => p.id === a.id);
+          return pMatch ? normRoomKey(pMatch) === effRoom : true;
+        });
+        if (roomMatched.length > 0) effActs = roomMatched;
+      }
+      effActs.forEach(a => selectedMap.set(a.id, Object.assign({}, a)));
+    };
+    if (editScene && Array.isArray(editScene.actions)) {
+      populateEditActions(editScene);
+    }
+    const getCanonicalSceneActions = () => Array.from(selectedMap.values()).filter(a => a && a.id);
     const preRmIds = Array.from(new Set(preSelDevs.map(normRoomKey).filter(Boolean)));
 
     const recipes = [
@@ -15723,8 +15931,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'movie')));
       } else if (rKey === 'all_off') {
         inactiveMode = 'restore_prev';
+        if (roomId) selectedRoom = roomId;
         selectedMap.clear();
-        pool.slice(0, 6).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'all_off')));
+        const rmDevs = (selectedRoom && selectedRoom !== 'all') ? pool.filter(matchRoom) : [];
+        (rmDevs.length ? rmDevs : pool.slice(0, 6)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'all_off')));
       } else {
         inactiveMode = 'quiet_off';
       }
@@ -15764,10 +15974,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       sceneName = scObj.name || '';
       inactiveMode = scObj.inactiveMode || 'quiet_off';
       previewPhase = 'active';
-      selectedMap.clear();
-      (Array.isArray(scObj.actions) ? scObj.actions : []).forEach(a => {
-        if (a && a.id) selectedMap.set(a.id, Object.assign({}, a));
-      });
+      lastTestPhase = '';
+      lastTestActions = null;
+      testPriorSnapshot = null;
+      populateEditActions(scObj);
       baselineSnapshot = serializeDraftState();
     }
     function startBrandNewScene(usePreselected) {
@@ -15776,6 +15986,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       stepGuardMsg = '';
       bd.setAttribute('data-scene-composer-mode', 'create');
       previewPhase = 'active';
+      lastTestPhase = '';
+      lastTestActions = null;
+      testPriorSnapshot = null;
       if (usePreselected && preSelDevs.length > 0) {
         hasCustomPrefill = true;
         recipeKey = 'custom';
@@ -15823,16 +16036,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     function buildSceneDraft() {
       const rObj = recipes.find(x => x.key === recipeKey) || recipes[0];
+      const draftActs = getCanonicalSceneActions();
+      const roomKeys = Array.from(new Set(draftActs.map(a => {
+        const pM = pool.find(p => p.id === a.id);
+        return normRoomKey(pM || a);
+      }).filter(Boolean)));
+      const effRoom = roomKeys.length >= 2 ? 'all' : selectedRoom;
       return {
         id: (editScene && editScene.id) || `scn_${world}_${recipeKey}_${Date.now().toString(36).slice(-4)}`,
         world,
         recipe: recipeKey,
         emoji: (editScene && editScene.recipe === recipeKey && editScene.emoji) || rObj.emoji,
         name: String(sceneName || rObj.name).trim() || rObj.name,
-        room: selectedRoom,
+        room: effRoom,
         inactiveMode,
         createdAt: (editScene && editScene.createdAt) || undefined,
-        actions: Array.from(selectedMap.values())
+        actions: draftActs
       };
     }
 
@@ -15840,7 +16059,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const worldScenesNow = getWorldScenes(world);
       const hasStep0 = showStep0Tab && worldScenesNow.length > 0;
       const CatC = root.MiBoxerCatalog;
-      const acts = Array.from(selectedMap.values());
+      const acts = getCanonicalSceneActions();
       const stLbls3 = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
       const stLbls4 = zh ? ['0. 选择/新建', '1. 场景空间', '2. 开启状态', '3. 关闭测试'] : ['0. Pick or New', '1. Mood & Space', '2. Active', '3. Off & Test'];
       const worldBadge = world === '3d'
@@ -15883,7 +16102,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               const actsArr = Array.isArray(sc.actions) ? sc.actions : [];
               const dCnt = actsArr.length;
               const emojis = actsArr.slice(0, 5).map(a => (a && a.emoji) || (a && a.kind === 'cover' ? '🪟' : a && a.kind === 'fan' ? '🌀' : a && a.kind === 'climate' ? '❄️' : a && a.kind === 'gate' ? '🔒' : a && a.kind === 'water' ? '⛲' : '💡')).join(' ');
-              const offLbl = (CatC && CatC.formatSceneOffLabel) ? CatC.formatSceneOffLabel(sc.inactiveMode || 'quiet_off', worldScenesNow, zh, true) : (sc.inactiveMode || 'quiet_off');
+              const offLbl = (CatC && CatC.formatSceneOffLabel) ? CatC.formatSceneOffLabel(sc.inactiveMode || 'quiet_off', worldScenesNow, zh, true) : w41FormatInactiveModeLabel(sc.inactiveMode || 'quiet_off', zh, worldScenesNow, true);
               const rmMeta = roomsList.find(r => r.id === sc.room);
               const rmTxt = rmMeta ? (zh ? (rmMeta.nameZh || rmMeta.name) : rmMeta.name) : (sc.room || '');
               const usage = (typeof getSmartSceneUsage === 'function') ? getSmartSceneUsage(sc.id) : { linked: false, label: '' };
@@ -15963,55 +16182,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>`;
       } else {
         const draftPreview = buildSceneDraft();
+        const effSnapNow = (inactiveMode === 'restore_prev')
+          ? (testPriorSnapshot || w41BuildContrastingPriorBaseline(acts, w37GetSceneEngine()))
+          : testPriorSnapshot;
         const prevActs = previewPhase === 'active'
-          ? acts
-          : w26BuildInactiveActions(draftPreview, null);
-        const renderMiniTile = (a) => {
-          const isOn = Boolean(a.on !== false && a.active !== false && a.mode !== 'off' && !(a.kind === 'light' && !(Number(a.bri) > 0)) && !(a.kind === 'fan' && !(Number(a.speed) > 0)));
-          let icoHtml = `<span>${a.emoji || '💡'}</span>`;
-          let icoStyle = '';
-          let icoCls = 'w34-sp-ico';
-          let stText = isOn ? (zh ? '开启' : 'ON') : (zh ? '关闭' : 'OFF');
-          if (a.kind === 'light') {
-            if (isOn) {
-              const bg = (a.lightMode === 'rgb' && a.rgb) ? `rgb(${a.rgb.r},${a.rgb.g},${a.rgb.b})` : (Number(a.colorTemp || 3000) >= 4800 ? '#dbeafe' : '#fed7aa');
-              icoStyle = `background:${bg};box-shadow:0 0 12px ${bg};`;
-              stText = `${Number(a.bri || 75)}%` + (a.colorPreset === 'sunset_orange' ? ' Sunset' : '');
-            } else stText = zh ? '关灯' : 'OFF';
-          } else if (a.kind === 'cover' || a.kind === 'blind' || a.kind === 'shade') {
-            const pctClosed = Math.max(0, Math.min(100, 100 - Number(a.position || 0)));
-            icoHtml = `<div class="w34-sp-slat" style="height:${pctClosed}%;"></div>`;
-            stText = Number(a.position || 0) <= 2 ? (zh ? '闭合 0%' : 'Closed 0%') : (Number(a.position || 0) >= 98 ? (zh ? '全开 100%' : 'Open 100%') : `${Number(a.position || 0)}%`);
-          } else if (a.kind === 'fan') {
-            if (isOn) icoCls += ' fan-on';
-            stText = isOn ? `${Number(a.speed || 50)}%` : (zh ? '停止' : 'OFF');
-          } else if (a.kind === 'water' || a.kind === 'pump' || a.kind === 'fountain') {
-            if (isOn) { icoCls += ' water-on'; icoStyle = 'background:rgba(14,165,233,.28);box-shadow:0 0 10px rgba(56,189,248,.65);'; }
-            stText = isOn ? (zh ? '流水运行' : 'Flowing') : (zh ? '已停水' : 'OFF');
-          } else if (a.kind === 'gate' || a.kind === 'lock') {
-            const lkd = Boolean(a.locked !== false && Number(a.position || 0) <= 2);
-            icoHtml = `<span>${lkd ? '🔒' : '🔓'}</span>`;
-            stText = lkd ? (zh ? '已锁定' : 'Locked') : (zh ? '已解锁' : 'Unlocked');
-          } else if (a.kind === 'climate' || a.kind === 'ac') {
-            stText = isOn ? `${Number(a.temp || 22)}°C` : (zh ? '关机' : 'OFF');
-          }
-          return `<div class="w34-sp-tile ${isOn || a.kind === 'gate' || a.kind === 'lock' ? '' : 'is-off'}" data-scene-mini-dev="${String(a.id || '').replace(/"/g, '')}">
-            <div class="${icoCls}" style="${icoStyle}">${icoHtml}</div>
-            <div style="min-width:0;flex:1;">
-              <div style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(a.name || a.id || '')}</div>
-              <div style="font-size:10px;opacity:.8;font-weight:700;">${stText}</div>
-            </div>
-          </div>`;
-        };
-        bodyHtml = `<div data-w26-scene-step="3" style="display:flex;flex-direction:column;gap:9px;">
-          <div class="w24-hint-bubble"><span>2️⃣</span><span>${zh ? '再次点击同一个按键（关闭/退出）时，房间应该如何切换？' : 'Choose what happens on the 2nd tap (Inactive / OFF) — for example, turn off lights and AC while keeping blinds closed.'}</span></div>
-          <div class="w34-scene-preview" data-scene-live-preview="1" data-preview-phase="${previewPhase}">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#0c4a6e;">
-              <span>${previewPhase === 'active' ? (zh ? '▶️ 开启状态实时预览' : '▶️ Active State Preview') : (zh ? `⏹️ 关闭状态预览 (${inactiveMode})` : `⏹️ Inactive State Preview (${inactiveMode})`)}</span>
-              <span style="opacity:.75;">${prevActs.length} ${zh ? '设备' : 'devices'}</span>
-            </div>
-            <div class="w34-sp-grid">${prevActs.map(renderMiniTile).join('')}</div>
-          </div>
+          ? (lastTestPhase === 'active' && Array.isArray(lastTestActions) && lastTestActions.length === acts.length ? lastTestActions : acts)
+          : (lastTestPhase === 'inactive' && Array.isArray(lastTestActions) && lastTestActions.length === acts.length ? lastTestActions : w26BuildInactiveActions(draftPreview, effSnapNow));
+        const modeHumanShort = w41FormatInactiveModeLabel(inactiveMode, zh, worldScenesNow, true);
+        const devCntTxt = zh ? `${prevActs.length} 个设备` : `${prevActs.length} ${prevActs.length === 1 ? 'device' : 'devices'}`;
+        const stripPillTxt = previewPhase === 'active'
+          ? (lastTestPhase === 'active'
+            ? (zh ? `▶️ 已测试开启 · ${devCntTxt}` : `▶️ Active Test · ${devCntTxt}`)
+            : (zh ? `▶️ 开启预览 · ${devCntTxt}` : `▶️ Active Preview · ${devCntTxt}`))
+          : (lastTestPhase === 'inactive'
+            ? `${modeHumanShort} · ${devCntTxt}`
+            : `${modeHumanShort} · ${devCntTxt}`);
+        bodyHtml = `<div data-w26-scene-step="3" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="w24-hint-bubble"><span>2️⃣</span><span>${zh ? '再次点击同一个按键（关闭/退出）时，房间应该如何切换？' : 'Choose what happens on the 2nd tap (Inactive / OFF), then tap Test below.'}</span></div>
           <button type="button" class="w26-inactive-card ${inactiveMode === 'quiet_off' ? 'sel' : ''}" data-w26-inactive="quiet_off">
             <span style="font-size:20px;">🌙</span>
             <div style="min-width:0;flex:1;">
@@ -16033,12 +16220,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               <span style="font-size:11px;opacity:.76;">${zh ? '拉开窗帘至 100%，开启明亮日光并关闭空调风扇。' : 'Opens blinds to 100%, turns on bright daylight & shuts off climate.'}</span>
             </div>
           </button>
-          ${String(inactiveMode || '').startsWith('scene:') ? `<div class="w37-off-row" data-w37-counter-scene-badge="1"><div class="w37-off-lbl">🎬 ${zh ? '当前反向切换场景:' : 'Active Counter-Scene:'}</div><div class="w37-off-hint">${(root.MiBoxerCatalog && root.MiBoxerCatalog.formatSceneOffLabel) ? root.MiBoxerCatalog.formatSceneOffLabel(inactiveMode, loadSmartScenes(), zh, false) : inactiveMode} (${zh ? '点击上方卡片可切回预设' : 'tap any card above to switch back'})</div></div>` : ''}
+          ${String(inactiveMode || '').startsWith('scene:') ? `<div class="w37-off-row" data-w37-counter-scene-badge="1"><div class="w37-off-lbl">🎬 ${zh ? '当前反向切换场景:' : 'Active Counter-Scene:'}</div><div class="w37-off-hint">${w41FormatInactiveModeLabel(inactiveMode, zh, worldScenesNow, false)} (${zh ? '点击上方卡片可切回预设' : 'tap any card above to switch back'})</div></div>` : ''}
           <div class="w24-two-col">
             <button type="button" class="w22-btn ${previewPhase === 'active' ? 'pri' : 'sub-cta'}" id="w26TestActiveBtn" data-w26-test-active="1">▶️ ${zh ? '测试开启状态' : 'Test Active State'}</button>
             <button type="button" class="w22-btn ${previewPhase === 'inactive' ? 'pri' : ''}" id="w26TestInactiveBtn" data-w26-test-inactive="1">⏹️ ${zh ? '测试关闭状态' : 'Test Inactive State'}</button>
           </div>
-          <div id="w26TestStatus" style="font-size:11px;font-weight:800;color:#059669;text-align:center;min-height:16px;"></div>
+          <div class="w41-test-strip" data-scene-test-icon-stage="1" data-scene-live-preview="1" data-preview-phase="${previewPhase}">
+            <div id="w26TestStatus" class="w41-test-pill ${previewPhase === 'inactive' ? 'is-inactive' : ''}">${stripPillTxt}</div>
+            <div class="w41-icon-row">${prevActs.map(a => w41RenderAnimatedDeviceIconPuck(a, zh)).join('')}</div>
+          </div>
         </div>`;
       }
 
@@ -16108,6 +16298,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           acts.forEach(a => {
             renderDeviceCapabilityConfiguratorTile(a, a, (updated, shouldRerender) => {
               selectedMap.set(a.id, updated);
+              testPriorSnapshot = null;
+              lastTestActions = null;
+              lastTestPhase = '';
               if (shouldRerender) render();
               else {
                 const tileEl = host.querySelector(`[data-w27-cfg-tile="${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}"]`);
@@ -16245,6 +16438,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const rNext = b.getAttribute('data-w26-recipe');
           hasCustomPrefill = (rNext === 'custom');
           stepGuardMsg = '';
+          testPriorSnapshot = null;
+          lastTestActions = null;
+          lastTestPhase = '';
           applyRecipeDefaults(rNext, selectedRoom);
           render();
         };
@@ -16254,7 +16450,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       dlg.querySelectorAll('[data-w26-sroom]').forEach(b => {
         b.onclick = () => {
           selectedRoom = b.getAttribute('data-w26-sroom');
-          if (!editScene && !hasCustomPrefill && ['bedtime', 'alfresco', 'morning', 'movie'].includes(recipeKey)) {
+          if (!editScene && !hasCustomPrefill && ['bedtime', 'alfresco', 'morning', 'movie', 'all_off'].includes(recipeKey)) {
+            testPriorSnapshot = null;
+            lastTestActions = null;
+            lastTestPhase = '';
             applyRecipeDefaults(recipeKey, selectedRoom);
           }
           render();
@@ -16269,28 +16468,55 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             if (d) selectedMap.set(id, w26BuildDefaultActionForDevice(d, recipeKey));
             stepGuardMsg = '';
           }
+          testPriorSnapshot = null;
+          lastTestActions = null;
+          lastTestPhase = '';
           render();
         };
       });
 
       dlg.querySelectorAll('[data-w26-inactive]').forEach(b => {
-        b.onclick = () => { inactiveMode = b.getAttribute('data-w26-inactive'); render(); };
+        b.onclick = () => {
+          inactiveMode = b.getAttribute('data-w26-inactive');
+          if (previewPhase === 'inactive') {
+            const draftNow = buildSceneDraft();
+            if (inactiveMode === 'restore_prev' && !testPriorSnapshot) {
+              testPriorSnapshot = w41BuildContrastingPriorBaseline(draftNow.actions, w37GetSceneEngine());
+            }
+            lastTestActions = w26BuildInactiveActions(draftNow, testPriorSnapshot);
+          }
+          render();
+        };
       });
       const testActBtn = dlg.querySelector('#w26TestActiveBtn');
       if (testActBtn) testActBtn.onclick = async () => {
+        const draftNow = buildSceneDraft();
+        const engNow = w37GetSceneEngine();
+        testPriorSnapshot = w41BuildContrastingPriorBaseline(draftNow.actions, engNow);
+        const res = await executeSmartScene(draftNow, 'active', Object.assign({}, opts, { inlineDraft: true, priorSnapshot: testPriorSnapshot }));
         previewPhase = 'active';
+        lastTestPhase = 'active';
+        lastTestActions = Array.isArray(res.actions) ? res.actions : draftNow.actions;
         render();
-        const res = await executeSmartScene(buildSceneDraft(), 'active', opts);
         const stEl = dlg.querySelector('#w26TestStatus');
-        if (stEl) stEl.textContent = zh ? `✅ 已触发开启状态（${res.count} 个设备）` : `✅ Active state sent (${res.count} devices)`;
+        const cTxt = zh ? `${res.count} 个设备` : `${res.count} ${res.count === 1 ? 'device' : 'devices'}`;
+        if (stEl) stEl.textContent = zh ? `▶️ 已测试开启 · ${cTxt}` : `▶️ Active Test · ${cTxt}`;
       };
       const testInactBtn = dlg.querySelector('#w26TestInactiveBtn');
       if (testInactBtn) testInactBtn.onclick = async () => {
+        const draftNow = buildSceneDraft();
+        const engNow = w37GetSceneEngine();
+        if (inactiveMode === 'restore_prev' && (!testPriorSnapshot || testPriorSnapshot.length !== draftNow.actions.length)) {
+          testPriorSnapshot = w41BuildContrastingPriorBaseline(draftNow.actions, engNow);
+        }
+        const res = await executeSmartScene(draftNow, 'inactive', Object.assign({}, opts, { inlineDraft: true, priorSnapshot: testPriorSnapshot }));
         previewPhase = 'inactive';
+        lastTestPhase = 'inactive';
+        lastTestActions = Array.isArray(res.actions) ? res.actions : w26BuildInactiveActions(draftNow, testPriorSnapshot);
         render();
-        const res = await executeSmartScene(buildSceneDraft(), 'inactive', opts);
         const stEl = dlg.querySelector('#w26TestStatus');
-        if (stEl) stEl.textContent = zh ? `⏹️ 已触发关闭状态（${inactiveMode}）` : `⏹️ Inactive state sent (${inactiveMode})`;
+        const cTxt = zh ? `${res.count} 个设备` : `${res.count} ${res.count === 1 ? 'device' : 'devices'}`;
+        if (stEl) stEl.textContent = `${w41FormatInactiveModeLabel(inactiveMode, zh, worldScenesNow, true)} · ${cTxt}`;
       };
 
       dlg.querySelector('#w26BackBtn').onclick = () => {

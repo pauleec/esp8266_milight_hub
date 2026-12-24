@@ -6938,7 +6938,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       const sid = String(sb.sceneId || (bindOrScene && bindOrScene.sceneId) || (tp.startsWith('scene:') ? tp.slice(6) : (tp.startsWith('scene_id:') ? tp.slice(9) : '')) || (bindOrScene && bindOrScene.id) || '');
       const found = list.find(x => x && x.id === sid) || null;
       const baseSc = (bindOrScene && Array.isArray(bindOrScene.actions)) ? bindOrScene : null;
-      const scene = found || baseSc || { id: sid, name: sb.deviceName || (bindOrScene && (bindOrScene.name || bindOrScene.label)) || sid || 'Scene', emoji: sb.emoji || '🎬', world: sb.world || '3d', inactiveMode: sb.offMode || sb.inactiveMode || 'quiet_off', actions: Array.isArray(sb.actions) ? sb.actions : [] };
+      const isInlineDraft = Boolean(baseSc && (co.inlineDraft === true || bindOrScene._inlineDraft === true || (!bindOrScene.smartBind && !bindOrScene.targetPreset)));
+      const scene = isInlineDraft ? baseSc : (found || baseSc || { id: sid, name: sb.deviceName || (bindOrScene && (bindOrScene.name || bindOrScene.label)) || sid || 'Scene', emoji: sb.emoji || '🎬', world: sb.world || '3d', inactiveMode: sb.offMode || sb.inactiveMode || 'quiet_off', actions: Array.isArray(sb.actions) ? sb.actions : [] });
       const effId = scene.id || sid;
       const actMode = normalizeSceneActionMode(co.actionMode || (bindOrScene && (bindOrScene.actionMode || bindOrScene.aspect)) || sb.actionMode || 'toggle_scene');
       const offMode = normalizeSceneOffMode(co.offMode || (bindOrScene && bindOrScene.offMode) || sb.offMode || scene.inactiveMode || 'quiet_off');
@@ -6952,7 +6953,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       const cueEng = (typeof MiBoxerCueEngine !== 'undefined') ? MiBoxerCueEngine : null;
       let res;
       if (nextPhase === 'active') {
-        const snap = (scene.actions || []).map(a => _snapAction(a, co));
+        const snap = (Array.isArray(co.priorSnapshot) && co.priorSnapshot.length)
+          ? co.priorSnapshot.map(a => Object.assign({}, a))
+          : (scene.actions || []).map(a => _snapAction(a, co));
         snapshots[effId] = snap;
         const runActs = (scene.actions || []).map(a => Object.assign({}, a));
         _applyToStore(runActs);
@@ -6978,7 +6981,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           res = { ok: true, sceneId: effId, scene, phase: 'inactive', active: false, actionMode: actMode, offMode: 'quiet_off', actions: runActs, count: runActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: `🌙 ${pref}${scene.name} · OFF (${zh ? '静音全关' : 'Quiet Off Applied'})` };
         }
       } else {
-        const runActs = buildSceneInactiveActions(scene, offMode, snapshots[effId], list);
+        const effSnap = (Array.isArray(co.priorSnapshot) && co.priorSnapshot.length)
+          ? co.priorSnapshot.map(a => Object.assign({}, a))
+          : snapshots[effId];
+        const runActs = buildSceneInactiveActions(scene, offMode, effSnap, list);
         _applyToStore(runActs);
         activeMap[effId] = false;
         if (cueEng && co.skipCue !== true) { try { cueEng.play('button_tap_off', { userGesture: co.userGesture !== false }); } catch (_) {} }
