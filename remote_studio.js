@@ -13186,14 +13186,27 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (bldScBtn) bldScBtn.onclick = () => {
         if (typeof openGuidedSceneComposer === 'function') {
           const checkedDevsW38 = pool.filter(d => selectedIds.has(d.id));
-          const effRmId = (roomFilter2 && roomFilter2 !== 'all') ? roomFilter2 : (scope === 'single_room' ? selectedRoom : 'master');
-          const rmObjW38 = (worldKey === '3d' && typeof W24_VIRTUAL_ROOMS !== 'undefined') ? W24_VIRTUAL_ROOMS.find(x => x && x.id === effRmId) : null;
-          const rmLblW38 = rmObjW38 ? (zh ? (rmObjW38.nameZh || rmObjW38.name) : rmObjW38.name) : (checkedDevsW38[0] && (checkedDevsW38[0].roomLabel || checkedDevsW38[0].room)) || '';
+          const normRm = (d) => worldKey === '3d' ? String((d && d.room) || '') : (d && d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+          const checkedRmKeys = Array.from(new Set(checkedDevsW38.map(normRm).filter(Boolean)));
+          let effRmId, rmLblW38 = '';
+          if (checkedRmKeys.length === 1) {
+            effRmId = checkedRmKeys[0];
+            const rmObjW38 = (worldKey === '3d' && typeof W24_VIRTUAL_ROOMS !== 'undefined') ? W24_VIRTUAL_ROOMS.find(x => x && x.id === effRmId) : null;
+            rmLblW38 = rmObjW38 ? (zh ? (rmObjW38.nameZh || rmObjW38.name) : rmObjW38.name) : (checkedDevsW38[0] && (checkedDevsW38[0].roomLabel || checkedDevsW38[0].room)) || '';
+          } else if (checkedRmKeys.length >= 2) {
+            effRmId = 'all';
+            rmLblW38 = '';
+          } else {
+            effRmId = (roomFilter2 && roomFilter2 !== 'all') ? roomFilter2 : (scope === 'single_room' ? selectedRoom : 'master');
+            const rmObjW38 = (worldKey === '3d' && typeof W24_VIRTUAL_ROOMS !== 'undefined') ? W24_VIRTUAL_ROOMS.find(x => x && x.id === effRmId) : null;
+            rmLblW38 = rmObjW38 ? (zh ? (rmObjW38.nameZh || rmObjW38.name) : rmObjW38.name) : '';
+          }
           openGuidedSceneComposer({
             world: worldKey,
             selectedRoom: effRmId,
             preselectedDevices: checkedDevsW38,
             preselectedRoomLabel: rmLblW38,
+            preselectedRoomCount: checkedRmKeys.length,
             devicePool: pool,
             hass: opts.hass || null,
             isZh: zh,
@@ -14734,8 +14747,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w37-off-lbl, .mlrs-dark .w37-off-lbl { color:#bae6fd; }
       .w37-off-hint { font-size:10px; font-weight:600; line-height:1.3; color:#334155; word-break:break-word; overflow-wrap:anywhere; }
       .w22-bd.mlrs-dark .w37-off-hint, .mlrs-dark .w37-off-hint { color:#cbd5e1; }
-      .w24-stepper.is-four { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; padding:7px 9px 0; }
-      .w24-stepper.is-four .w24-step-pill { font-size:9.5px; padding:4px 3px; min-height:28px; }
+      .w24-stepper.is-four { grid-template-columns:minmax(0,1.08fr) minmax(0,1.12fr) minmax(0,0.85fr) minmax(0,0.95fr); gap:4px; padding:7px 11px 0; box-sizing:border-box; }
+      .w24-stepper.is-four .w24-step-pill { font-size:9.2px; padding:4px 3px; min-height:28px; letter-spacing:-0.01em; }
+      .w38-dirty-bar { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin:6px 11px 0; padding:7px 9px; border-radius:11px; background:rgba(254,243,199,.96); border:1.2px solid rgba(217,119,6,.48); color:#92400e; font-size:11px; font-weight:800; box-sizing:border-box; flex-shrink:0; }
+      .w22-bd.mlrs-dark .w38-dirty-bar { background:rgba(120,53,15,.48); border-color:rgba(251,191,36,.48); color:#fde68a; }
+      .w38-dirty-acts { display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; }
+      .w38-dirty-btn { appearance:none; min-height:28px; padding:3px 8px; border-radius:999px; border:1px solid rgba(148,163,184,.48); background:rgba(255,255,255,.94); color:#0f172a; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+      .w38-dirty-btn.pri { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w38-dirty-btn.danger { background:#dc2626; border-color:#dc2626; color:#fff; }
+      .w38-step-guard { margin:0 11px; padding:6px 9px; border-radius:10px; background:rgba(254,243,199,.95); border:1px solid rgba(217,119,6,.45); color:#92400e; font-size:11px; font-weight:800; text-align:center; }
+      .w22-bd.mlrs-dark .w38-step-guard { background:rgba(120,53,15,.45); border-color:rgba(251,191,36,.46); color:#fde68a; }
       .w38-new-card { appearance:none; display:flex; align-items:flex-start; gap:10px; width:100%; padding:11px 12px; border-radius:14px; border:1.5px solid #0284c7; background:linear-gradient(135deg,rgba(224,242,254,.96),rgba(255,255,255,.94)); color:#0c4a6e; text-align:left; cursor:pointer; box-sizing:border-box; touch-action:manipulation; box-shadow:0 5px 14px -8px rgba(2,132,199,.45); }
       .w22-bd.mlrs-dark .w38-new-card { background:linear-gradient(135deg,rgba(2,132,199,.34),rgba(15,23,42,.88)); border-color:#38bdf8; color:#e0f2fe; }
       .w38-pick-list { display:flex; flex-direction:column; gap:7px; }
@@ -15440,6 +15461,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let step = (!editScene && !opts.forceCreateNew && !opts.defaultRecipe && opts.initialStep !== 1 && initWorldScenes.length > 0) ? 0 : 1;
     let confirmDelStep0Id = '';
     let step0Toast = '';
+    let hasCustomPrefill = false;
+    let pendingSwitch = null;
+    let baselineSnapshot = '';
+    let stepGuardMsg = '';
     let previewPhase = 'active';
     let recipeKey = (editScene && editScene.recipe) || opts.defaultRecipe || (opts.selectedRoom === 'patio' ? 'alfresco' : 'bedtime');
     let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all'));
@@ -15449,6 +15474,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     if (editScene && Array.isArray(editScene.actions)) {
       editScene.actions.forEach(a => selectedMap.set(a.id, Object.assign({}, a)));
     }
+    const normRoomKey = (d) => world === '3d' ? String((d && d.room) || '') : (d && d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
+    const preRmIds = Array.from(new Set(preSelDevs.map(normRoomKey).filter(Boolean)));
 
     const recipes = [
       { key: 'bedtime', emoji: '🌙', name: 'Bedtime', nameZh: '就寝模式' },
@@ -15473,7 +15500,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         (rmDevs.length ? rmDevs : pool.slice(0, 5)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'bedtime')));
       } else if (rKey === 'alfresco') {
         inactiveMode = 'quiet_off';
-        if (world === '3d' && pool.some(d => d.room === 'patio')) selectedRoom = 'patio';
+        if (world === '3d' && (!roomId || roomId === 'all') && pool.some(d => d.room === 'patio')) selectedRoom = 'patio';
         else if (roomId) selectedRoom = roomId;
         selectedMap.clear();
         const rmDevs = pool.filter(matchRoom);
@@ -15499,6 +15526,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
     }
     if (!editScene) applyRecipeDefaults(recipeKey, selectedRoom);
+    const serializeDraftState = () => JSON.stringify({
+      name: String(sceneName || '').trim(),
+      recipe: recipeKey,
+      room: selectedRoom,
+      inactiveMode,
+      actions: Array.from(selectedMap.values()).map(a => ({ id: a.id, on: a.on !== false, bri: a.bri, position: a.position, speed: a.speed, temp: a.temp, mode: a.mode, lightMode: a.lightMode, hue: a.hue, sat: a.sat, colorTemp: a.colorTemp })).sort((a, b) => String(a.id).localeCompare(String(b.id)))
+    });
+    const isDraftDirty = () => step >= 1 && baselineSnapshot !== '' && serializeDraftState() !== baselineSnapshot;
+    baselineSnapshot = serializeDraftState();
 
     document.querySelectorAll('.w22-bd[data-w26-scene-composer="1"]').forEach(el => el.remove());
     const bd = document.createElement('div');
@@ -15515,6 +15551,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     function hydrateSceneForEdit(scObj) {
       if (!scObj) return;
       editScene = scObj;
+      hasCustomPrefill = false;
+      pendingSwitch = null;
+      stepGuardMsg = '';
       bd.setAttribute('data-scene-composer-mode', 'edit');
       recipeKey = scObj.recipe || 'custom';
       selectedRoom = scObj.room || selectedRoom;
@@ -15525,27 +15564,57 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       (Array.isArray(scObj.actions) ? scObj.actions : []).forEach(a => {
         if (a && a.id) selectedMap.set(a.id, Object.assign({}, a));
       });
+      baselineSnapshot = serializeDraftState();
     }
     function startBrandNewScene(usePreselected) {
       editScene = null;
+      pendingSwitch = null;
+      stepGuardMsg = '';
       bd.setAttribute('data-scene-composer-mode', 'create');
       previewPhase = 'active';
       if (usePreselected && preSelDevs.length > 0) {
-        const rm0 = (world === '3d' ? preSelDevs[0].room : (preSelDevs[0].room ? String(preSelDevs[0].room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) || selectedRoom;
-        selectedRoom = rm0;
-        recipeKey = rm0 === 'patio' ? 'alfresco' : 'custom';
-        sceneName = preSelRoomLbl ? (zh ? `${preSelRoomLbl}场景` : `${preSelRoomLbl} Scene`) : (zh ? '新智能场景' : 'New Smart Scene');
+        hasCustomPrefill = true;
+        recipeKey = 'custom';
+        selectedRoom = preRmIds.length === 1 ? preRmIds[0] : 'all';
+        const singleRmMeta = preRmIds.length === 1 ? roomsList.find(r => r.id === preRmIds[0]) : null;
+        const singleRmLbl = singleRmMeta ? (zh ? (singleRmMeta.nameZh || singleRmMeta.name) : singleRmMeta.name) : preSelRoomLbl;
+        sceneName = preRmIds.length >= 2
+          ? (zh ? '多房间场景' : 'Multi-Room Scene')
+          : (singleRmLbl ? (zh ? `${singleRmLbl}场景` : `${singleRmLbl} Scene`) : (zh ? '新智能场景' : 'New Smart Scene'));
         inactiveMode = 'quiet_off';
         selectedMap.clear();
+        const defaultPreset = selectedRoom === 'patio' ? 'alfresco' : 'custom';
         preSelDevs.forEach(d => {
           const matchPool = pool.find(p => p.id === d.id) || d;
-          selectedMap.set(matchPool.id, w26BuildDefaultActionForDevice(matchPool, recipeKey));
+          selectedMap.set(matchPool.id, w26BuildDefaultActionForDevice(matchPool, defaultPreset));
         });
       } else {
+        hasCustomPrefill = false;
         recipeKey = selectedRoom === 'patio' ? 'alfresco' : 'bedtime';
         applyRecipeDefaults(recipeKey, selectedRoom);
       }
       step = 1;
+      baselineSnapshot = serializeDraftState();
+    }
+    function executeSwitchTarget(target, scList) {
+      pendingSwitch = null;
+      stepGuardMsg = '';
+      if (!target) return;
+      if (target.kind === 'step0') { step = 0; return; }
+      if (target.kind === 'new') { startBrandNewScene(true); return; }
+      if (target.kind === 'edit') {
+        const scHit = (scList || getWorldScenes(world)).find(x => x.id === target.sceneId);
+        if (scHit) hydrateSceneForEdit(scHit);
+      }
+    }
+    function requestSwitchTarget(target, scList) {
+      if (isDraftDirty()) {
+        pendingSwitch = target;
+        render();
+        return;
+      }
+      executeSwitchTarget(target, scList);
+      render();
     }
 
     function buildSceneDraft() {
@@ -15569,7 +15638,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const CatC = root.MiBoxerCatalog;
       const acts = Array.from(selectedMap.values());
       const stLbls3 = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
-      const stLbls4 = zh ? ['0. 选择/新建', '1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['0. Pick or New', '1. Mood & Space', '2. When Active', '3. Inactive & Test'];
+      const stLbls4 = zh ? ['0. 选择/新建', '1. 场景空间', '2. 开启状态', '3. 关闭测试'] : ['0. Pick or New', '1. Mood & Space', '2. Active', '3. Off & Test'];
       const worldBadge = world === '3d'
         ? `<span class="w22-badge alt" data-w26-scene-world-badge="3d">🏡 ${zh ? '3D 虚拟家居' : '3D Virtual Home'}</span>`
         : `<span class="w22-badge" data-w26-scene-world-badge="real">🏠 ${zh ? '真实智能家居' : 'Real Home'}</span>`;
@@ -15577,9 +15646,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       let bodyHtml = '';
       if (step === 0) {
         const preEmojis = preSelDevs.slice(0, 5).map(d => d.emoji || '💡').join(' ');
-        const preSub = preSelDevs.length > 0
-          ? (zh ? `预填已选的 ${preSelDevs.length} 个${preSelRoomLbl ? ' ' + preSelRoomLbl + ' ' : ''}设备 ${preEmojis}` : `Pre-fills your ${preSelDevs.length} selected${preSelRoomLbl ? ' ' + preSelRoomLbl : ''} devices ${preEmojis}`)
-          : (zh ? '一键编排灯光、窗帘、空调、风扇与大门' : 'Orchestrate lights, blinds, AC, fan & gate together');
+        let preSub;
+        if (preSelDevs.length > 0 && preRmIds.length >= 2) {
+          preSub = zh
+            ? `预填跨 ${preRmIds.length} 个房间的 ${preSelDevs.length} 个已选设备 ${preEmojis}`
+            : `Pre-fills your ${preSelDevs.length} selected devices across ${preRmIds.length} rooms ${preEmojis}`;
+        } else if (preSelDevs.length > 0) {
+          const rmMeta0 = preRmIds.length === 1 ? roomsList.find(r => r.id === preRmIds[0]) : null;
+          const rmTxt0 = rmMeta0 ? (zh ? (rmMeta0.nameZh || rmMeta0.name) : rmMeta0.name) : preSelRoomLbl;
+          preSub = zh
+            ? `预填已选的 ${preSelDevs.length} 个${rmTxt0 ? ' ' + rmTxt0 + ' ' : ''}设备 ${preEmojis}`
+            : `Pre-fills your ${preSelDevs.length} selected${rmTxt0 ? ' ' + rmTxt0 : ''} devices ${preEmojis}`;
+        } else {
+          preSub = zh ? '一键编排灯光、窗帘、空调、风扇与大门' : 'Orchestrate lights, blinds, AC, fan & gate together';
+        }
         bodyHtml = `<div data-w26-scene-step="0" style="display:flex;flex-direction:column;gap:9px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
             <strong style="font-size:12px;">${zh ? '新建或选择已有场景编辑' : 'Start Fresh or Edit Saved Scene'}</strong>
@@ -15771,15 +15851,28 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>`
         : '';
 
+      const dirtyBarHtml = pendingSwitch
+        ? `<div class="w38-dirty-bar" data-w38-dirty-guard="1">
+            <span>⚠️ ${zh ? '有未保存修改' : 'Unsaved edits'}</span>
+            <span class="w38-dirty-acts">
+              <button type="button" class="w38-dirty-btn pri" data-w38-dirty-save="1">${zh ? '保存并切换' : 'Save & Switch'}</button>
+              <button type="button" class="w38-dirty-btn danger" data-w38-dirty-discard="1">${zh ? '放弃' : 'Discard'}</button>
+              <button type="button" class="w38-dirty-btn" data-w38-dirty-stay="1">${zh ? '留下' : 'Stay'}</button>
+            </span>
+          </div>`
+        : '';
+
       dlg.innerHTML = `
         <div class="w22-hdr">
           <h3>${step === 0 ? `🎬 ${zh ? '创建或编辑智能场景' : 'Build or Edit Smart Scene'}` : (editScene ? `✏️ ${zh ? '编辑智能场景' : 'Edit Smart Scene'}` : `🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}`)}</h3>
           <button type="button" class="w22-x" data-sc-x="1" aria-label="Close">✕</button>
         </div>
         ${switcherHtml}
+        ${dirtyBarHtml}
         <div class="w24-stepper ${hasStep0 ? 'is-four' : ''}" style="${hasStep0 ? '' : 'grid-template-columns:repeat(3,minmax(0,1fr));'}">
           ${(hasStep0 ? [0, 1, 2, 3] : [1, 2, 3]).map((idx, pos) => `<button type="button" class="w24-step-pill ${step === idx ? 'active' : (idx < step ? 'done' : '')}" data-sc-jump="${idx}">${(hasStep0 ? stLbls4 : stLbls3)[pos]}</button>`).join('')}
         </div>
+        ${stepGuardMsg ? `<div class="w38-step-guard" data-w38-step-guard="1">${stepGuardMsg}</div>` : ''}
         <div class="w22-body">${bodyHtml}</div>
         <div class="w22-ftr">
           ${(step === 3 && editScene && opts.copyForSurfaceLabel && typeof opts.onSaveAsCopy === 'function')
@@ -15824,16 +15917,45 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       const cleanupCoach = () => document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"], .mlrs-coach-inline-chip[data-coach-stage="scene_composer"]').forEach(e => e.remove());
       dlg.querySelector('[data-sc-x="1"]').onclick = () => { bd.remove(); cleanupCoach(); };
-      dlg.querySelectorAll('[data-sc-jump]').forEach(b => { b.onclick = () => { step = Number(b.getAttribute('data-sc-jump')); render(); }; });
+      dlg.querySelectorAll('[data-sc-jump]').forEach(b => {
+        b.onclick = () => {
+          const targetStep = Number(b.getAttribute('data-sc-jump'));
+          if (targetStep === 0 && step >= 1) { requestSwitchTarget({ kind: 'step0' }, worldScenesNow); return; }
+          if (targetStep >= 2 && selectedMap.size === 0) {
+            stepGuardMsg = zh ? '请至少选择 1 个设备' : 'Select at least 1 device first';
+            render();
+            return;
+          }
+          stepGuardMsg = '';
+          step = targetStep;
+          render();
+        };
+      });
       const swSel = dlg.querySelector('[data-composer-switcher-sel="1"]');
       if (swSel) swSel.onchange = () => {
         const val = swSel.value;
-        if (val === '__new__') { startBrandNewScene(true); render(); return; }
-        const scHit = worldScenesNow.find(x => x.id === val);
-        if (scHit) { hydrateSceneForEdit(scHit); render(); }
+        if (val === '__new__') { requestSwitchTarget({ kind: 'new' }, worldScenesNow); return; }
+        requestSwitchTarget({ kind: 'edit', sceneId: val }, worldScenesNow);
       };
       const swNewBtn = dlg.querySelector('[data-composer-switcher-new="1"]');
-      if (swNewBtn) swNewBtn.onclick = () => { startBrandNewScene(true); render(); };
+      if (swNewBtn) swNewBtn.onclick = () => { requestSwitchTarget({ kind: 'new' }, worldScenesNow); };
+      const dSaveBtn = dlg.querySelector('[data-w38-dirty-save="1"]');
+      if (dSaveBtn) dSaveBtn.onclick = () => {
+        const tgt = pendingSwitch;
+        const saved = saveSmartScene(buildSceneDraft());
+        if (saved && saved.id && typeof opts.onScenesChanged === 'function') { try { opts.onScenesChanged(saved); } catch (_) {} }
+        baselineSnapshot = serializeDraftState();
+        executeSwitchTarget(tgt, getWorldScenes(world));
+        render();
+      };
+      const dDiscBtn = dlg.querySelector('[data-w38-dirty-discard="1"]');
+      if (dDiscBtn) dDiscBtn.onclick = () => {
+        const tgt = pendingSwitch;
+        executeSwitchTarget(tgt, worldScenesNow);
+        render();
+      };
+      const dStayBtn = dlg.querySelector('[data-w38-dirty-stay="1"]');
+      if (dStayBtn) dStayBtn.onclick = () => { pendingSwitch = null; render(); };
       const stNewTop = dlg.querySelector('[data-composer-start-new="1"]');
       if (stNewTop) stNewTop.onclick = () => { startBrandNewScene(true); render(); };
       const stNewFtr = dlg.querySelector('#w38StartNewFtrBtn');
@@ -15846,6 +15968,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const sid = card.getAttribute('data-composer-pick-edit');
           const scHit = worldScenesNow.find(x => x.id === sid);
           if (scHit) { hydrateSceneForEdit(scHit); step = 1; render(); }
+        };
+        card.onkeydown = (ev) => {
+          if (ev.target !== card) return;
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            const sid = card.getAttribute('data-composer-pick-edit');
+            const scHit = worldScenesNow.find(x => x.id === sid);
+            if (scHit) { hydrateSceneForEdit(scHit); step = 1; render(); }
+          }
         };
       });
       dlg.querySelectorAll('[data-composer-edit-btn]').forEach(btn => {
@@ -15906,14 +16037,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       });
 
       dlg.querySelectorAll('[data-w26-recipe]').forEach(b => {
-        b.onclick = () => { applyRecipeDefaults(b.getAttribute('data-w26-recipe'), selectedRoom); render(); };
+        b.onclick = () => {
+          const rNext = b.getAttribute('data-w26-recipe');
+          hasCustomPrefill = (rNext === 'custom');
+          stepGuardMsg = '';
+          applyRecipeDefaults(rNext, selectedRoom);
+          render();
+        };
       });
       const nmInp = dlg.querySelector('#w26SceneNameInp');
       if (nmInp) nmInp.oninput = (e) => { sceneName = e.target.value; };
       dlg.querySelectorAll('[data-w26-sroom]').forEach(b => {
         b.onclick = () => {
           selectedRoom = b.getAttribute('data-w26-sroom');
-          if (['bedtime', 'alfresco', 'morning', 'movie'].includes(recipeKey)) applyRecipeDefaults(recipeKey, selectedRoom);
+          if (!editScene && !hasCustomPrefill && ['bedtime', 'alfresco', 'morning', 'movie'].includes(recipeKey)) {
+            applyRecipeDefaults(recipeKey, selectedRoom);
+          }
           render();
         };
       });
@@ -15924,6 +16063,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           else {
             const d = pool.find(x => x.id === id);
             if (d) selectedMap.set(id, w26BuildDefaultActionForDevice(d, recipeKey));
+            stepGuardMsg = '';
           }
           render();
         };
