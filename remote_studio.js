@@ -2412,7 +2412,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       selectedPadKey: opts.selectedPadKey || null,
       luminousPreview: Boolean(opts.luminousPreview),
       peelPct: Number(opts.peelPct || 0),
-      quadrantBadges: opts.quadrantBadges || null
+      quadrantBadges: opts.quadrantBadges || null,
+      knobBadge: opts.knobBadge || null
     });
 
     const svgEl = stageEl.querySelector('svg');
@@ -2553,6 +2554,19 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       vsm.setSvgEl(svgEl);
     }
     // Wave 32: Shared 1:1 Circular atan2 Rotary Twist Physics
+    const isK0sStage = /^K0S(-B|-W)?$/i.test(String(model.id || ''));
+    const resolveRotPadForStage = (padsObj, zNum, gKey) => {
+      if (!padsObj || typeof padsObj !== 'object') return null;
+      if (Cat && typeof Cat.resolveZoneRotaryPad === 'function') return Cat.resolveZoneRotaryPad(padsObj, zNum, gKey);
+      return padsObj[gKey] || null;
+    };
+    const isDeviceOrSceneKnobPad = (p) => {
+      if (!p || typeof p !== 'object') return false;
+      const tp = String(p.targetPreset || '');
+      const asp = String(p.aspect || p.actionMode || '');
+      if (tp === '__shift_3s__' || asp === 'shift_knob_3s' || (p.smartBind && p.smartBind.kind === 'knob_shift')) return false;
+      return Boolean(tp.startsWith('dev:') || tp.startsWith('scene:') || tp.startsWith('scene_id:') || (p.smartBind && (p.smartBind.id || p.smartBind.entityId || p.smartBind.sceneId)));
+    };
     const rotaryCtrl = (!editMode && Cat && typeof Cat.attachCircularRotaryTwist === 'function' && /K0|K1|K2|K3|K5|K6|FUT087/i.test(String(model.id || '')))
       ? Cat.attachCircularRotaryTwist(svgEl, {
           modelId: model.id,
@@ -2562,11 +2576,16 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
             const rotPads = opts.surfaceBindings || (opts.facia && opts.facia.pads) || null;
             const rotKey = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
-            const boundPad = rotPads ? (rotPads[rotKey] || null) : null;
+            const scopedRotKey = isK0sStage ? `z${activeZone}_${rotKey}` : rotKey;
+            const boundPad = resolveRotPadForStage(rotPads, activeZone, rotKey);
             if (boundPad && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
-              const gLbl = rotKey === 'rotary_turn_pushed'
-                ? (opts.isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')
-                : (opts.isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+              const gLbl = isK0sStage
+                ? (rotKey === 'rotary_turn_pushed'
+                    ? (opts.isZh ? `Z${activeZone} 切档旋钮` : `Z${activeZone} Shift`)
+                    : (opts.isZh ? `Z${activeZone} 旋钮` : `Z${activeZone} Knob`))
+                : (rotKey === 'rotary_turn_pushed'
+                    ? (opts.isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')
+                    : (opts.isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn'));
               const cRes = Cat.stepContinuousRotaryBinding(boundPad, dir, {
                 stateStore: opts.continuousStateStore || w37GetSceneEngine(),
                 isZh: Boolean(opts.isZh),
@@ -2574,10 +2593,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 userGesture: true
               });
               if (cRes && cRes.handled) {
-                if (actionHud && !(stPre && stPre.tempMode)) actionHud.show(cRes.hudText);
+                if (actionHud) actionHud.show(cRes.hudText);
                 if (typeof opts.onAction === 'function') {
                   opts.onAction(cRes.dispatchAction, cRes.value, activeZone, cRes.hudText, {
-                    padKey: rotKey, targetHint: cRes.targetHint || '', gesture: 'rotary_twist', dir, dialAngleDeg: deg, cuePlayed: true, hudText: cRes.hudText, continuousResult: cRes
+                    padKey: scopedRotKey, targetId: cRes.targetId, targetHint: cRes.targetHint || '', gesture: 'rotary_twist', dir, dialAngleDeg: deg, cuePlayed: true, hudText: cRes.hudText, continuousResult: cRes
                   });
                 }
                 if (typeof opts.onRotaryStep === 'function') opts.onRotaryStep(dir, deg, cRes, stPre);
@@ -2601,11 +2620,90 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         })
       : null;
 
+    function executeK0sKnobPad(padObj, scopedKey, prefixLbl, zNum, gestureName) {
+      if (!padObj) return false;
+      const tp = String(padObj.targetPreset || '');
+      const sb = padObj.smartBind && typeof padObj.smartBind === 'object' ? padObj.smartBind : null;
+      const isScene = tp.startsWith('scene:') || tp.startsWith('scene_id:') || Boolean(sb && sb.kind === 'scene');
+      if (isScene && typeof mlrsExecuteSmartSceneBinding === 'function') {
+        const sRes = mlrsExecuteSmartSceneBinding(padObj, {
+          onSendTo3d: opts.onSendTo3d || null,
+          hass: opts.hass || null,
+          isZh: Boolean(opts.isZh),
+          prefix: prefixLbl,
+          zone: zNum,
+          userGesture: true
+        });
+        const hTxt = (sRes && sRes.hudText) || `${prefixLbl}${padObj.label || 'Scene'}`;
+        if (actionHud) actionHud.show(hTxt);
+        if (typeof opts.onAction === 'function') {
+          opts.onAction('smart_scene', 100, zNum, hTxt, { padKey: scopedKey, gesture: gestureName, cuePlayed: Boolean(sRes && sRes.cuePlayed), hudText: hTxt });
+        }
+        return true;
+      }
+      const targetId = (sb && (sb.entityId || sb.id || sb.targetKey)) || (tp.startsWith('dev:') ? tp.slice(4) : '');
+      if (!targetId) return false;
+      const store = opts.continuousStateStore || w37GetSceneEngine();
+      const tHint = (sb && sb.targetHint) || padObj.targetHint || '';
+      const curSt = (store && typeof store.getDeviceState === 'function') ? store.getDeviceState(targetId, tHint || undefined) : null;
+      const nextOn = !(curSt && curSt.on === true);
+      const patch = { on: nextOn };
+      if (store && typeof store.setDeviceState === 'function') {
+        try { store.setDeviceState(targetId, patch, tHint || undefined); } catch (_) {}
+      }
+      const ceK = cueEng();
+      if (ceK && typeof ceK.play === 'function') {
+        try { ceK.play(nextOn ? 'button_tap_on' : 'button_tap_off', { userGesture: true }); } catch (_) {}
+      }
+      const emoji = (sb && sb.emoji) ? (sb.emoji + ' ') : '';
+      const name = (sb && sb.deviceName) || padObj.label || targetId;
+      const hTxt = `${prefixLbl}${emoji}${name} · ${nextOn ? 'ON' : 'OFF'}`;
+      if (actionHud) actionHud.show(hTxt);
+      if (typeof opts.onAction === 'function') {
+        opts.onAction(nextOn ? 'on' : 'off', nextOn ? 100 : 0, zNum, hTxt, {
+          padKey: scopedKey, targetId, targetHint: tHint, gesture: gestureName, cuePlayed: true, hudText: hTxt
+        });
+      }
+      return true;
+    }
+
     function notifyActionWithModeSync(actName, valNum, zNum, lblStr, metaObj) {
+      const m = metaObj || {};
+      const isHoldG = m.gesture === 'long' || m.gesture === 'hold' || m.gesture === 'long_hold';
+      if (isK0sStage && (m.padKey === 'knob_center' || actName === 'knob_center')) {
+        const rotPadsK = opts.surfaceBindings || (opts.facia && opts.facia.pads) || null;
+        if (isHoldG) {
+          const hPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_hold');
+          if (isDeviceOrSceneKnobPad(hPad) && executeK0sKnobPad(hPad, `z${zNum}_rotary_hold`, `Z${zNum} Knob Hold · `, zNum, 'long_hold')) {
+            return { emitRf: true, handled: true, action: 'k0s_knob_hold' };
+          }
+        } else {
+          const pPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_push_1x');
+          if (isDeviceOrSceneKnobPad(pPad) && executeK0sKnobPad(pPad, `z${zNum}_rotary_push_1x`, `Z${zNum} Knob Push · `, zNum, 'single_tap')) {
+            return { emitRf: true, handled: true, action: 'k0s_knob_push' };
+          }
+          // Otherwise fall through to 3.0s shift mode; if zN_rotary_turn_pushed has a custom target, update countdown label
+          if (vsm) {
+            const vResS = vsm.press('knob_center', valNum, zNum, { hold: false, suppressCue: Boolean(m.cuePlayed) });
+            const shPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_turn_pushed');
+            if (actionHud && shPad && isDeviceOrSceneKnobPad(shPad)) {
+              const shName = (shPad.smartBind && shPad.smartBind.deviceName) || shPad.label || 'Secondary';
+              const shEmoji = (shPad.smartBind && shPad.smartBind.emoji) ? (shPad.smartBind.emoji + ' ') : '';
+              const zhS = isZhStage();
+              actionHud.startCountdown(
+                3000,
+                zhS ? `🎡 Z${zNum} 切档旋钮 · ${shEmoji}${shName}` : `🎡 Z${zNum} Shift Turn · ${shEmoji}${shName}`,
+                zhS ? `↩ 返回 Z${zNum} 默认旋钮` : `↩ Default Z${zNum} Knob`
+              );
+            }
+            if (typeof opts.onLocalLatch === 'function') opts.onLocalLatch(vResS);
+            return vResS;
+          }
+        }
+      }
       let vRes = null;
       if (vsm) {
-        const m = metaObj || {};
-        vRes = vsm.press(m.padKey || actName, valNum, zNum, { hold: m.gesture === 'long' || m.gesture === 'hold' || m.gesture === 'long_hold', suppressCue: Boolean(m.cuePlayed) });
+        vRes = vsm.press(m.padKey || actName, valNum, zNum, { hold: isHoldG, suppressCue: Boolean(m.cuePlayed) });
         if (vRes && !vRes.emitRf) {
           if (actionHud && !(vsm.getState && vsm.getState().tempMode)) {
             if (vRes.reason === 'zone_latch') actionHud.show(`🔘 Zone ${vRes.groupId === 0 ? 'All' : vRes.groupId} Armed · ${model.id}`);
@@ -4356,7 +4454,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const m = baseMod || {};
     const mid = String(m.id || r.baseModelId || r.model || 'B8').toUpperCase();
     const isRot = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(mid);
-    const isK0S = /^K0S$/i.test(mid);
+    const isK0S = /^K0S(-B|-W)?$/i.test(mid);
     const isK6 = /^K6(-B)?$/i.test(mid);
     const isK5 = /^K5$/i.test(mid);
     const shortFn = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
@@ -4397,25 +4495,31 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     };
     const rows = [];
     const pads = (r.facia && r.facia.pads && typeof r.facia.pads === 'object') ? r.facia.pads : {};
-    Object.keys(pads).forEach((k) => {
-      const p = pads[k];
-      if (!p || typeof p !== 'object') return;
-      if (!isRot && /^rotary_/i.test(k)) return;
-      if (isK0S && /^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(k)) return;
-      const hasInfo = Boolean((p.label && String(p.label).trim()) || p.targetPreset || p.aspect || p.smartBind);
-      if (!hasInfo) return;
-      let gLbl = gMap[k];
+    const CatS = root.MiBoxerCatalog;
+    const allScSum = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
+    const formatSummaryRow = (k, p, overrideGesture, extra) => {
+      if (!p || typeof p !== 'object') return null;
+      const tpStr = String(p.targetPreset || '');
+      const hasInfo = Boolean((p.label && String(p.label).trim()) || tpStr || p.aspect || p.smartBind);
+      if (!hasInfo) return null;
+      if (tpStr === '__shift_3s__' || p.aspect === 'shift_knob_3s' || (p.smartBind && p.smartBind.kind === 'knob_shift')) {
+        return Object.assign({
+          gesture: overrideGesture || gMap[k] || k,
+          target: zh ? '🔄 3 秒切档模式' : '🔄 3s Shift Mode',
+          action: zh ? '将旋钮切换至按下旋转目标' : 'Switches knob to Shift Turn target'
+        }, extra || {});
+      }
+      let gLbl = overrideGesture || gMap[k];
       if (!gLbl) {
         const zm = k.match(/^zone_(\d+)$/i);
+        const zrm = k.match(/^z([1-4])_rotary_(turn_free|turn_pushed|push_1x|push_2x|hold)$/i);
         const sm = k.match(/^(hue|sat|cct|bri)_seg_(\d+)$/i);
         if (zm) gLbl = (zh ? '分区 ' : 'Zone ') + zm[1];
+        else if (zrm) gLbl = (zh ? `Z${zrm[1]} ` : `Z${zrm[1]} `) + (gMap['rotary_' + zrm[2]] || zrm[2]);
         else if (sm) gLbl = `${sm[1].toUpperCase()} #${sm[2]}`;
         else gLbl = k.replace(/_/g, ' ');
       }
-      const tpStr = String(p.targetPreset || '');
       const isScPad = tpStr.startsWith('scene:') || tpStr.startsWith('scene_id:') || Boolean(p.smartBind && p.smartBind.kind === 'scene') || /^(scene|toggle_scene|activate_scene|deactivate_scene)$/i.test(String(p.aspect || ''));
-      const CatS = root.MiBoxerCatalog;
-      const allScSum = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
       if (isScPad) {
         const scId = (p.smartBind && p.smartBind.sceneId) || p.sceneId || (tpStr.startsWith('scene:') ? tpStr.slice(6) : (tpStr.startsWith('scene_id:') ? tpStr.slice(9) : ''));
         const scObj = allScSum.find(x => x && x.id === scId) || null;
@@ -4428,16 +4532,52 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           : (actMode === 'deactivate_scene'
             ? (zh ? `仅关闭规则: ${offLbl}` : `Off Rule Only: ${offLbl}`)
             : (zh ? `首次: 开 · 再次: ${offLbl}` : `1st Tap: ON · 2nd Tap: ${offLbl}`));
-        rows.push({ gesture: gLbl, target: `✨ ${shortFn(scName, 20)}`, action: actTxt });
-        return;
+        return Object.assign({ gesture: gLbl, target: `✨ ${shortFn(scName, 20)}`, action: actTxt }, extra || {});
       }
       const fullTgt = String((p.smartBind && p.smartBind.deviceName) || p.label || (r.zoneAliases && r.zoneAliases[k]) || '').trim();
       const rawTgt = fullTgt.length > 22 ? (fullTgt.slice(0, 21) + '…') : fullTgt;
       const tgtEmoji = (p.smartBind && p.smartBind.emoji) ? (p.smartBind.emoji + ' ') : '';
       const tgt = rawTgt ? `${tgtEmoji}${rawTgt}` : '';
       const act = aMap[String(p.aspect || '').toLowerCase()] || (p.sublabel ? String(p.sublabel) : (p.segmentMode === 'slider' ? (zh ? '连续滑条' : 'Continuous Slider') : (zh ? '点按控制' : 'Tap Control')));
-      rows.push({ gesture: gLbl, target: tgt || (zh ? '已绑定分区' : 'Linked Zone'), action: act });
-    });
+      return Object.assign({ gesture: gLbl, target: tgt || (zh ? '已绑定分区' : 'Linked Zone'), action: act }, extra || {});
+    };
+    const isK0sGrouped = isK0S && Object.keys(pads).some(k => /^(zone_[1-4]|z[1-4]_rotary_)/i.test(k));
+    if (isK0sGrouped) {
+      const subDefs = [
+        ['rotary_turn_free', zh ? '↳ ○↻ 旋钮旋转' : '↳ ○↻ Knob Turn'],
+        ['rotary_turn_pushed', zh ? '↳ 🔘↻ 切档旋转' : '↳ 🔘↻ Shift Turn'],
+        ['rotary_push_1x', zh ? '↳ 🔘 单击旋钮' : '↳ 🔘 Knob Push'],
+        ['rotary_hold', zh ? '↳ ⏱️ 长按旋钮' : '↳ ⏱️ Knob Hold']
+      ];
+      const hasLegacyGlobal = !Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k));
+      [1, 2, 3, 4].forEach(zn => {
+        const zRow = formatSummaryRow(`zone_${zn}`, pads[`zone_${zn}`], zh ? `◼ 分区 ${zn}` : `◼ Zone ${zn}`, { isZoneHeader: true, zoneNum: zn });
+        const subRows = [];
+        subDefs.forEach(([gk, gl]) => {
+          const sk = `z${zn}_${gk}`;
+          const padSrc = pads[sk] || (hasLegacyGlobal && zn === 1 ? pads[gk] : null);
+          if (!padSrc) return;
+          if (gk === 'rotary_push_1x' && (padSrc.targetPreset === '__shift_3s__' || padSrc.aspect === 'shift_knob_3s')) {
+            const pSh = pads[`z${zn}_rotary_turn_pushed`] || (hasLegacyGlobal && zn === 1 ? pads.rotary_turn_pushed : null);
+            if (!pSh || (!pSh.targetPreset && !pSh.label)) return;
+          }
+          const sr = formatSummaryRow(sk, padSrc, gl, { isSubRow: true, zoneNum: zn });
+          if (sr) subRows.push(sr);
+        });
+        if (!zRow && !subRows.length) return;
+        rows.push(zRow || { gesture: zh ? `◼ 分区 ${zn}` : `◼ Zone ${zn}`, target: zh ? '（仅旋钮已绑定）' : '(Knob configured)', action: zh ? '选中切换旋钮' : 'Switches Knob', isZoneHeader: true, zoneNum: zn });
+        subRows.forEach(sr => rows.push(sr));
+      });
+    } else {
+      Object.keys(pads).forEach((k) => {
+        const p = pads[k];
+        if (!p || typeof p !== 'object') return;
+        if (!isRot && /^(?:z[1-4]_)?rotary_/i.test(k)) return;
+        if (isK0S && /^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(k)) return;
+        const rw = formatSummaryRow(k, p);
+        if (rw) rows.push(rw);
+      });
+    }
     if (rows.length === 0) {
       const zAlias = r.zoneAliases || {};
       if (isK6) {
@@ -5489,6 +5629,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     if (k === 'btn_sdn') return isZh ? '速度 -' : 'Speed Down';
     if (k === 'btn_60s') return isZh ? '60秒延时' : '60s Off';
     if (k === 'btn_link') return isZh ? '配对键' : 'Link';
+    if ((m = /^z([1-4])_rotary_(turn_free|turn_pushed|push_1x|push_2x|hold)$/.exec(k))) {
+      const znR = m[1];
+      const rk = m[2];
+      if (rk === 'turn_free') return isZh ? `○↻ 旋钮旋转 (分区 ${znR})` : `○↻ Knob Turn (Zone ${znR})`;
+      if (rk === 'turn_pushed') return isZh ? `🔘↻ 切档旋转 (分区 ${znR})` : `🔘↻ Shift Turn (Zone ${znR})`;
+      if (rk === 'push_1x') return isZh ? `🔘 单击旋钮 (分区 ${znR})` : `🔘 Knob Short Push (Zone ${znR})`;
+      if (rk === 'push_2x') return isZh ? `👆👆 双击旋钮 (分区 ${znR})` : `👆👆 Double-Push (Zone ${znR})`;
+      return isZh ? `⏱️ 长按 2 秒 (分区 ${znR})` : `⏱️ Long-Hold 2s (Zone ${znR})`;
+    }
     if (k === 'rotary_turn_free' || k === 'rot_turn') return isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn';
     if (k === 'rotary_turn_pushed') return isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn';
     if (k === 'rotary_push_1x' || k === 'rot_push_1x') return isZh ? '👆 单击 1×' : '👆 Short Push 1×';
@@ -5857,6 +6006,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     let extIconLoading = false;
     let extIconApplyToEnd = false;
     let activeZone = 1;
+    let k0sCustZone = 1;
     let selectedPadKey = tz.hue_ring.enabled ? 'hue_seg_1' : (bp.slots.find(s => s.key === 'scene_1') ? 'scene_1' : (bp.slots.find(s => s.key === 'zone_1') ? 'zone_1' : ((bp.slots.find(s => !s.cutout && s.stencilPrintable !== false) || {}).key || 'btn_on')));
     let luminousPreview = false;
     let userNightPref = false;
@@ -7219,7 +7369,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       // Render Wave 23 5-step Apple Watch Studio mobile thumb deck
       const deckEl = backdrop.querySelector('#mlrsMobThumbDeck');
       if (deckEl) {
-        const slotListW23 = countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
+        const isK0sCust = /^K0S(-B|-W)?$/i.test(String(baseModel.id || ''));
+        const slotListW23 = isK0sCust
+          ? [`zone_${k0sCustZone}`, `z${k0sCustZone}_rotary_turn_free`, `z${k0sCustZone}_rotary_push_1x`, `z${k0sCustZone}_rotary_turn_pushed`, `z${k0sCustZone}_rotary_hold`]
+          : countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
         const curSlotIdxW23 = Math.max(0, slotListW23.indexOf(selectedPadKey));
         const mappedCountW23 = slotListW23.filter(k => draft.pads && draft.pads[k] && (draft.pads[k].label || (draft.pads[k].icon && draft.pads[k].icon !== 'none'))).length;
         const applySplitChange = (surfKey, nVal) => {
@@ -7581,6 +7734,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             ['volume', zhNow ? '🔊 音量 (0–100%)' : '🔊 Volume (0–100%)'],
             ['ac', zhNow ? '🌡️ 目标温度 (16–30°C)' : '🌡️ Target Temp (16–30°C)'],
             ['toggle', zhNow ? '开关切换' : 'Toggle On/Off'],
+            ['shift_knob_3s', zhNow ? '🔄 切换旋钮至按下旋转目标 (3秒)' : '🔄 Shift Knob to Secondary Turn (3.0s Window)'],
             ['toggle_scene', zhNow ? '🔄 切换场景 (首次开 · 再次关)' : '🔄 Toggle Scene (1st Tap ON · 2nd Tap OFF)'],
             ['activate_scene', zhNow ? '▶️ 仅激活场景 (单向开启)' : '▶️ Activate Scene Only (1-Way ON)'],
             ['deactivate_scene', zhNow ? '⏹️ 仅执行关闭规则 (复位/关闭)' : '⏹️ Deactivate / Off Rule Only']
@@ -7591,7 +7745,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             ['deactivate_scene', zhNow ? '⏹️ 仅执行关闭规则 (复位/关闭)' : '⏹️ Deactivate / Off Rule Only']
           ];
           const selDevOpts = (Array.isArray(opts.selectedDevices) ? opts.selectedDevices : []).map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${d.name || d.id}`]);
-          const allMatrixOpts = [...targetOpts, ...selDevOpts.filter(([v]) => !targetOpts.some(([tv]) => tv === v))];
+          const shiftOpt = isK0sCust ? [['__shift_3s__', zhNow ? '🔄 切换旋钮至按下旋转目标 (3秒)' : '🔄 Shift Knob to Push-Turn Target (3s)']] : [];
+          const allMatrixOpts = [...shiftOpt, ...targetOpts, ...selDevOpts.filter(([v]) => !targetOpts.some(([tv]) => tv === v))];
           const shortHelper = (Cat && Cat.mlrsSmartShortLabel) ? Cat.mlrsSmartShortLabel : (s => String(s || ''));
           deckEl.innerHTML = `<div data-w23-pane="labels">
             <div class="w23-card" data-w30-surface-matrix="1">
@@ -7602,6 +7757,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                   <button type="button" class="w23-pill" data-w30-clearmap="1" style="min-height:30px;font-size:10.5px;padding:2px 8px;">🧹 ${zhNow ? '清空自选' : 'Clear All'}</button>
                 </span>
               </div>
+              ${isK0sCust ? `<div class="w43-k0s-ztabs" data-k0s-cust-zone-tabs="1" style="margin-bottom:6px;">
+                ${[1, 2, 3, 4].map(zn => `<button type="button" class="w43-k0s-ztab ${k0sCustZone === zn ? 'active' : ''}" data-k0s-cust-zone-tab="${zn}"><span class="w43-k0s-zdot"></span><strong>Z${zn}</strong></button>`).join('')}
+              </div>` : ''}
               <div style="display:flex;flex-direction:column;gap:5px;">
                 ${slotListW23.slice(0, 10).map(sk => {
                   const pItem = (draft.pads && draft.pads[sk]) || {};
@@ -7725,6 +7883,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               });
             };
           });
+          deckEl.querySelectorAll('[data-k0s-cust-zone-tab]').forEach(tb => {
+            tb.onclick = () => { k0sCustZone = Number(tb.getAttribute('data-k0s-cust-zone-tab') || 1); activeZone = k0sCustZone; selectedPadKey = `zone_${k0sCustZone}`; renderModal(); };
+          });
           deckEl.querySelectorAll('[data-w30-mat-tgt]').forEach(sel => {
             sel.onchange = () => {
               pushUndo();
@@ -7732,7 +7893,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               const val = sel.value;
               if (!draft.pads) draft.pads = {};
               const shortLbl = val.includes(':') ? shortHelper(val.split(':').slice(1).join(':'), 10) : '';
-              const isContMat = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+              const isContMat = /^(?:z[1-4]_)?(rotary_turn_free|rotary_turn_pushed)$|^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
               const selDevObj = val.startsWith('dev:') && Array.isArray(opts.selectedDevices) ? opts.selectedDevices.find(d => `dev:${d.id}` === val) : null;
               const nextAspPatch = (selDevObj && selDevObj.kind === 'cover') ? { aspect: isContMat ? 'position' : 'blind' } : {};
               draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, { targetPreset: val, label: (selDevObj && shortHelper(selDevObj.name, 10)) || shortLbl || (draft.pads[sk] && draft.pads[sk].label) || '' }, nextAspPatch);
@@ -7776,14 +7937,24 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             pushUndo();
             if (!draft.pads) draft.pads = {};
             const poolSrc = (Array.isArray(opts.selectedDevices) && opts.selectedDevices.length) ? opts.selectedDevices : [{ id: 'light', name: 'Lights' }, { id: 'blind', name: 'Blind' }, { id: 'fan', name: 'Fan' }];
-            slotListW23.forEach((sk, idx) => {
-              const d = poolSrc[idx % poolSrc.length];
-              draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, {
-                targetPreset: `dev:${d.id}`,
-                label: shortHelper(d.name || d.id, 10),
-                aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle')
+            if (isK0sCust) {
+              [1, 2, 3, 4].forEach(zn => {
+                const d = poolSrc[(zn - 1) % poolSrc.length];
+                draft.pads[`zone_${zn}`] = Object.assign({}, draft.pads[`zone_${zn}`] || {}, { targetPreset: `dev:${d.id}`, label: shortHelper(d.name || d.id, 10), aspect: d.kind === 'cover' ? 'blind' : 'toggle' });
+                draft.pads[`z${zn}_rotary_turn_free`] = Object.assign({}, draft.pads[`z${zn}_rotary_turn_free`] || {}, { targetPreset: `dev:${d.id}`, label: shortHelper(d.name || d.id, 10), aspect: d.kind === 'cover' ? 'position' : 'brightness' });
+                draft.pads[`z${zn}_rotary_turn_pushed`] = Object.assign({}, draft.pads[`z${zn}_rotary_turn_pushed`] || {}, { targetPreset: `dev:${d.id}`, label: shortHelper(d.name || d.id, 10), aspect: d.kind === 'cover' ? 'tilt' : 'kelvin' });
+                draft.pads[`z${zn}_rotary_push_1x`] = { targetPreset: '__shift_3s__', label: 'Shift 3s', aspect: 'shift_knob_3s' };
               });
-            });
+            } else {
+              slotListW23.forEach((sk, idx) => {
+                const d = poolSrc[idx % poolSrc.length];
+                draft.pads[sk] = Object.assign({}, draft.pads[sk] || {}, {
+                  targetPreset: `dev:${d.id}`,
+                  label: shortHelper(d.name || d.id, 10),
+                  aspect: /rotary_turn_pushed/.test(sk) ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle')
+                });
+              });
+            }
             scheduleWipAutoSave(); renderModal();
           };
           const w30Clr = deckEl.querySelector('[data-w30-clearmap="1"]');
@@ -11471,7 +11642,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         { num: '④', title: zh ? '4 组分区翘板' : '4 Zone / Scene Rockers', desc: zh ? '底部 4 组独立开/关翘板，直接掌控 4 个房间、灯组或智能场景。' : 'Four dedicated ON/OFF rockers for 4 rooms, zones, or multi-device smart scenes.', selectors: ['[data-zone-frame]', '[data-pad-key^="zone_"]'] }
       ];
     }
-    if (/^(K0S|K0|K1|K3|K3P|K3S|FUT087)$/.test(id)) {
+    if (/^K0S(-B|-W)?$/i.test(id)) {
+      return [
+        { num: '①', title: zh ? '4 组锁存分区角键' : '4 Latching Zone Quadrants', desc: zh ? '轻点任意分区（1–4）即刻锁存该分区并切换开关/场景，同时把中央旋钮切换给该分区。' : 'Tap any corner quadrant (1–4) to latch and toggle that Zone, switching the center knob to control it.', selectors: ['[data-zone="1"]', '[data-zone="2"]', '[data-zone="3"]', '[data-zone="4"]'] },
+        { num: '②', title: zh ? '中央 360° 旋钮（随当前分区动态切换）' : 'Center 360° Rotary Knob (Switches Per Latched Zone)', desc: zh ? '每个分区拥有独立的旋转、按压切换/开关与长按动作，实现 1 颗旋钮独立掌控 4 个分区。' : 'Each latched Zone (1–4) owns its own Turn, Push-Shift Turn, Short Push, and Hold actions.', selectors: ['[data-rotary-knob="cap"]', '[data-pad-key="knob_center"]'] },
+        { num: '③', title: zh ? '86×86 mm 磁吸壁挂底座面板' : '86×86 mm Magnetic Wall-Dock Panel', desc: zh ? '标准 86 型磁吸底座面板，既可上墙也可随手取下操控；定制夜光贴膜为可选项。' : 'Standard 86×86 mm magnetic wall-dock housing with optional night-glow decal skirt.', selectors: ['[data-k0-layout="k0s"] > rect:first-of-type'] }
+      ];
+    }
+    if (/^(K0|K1|K3|K3P|K3S|FUT087)$/.test(id)) {
       return [
         { num: '①', title: zh ? '中央 360° 按压旋转旋钮' : 'Center 360° Push & Turn Knob', desc: zh ? '支持 4 种直觉手势：单击开关、旋转调光/调速、双击切场景、长按进夜灯或色温离合。' : 'Four tactile gestures: Push 1× (ON/OFF), Turn (dim/speed), Push 2× (cycle/scene), Hold (Night/CCT clutch).', selectors: ['[data-rotary-knob-puck="1"]', '[data-act="on"]'] },
         { num: '②', title: zh ? '磁吸壁挂裙边底座' : 'Magnetic Wall-Dock Skirt', desc: zh ? '旋钮可磁吸上墙或随手取下；裙边仅作刻度/图例指示，可定制夜光裙边贴膜。' : 'Legend collar surrounds the puck (no extra moving buttons) — optionally dress it with a glow skirt decal.', selectors: ['[data-stencil-printable="1"]', '[data-rotary-scale]'] }
@@ -11612,9 +11790,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             luminousPreview: glowOn
           });
         } else {
-          const isRot = /^(K0|K0S|K1|K2S|K2S-B|K3P)$/i.test(mId);
+          const isRot = /^(K0|K1|K2S|K2S-B|K3P)$/i.test(mId);
           stageSvg = Cat.renderModelSvg(mod, Object.assign(
-            { size: 'large', uid: `w29ql_b_${mId.replace(/[^a-z0-9]/gi, '_')}`, luminousPreview: glowOn },
+            { size: 'large', uid: `w29ql_b_${mId.replace(/[^a-z0-9]/gi, '_')}`, luminousPreview: false },
             isRot ? { facia: { enabled: true, theme: mod.finish === 'black' ? 'matte_black' : 'pure_white', rotaryKit: 'both', rotaryMode: 'dimmer', panelTitle: mId } } : {}
           ));
         }
@@ -11661,11 +11839,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>
         <div class="w29-ql-body">
           <div class="w29-ql-stage-toggles">
-            <button type="button" class="w24-filter-pill ${viewMode === 'bare' ? 'active' : ''}" data-w29-ql-view="bare">☀️ ${zh ? '原生外观' : 'Bare Remote'}</button>
+            <button type="button" class="w24-filter-pill ${viewMode === 'bare' ? 'active' : ''}" data-w29-ql-view="bare">👋 ${zh ? '原生外观' : 'Bare Remote'}</button>
             ${canStencil ? `<button type="button" class="w24-filter-pill ${viewMode === 'stencil' ? 'active' : ''}" data-w29-ql-view="stencil">✨ ${zh ? '定制贴膜预览' : 'Custom Stencil Preview'}</button>` : ''}
-            <button type="button" class="w24-filter-pill ${glowOn ? 'active' : ''}" data-w29-ql-glow="1">🌙 ${zh ? '夜光' : 'Glow'}</button>
+            ${(canStencil && viewMode === 'stencil') ? `<button type="button" class="w24-filter-pill ${glowOn ? 'active' : ''}" data-w29-ql-glow="1">🌙 ${zh ? '夜光' : 'Glow'}</button>` : ''}
           </div>
-          <div class="w29-ql-stage ${glowOn ? 'is-night' : ''}" data-w29-ql-stage="1">${stageSvg}</div>
+          <div class="w29-ql-stage ${(viewMode === 'stencil' && glowOn) ? 'is-night' : ''}" data-w29-ql-stage="1">${stageSvg}</div>
           <div>
             <div class="w24-q-lbl" style="margin-bottom:5px;"><span>${zh ? '物理按键与操控说明（点击高亮对应区域）' : 'What Every Part Does (Tap to Highlight)'}</span></div>
             <div class="w29-anat-chips">
@@ -11698,7 +11876,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const nextB = dlg.querySelector('[data-w29-ql-next="1"]');
       if (nextB) nextB.onclick = () => { curIdx = (curIdx + 1) % list.length; activeAnatIdx = 0; renderQl(); };
       dlg.querySelectorAll('[data-w29-ql-view]').forEach(b => {
-        b.onclick = () => { viewMode = b.getAttribute('data-w29-ql-view') || 'bare'; renderQl(); };
+        b.onclick = () => {
+          viewMode = b.getAttribute('data-w29-ql-view') || 'bare';
+          if (viewMode === 'bare') glowOn = false;
+          renderQl();
+        };
       });
       const glowB = dlg.querySelector('[data-w29-ql-glow="1"]');
       if (glowB) glowB.onclick = () => { glowOn = !glowOn; renderQl(); };
@@ -11735,7 +11917,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (zm) sels.push(`[data-zone="${zm[1]}"]`);
       const sm = sk.match(/^scene_(\d+)$/);
       if (sm) sels.push(`[data-scene="${sm[1]}"]`);
-      if (/^rotary_/.test(sk)) {
+      if (/^(?:z[1-4]_)?rotary_/i.test(sk)) {
         sels.push('[data-rotary-knob="cap"]', '[data-rotary-ring="outer"]', '[data-pad-key="knob_center"]', '[data-rotary-knob-puck="1"]');
       } else if (sk === 'bri_bar' || sk === 'cct_bar' || sk === 'sat_bar' || sk === 'hue_ring') {
         sels.push(`[data-act="${sk.replace(/_bar$|_ring$/, '')}"]`);
@@ -11749,7 +11931,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             matched++;
           });
         } catch (_) {}
-        if (matched > 0 && !/^rotary_/.test(sk)) break;
+        if (matched > 0 && !/^(?:z[1-4]_)?rotary_/i.test(sk)) break;
       }
     } catch (_) {}
   }
@@ -12439,7 +12621,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     document.body.appendChild(bd);
     const dlg = bd.querySelector('.w22-dlg');
     let _w36CueListener = null;
+    let _w43SurfStageCtrl = null;
     const cleanupConciergeListeners = () => {
+      if (_w43SurfStageCtrl && typeof _w43SurfStageCtrl.destroy === 'function') {
+        try { _w43SurfStageCtrl.destroy(); } catch (_) {}
+        _w43SurfStageCtrl = null;
+      }
       if (_w36CueListener && typeof window !== 'undefined') {
         try { window.removeEventListener('mlrs:cue-played', _w36CueListener); } catch (_) {}
         _w36CueListener = null;
@@ -12871,12 +13058,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
         const isK0sModel = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const isRotM = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+        if (!opts._w43ActiveK0sZone || opts._w43ActiveK0sZone < 1 || opts._w43ActiveK0sZone > 4) opts._w43ActiveK0sZone = 1;
+        const k0sAz = opts._w43ActiveK0sZone;
+        const k0sKnobKeysFor = (zn) => [`z${zn}_rotary_turn_free`, `z${zn}_rotary_push_1x`, `z${zn}_rotary_turn_pushed`, `z${zn}_rotary_hold`];
         const surfKeys = isK0sModel
-          ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_hold']
+          ? [`zone_${k0sAz}`, ...k0sKnobKeysFor(k0sAz)]
           : (isRotM
             ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
             : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
-        const isContSurfKey = (sk) => /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(String(sk || ''));
+        const allK0sKeys = isK0sModel
+          ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', ...k0sKnobKeysFor(1), ...k0sKnobKeysFor(2), ...k0sKnobKeysFor(3), ...k0sKnobKeysFor(4)]
+          : surfKeys;
+        const isContSurfKey = (sk) => /^(?:z[1-4]_)?(rotary_turn_free|rotary_turn_pushed)$|^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(String(sk || ''));
+        const isPushSurfKey = (sk) => /^(?:z[1-4]_)?rotary_push_1x$/i.test(String(sk || ''));
         const domDefaultAsp = (d, isCont) => {
           if (!d) return isCont ? 'brightness' : 'toggle';
           const k = String(d.kind || 'light').toLowerCase();
@@ -12888,24 +13082,82 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (k === 'water' || k === 'switch') return 'toggle';
           return 'brightness';
         };
-        if (!opts._w30UserCleared && !surfKeys.some(sk => opts._w30SurfacePads[sk] && opts._w30SurfacePads[sk].targetPreset)) {
+        const isContinuousDev = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
+        const surfScenePool = worldScenes.slice();
+        pickedScenes.forEach(ps => { if (ps && !surfScenePool.some(x => x.id === ps.id)) surfScenePool.push(ps); });
+        const w43SeedZoneKnobDefaults = (padsObj, zn, targetPreset, seedOpts) => {
+          if (!padsObj || !targetPreset) return;
+          const force = Boolean(seedOpts && seedOpts.forceOverwrite);
+          const kFree = `z${zn}_rotary_turn_free`;
+          const kPush = `z${zn}_rotary_turn_pushed`;
+          const kBtn  = `z${zn}_rotary_push_1x`;
+          const canWrite = (k) => force || !(padsObj[k] && padsObj[k].targetPreset);
+          const tp = String(targetPreset || '');
+          let m1 = null, m2 = null;
+          if (tp.startsWith('dev:')) {
+            const devId = tp.slice(4);
+            const dv = pool.find(x => x && (x.id === devId || x.entity_id === devId)) || picked.find(x => x && x.id === devId) || null;
+            if (dv && isContinuousDev(dv)) { m1 = dv; }
+          } else if (tp.startsWith('scene:')) {
+            const sid = tp.slice(6);
+            const scObj = surfScenePool.find(x => x && x.id === sid) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x && x.id === sid) : null);
+            const acts = (scObj && Array.isArray(scObj.actions)) ? scObj.actions : [];
+            const contMembers = [];
+            acts.forEach(a => {
+              if (!a) return;
+              const aid = a.id || a.entityId || '';
+              const dv = pool.find(x => x && (x.id === aid || x.entity_id === aid)) || picked.find(x => x && x.id === aid) || (a.kind ? { id: aid, name: a.name || aid, kind: a.kind, emoji: a.emoji || '💡', continuous: /^(light|cover|blind|shade|fan|media|speaker|climate|ac)$/i.test(String(a.kind || '')) } : null);
+              if (dv && isContinuousDev(dv) && !contMembers.some(c => c.id === dv.id)) contMembers.push(dv);
+            });
+            // Prefer light first, then cover/fan/media/climate
+            contMembers.sort((a, b) => (a.kind === 'light' ? 0 : 1) - (b.kind === 'light' ? 0 : 1));
+            m1 = contMembers[0] || null;
+            m2 = contMembers[1] || null;
+          }
+          if (m1 && canWrite(kFree)) {
+            padsObj[kFree] = { targetPreset: `dev:${m1.id}`, label: shortFn(m1.name || m1.id, 12), aspect: domDefaultAsp(m1, true) };
+          }
+          if (canWrite(kPush)) {
+            if (m2) {
+              padsObj[kPush] = { targetPreset: `dev:${m2.id}`, label: shortFn(m2.name || m2.id, 12), aspect: domDefaultAsp(m2, true) };
+            } else if (m1 && m1.kind === 'light') {
+              padsObj[kPush] = { targetPreset: `dev:${m1.id}`, label: shortFn(m1.name || m1.id, 12), aspect: 'kelvin' };
+            } else if (m1 && (m1.kind === 'cover' || m1.kind === 'blind' || m1.kind === 'shade')) {
+              padsObj[kPush] = { targetPreset: `dev:${m1.id}`, label: shortFn(m1.name || m1.id, 12), aspect: 'tilt' };
+            }
+          }
+          if (canWrite(kBtn) && padsObj[kPush] && padsObj[kPush].targetPreset) {
+            padsObj[kBtn] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
+          }
+        };
+        // Migrate any legacy unscoped rotary_* pads passed into K0S _w30SurfacePads onto Zone 1
+        if (isK0sModel && !Object.keys(opts._w30SurfacePads).some(k => /^z[1-4]_rotary_/i.test(k))) {
+          ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_hold'].forEach(lk => {
+            if (opts._w30SurfacePads[lk] && opts._w30SurfacePads[lk].targetPreset) {
+              opts._w30SurfacePads[`z1_${lk}`] = Object.assign({}, opts._w30SurfacePads[lk]);
+              delete opts._w30SurfacePads[lk];
+            }
+          });
+        }
+        if (!opts._w30UserCleared && !allK0sKeys.some(sk => opts._w30SurfacePads[sk] && opts._w30SurfacePads[sk].targetPreset)) {
           const zoneItemsInit = picked.length > 0
             ? picked.map(d => ({ isScene: false, d }))
             : pickedScenes.map(s => ({ isScene: true, s }));
           if (isK0sModel) {
             ['zone_1', 'zone_2', 'zone_3', 'zone_4'].forEach((sk, idx) => {
+              const zn = idx + 1;
               const it = zoneItemsInit[idx];
               if (!it) return;
-              if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: shortFn(it.s.name || it.s.id, 12), aspect: 'scene' };
-              else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFn(it.d.name || it.d.id, 12), aspect: domDefaultAsp(it.d, false) };
+              if (it.isScene) {
+                opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: shortFn(it.s.name || it.s.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: it.s.inactiveMode || 'quiet_off' };
+              } else {
+                opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFn(it.d.name || it.d.id, 12), aspect: domDefaultAsp(it.d, false) };
+              }
+              w43SeedZoneKnobDefaults(opts._w30SurfacePads, zn, opts._w30SurfacePads[sk].targetPreset, { forceOverwrite: false });
             });
-            const contDev = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
-            if (contDev) {
-              opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${contDev.id}`, label: shortFn(contDev.name || contDev.id, 12), aspect: domDefaultAsp(contDev, true) };
-            }
-            const holdSc = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
-            if (holdSc) {
-              opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${holdSc.id}`, label: shortFn(holdSc.name || holdSc.id, 12), aspect: 'scene' };
+            const holdScInit = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
+            if (holdScInit && !(opts._w30SurfacePads.z1_rotary_hold && opts._w30SurfacePads.z1_rotary_hold.targetPreset)) {
+              opts._w30SurfacePads.z1_rotary_hold = { targetPreset: `scene:${holdScInit.id}`, label: shortFn(holdScInit.name || holdScInit.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: holdScInit.inactiveMode || 'quiet_off' };
             }
           } else if (picked[0]) {
             surfKeys.forEach((sk, idx) => {
@@ -12927,9 +13179,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
           rotary_hold: zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'
         };
-        const surfLabelFn = (sk) => surfNames[sk] || ((sk.match(/^zone_(\d+)$/) ? (zh ? `分区 ${RegExp.$1}` : `Zone ${RegExp.$1}`) : sk));
-        const surfScenePool = worldScenes.slice();
-        pickedScenes.forEach(ps => { if (ps && !surfScenePool.some(x => x.id === ps.id)) surfScenePool.push(ps); });
+        const surfLabelFn = (sk) => {
+          if (surfNames[sk]) return surfNames[sk];
+          const zm = String(sk || '').match(/^zone_(\d+)$/);
+          if (zm) return zh ? `分区 ${zm[1]}` : `Zone ${zm[1]}`;
+          const zrm = String(sk || '').match(/^z([1-4])_rotary_(turn_free|turn_pushed|push_1x|hold)$/);
+          if (zrm) {
+            const znR = zrm[1];
+            if (zrm[2] === 'turn_free') return zh ? `○↻ 旋钮旋转 (分区 ${znR})` : `○↻ Knob Turn (Zone ${znR})`;
+            if (zrm[2] === 'turn_pushed') return zh ? `🔘↻ 切档旋转 (分区 ${znR})` : `🔘↻ Push-Turn / 3s Shift Turn (Zone ${znR})`;
+            if (zrm[2] === 'push_1x') return zh ? `🔘 单击旋钮 (分区 ${znR})` : `🔘 Knob Short Push (Zone ${znR})`;
+            return zh ? `⏱️ 长按 2 秒 (分区 ${znR})` : `⏱️ Knob Long-Hold 2s (Zone ${znR})`;
+          }
+          return sk;
+        };
         // Disambiguate duplicate scene names in dropdown options
         const scNameCounts = {};
         surfScenePool.forEach(sc => { const nm = String(sc.name || sc.id); scNameCounts[nm] = (scNameCounts[nm] || 0) + 1; });
@@ -12947,7 +13210,6 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const orderedScenes = pickedScenes.slice();
         surfScenePool.forEach(sc => { if (sc && !orderedScenes.some(x => x.id === sc.id)) orderedScenes.push(sc); });
         const sceneOptPairs = orderedScenes.map(formatSceneOpt);
-        const isContinuousDev = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
         const escOpt = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const sceneMemberDevIds = new Set();
         pickedScenes.forEach(sc => {
@@ -12976,7 +13238,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const devOptHtml = (arr, curVal) => arr.map(d => `<option value="${escOpt(`dev:${d.id}`)}" ${curVal === `dev:${d.id}` ? 'selected' : ''}>${escOpt(d.emoji || '⚡')} ${escOpt(devDispName(d))}</option>`).join('');
         const buildSurfaceTargetOptionsHtml = (sk, curVal) => {
           const isCont = isContSurfKey(sk);
+          const isPush = isPushSurfKey(sk);
           const parts = [`<option value="">${isCont ? (zh ? '— 选择目标设备 —' : '— Choose Target —') : (zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —')}</option>`];
+          if (isPush) {
+            parts.push(`<optgroup label="${escOpt(zh ? '🎛️ 中央旋钮模式' : '🎛️ Center Knob Mode')}"><option value="__shift_3s__" ${curVal === '__shift_3s__' ? 'selected' : ''}>${escOpt(zh ? '🔄 切换旋钮至按下旋转目标 (3秒)' : '🔄 Shift Knob to Push-Turn Target (3s)')}</option></optgroup>`);
+          }
           if (isCont) {
             const priCont = priorityDevs.filter(isContinuousDev);
             const moreCont = moreSpaceDevs.filter(isContinuousDev);
@@ -12995,6 +13261,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         };
         const resolveTargetMeta = (preset) => {
           const s = String(preset || '');
+          if (s === '__shift_3s__') {
+            return { isScene: false, isShift: true, kind: 'knob_shift', emoji: '🔄', name: zh ? '3秒切档' : 'Shift 3s' };
+          }
           if (s.startsWith('scene:')) {
             const sc = surfScenePool.find(x => `scene:${x.id}` === s) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => `scene:${x.id}` === s) : null);
             return { isScene: true, kind: 'scene', sceneId: sc ? sc.id : s.slice(6), emoji: (sc && sc.emoji) || '✨', name: (sc && sc.name) || 'Scene' };
@@ -13012,10 +13281,19 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
           return { isScene: false, kind: 'light', emoji: '', name: '' };
         };
-        // Detect duplicate scene (or same target+aspect) mappings across surfaces
+        const buildK0sKnobBadge = (zn) => {
+          const kp = opts._w30SurfacePads[`z${zn}_rotary_turn_free`];
+          if (!kp || !kp.targetPreset) return { zone: zn, text: zh ? '未绑定' : 'Unassigned' };
+          const tmK = resolveTargetMeta(kp.targetPreset);
+          const aspU = /^(position|position_inv|blind|tilt|brightness|fan|volume)$/i.test(String(kp.aspect || '')) ? ' %' : (String(kp.aspect || '') === 'kelvin' ? ' K' : '');
+          return { zone: zn, text: `${tmK.emoji ? tmK.emoji + ' ' : ''}${shortFn(tmK.name || kp.label || '', 8)}${aspU}` };
+        };
+        opts._w43BuildK0sKnobBadge = buildK0sKnobBadge;
+        // Detect duplicate scene (or same target+aspect) across zone_1..4 (or non-K0S surfKeys); allow zones to legitimately share knob targets
         const dupMap = {};
         const dupWarnMsgs = [];
-        surfKeys.forEach(sk => {
+        const dupCheckKeys = isK0sModel ? ['zone_1', 'zone_2', 'zone_3', 'zone_4'] : surfKeys;
+        dupCheckKeys.forEach(sk => {
           const p = opts._w30SurfacePads[sk];
           if (!p || !p.targetPreset) return;
           const sig = p.targetPreset.startsWith('scene:') ? p.targetPreset : `${p.targetPreset}|${p.aspect || ''}`;
@@ -13050,8 +13328,80 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           });
         }
         opts._w34ZoneBadges = w34ZoneBadges;
+        const renderSurfRowHtml = (sk, idx) => {
+          const cur = opts._w30SurfacePads[sk] || {
+            targetPreset: '',
+            aspect: /rotary_turn_pushed/i.test(sk) ? 'kelvin' : (/turn/i.test(sk) ? 'brightness' : 'toggle'),
+            label: ''
+          };
+          const tm = resolveTargetMeta(cur.targetPreset);
+          const rowAspOpts = tm.isShift
+            ? [['shift_knob_3s', zh ? '🔄 切换旋钮至按下旋转目标 (3秒窗口)' : '🔄 Shift Knob to Secondary Turn (3.0s Window)']]
+            : w34AspectOptsForDomain(tm.kind, tm.isScene, zh, isContSurfKey(sk));
+          const normCurAsp = tm.isScene && CatS && CatS.normalizeSceneActionMode ? CatS.normalizeSceneActionMode(cur.actionMode || cur.aspect) : cur.aspect;
+          const effAsp = rowAspOpts.some(([ak]) => ak === normCurAsp) ? normCurAsp : rowAspOpts[0][0];
+          if (opts._w30SurfacePads[sk]) {
+            opts._w30SurfacePads[sk].aspect = effAsp;
+            if (tm.isScene) opts._w30SurfacePads[sk].actionMode = effAsp;
+          }
+          const isFoc = sk === w34ActiveSurfKey;
+          const rowScObj = tm.isScene && tm.sceneId ? (surfScenePool.find(x => x.id === tm.sceneId) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x.id === tm.sceneId) : null)) : null;
+          const rowOffMode = tm.isScene
+            ? ((CatS && CatS.normalizeSceneOffMode) ? CatS.normalizeSceneOffMode(cur.offMode || (rowScObj && rowScObj.inactiveMode) || 'quiet_off') : 'quiet_off')
+            : '';
+          if (tm.isScene && opts._w30SurfacePads[sk] && !opts._w30SurfacePads[sk].offMode) {
+            opts._w30SurfacePads[sk].offMode = rowOffMode;
+          }
+          return `<div data-w30-mat-row="${sk}" data-surf-row="${sk}" data-surf-key="${sk}" class="${isFoc ? 'is-row-focused' : ''}" style="display:flex;flex-direction:column;gap:5px;padding:7px 8px;border-radius:10px;border:1.5px solid ${isFoc ? '#0284c7' : 'rgba(148,163,184,.34)'};background:${isFoc ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)'};cursor:pointer;min-width:0;box-sizing:border-box;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;color:#0c4a6e;">
+              <span>${surfLabelFn(sk) || (`Zone ${idx + 1}`)}</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+                ${rowScObj ? `<button type="button" class="w35-edit-scene-chip" data-edit-smart-scene="${rowScObj.id}" data-surf-edit-scene="${rowScObj.id}" data-surf-row-key="${sk}">✏️ ${zh ? '编辑场景' : 'Edit Scene'}</button>` : ''}
+                <span style="opacity:.78;">${tm.emoji ? tm.emoji + ' ' : ''}${shortFn(cur.label || tm.name || '', 12)}</span>
+              </span>
+            </div>
+            <div class="w36-surf-sel-grid">
+              <select class="mlrs-select w36-surf-sel" data-w30-c-tgt="${sk}" data-surf-target="${sk}">
+                ${buildSurfaceTargetOptionsHtml(sk, cur.targetPreset)}
+              </select>
+              <select class="mlrs-select w36-surf-sel" data-w30-c-asp="${sk}" data-surf-aspect="${sk}">
+                ${rowAspOpts.map(([ak, al]) => `<option value="${ak}" ${effAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
+              </select>
+            </div>
+            ${(tm.isScene && effAsp !== 'activate_scene') ? w37RenderSceneOffRowHtml(sk, rowScObj || { id: tm.sceneId, name: tm.name, world: worldKey, actions: [] }, effAsp, rowOffMode, surfScenePool, zh, 'data-surf-scene-off') : ''}
+          </div>`;
+        };
         const cueE = root.MiBoxerCueEngine || (CatS && CatS.MiBoxerCueEngine) || null;
         const pMeta = (cueE && typeof cueE.getProfileMeta === 'function') ? cueE.getProfileMeta(null, zh) : { icon: '🔊', short: zh ? '机械' : 'Tactile', label: zh ? '机械触感音' : 'Mechanical' };
+        const k0sBodyMatrixHtml = isK0sModel ? `
+          <div class="w43-k0s-ztabs" data-k0s-zone-tabs="1">
+            ${[1, 2, 3, 4].map(zn => {
+              const zp = opts._w30SurfacePads[`zone_${zn}`];
+              const ztm = zp && zp.targetPreset ? resolveTargetMeta(zp.targetPreset) : null;
+              const hasB = Boolean(ztm || k0sKnobKeysFor(zn).some(kk => opts._w30SurfacePads[kk] && opts._w30SurfacePads[kk].targetPreset));
+              const subLbl = ztm ? shortFn(zp.label || ztm.name || '', 8) : (zh ? '空' : 'Empty');
+              return `<button type="button" class="w43-k0s-ztab ${k0sAz === zn ? 'active' : ''} ${hasB ? 'has-bind' : ''}" data-k0s-zone-tab="${zn}">
+                <span style="display:inline-flex;align-items:center;gap:4px;"><span class="w43-k0s-zdot"></span><strong>Zone ${zn}</strong></span>
+                <span class="w43-k0s-zsub">${subLbl}</span>
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="w43-k0s-cue-banner" data-k0s-zone-cue="1">💡 ${zh
+            ? `已锁定分区 ${k0sAz} — 平面角键切换分区 ${k0sAz}，下方中央旋钮控制分区 ${k0sAz}（点击分区 1–4 分别配置各分区旋钮）。`
+            : `Latched to Zone ${k0sAz} — Flat quadrant toggles Zone ${k0sAz}; center knob below controls Zone ${k0sAz} (tap Zone 1–4 to configure each zone's knob).`}</div>
+          <div data-k0s-active-zone-panel="${k0sAz}" style="display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:10.5px;font-weight:800;color:#0c4a6e;">◼ ${zh ? `分区 ${k0sAz} 平面角键（锁存与开关）` : `Zone ${k0sAz} Flat Quadrant Button (Latch & Toggle)`}</div>
+            ${renderSurfRowHtml(`zone_${k0sAz}`, 0)}
+            <div class="w43-k0s-knob-group">
+              <div class="w43-k0s-knob-hdr">
+                <span>🎛️ ${zh ? `中央旋钮功能（分区 ${k0sAz} 锁存时）` : `Center Knob Functions (When Zone ${k0sAz} Is Latched)`}</span>
+                <span class="w43-k0s-active-badge">${zh ? `分区 ${k0sAz} 生效` : `Active in Zone ${k0sAz}`}</span>
+              </div>
+              ${k0sKnobKeysFor(k0sAz).map((kk, idx) => renderSurfRowHtml(kk, idx + 1)).join('')}
+            </div>
+          </div>` : `<div style="display:flex;flex-direction:column;gap:5px;">
+            ${surfKeys.map((sk, idx) => renderSurfRowHtml(sk, idx)).join('')}
+          </div>`;
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);box-sizing:border-box;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
@@ -13071,49 +13421,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </span>
             </div>
             ${dupWarnMsgs.length ? `<div class="w36-dup-warn" data-w36-dup-warn="1">${dupWarnMsgs.join('<br>')}</div>` : ''}
-            <div style="display:flex;flex-direction:column;gap:5px;">
-              ${surfKeys.map((sk, idx) => {
-                const cur = opts._w30SurfacePads[sk] || {
-                  targetPreset: '',
-                  aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle'),
-                  label: ''
-                };
-                const tm = resolveTargetMeta(cur.targetPreset);
-                const rowAspOpts = w34AspectOptsForDomain(tm.kind, tm.isScene, zh, isContSurfKey(sk));
-                const normCurAsp = tm.isScene && CatS && CatS.normalizeSceneActionMode ? CatS.normalizeSceneActionMode(cur.actionMode || cur.aspect) : cur.aspect;
-                const effAsp = rowAspOpts.some(([ak]) => ak === normCurAsp) ? normCurAsp : rowAspOpts[0][0];
-                if (opts._w30SurfacePads[sk]) {
-                  opts._w30SurfacePads[sk].aspect = effAsp;
-                  if (tm.isScene) opts._w30SurfacePads[sk].actionMode = effAsp;
-                }
-                const isFoc = sk === w34ActiveSurfKey;
-                const rowScObj = tm.isScene && tm.sceneId ? (surfScenePool.find(x => x.id === tm.sceneId) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x.id === tm.sceneId) : null)) : null;
-                const rowOffMode = tm.isScene
-                  ? ((CatS && CatS.normalizeSceneOffMode) ? CatS.normalizeSceneOffMode(cur.offMode || (rowScObj && rowScObj.inactiveMode) || 'quiet_off') : 'quiet_off')
-                  : '';
-                if (tm.isScene && opts._w30SurfacePads[sk] && !opts._w30SurfacePads[sk].offMode) {
-                  opts._w30SurfacePads[sk].offMode = rowOffMode;
-                }
-                return `<div data-w30-mat-row="${sk}" class="${isFoc ? 'is-row-focused' : ''}" style="display:flex;flex-direction:column;gap:5px;padding:7px 8px;border-radius:10px;border:1.5px solid ${isFoc ? '#0284c7' : 'rgba(148,163,184,.34)'};background:${isFoc ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)'};cursor:pointer;min-width:0;box-sizing:border-box;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;color:#0c4a6e;">
-                    <span>${surfNames[sk] || (`Zone ${idx + 1}`)}</span>
-                    <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
-                      ${rowScObj ? `<button type="button" class="w35-edit-scene-chip" data-edit-smart-scene="${rowScObj.id}" data-surf-edit-scene="${rowScObj.id}" data-surf-row-key="${sk}">✏️ ${zh ? '编辑场景' : 'Edit Scene'}</button>` : ''}
-                      <span style="opacity:.78;">${tm.emoji ? tm.emoji + ' ' : ''}${shortFn(cur.label || '', 12)}</span>
-                    </span>
-                  </div>
-                  <div class="w36-surf-sel-grid">
-                    <select class="mlrs-select w36-surf-sel" data-w30-c-tgt="${sk}">
-                      ${buildSurfaceTargetOptionsHtml(sk, cur.targetPreset)}
-                    </select>
-                    <select class="mlrs-select w36-surf-sel" data-w30-c-asp="${sk}">
-                      ${rowAspOpts.map(([ak, al]) => `<option value="${ak}" ${effAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
-                    </select>
-                  </div>
-                  ${(tm.isScene && effAsp !== 'activate_scene') ? w37RenderSceneOffRowHtml(sk, rowScObj || { id: tm.sceneId, name: tm.name, world: worldKey, actions: [] }, effAsp, rowOffMode, surfScenePool, zh, 'data-surf-scene-off') : ''}
-                </div>`;
-              }).join('')}
-            </div>
+            ${k0sBodyMatrixHtml}
           </div>
         </div>`;
         footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
@@ -13139,8 +13447,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <div style="font-size:11px;font-weight:800;color:#0c4a6e;display:flex;justify-content:space-between;align-items:center;">
               <span>🎛️ ${zh ? `已配置控制摘要 (${confRows.length})` : `Configured Controls Summary (${confRows.length})`}</span>
             </div>
-            ${confRows.map(rw => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.3;padding:5px 7px;border-radius:9px;background:rgba(255,255,255,.92);border:1px solid rgba(148,163,184,.28);">
-              <span style="font-weight:800;color:#0f172a;white-space:nowrap;">${rw.gesture}</span>
+            ${confRows.map(rw => `<div class="${rw.isSubRow ? 'w43-confirm-subrow' : ''}" data-confirm-zone="${rw.zoneNum || ''}" data-confirm-subrow="${rw.isSubRow ? '1' : '0'}" style="display:flex;justify-content:space-between;gap:8px;font-size:${rw.isSubRow ? '11px' : '11.5px'};line-height:1.3;padding:${rw.isSubRow ? '4px 7px' : '5px 7px'};border-radius:9px;background:rgba(255,255,255,.92);border:1px solid rgba(148,163,184,.28);">
+              <span style="font-weight:${rw.isSubRow ? '700' : '800'};color:${rw.isSubRow ? '#0369a1' : '#0f172a'};white-space:nowrap;">${rw.gesture}</span>
               <span style="color:#334155;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;">${rw.target ? `${rw.target} · ` : ''}${rw.action}</span>
             </div>`).join('')}
           </div>
@@ -13588,10 +13896,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const cObj = allScSv.find(x => x && x.id === cid);
                 if (cObj && !seenSc.has(cid)) { seenSc.add(cid); scRefs.push(cObj); }
               }
+            } else if (tp === '__shift_3s__') {
+              p.aspect = 'shift_knob_3s';
+              p.label = p.label || (zh ? '3秒切档' : 'Shift 3s');
+              p.smartBind = { kind: 'knob_shift', aspect: 'shift_knob_3s' };
             } else if (tp.startsWith('dev:')) {
               const devId = tp.slice(4);
               const dv = pool.find(x => x && (x.id === devId || x.entity_id === devId)) || null;
-              const isContSk = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+              const isContSk = /^(?:z[1-4]_)?(rotary_turn_free|rotary_turn_pushed)$|^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
               const effAsp = p.aspect || (dv && dv.kind === 'cover' ? (isContSk ? 'position' : 'blind') : 'brightness');
               p.aspect = effAsp;
               p.smartBind = {
@@ -13730,13 +14042,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           render();
         };
         const liveHost = dlg.querySelector('#w34SurfLiveStage');
+        const isK0sSurfLive = /^K0S(-B|-W)?$/i.test(activeRec.id);
+        const syncK0sKnobBadgeInPlace = (sv, zNum) => {
+          if (!sv || !isK0sSurfLive || typeof opts._w43BuildK0sKnobBadge !== 'function') return;
+          const kb = opts._w43BuildK0sKnobBadge(zNum);
+          const zt = sv.querySelector('[data-k0s-knob-badge-zone="1"]');
+          const tt = sv.querySelector('[data-k0s-knob-badge-text="1"]');
+          if (zt) zt.textContent = `Z${kb.zone} KNOB`;
+          if (tt) tt.textContent = String(kb.text || '').slice(0, 14);
+        };
         if (liveHost && typeof mountInteractiveStage === 'function') {
           try {
-            const zm = (opts._w34ActiveSurfKey || '').match(/^zone_(\d+)$/);
-            mountInteractiveStage(liveHost, {
+            const initAz = isK0sSurfLive ? (opts._w43ActiveK0sZone || 1) : ((String(opts._w34ActiveSurfKey || '').match(/^zone_(\d+)$/)) ? Number(RegExp.$1) : 1);
+            _w43SurfStageCtrl = mountInteractiveStage(liveHost, {
               model: activeRec.id,
               uid: 'w34_surf_stage',
-              activeZone: zm ? Number(zm[1]) : 1,
+              activeZone: initAz,
               squareHeight: '198px',
               maxHeight: '198px',
               suppressOwnHud: true,
@@ -13744,10 +14065,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               surfaceBindings: opts._w30SurfacePads || {},
               continuousStateStore: w37GetSceneEngine(),
               quadrantBadges: opts._w34ZoneBadges || {},
-              facia: /^K0S(-B|-W)?$/i.test(activeRec.id) ? null : { enabled: true, pads: opts._w30SurfacePads || {} },
+              knobBadge: (isK0sSurfLive && typeof opts._w43BuildK0sKnobBadge === 'function') ? opts._w43BuildK0sKnobBadge(initAz) : null,
+              facia: isK0sSurfLive ? null : { enabled: true, pads: opts._w30SurfacePads || {} },
               onZoneChange: (z, zMeta) => {
                 const zk = `zone_${z}`;
                 const sv = liveHost.querySelector('svg');
+                const switchedZone = isK0sSurfLive && Number(opts._w43ActiveK0sZone) !== Number(z);
+                if (isK0sSurfLive) opts._w43ActiveK0sZone = Number(z);
                 const pNow = (opts._w30SurfacePads && opts._w30SurfacePads[zk]) || {};
                 const tpNow = String(pNow.targetPreset || '');
                 if (zMeta && zMeta.fromTap && tpNow.startsWith('scene:') && typeof mlrsExecuteSmartSceneBinding === 'function') {
@@ -13761,25 +14085,57 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                     userGesture: true
                   });
                   if (sRes && sRes.cuePlayed) zMeta.sceneCuePlayed = true;
+                  if (switchedZone) {
+                    opts._w34ActiveSurfKey = zk;
+                    render();
+                    const hudAfter = dlg.querySelector('[data-surfaces-live-hud="1"]');
+                    if (hudAfter && sRes && sRes.hudText) hudAfter.textContent = sRes.hudText;
+                    return;
+                  }
                   syncK0sQuadrantInPlace(sv, z);
+                  syncK0sKnobBadgeInPlace(sv, z);
                   if (sv) mlrsHighlightSurfaceOnSvg(sv, zk);
                   updateRowFocusInPlace(zk, false);
                   if (sRes && sRes.hudText) setLiveHud(sRes.hudText);
                   return;
                 }
-                syncK0sQuadrantInPlace(sv, z);
-                if (sv) mlrsHighlightSurfaceOnSvg(sv, zk);
-                updateRowFocusInPlace(zk, false);
                 if ((!zMeta || !zMeta.fromTap) && cueEngS && Date.now() - lastCuePlayedTs > 150) {
                   try { cueEngS.play('zone_latch_pip', { stepIndex: z, stepCount: Number(activeRec.zones || 4), userGesture: true }); } catch (_) {}
                 }
                 const lblNow = pNow.label ? ` (${pNow.label})` : '';
-                setLiveHud(zh ? `🔊 点击 · 分区 ${z} 已锁定${lblNow}` : `🔊 Click · Zone ${z} Latched${lblNow}`);
+                const latchMsg = zh ? `🔊 点击 · 分区 ${z} 已锁定${lblNow}` : `🔊 Click · Zone ${z} Latched${lblNow}`;
+                if (switchedZone) {
+                  opts._w34ActiveSurfKey = zk;
+                  render();
+                  const hudAfter = dlg.querySelector('[data-surfaces-live-hud="1"]');
+                  if (hudAfter) hudAfter.textContent = latchMsg;
+                  return;
+                }
+                syncK0sQuadrantInPlace(sv, z);
+                syncK0sKnobBadgeInPlace(sv, z);
+                if (sv) mlrsHighlightSurfaceOnSvg(sv, zk);
+                updateRowFocusInPlace(zk, false);
+                setLiveHud(latchMsg);
               },
-              onRotaryStep: (dir, deg, res) => {
+              onAction: (act, val, z, msg, meta) => {
+                if (meta && meta.gesture === 'rotary_twist') return;
+                if (meta && meta.padKey && isK0sSurfLive && /^z[1-4]_rotary_/.test(meta.padKey)) {
+                  const sv = liveHost.querySelector('svg');
+                  if (sv) mlrsHighlightSurfaceOnSvg(sv, meta.padKey);
+                  if (dlg.querySelector(`[data-w30-mat-row="${meta.padKey}"]`)) updateRowFocusInPlace(meta.padKey, false);
+                  if (meta.hudText) setLiveHud(`🔊 ${meta.hudText}`);
+                  if (typeof opts.onSendTo3d === 'function') {
+                    try { opts.onSendTo3d({ type: 'TWIN_VIRTUAL_ACT', action: act, value: val, zone: z, targetId: meta.targetId || '', targetHint: meta.targetHint || '' }); } catch (_) {}
+                  }
+                }
+              },
+              onRotaryStep: (dir, deg, res, stPre) => {
                 const sv = liveHost.querySelector('svg');
-                if (sv) mlrsHighlightSurfaceOnSvg(sv, 'rotary_turn_free');
-                if (dlg.querySelector('[data-w30-mat-row="rotary_turn_free"]')) updateRowFocusInPlace('rotary_turn_free', false);
+                const zCur = isK0sSurfLive ? (opts._w43ActiveK0sZone || 1) : 1;
+                const rkNow = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
+                const focusKey = isK0sSurfLive ? `z${zCur}_${rkNow}` : rkNow;
+                if (sv) mlrsHighlightSurfaceOnSvg(sv, focusKey);
+                if (dlg.querySelector(`[data-w30-mat-row="${focusKey}"]`)) updateRowFocusInPlace(focusKey, false);
                 if (res && res.handled && res.hudText) {
                   setLiveHud(`🔊 ${res.hudText}`);
                   if (typeof opts.onSendTo3d === 'function') {
@@ -13790,7 +14146,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const valTxt = (res && res.action === 'kelvin')
                   ? `CCT ${res.kelvin || (2700 + Math.round((res.value || 0) * 38))}K`
                   : (res && res.value !== undefined ? `Brightness ${res.value}%` : `${Math.round(deg)}°`);
-                setLiveHud(`🔊 ○↻ Twist ${dir > 0 ? '+' : '−'} · ${valTxt}`);
+                setLiveHud(`🔊 ${isK0sSurfLive ? `Z${zCur} ` : ''}○↻ Twist ${dir > 0 ? '+' : '−'} · ${valTxt}`);
               },
               onSelectPad: (pk) => {
                 if (dlg.querySelector(`[data-w30-mat-row="${pk}"]`)) {
@@ -13804,6 +14160,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             if (svInit) mlrsHighlightSurfaceOnSvg(svInit, opts._w34ActiveSurfKey);
           } catch (_) {}
         }
+        dlg.querySelectorAll('[data-k0s-zone-tab]').forEach(tb => {
+          tb.onclick = () => {
+            const znNext = Number(tb.getAttribute('data-k0s-zone-tab') || 1);
+            opts._w43ActiveK0sZone = znNext;
+            opts._w34ActiveSurfKey = `zone_${znNext}`;
+            render();
+          };
+        });
         dlg.querySelectorAll('[data-surf-edit-scene]').forEach(btn => {
           btn.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); });
           btn.onclick = (ev) => {
@@ -13894,9 +14258,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
           const lbl = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.replace(/^[^\w\u4e00-\u9fa5]+/, '').trim() : '';
           const nextTp = sel.value;
-          const isContSk = /^(rotary_turn_free|rotary_turn_pushed|bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
+          const isContSk = /^(?:z[1-4]_)?(rotary_turn_free|rotary_turn_pushed)$|^(bri_bar|cct_bar|sat_bar|hue_ring)$/i.test(sk);
           let nextAspPatch = {};
-          if (nextTp.startsWith('dev:')) {
+          if (nextTp === '__shift_3s__') {
+            nextAspPatch = { aspect: 'shift_knob_3s' };
+          } else if (nextTp.startsWith('dev:')) {
             const devIdN = nextTp.slice(4);
             const dvN = pool.find(x => x.id === devIdN || x.entity_id === devIdN);
             const kN = String((dvN && dvN.kind) || 'light').toLowerCase();
@@ -13906,6 +14272,56 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             nextAspPatch = { aspect: 'toggle_scene', actionMode: 'toggle_scene' };
           }
           opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: nextTp, label: nextTp ? lbl : '' }, nextAspPatch);
+          // Smart Auto-Follow: when picking Zone N on K0S, auto-seed zN_rotary_* if unset!
+          const zmFollow = String(sk || '').match(/^zone_([1-4])$/);
+          if (zmFollow && nextTp && /^K0S(-B|-W)?$/i.test(activeRec.id)) {
+            const znF = Number(zmFollow[1]);
+            opts._w43ActiveK0sZone = znF;
+            const kFreeF = `z${znF}_rotary_turn_free`;
+            const kPushF = `z${znF}_rotary_turn_pushed`;
+            const kBtnF = `z${znF}_rotary_push_1x`;
+            const shortFnF = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
+            const isContF = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
+            const domAspF = (d) => {
+              const k = String((d && d.kind) || 'light').toLowerCase();
+              if (k === 'cover' || k === 'blind' || k === 'shade') return 'position';
+              if (k === 'fan') return 'fan';
+              if (k === 'media' || k === 'speaker') return 'volume';
+              if (k === 'climate' || k === 'ac') return 'ac';
+              return 'brightness';
+            };
+            if (!(opts._w30SurfacePads[kFreeF] && opts._w30SurfacePads[kFreeF].targetPreset)) {
+              let fm1 = null, fm2 = null;
+              if (nextTp.startsWith('dev:')) {
+                const dvF = pool.find(x => x && (x.id === nextTp.slice(4) || x.entity_id === nextTp.slice(4)));
+                if (dvF && isContF(dvF)) fm1 = dvF;
+              } else if (nextTp.startsWith('scene:')) {
+                const scListF = (typeof loadSmartScenes === 'function' ? loadSmartScenes() : []);
+                const scF = worldScenes.find(x => x && x.id === nextTp.slice(6)) || scListF.find(x => x && x.id === nextTp.slice(6));
+                const cmF = [];
+                (scF && Array.isArray(scF.actions) ? scF.actions : []).forEach(a => {
+                  if (!a) return;
+                  const aid = a.id || a.entityId || '';
+                  const dvF = pool.find(x => x && (x.id === aid || x.entity_id === aid)) || (a.kind ? { id: aid, name: a.name || aid, kind: a.kind, emoji: a.emoji || '💡', continuous: /^(light|cover|blind|shade|fan|media|speaker|climate|ac)$/i.test(String(a.kind || '')) } : null);
+                  if (dvF && isContF(dvF) && !cmF.some(c => c.id === dvF.id)) cmF.push(dvF);
+                });
+                cmF.sort((a, b) => (a.kind === 'light' ? 0 : 1) - (b.kind === 'light' ? 0 : 1));
+                fm1 = cmF[0] || null;
+                fm2 = cmF[1] || null;
+              }
+              if (fm1) {
+                opts._w30SurfacePads[kFreeF] = { targetPreset: `dev:${fm1.id}`, label: shortFnF(fm1.name || fm1.id, 12), aspect: domAspF(fm1) };
+                if (!(opts._w30SurfacePads[kPushF] && opts._w30SurfacePads[kPushF].targetPreset)) {
+                  if (fm2) opts._w30SurfacePads[kPushF] = { targetPreset: `dev:${fm2.id}`, label: shortFnF(fm2.name || fm2.id, 12), aspect: domAspF(fm2) };
+                  else if (fm1.kind === 'light') opts._w30SurfacePads[kPushF] = { targetPreset: `dev:${fm1.id}`, label: shortFnF(fm1.name || fm1.id, 12), aspect: 'kelvin' };
+                  else if (fm1.kind === 'cover' || fm1.kind === 'blind' || fm1.kind === 'shade') opts._w30SurfacePads[kPushF] = { targetPreset: `dev:${fm1.id}`, label: shortFnF(fm1.name || fm1.id, 12), aspect: 'tilt' };
+                }
+                if (!(opts._w30SurfacePads[kBtnF] && opts._w30SurfacePads[kBtnF].targetPreset) && opts._w30SurfacePads[kPushF] && opts._w30SurfacePads[kPushF].targetPreset) {
+                  opts._w30SurfacePads[kBtnF] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
+                }
+              }
+            }
+          }
           render();
         };
       });
@@ -13944,6 +14360,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         opts._w30SurfacePads = {};
         const isK0sA = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const isRotAuto = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+        const shortFnA = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
+        const isContA = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
         const domAspA = (d, isCont) => {
           const k = String((d && d.kind) || 'light').toLowerCase();
           if (k === 'cover' || k === 'blind' || k === 'shade') return isCont ? 'position' : 'blind';
@@ -13954,36 +14372,77 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (k === 'water' || k === 'switch') return 'toggle';
           return 'brightness';
         };
-        const keysA = isK0sA
-          ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_hold']
-          : (isRotAuto
-            ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
-            : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
         const zoneItemsA = picked.length > 0
           ? picked.map(d => ({ isScene: false, d }))
           : pickedScenes.map(s => ({ isScene: true, s }));
-        keysA.forEach((sk, idx) => {
-          if (sk === 'rotary_hold') {
-            const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
-            if (hs) opts._w30SurfacePads[sk] = { targetPreset: `scene:${hs.id}`, label: hs.name || hs.id, aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
-            return;
-          }
-          if (sk === 'rotary_turn_free') {
-            const cd = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
-            if (cd) opts._w30SurfacePads[sk] = { targetPreset: `dev:${cd.id}`, label: cd.name || cd.id, aspect: domAspA(cd, true) };
-            return;
-          }
-          const it = zoneItemsA[idx];
-          if (!it) return;
-          if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: it.s.name || it.s.id, aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: it.s.inactiveMode || 'quiet_off' };
-          else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: it.d.name || it.d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(it.d, false) };
-        });
+        if (isK0sA) {
+          const allScA = typeof loadSmartScenes === 'function' ? loadSmartScenes() : [];
+          ['zone_1', 'zone_2', 'zone_3', 'zone_4'].forEach((sk, idx) => {
+            const zn = idx + 1;
+            const it = zoneItemsA[idx];
+            if (!it) return;
+            if (it.isScene) {
+              opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: shortFnA(it.s.name || it.s.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: it.s.inactiveMode || 'quiet_off' };
+              const scFull = worldScenes.find(x => x && x.id === it.s.id) || allScA.find(x => x && x.id === it.s.id) || it.s;
+              const cmA = [];
+              (Array.isArray(scFull.actions) ? scFull.actions : []).forEach(a => {
+                if (!a) return;
+                const aid = a.id || a.entityId || '';
+                const dv = pool.find(x => x && (x.id === aid || x.entity_id === aid)) || (a.kind ? { id: aid, name: a.name || aid, kind: a.kind, emoji: a.emoji || '💡', continuous: /^(light|cover|blind|shade|fan|media|speaker|climate|ac)$/i.test(String(a.kind || '')) } : null);
+                if (dv && isContA(dv) && !cmA.some(c => c.id === dv.id)) cmA.push(dv);
+              });
+              cmA.sort((a, b) => (a.kind === 'light' ? 0 : 1) - (b.kind === 'light' ? 0 : 1));
+              if (cmA[0]) {
+                opts._w30SurfacePads[`z${zn}_rotary_turn_free`] = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: domAspA(cmA[0], true) };
+                if (cmA[1]) opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${cmA[1].id}`, label: shortFnA(cmA[1].name || cmA[1].id, 12), aspect: domAspA(cmA[1], true) };
+                else if (cmA[0].kind === 'light') opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: 'kelvin' };
+                if (opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`]) opts._w30SurfacePads[`z${zn}_rotary_push_1x`] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
+              }
+            } else {
+              opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFnA(it.d.name || it.d.id, 12), aspect: domAspA(it.d, false) };
+              if (isContA(it.d)) {
+                opts._w30SurfacePads[`z${zn}_rotary_turn_free`] = { targetPreset: `dev:${it.d.id}`, label: shortFnA(it.d.name || it.d.id, 12), aspect: domAspA(it.d, true) };
+                if (it.d.kind === 'light') opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${it.d.id}`, label: shortFnA(it.d.name || it.d.id, 12), aspect: 'kelvin' };
+                else if (it.d.kind === 'cover' || it.d.kind === 'blind' || it.d.kind === 'shade') opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${it.d.id}`, label: shortFnA(it.d.name || it.d.id, 12), aspect: 'tilt' };
+                if (opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`]) opts._w30SurfacePads[`z${zn}_rotary_push_1x`] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
+              }
+            }
+          });
+          const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
+          if (hs) opts._w30SurfacePads.z1_rotary_hold = { targetPreset: `scene:${hs.id}`, label: shortFnA(hs.name || hs.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
+        } else {
+          const keysA = isRotAuto
+            ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+            : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4))));
+          keysA.forEach((sk, idx) => {
+            if (sk === 'rotary_hold') {
+              const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
+              if (hs) opts._w30SurfacePads[sk] = { targetPreset: `scene:${hs.id}`, label: hs.name || hs.id, aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
+              return;
+            }
+            if (sk === 'rotary_turn_free') {
+              const cd = picked.find(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water') || picked[0] || null;
+              if (cd) opts._w30SurfacePads[sk] = { targetPreset: `dev:${cd.id}`, label: cd.name || cd.id, aspect: domAspA(cd, true) };
+              return;
+            }
+            const it = zoneItemsA[idx];
+            if (!it) return;
+            if (it.isScene) opts._w30SurfacePads[sk] = { targetPreset: `scene:${it.s.id}`, label: it.s.name || it.s.id, aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: it.s.inactiveMode || 'quiet_off' };
+            else opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: it.d.name || it.d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(it.d, false) };
+          });
+        }
         render();
       };
       const w30CClear = dlg.querySelector('[data-w30-c-clear="1"]');
       if (w30CClear) w30CClear.onclick = () => {
         opts._w30UserCleared = true;
         opts._w30SurfacePads = { rotary_turn_free: {}, rotary_turn_pushed: {}, rotary_push_1x: {}, rotary_push_2x: {}, rotary_hold: {}, zone_1: {}, zone_2: {}, zone_3: {}, zone_4: {} };
+        [1, 2, 3, 4].forEach(zn => {
+          opts._w30SurfacePads[`z${zn}_rotary_turn_free`] = {};
+          opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = {};
+          opts._w30SurfacePads[`z${zn}_rotary_push_1x`] = {};
+          opts._w30SurfacePads[`z${zn}_rotary_hold`] = {};
+        });
         render();
       };
 
@@ -14973,6 +15432,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w38-sw-lbl { font-size:10.5px; font-weight:800; color:#0c4a6e; white-space:nowrap; flex-shrink:0; }
       .w22-bd.mlrs-dark .w38-sw-lbl { color:#bae6fd; }
       .w38-sw-sel { flex:1 1 auto; min-width:0; width:0; max-width:100%; min-height:32px !important; padding:4px 28px 4px 8px !important; font-size:11.5px !important; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; box-sizing:border-box; }
+      .w43-k0s-ztabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; width:100%; box-sizing:border-box; }
+      .w43-k0s-ztab { appearance:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:0; padding:6px 4px; border-radius:11px; border:1.5px solid rgba(148,163,184,.36); background:rgba(255,255,255,.92); color:#0f172a; font-size:10.5px; line-height:1.15; cursor:pointer; touch-action:manipulation; box-sizing:border-box; overflow:hidden; }
+      .w43-k0s-ztab .w43-k0s-zdot { width:6px; height:6px; border-radius:999px; background:#94a3b8; flex-shrink:0; }
+      .w43-k0s-ztab.has-bind .w43-k0s-zdot { background:#0ea5e9; }
+      .w43-k0s-ztab.active { border-color:#0284c7; background:rgba(224,242,254,.96); color:#0c4a6e; box-shadow:0 3px 10px -6px rgba(2,132,199,.45); }
+      .w43-k0s-ztab.active .w43-k0s-zdot { background:#0284c7; }
+      .w43-k0s-zsub { font-size:9px; font-weight:700; opacity:.78; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .w22-bd.mlrs-dark .w43-k0s-ztab { background:rgba(30,41,59,.84); color:#e2e8f0; border-color:rgba(148,163,184,.3); }
+      .w22-bd.mlrs-dark .w43-k0s-ztab.active { background:rgba(2,132,199,.32); border-color:#38bdf8; color:#f0f9ff; }
+      .w43-k0s-cue-banner { margin:6px 0; padding:6px 9px; border-radius:10px; background:rgba(224,242,254,.82); border:1px solid rgba(2,132,199,.28); color:#0c4a6e; font-size:10.5px; font-weight:700; line-height:1.3; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w43-k0s-cue-banner { background:rgba(2,132,199,.2); border-color:rgba(56,189,248,.34); color:#bae6fd; }
+      .w43-k0s-knob-group { margin-top:6px; padding:8px; border-radius:12px; background:rgba(240,249,255,.82); border:1.2px solid rgba(2,132,199,.28); display:flex; flex-direction:column; gap:5px; box-sizing:border-box; min-width:0; }
+      .w22-bd.mlrs-dark .w43-k0s-knob-group { background:rgba(15,23,42,.58); border-color:rgba(56,189,248,.34); }
+      .w43-k0s-knob-hdr { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:11px; font-weight:800; color:#0c4a6e; }
+      .w22-bd.mlrs-dark .w43-k0s-knob-hdr { color:#bae6fd; }
+      .w43-k0s-active-badge { font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:#0284c7; color:#ffffff; white-space:nowrap; }
+      .w43-confirm-subrow { margin-left:14px !important; background:rgba(240,249,255,.78) !important; border-color:rgba(2,132,199,.24) !important; }
+      .w22-bd.mlrs-dark .w43-confirm-subrow { background:rgba(15,23,42,.55) !important; border-color:rgba(56,189,248,.28) !important; }
       .w38-sw-new { appearance:none; flex-shrink:0; min-height:32px; padding:4px 9px; border-radius:999px; border:1px solid rgba(2,132,199,.38); background:rgba(224,242,254,.92); color:#0c4a6e; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
       .w22-bd.mlrs-dark .w38-sw-new { background:rgba(14,165,233,.22); border-color:rgba(56,189,248,.42); color:#e0f2fe; }
       /* Wave 41: Compact, Label-Free Animated Smart Device Icons in Scene Test Strip */
@@ -16573,6 +17050,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       openGuidedAddRemoteFork,
       openStencilDecisionConcierge,
       openRemoteCapabilityQuickLook,
+      openRemoteQuickLookModal: openRemoteCapabilityQuickLook,
       mlrsSmartShortLabel: (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) || (s => String(s || '')),
       mlrsSyncK6DigitalDisplay: (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSyncK6DigitalDisplay) || (() => null),
       mlrsFriendlySlotReadout,
@@ -26339,6 +26817,7 @@ span > button {
     let nightGlow = false;
     let selectedKey = opts.initialKey || '';
     let activeZone = 1;
+    let k0sCustZone = 1;
     let activeVDevKey = '';
     const triedVirtualDevices = new Set();
     let pendingReq = new Map();
@@ -26580,6 +27059,7 @@ span > button {
       stageCtrl = Studio.mountInteractiveStage(stageEl, {
         model: baseMod,
         facia: entry.facia || null,
+        surfaceBindings: entry.surfaceBindings || null,
         touchZones: entry.touchZones || entry.touch_zones || null,
         activeZone: activeZone,
         pinTouchPuck: true,
@@ -26588,6 +27068,27 @@ span > button {
         editMode: false,
         isZh: zh,
         actionHudHost: hudHostEl,
+        knobBadge: (/^K0S(-B|-W)?$/i.test(String(baseMod.id || '')) && Cat && typeof Cat.resolveZoneRotaryPad === 'function')
+          ? (() => {
+              const kpD = Cat.resolveZoneRotaryPad(entry.surfaceBindings || (entry.facia && entry.facia.pads) || {}, activeZone, 'rotary_turn_free');
+              const txtD = kpD ? (((kpD.smartBind && kpD.smartBind.emoji) ? kpD.smartBind.emoji + ' ' : '') + String((kpD.smartBind && kpD.smartBind.deviceName) || kpD.label || '').slice(0, 9)) : (zh ? '未绑定' : 'Unassigned');
+              return { zone: activeZone, text: txtD };
+            })()
+          : null,
+        onZoneChange: (z) => {
+          activeZone = Number(z) || 1;
+          if (/^K0S(-B|-W)?$/i.test(String(baseMod.id || '')) && Cat && typeof Cat.resolveZoneRotaryPad === 'function') {
+            const svD = stageEl.querySelector('svg');
+            if (svD) {
+              const kpD = Cat.resolveZoneRotaryPad(entry.surfaceBindings || (entry.facia && entry.facia.pads) || {}, activeZone, 'rotary_turn_free');
+              const txtD = kpD ? (((kpD.smartBind && kpD.smartBind.emoji) ? kpD.smartBind.emoji + ' ' : '') + String((kpD.smartBind && kpD.smartBind.deviceName) || kpD.label || '').slice(0, 9)) : (zh ? '未绑定' : 'Unassigned');
+              const zt = svD.querySelector('[data-k0s-knob-badge-zone="1"]');
+              const tt = svD.querySelector('[data-k0s-knob-badge-text="1"]');
+              if (zt) zt.textContent = `Z${activeZone} KNOB`;
+              if (tt) tt.textContent = txtD;
+            }
+          }
+        },
         maxHeight: isFocusedEntry ? '238px' : '340px',
         squareHeight: isFocusedEntry ? '222px' : '280px',
         onRotaryStep: (dir, deg, res, stNow) => {

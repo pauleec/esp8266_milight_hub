@@ -1474,17 +1474,26 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
           ${badgeSvg}
         </g>`;
       }).join('');
+      const knobB = (isZone && opts && opts.knobBadge) ? (typeof opts.knobBadge === 'string' ? { zone: az, text: opts.knobBadge } : opts.knobBadge) : null;
+      const knobBadgeSvg = knobB
+        ? `<g data-k0s-knob-badge="1" pointer-events="none">
+            <rect x="65" y="88" width="70" height="24" rx="7" fill="rgba(12,27,46,0.92)" stroke="#38bdf8" stroke-width="1"/>
+            <text data-k0s-knob-badge-zone="1" x="100" y="96.8" text-anchor="middle" fill="#38bdf8" font-size="5.5" font-weight="800" letter-spacing="0.4">Z${escQ(String(knobB.zone || az))} KNOB</text>
+            <text data-k0s-knob-badge-text="1" x="100" y="107.2" text-anchor="middle" fill="#f0f9ff" font-size="6.1" font-weight="800">${escQ(String(knobB.text || '').slice(0, 14))}</text>
+          </g>`
+        : '';
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}">
         <rect x="10" y="10" width="180" height="180" rx="10" fill="#1c1f26" stroke="#384152" stroke-width="2"/>
         <line x1="10" y1="100" x2="190" y2="100" stroke="#0f1115" stroke-width="2"/>
         <line x1="100" y1="10" x2="100" y2="190" stroke="#0f1115" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.45"/>
         ${padSvg}
         <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="knob_center" data-label="Center Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.12s ease-out;">
-          <title>Center Rotary Knob — ${isZone ? 'Short: 3s CCT Dial · Turn: Bri/CCT · Hold(ON): OFF · Hold(OFF): Night' : 'Short: ON/OFF · Turn: Brightness · Hold(ON)+Turn: CCT · Hold(OFF): Night'}</title>
+          <title>Center Rotary Knob — ${isZone ? 'Switches per latched Zone (1–4) · Short: Shift/Toggle · Turn: Level · Hold: Zone Hold' : 'Short: ON/OFF · Turn: Brightness · Hold(ON)+Turn: CCT · Hold(OFF): Night'}</title>
           <circle cx="100" cy="100" r="44" fill="#232730" stroke="#0f1115" stroke-width="2.5"/>
           <circle cx="100" cy="66" r="3" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/>
-          <text x="100" y="105" text-anchor="middle" fill="#e2e8f0" font-size="14" pointer-events="none">${isZone?'◐':'⏻'}</text>
+          <text x="100" y="105" text-anchor="middle" fill="#e2e8f0" font-size="14" opacity="${knobB ? '0.16' : '1'}" pointer-events="none">${isZone?'◐':'⏻'}</text>
         </g>
+        ${knobBadgeSvg}
         <text x="100" y="178" text-anchor="middle" fill="#64748b" font-size="8" font-weight="800" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
@@ -6938,7 +6947,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       const sid = String(sb.sceneId || (bindOrScene && bindOrScene.sceneId) || (tp.startsWith('scene:') ? tp.slice(6) : (tp.startsWith('scene_id:') ? tp.slice(9) : '')) || (bindOrScene && bindOrScene.id) || '');
       const found = list.find(x => x && x.id === sid) || null;
       const baseSc = (bindOrScene && Array.isArray(bindOrScene.actions)) ? bindOrScene : null;
-      const isInlineDraft = Boolean(baseSc && (co.inlineDraft === true || bindOrScene._inlineDraft === true || (!bindOrScene.smartBind && !bindOrScene.targetPreset)));
+      const isInlineDraft = Boolean(baseSc && !bindOrScene.smartBind && !bindOrScene.targetPreset);
       const scene = isInlineDraft ? baseSc : (found || baseSc || { id: sid, name: sb.deviceName || (bindOrScene && (bindOrScene.name || bindOrScene.label)) || sid || 'Scene', emoji: sb.emoji || '🎬', world: sb.world || '3d', inactiveMode: sb.offMode || sb.inactiveMode || 'quiet_off', actions: Array.isArray(sb.actions) ? sb.actions : [] });
       const effId = scene.id || sid;
       const actMode = normalizeSceneActionMode(co.actionMode || (bindOrScene && (bindOrScene.actionMode || bindOrScene.aspect)) || sb.actionMode || 'toggle_scene');
@@ -6981,9 +6990,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           res = { ok: true, sceneId: effId, scene, phase: 'inactive', active: false, actionMode: actMode, offMode: 'quiet_off', actions: runActs, count: runActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: `🌙 ${pref}${scene.name} · OFF (${zh ? '静音全关' : 'Quiet Off Applied'})` };
         }
       } else {
-        const effSnap = (Array.isArray(co.priorSnapshot) && co.priorSnapshot.length)
-          ? co.priorSnapshot.map(a => Object.assign({}, a))
-          : snapshots[effId];
+        const effSnap = (snapshots[effId] && snapshots[effId].length)
+          ? snapshots[effId]
+          : (Array.isArray(co.priorSnapshot) && co.priorSnapshot.length ? co.priorSnapshot.map(a => Object.assign({}, a)) : snapshots[effId]);
         const runActs = buildSceneInactiveActions(scene, offMode, effSnap, list);
         _applyToStore(runActs);
         activeMap[effId] = false;
@@ -7011,6 +7020,28 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       getScenes: () => scenePool.slice(),
       getStateSummary: () => ({ active: Object.assign({}, activeMap), snapshotKeys: Object.keys(snapshots) })
     };
+  }
+
+  function resolveZoneRotaryPad(pads, activeZone, gestureKey) {
+    if (!pads || typeof pads !== 'object') return null;
+    const g = String(gestureKey || '').replace(/^z[1-4]_/i, '');
+    if (!g) return null;
+    const z = Math.max(1, Math.min(4, Number(activeZone) || 1));
+    const isNonEmptyPad = (p) => Boolean(
+      p && typeof p === 'object' && (
+        (p.targetPreset && String(p.targetPreset).trim()) ||
+        (p.label && String(p.label).trim()) ||
+        p.smartBind ||
+        (p.aspect && String(p.aspect).trim())
+      )
+    );
+    const hasScoped = Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k) && isNonEmptyPad(pads[k]));
+    if (hasScoped) {
+      const scoped = pads['z' + z + '_' + g];
+      return isNonEmptyPad(scoped) ? scoped : null;
+    }
+    const leg = pads[g];
+    return isNonEmptyPad(leg) ? leg : null;
   }
 
   function stepContinuousRotaryBinding(padCfg, dir, opts) {
@@ -7139,6 +7170,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     formatSceneOffLabel,
     buildSceneInactiveActions,
     createSmartSceneToggleEngine,
+    resolveZoneRotaryPad,
     stepContinuousRotaryBinding,
     attachCircularRotaryTwist,
     getRotaryProfile: _getRotaryProfile,
