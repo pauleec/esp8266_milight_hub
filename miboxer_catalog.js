@@ -1454,11 +1454,15 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const padSvg = pads.map((pd, i) => {
         const isActiveQ = isZone && Number(az) === pd.z;
         const rawB = qBadges[pd.z] || qBadges[String(pd.z)] || (fPads[pd.key] && fPads[pd.key].label ? { name: fPads[pd.key].label, state: fPads[pd.key].stateText || '' } : null);
+        const qIsOn = Boolean(rawB && (rawB.active === true || /^●\s*ON/i.test(String(rawB.state || ''))));
+        const qBgFill = qIsOn ? 'rgba(5,150,105,0.92)' : (isActiveQ ? 'rgba(14,116,144,0.88)' : 'rgba(15,23,42,0.72)');
+        const qBgStroke = qIsOn ? '#6ee7b7' : (isActiveQ ? '#7dd3fc' : 'rgba(148,163,184,0.38)');
+        const qStateCol = qIsOn ? '#d1fae5' : (isActiveQ ? '#bae6fd' : '#94a3b8');
         const badgeSvg = (isZone && rawB && (rawB.name || rawB.emoji || rawB.state))
-          ? `<g data-quadrant-badge="${pd.z}" pointer-events="none">
-              <rect x="${pd.bx - 31}" y="${pd.by - 12}" width="62" height="24" rx="6" fill="${isActiveQ ? 'rgba(14,116,144,0.88)' : 'rgba(15,23,42,0.72)'}" stroke="${isActiveQ ? '#7dd3fc' : 'rgba(148,163,184,0.38)'}" stroke-width="0.9"/>
-              <text x="${pd.bx}" y="${pd.by - 2}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${escQ(((rawB.emoji ? rawB.emoji + ' ' : '') + String(rawB.name || '')).slice(0, 11))}</text>
-              <text x="${pd.bx}" y="${pd.by + 7.5}" text-anchor="middle" fill="${isActiveQ ? '#bae6fd' : '#94a3b8'}" font-size="5.6" font-weight="700">${escQ(String(rawB.state || (isActiveQ ? 'ACTIVE' : 'READY')).slice(0, 12))}</text>
+          ? `<g data-quadrant-badge="${pd.z}" data-qbadge-on="${qIsOn ? '1' : '0'}" pointer-events="none">
+              <rect data-qbadge-bg="1" x="${pd.bx - 33}" y="${pd.by - 12}" width="66" height="24" rx="6" fill="${qBgFill}" stroke="${qBgStroke}" stroke-width="${qIsOn ? '1.3' : '0.9'}"/>
+              <text data-qbadge-name="1" x="${pd.bx}" y="${pd.by - 2}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${escQ(((rawB.emoji ? rawB.emoji + ' ' : '') + String(rawB.name || '')).slice(0, 12))}</text>
+              <text data-qbadge-state="1" x="${pd.bx}" y="${pd.by + 7.5}" text-anchor="middle" fill="${qStateCol}" font-size="5.3" font-weight="700">${escQ(String(rawB.state || (isActiveQ ? 'ACTIVE' : '○ READY')).slice(0, 14))}</text>
             </g>`
           : '';
         return `
@@ -6800,6 +6804,209 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return { text: txt, mode: activeMode, haloColor: haloCol };
   }
 
+  // === Wave 37: Shared Two-State Smart Scene Toggle & Snapshot/Restore Engine ===
+  function normalizeSceneActionMode(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'activate_scene') return 'activate_scene';
+    if (s === 'deactivate_scene') return 'deactivate_scene';
+    return 'toggle_scene';
+  }
+  function normalizeSceneOffMode(raw) {
+    const s = String(raw || '').trim();
+    const lo = s.toLowerCase();
+    if (lo === 'restore' || lo === 'restore_prev') return 'restore_prev';
+    if (lo === 'exit_open' || lo === 'exit_scene') return 'exit_scene';
+    if (lo === 'quiet_off') return 'quiet_off';
+    if (/^scene:[A-Za-z0-9_-]+$/.test(s)) return s;
+    return 'quiet_off';
+  }
+  function formatSceneOffLabel(offMode, allScenes, zh, short) {
+    const m = normalizeSceneOffMode(offMode);
+    if (m === 'restore_prev') return zh ? (short ? '↩️ 恢复原状' : '↩️ 恢复场景前状态') : (short ? '↩️ Restore Previous' : '↩️ Restore Previous Room State');
+    if (m === 'exit_scene') return zh ? (short ? '☀️ 退出/开窗' : '☀️ 退出场景 / 打开窗帘') : (short ? '☀️ Exit / Open Up' : '☀️ Exit / Open Up Scene');
+    if (m.startsWith('scene:')) {
+      const cid = m.slice(6);
+      const list = Array.isArray(allScenes) ? allScenes : [];
+      const cs = list.find(x => x && x.id === cid);
+      const cn = (cs && cs.name) || cid;
+      return `🎬 ${short ? cn.slice(0, 14) : ((zh ? '切换场景: ' : 'Scene: ') + cn)}`;
+    }
+    return zh ? (short ? '🌙 静音全关' : '🌙 静音关闭 (保持窗帘关闭)') : (short ? '🌙 Quiet Off' : '🌙 Quiet Off (Keep Blinds Closed)');
+  }
+  function buildSceneInactiveActions(scene, offMode, priorSnap, allScenes) {
+    const mode = normalizeSceneOffMode(offMode || (scene && scene.inactiveMode));
+    const acts = (scene && Array.isArray(scene.actions)) ? scene.actions : [];
+    if (mode.startsWith('scene:')) {
+      const cid = mode.slice(6);
+      const cs = (Array.isArray(allScenes) ? allScenes : []).find(x => x && x.id === cid);
+      if (cs && Array.isArray(cs.actions)) return cs.actions.map(a => Object.assign({}, a));
+    }
+    if (mode === 'restore_prev' && Array.isArray(priorSnap) && priorSnap.length) {
+      return priorSnap.map(p => Object.assign({}, p));
+    }
+    if (mode === 'exit_scene') {
+      return acts.map(a => {
+        const k = String((a && a.kind) || 'light').toLowerCase();
+        if (k === 'cover' || k === 'blind' || k === 'shade') return Object.assign({}, a, { on: true, position: 100, tilt: 'up' });
+        if (k === 'gate' || k === 'lock') return Object.assign({}, a, { on: false, locked: true, position: 0 });
+        if (k === 'climate') return Object.assign({}, a, { on: false, active: false, mode: 'off' });
+        if (k === 'fan') return Object.assign({}, a, { on: false, active: false, speed: 0 });
+        if (k === 'water') return Object.assign({}, a, { on: false, active: false });
+        if (k === 'light') return Object.assign({}, a, { on: true, bri: 75, lightMode: 'cct', colorTemp: 5500, colorPreset: 'daylight' });
+        return Object.assign({}, a, { on: false, active: false });
+      });
+    }
+    return acts.map(a => {
+      const k = String((a && a.kind) || 'light').toLowerCase();
+      if (k === 'cover' || k === 'blind' || k === 'shade') return Object.assign({}, a, { on: false, position: 0, tilt: 'closed' });
+      if (k === 'gate' || k === 'lock') return Object.assign({}, a, { on: false, locked: true, position: 0 });
+      if (k === 'fan') return Object.assign({}, a, { on: false, active: false, speed: 0 });
+      if (k === 'climate') return Object.assign({}, a, { on: false, active: false, mode: 'off' });
+      if (k === 'light') return Object.assign({}, a, { on: false, bri: 0, colorPreset: 'off' });
+      return Object.assign({}, a, { on: false, active: false });
+    });
+  }
+  function createSmartSceneToggleEngine(engOpts) {
+    const eo = engOpts || {};
+    const activeMap = Object.create(null);
+    const snapshots = Object.create(null);
+    const deviceStates = Object.create(null);
+    let scenePool = Array.isArray(eo.scenes) ? eo.scenes.slice() : [];
+    const _dk = (a) => String((a && (a.id || a.targetHint || a.entityId)) || '');
+    const _getDev = (id, hint) => (id && deviceStates[id]) || (hint && deviceStates[hint]) || null;
+    const _setDev = (id, patch, hint) => {
+      if (!patch || typeof patch !== 'object') return null;
+      const cur = _getDev(id, hint) || {};
+      const next = Object.assign({}, cur, patch);
+      if (id) deviceStates[id] = next;
+      if (hint && hint !== id) deviceStates[hint] = next;
+      return next;
+    };
+    const _seed = (mapOrArr) => {
+      if (!mapOrArr || typeof mapOrArr !== 'object') return;
+      if (Array.isArray(mapOrArr)) {
+        mapOrArr.forEach(d => { if (d && d.id) _setDev(d.id, d, d.targetHint); });
+      } else {
+        Object.keys(mapOrArr).forEach(k => _setDev(k, mapOrArr[k]));
+      }
+    };
+    if (eo.deviceStates) _seed(eo.deviceStates);
+    const _snapAction = (a, callOpts) => {
+      const id = _dk(a);
+      const ext = (callOpts && typeof callOpts.getDeviceState === 'function' ? callOpts.getDeviceState(a) : null)
+        || (typeof eo.getDeviceState === 'function' ? eo.getDeviceState(a) : null);
+      if (ext && typeof ext === 'object') return Object.assign({}, a, ext);
+      const hs = callOpts && callOpts.hass && callOpts.hass.states && a.entityId ? callOpts.hass.states[a.entityId] : null;
+      if (hs && hs.attributes) {
+        return Object.assign({}, a, {
+          on: hs.state !== 'off' && hs.state !== 'closed' && hs.state !== 'locked',
+          position: hs.attributes.current_position !== undefined ? Number(hs.attributes.current_position) : (hs.state === 'open' ? 100 : 0),
+          bri: hs.attributes.brightness !== undefined ? Math.round((Number(hs.attributes.brightness) / 255) * 100) : (hs.state === 'off' ? 0 : 60),
+          colorTemp: hs.attributes.color_temp_kelvin !== undefined ? Number(hs.attributes.color_temp_kelvin) : a.colorTemp,
+          speed: hs.attributes.percentage !== undefined ? Number(hs.attributes.percentage) : a.speed
+        });
+      }
+      const loc = _getDev(a.id, a.targetHint) || (a.entityId && _getDev(a.entityId));
+      if (loc) return Object.assign({}, a, loc);
+      const k = String(a.kind || 'light').toLowerCase();
+      return Object.assign({}, a, { on: k === 'cover', position: k === 'cover' ? 100 : 0, bri: k === 'light' ? 60 : 0, speed: 0, locked: k === 'gate' || k === 'lock', _fallback: true, id });
+    };
+    const _applyToStore = (acts) => {
+      (acts || []).forEach(a => {
+        const k = String(a.kind || 'light').toLowerCase();
+        const patch = { on: a.on !== false, active: a.on !== false };
+        if (a.bri !== undefined) patch.bri = Number(a.bri);
+        if (a.position !== undefined) patch.position = Number(a.position);
+        if (a.tilt !== undefined) patch.tilt = a.tilt;
+        if (a.lightMode !== undefined) patch.lightMode = a.lightMode;
+        if (a.hue !== undefined) patch.hue = a.hue;
+        if (a.sat !== undefined) patch.sat = a.sat;
+        if (a.colorTemp !== undefined) patch.colorTemp = a.colorTemp;
+        if (a.speed !== undefined) patch.speed = Number(a.speed);
+        if (a.mode !== undefined) patch.mode = a.mode;
+        if (a.temp !== undefined) patch.temp = Number(a.temp);
+        if (a.locked !== undefined || k === 'gate' || k === 'lock') patch.locked = Boolean(a.locked);
+        _setDev(a.id || a.entityId, patch, a.targetHint);
+      });
+    };
+    const trigger = (bindOrScene, callOpts) => {
+      const co = callOpts || {};
+      const list = Array.isArray(co.sceneList) ? co.sceneList : scenePool;
+      if (Array.isArray(co.sceneList) && co.sceneList.length) scenePool = co.sceneList.slice();
+      const sb = (bindOrScene && bindOrScene.smartBind) || {};
+      const tp = String((bindOrScene && bindOrScene.targetPreset) || '');
+      const sid = String(sb.sceneId || (bindOrScene && bindOrScene.sceneId) || (tp.startsWith('scene:') ? tp.slice(6) : (tp.startsWith('scene_id:') ? tp.slice(9) : '')) || (bindOrScene && bindOrScene.id) || '');
+      const found = list.find(x => x && x.id === sid) || null;
+      const baseSc = (bindOrScene && Array.isArray(bindOrScene.actions)) ? bindOrScene : null;
+      const scene = found || baseSc || { id: sid, name: sb.deviceName || (bindOrScene && (bindOrScene.name || bindOrScene.label)) || sid || 'Scene', emoji: sb.emoji || '🎬', world: sb.world || '3d', inactiveMode: sb.offMode || sb.inactiveMode || 'quiet_off', actions: Array.isArray(sb.actions) ? sb.actions : [] };
+      const effId = scene.id || sid;
+      const actMode = normalizeSceneActionMode(co.actionMode || (bindOrScene && (bindOrScene.actionMode || bindOrScene.aspect)) || sb.actionMode || 'toggle_scene');
+      const offMode = normalizeSceneOffMode(co.offMode || (bindOrScene && bindOrScene.offMode) || sb.offMode || scene.inactiveMode || 'quiet_off');
+      const isCurOn = Boolean(activeMap[effId]);
+      const nextPhase = co.forcePhase === 'active' || co.forcePhase === 'inactive'
+        ? co.forcePhase
+        : (actMode === 'activate_scene' ? 'active' : (actMode === 'deactivate_scene' ? 'inactive' : (isCurOn ? 'inactive' : 'active')));
+      const zh = Boolean(co.isZh);
+      const pref = co.prefix ? String(co.prefix) : '';
+      const shortOff = formatSceneOffLabel(offMode, list, zh, true);
+      const cueEng = (typeof MiBoxerCueEngine !== 'undefined') ? MiBoxerCueEngine : null;
+      let res;
+      if (nextPhase === 'active') {
+        const snap = (scene.actions || []).map(a => _snapAction(a, co));
+        snapshots[effId] = snap;
+        const runActs = (scene.actions || []).map(a => Object.assign({}, a));
+        _applyToStore(runActs);
+        activeMap[effId] = true;
+        if (cueEng && co.skipCue !== true) { try { cueEng.play('button_tap_on', { userGesture: co.userGesture !== false }); } catch (_) {} }
+        const hint = actMode === 'activate_scene' ? (zh ? '单向激活' : '1-Way') : (zh ? `再按 → ${shortOff}` : `2nd tap → ${shortOff}`);
+        res = { ok: true, sceneId: effId, scene, phase: 'active', active: true, actionMode: actMode, offMode, actions: runActs, snapshot: snap, count: runActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: `🎬 ${pref}${scene.name} · ON (${hint})` };
+      } else if (offMode.startsWith('scene:')) {
+        const cid = offMode.slice(6);
+        const cs = list.find(x => x && x.id === cid);
+        activeMap[effId] = false;
+        if (cs) {
+          snapshots[cid] = (cs.actions || []).map(a => _snapAction(a, co));
+          const cActs = (cs.actions || []).map(a => Object.assign({}, a));
+          _applyToStore(cActs);
+          activeMap[cid] = true;
+          if (cueEng && co.skipCue !== true) { try { cueEng.play('button_tap_on', { userGesture: co.userGesture !== false }); } catch (_) {} }
+          res = { ok: true, sceneId: effId, counterSceneId: cid, scene, phase: 'counter_scene', active: false, actionMode: actMode, offMode, actions: cActs, count: cActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: `🎬 ${pref}${scene.name} → ${cs.name} · ON` };
+        } else {
+          const runActs = buildSceneInactiveActions(scene, 'quiet_off', snapshots[effId], list);
+          _applyToStore(runActs);
+          if (cueEng && co.skipCue !== true) { try { cueEng.play('button_tap_off', { userGesture: co.userGesture !== false }); } catch (_) {} }
+          res = { ok: true, sceneId: effId, scene, phase: 'inactive', active: false, actionMode: actMode, offMode: 'quiet_off', actions: runActs, count: runActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: `🌙 ${pref}${scene.name} · OFF (${zh ? '静音全关' : 'Quiet Off Applied'})` };
+        }
+      } else {
+        const runActs = buildSceneInactiveActions(scene, offMode, snapshots[effId], list);
+        _applyToStore(runActs);
+        activeMap[effId] = false;
+        if (cueEng && co.skipCue !== true) { try { cueEng.play('button_tap_off', { userGesture: co.userGesture !== false }); } catch (_) {} }
+        const offMsg = offMode === 'restore_prev'
+          ? `↩️ ${pref}${scene.name} · OFF (${zh ? '已恢复场景前状态' : 'Restored Previous State'})`
+          : (offMode === 'exit_scene'
+            ? `☀️ ${pref}${scene.name} · OFF (${zh ? '已执行退出/开窗' : 'Exit Scene Applied'})`
+            : `🌙 ${pref}${scene.name} · OFF (${zh ? '静音全关已执行' : 'Quiet Off Applied'})`);
+        res = { ok: true, sceneId: effId, scene, phase: 'inactive', active: false, actionMode: actMode, offMode, actions: runActs, count: runActs.length, cuePlayed: Boolean(cueEng && co.skipCue !== true), hudText: offMsg };
+      }
+      if (typeof co.onDispatch === 'function') { try { co.onDispatch(res); } catch (_) {} }
+      else if (typeof eo.onDispatch === 'function') { try { eo.onDispatch(res); } catch (_) {} }
+      return res;
+    };
+    return {
+      trigger,
+      isActive: (sid) => Boolean(activeMap[String(sid || '')]),
+      setActive: (sid, flag) => { if (sid) activeMap[String(sid)] = Boolean(flag); },
+      getSnapshot: (sid) => snapshots[String(sid || '')] || null,
+      getDeviceState: _getDev,
+      setDeviceState: _setDev,
+      seedDeviceStates: _seed,
+      setScenes: (arr) => { if (Array.isArray(arr)) scenePool = arr.slice(); },
+      getScenes: () => scenePool.slice(),
+      getStateSummary: () => ({ active: Object.assign({}, activeMap), snapshotKeys: Object.keys(snapshots) })
+    };
+  }
+
   root.MiBoxerCatalog = {
     MODELS,
     FACTORY_MODELS,
@@ -6818,6 +7025,11 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     MIBOXER_CUE_REGISTRY,
     MiBoxerCueEngine,
     MIBOXER_ROTARY_PROFILES,
+    normalizeSceneActionMode,
+    normalizeSceneOffMode,
+    formatSceneOffLabel,
+    buildSceneInactiveActions,
+    createSmartSceneToggleEngine,
     attachCircularRotaryTwist,
     getRotaryProfile: _getRotaryProfile,
     createVirtualRemoteStateMachine,
