@@ -2411,7 +2411,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       editorMode: editMode,
       selectedPadKey: opts.selectedPadKey || null,
       luminousPreview: Boolean(opts.luminousPreview),
-      peelPct: Number(opts.peelPct || 0)
+      peelPct: Number(opts.peelPct || 0),
+      quadrantBadges: opts.quadrantBadges || null
     });
 
     const svgEl = stageEl.querySelector('svg');
@@ -6947,6 +6948,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             if (typeof opts.onTestAction === 'function') opts.onTestAction(act, val, z, meta);
           }
         });
+        if (mode === 'edit' && selectedPadKey && overTarget) {
+          try {
+            const edSvg = overTarget.querySelector('svg');
+            if (edSvg && typeof mlrsHighlightSurfaceOnSvg === 'function') mlrsHighlightSurfaceOnSvg(edSvg, selectedPadKey);
+          } catch (_) {}
+        }
         const b = backdrop.querySelector('#mlrsTestBanner');
         if (b) b.textContent = lastTestReadout;
         updateSingleTestBenchDom();
@@ -11543,6 +11550,89 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return bd;
   }
 
+  function mlrsHighlightSurfaceOnSvg(svgEl, slotKey) {
+    if (!svgEl) return;
+    try {
+      svgEl.querySelectorAll('.is-surface-focused').forEach(el => el.classList.remove('is-surface-focused'));
+      svgEl.querySelectorAll('[data-surface-highlight-el="1"]').forEach(el => el.removeAttribute('data-surface-highlight-el'));
+      const sk = String(slotKey || '').trim();
+      if (!sk) { svgEl.removeAttribute('data-active-surface-highlight'); return; }
+      svgEl.setAttribute('data-active-surface-highlight', sk);
+      const sels = [];
+      sels.push(`[data-pad-key="${sk}"]`);
+      const zm = sk.match(/^zone_(\d+)$/);
+      if (zm) sels.push(`[data-zone="${zm[1]}"]`);
+      const sm = sk.match(/^scene_(\d+)$/);
+      if (sm) sels.push(`[data-scene="${sm[1]}"]`);
+      if (/^rotary_/.test(sk)) {
+        sels.push('[data-rotary-knob="cap"]', '[data-rotary-ring="outer"]', '[data-pad-key="knob_center"]', '[data-rotary-knob-puck="1"]');
+      } else if (sk === 'bri_bar' || sk === 'cct_bar' || sk === 'sat_bar' || sk === 'hue_ring') {
+        sels.push(`[data-act="${sk.replace(/_bar$|_ring$/, '')}"]`);
+      }
+      let matched = 0;
+      for (const s of sels) {
+        try {
+          svgEl.querySelectorAll(s).forEach(el => {
+            el.classList.add('is-surface-focused');
+            el.setAttribute('data-surface-highlight-el', '1');
+            matched++;
+          });
+        } catch (_) {}
+        if (matched > 0 && !/^rotary_/.test(sk)) break;
+      }
+    } catch (_) {}
+  }
+
+  function w34AspectOptsForDomain(kind, isScene, zh) {
+    if (isScene) return [['scene', zh ? '运行智能场景' : 'Run Smart Scene']];
+    const k = String(kind || 'light').toLowerCase();
+    if (k === 'cover' || k === 'blind' || k === 'shade') {
+      return [
+        ['blind', zh ? '卷帘位置 %' : 'Blind Position %'],
+        ['tilt', zh ? '叶片角度' : 'Slat Tilt'],
+        ['toggle', zh ? '开/关/停' : 'Open / Stop / Close']
+      ];
+    }
+    if (k === 'gate' || k === 'lock') {
+      return [
+        ['lock', zh ? '锁定 / 解锁' : 'Lock / Unlock'],
+        ['pedestrian', zh ? '行人半开 25%' : 'Pedestrian 25%'],
+        ['toggle', zh ? '双击开关切换' : 'Guard Toggle']
+      ];
+    }
+    if (k === 'fan') {
+      return [
+        ['fan', zh ? '风扇档位 1–4' : 'Fan Speed 1–4'],
+        ['toggle', zh ? '开关切换' : 'Toggle On/Off']
+      ];
+    }
+    if (k === 'climate' || k === 'ac') {
+      return [
+        ['ac', zh ? '空调温度 °C' : 'AC Temp °C'],
+        ['toggle', zh ? '开关切换' : 'Toggle On/Off']
+      ];
+    }
+    if (k === 'media' || k === 'speaker') {
+      return [
+        ['volume', zh ? '音量 %' : 'Volume %'],
+        ['toggle', zh ? '播放 / 暂停' : 'Play / Pause']
+      ];
+    }
+    if (k === 'water' || k === 'switch' || k === 'pump' || k === 'fountain') {
+      return [
+        ['toggle', zh ? '开关切换' : 'Toggle On/Off'],
+        ['timer', zh ? '定时关闭预设' : 'Auto-Off Timer']
+      ];
+    }
+    return [
+      ['brightness', zh ? '亮度 %' : 'Brightness %'],
+      ['kelvin', zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
+      ['hue', zh ? 'RGB 色相' : 'Hue Spectrum'],
+      ['toggle', zh ? '开关切换' : 'Toggle On/Off'],
+      ['scene', zh ? '运行智能场景' : 'Run Smart Scene']
+    ];
+  }
+
   function scoreCatalogRemotesForConcierge(profile) {
     profile = profile || {};
     const Cat = root.MiBoxerCatalog;
@@ -11578,6 +11668,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const selectedCount = Math.max(1, Number(profile.selectedCount || (selectedDeviceCount + sceneCount) || 1));
     const sliderCount = Number(profile.sliderCount || 0);
     const hasNonLightDevices = Boolean(profile.hasNonLightDevices);
+    const rgbLightCount = (profile.rgbLightCount !== undefined) ? Number(profile.rgbLightCount) : 0;
+    const isMixedPatioOrCompact = (scope === 'single_room' || sceneCount >= 1) && selectedDeviceCount >= 2 && selectedDeviceCount <= 4 && (hasNonLightDevices || sceneCount >= 1) && rgbLightCount < selectedDeviceCount;
     const minimalistUnlocked = sceneCount >= 1 && selectedDeviceCount === 0 && sliderCount === 0;
     const seedModel = String(profile.preselectedModel || '').toUpperCase().replace(/-B$/, '');
 
@@ -11601,15 +11693,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (!isQrOnly) {
         if (placement === 'wall') {
           if (ff === 'wall') { score += 35; reasons.push('Wall glass panel'); reasonsZh.push('墙面玻璃面板'); }
-          else if (ff === 'wall_rotary') { score += 26; reasons.push('86mm magnetic wall cradle'); reasonsZh.push('86型磁吸墙座'); }
+          else if (ff === 'wall_rotary') { score += (isMixedPatioOrCompact ? 36 : 26); reasons.push('86mm magnetic wall cradle'); reasonsZh.push('86型磁吸墙座'); }
           else { score -= 25; }
         } else {
           if (ff === 'handheld') { score += 35; reasons.push('Portable handheld'); reasonsZh.push('便携式手持遥控'); }
-          else if (ff === 'rotary' || ff === 'wall_rotary' || ff === 'desk') { score += 28; reasons.push('Freely placed puck/dial'); reasonsZh.push('随手放置旋钮/圆盘'); }
+          else if (ff === 'rotary' || ff === 'wall_rotary' || ff === 'desk') { score += (isMixedPatioOrCompact ? 35 : 28); reasons.push('Freely placed puck/dial'); reasonsZh.push('随手放置旋钮/圆盘'); }
           else { score -= 22; }
         }
       } else {
-        if (/^(B8|B4|B3|B0|FUT089|FUT092|K0|S2-W)$/i.test(up)) score += 22;
+        if (/^(B8|B4|B3|B0|FUT089|FUT092|K0|K0S|S2-W)$/i.test(up)) score += 22;
         reasons.push('Clean touch twin'); reasonsZh.push('清爽触控手机遥控');
       }
 
@@ -11620,22 +11712,32 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         reasonsZh.unshift('极简一键场景');
       }
 
-      // Capacity & Scope scoring
-      if (scope === 'whole_home' || selectedCount >= 5) {
+      // Wave 34: Mixed 2–4 device spaces (+ Smart Scene) elevate K0S 4-quadrant latching rotary!
+      if (isMixedPatioOrCompact && up === 'K0S') {
+        score += (sceneCount >= 1 ? 44 : 28);
+        reasons.unshift('★ 4 Latching Zone Quadrants + Rotary Twist + Hold for Scene');
+        reasonsZh.unshift('★ 4 锁存分区象限 + 旋钮精调 + 长按场景');
+      } else if (isMixedPatioOrCompact && zones === 4 && (ff === 'wall_rotary' || ff === 'wall')) {
+        score += 10;
+      }
+
+      // Capacity & Scope scoring (right-size 1Z/4Z/8Z hardware!)
+      if ((scope === 'whole_home' && !isMixedPatioOrCompact) || selectedDeviceCount >= 5) {
         if (zones >= 8) { score += 26; reasons.push('8+ zones capacity'); reasonsZh.push('8+ 多分区容量'); }
         else if (zones >= 6) { score += 22; reasons.push('6 zones + scenes'); reasonsZh.push('6 分区 + 场景'); }
         else if (zones >= 4) { score += 16; }
         else { score -= 12; }
       } else {
-        if (zones >= selectedCount && zones <= 4) { score += 24; reasons.push(`Right-sized (${zones}Z)`); reasonsZh.push(`房间匹配 (${zones}区)`); }
-        else if (zones === 1 && selectedCount <= 2) { score += 22; reasons.push('Simple 1-zone focus'); reasonsZh.push('极简单区操控'); }
-        else if (zones >= 8 && selectedCount <= 3) { score += 6; }
+        if (zones >= selectedDeviceCount && zones <= 4) { score += 24; reasons.push(`Right-sized (${zones}Z)`); reasonsZh.push(`房间匹配 (${zones}区)`); }
+        else if (zones === 1 && selectedDeviceCount <= 2) { score += 22; reasons.push('Simple 1-zone focus'); reasonsZh.push('极简单区操控'); }
+        else if (zones >= 8 && selectedDeviceCount <= 4) { score -= 4; }
       }
 
-      // Slider / Control Depth fit
+      // Slider / Control Depth fit — gate RGB+CCT multi-slider bonuses to RGB-heavy selections!
       if (controlDepth === 'full') {
-        if (sliderCount >= 2 && isMultiSlider) { score += 22; reasons.push('Multi-slider control'); reasonsZh.push('双/多滑条精调'); }
-        else if (sliderCount >= 1 && (isMultiSlider || hasSingleSlider)) { score += 16; reasons.push('Smooth slider/dial'); reasonsZh.push('顺滑调光/调速'); }
+        const allowMultiBonus = rgbLightCount >= 2 || (sliderCount >= 2 && ((scope === 'whole_home' && !isMixedPatioOrCompact) || selectedDeviceCount >= 5));
+        if (allowMultiBonus && isMultiSlider) { score += 22; reasons.push('Multi-slider control'); reasonsZh.push('双/多滑条精调'); }
+        else if (sliderCount >= 1 && (hasSingleSlider || (!isMixedPatioOrCompact && isMultiSlider))) { score += 16; reasons.push('Smooth slider/dial'); reasonsZh.push('顺滑调光/调速'); }
       } else {
         if (/^(B8|B4|B1|FUT096|FUT007|C12|K4|ESR2T)$/i.test(up)) { score += 18; reasons.push('Easy On/Off keys'); reasonsZh.push('简单直观按键'); }
       }
@@ -12085,6 +12187,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const picked = step2Mode === 'scenes' ? [] : pool.filter(d => selectedIds.has(d.id));
       const pickedScenes = worldScenes.filter(s => selectedSceneIds.has(s.id));
       const sliderCount = picked.filter(d => d.continuous && d.kind !== 'switch').length;
+      const levelDeviceCount = picked.filter(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water').length;
+      const toggleDeviceCount = picked.filter(d => !d.continuous || d.kind === 'switch' || d.kind === 'water' || d.kind === 'gate' || d.kind === 'lock').length;
+      const rgbLightCount = picked.filter(d => d.kind === 'light' && /rgb|hs/i.test(String(d.lightCap || ''))).length;
       const hasNonLightDevices = picked.some(d => d.kind !== 'light') || pickedScenes.some(s => Array.isArray(s.actions) && s.actions.some(a => a.kind !== 'light'));
       const sceneDevCount = pickedScenes.reduce((acc, s) => acc + (Array.isArray(s.actions) ? s.actions.length : 0), 0);
       const matchRes = scoreCatalogRemotesForConcierge({
@@ -12092,7 +12197,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         selectedCount: Math.max(1, picked.length + pickedScenes.length),
         selectedDeviceCount: picked.length,
         sceneCount: pickedScenes.length,
-        sliderCount, hasNonLightDevices,
+        sliderCount, levelDeviceCount, toggleDeviceCount, rgbLightCount, hasNonLightDevices,
         preselectedModel: userPickedModel ? (chosenModelId || seedModel) : ''
       });
       if (!userPickedModel || !chosenModelId || !matchRes.allCompatible.some(m => m.id === chosenModelId)) {
@@ -12103,12 +12208,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       const headerTitle = step === 'READY'
         ? (zh ? '🎉 遥控器已就绪' : '🎉 Your Remote Is Ready')
-        : (step === 0 ? (zh ? '✨ 引导配置' : '✨ Guided Setup')
-          : step === 1 ? (zh ? '📍 场景与用法' : '📍 Space & Usage')
-            : step === 2 ? (zh ? '🎛️ 选择设备' : '🎛️ Choose Devices')
-              : (zh ? '🎯 最佳遥控推荐' : '🎯 Best Remote Matches'));
+        : (step === 'SURFACES'
+          ? (zh ? `🎛️ 配置 ${activeRec.id} 按键与旋钮` : `🎛️ Configure ${activeRec.id} Surfaces`)
+          : (step === 0 ? (zh ? '✨ 引导配置' : '✨ Guided Setup')
+            : step === 1 ? (zh ? '📍 场景与用法' : '📍 Space & Usage')
+              : step === 2 ? (zh ? '🎛️ 选择设备' : '🎛️ Choose Devices')
+                : (zh ? '🎯 最佳遥控推荐' : '🎯 Best Remote Matches')));
 
-      const stepperHtml = step === 'READY' ? '' : `<div class="w24-stepper" data-w24-stepper="1">
+      const stepperHtml = (step === 'READY' || step === 'SURFACES') ? '' : `<div class="w24-stepper" data-w24-stepper="1">
         ${[0, 1, 2, 3].map(idx => {
           const canJump = visited.has(idx);
           const cls = step === idx ? 'active' : (canJump ? 'done' : '');
@@ -12449,10 +12556,47 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const CatS = root.MiBoxerCatalog;
         const shortFn = (CatS && CatS.mlrsSmartShortLabel) ? CatS.mlrsSmartShortLabel : (s => String(s || ''));
         if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
+        const isK0sModel = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const isRotM = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
-        const surfKeys = isRotM
-          ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
-          : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4))));
+        const surfKeys = isK0sModel
+          ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_hold']
+          : (isRotM
+            ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+            : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
+        const domDefaultAsp = (d) => {
+          if (!d) return 'toggle';
+          const k = String(d.kind || 'light').toLowerCase();
+          if (k === 'cover' || k === 'blind' || k === 'shade') return 'blind';
+          if (k === 'gate' || k === 'lock') return 'lock';
+          if (k === 'fan') return 'fan';
+          if (k === 'climate' || k === 'ac') return 'ac';
+          if (k === 'media' || k === 'speaker') return 'volume';
+          if (k === 'water' || k === 'switch') return 'toggle';
+          return 'brightness';
+        };
+        if (!opts._w30UserCleared && !surfKeys.some(sk => opts._w30SurfacePads[sk] && opts._w30SurfacePads[sk].targetPreset)) {
+          if (isK0sModel) {
+            ['zone_1', 'zone_2', 'zone_3', 'zone_4'].forEach((sk, idx) => {
+              const d = picked[idx];
+              if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: domDefaultAsp(d) };
+            });
+            opts._w30SurfacePads.rotary_turn_free = picked[0]
+              ? { targetPreset: `dev:${picked[0].id}`, label: shortFn(picked[0].name || picked[0].id, 12), aspect: domDefaultAsp(picked[0]) }
+              : { targetPreset: '', label: '', aspect: 'brightness' };
+            if (pickedScenes[0]) {
+              opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
+            }
+          } else if (picked[0]) {
+            surfKeys.forEach((sk, idx) => {
+              if (sk === 'rotary_hold' && pickedScenes[0]) {
+                opts._w30SurfacePads[sk] = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
+              } else {
+                const d = picked[idx % picked.length];
+                opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: shortFn(d.name || d.id, 12), aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? domDefaultAsp(d) : 'toggle') };
+              }
+            });
+          }
+        }
         const surfNames = {
           rotary_turn_free: zh ? '○↻ 轻转调节' : '○↻ No-Push Turn',
           rotary_turn_pushed: zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn',
@@ -12460,22 +12604,38 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
           rotary_hold: zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'
         };
-        const aspOpts = [
-          ['brightness', zh ? '亮度 %' : 'Brightness %'],
-          ['kelvin', zh ? '色温 2700–6500K' : 'Kelvin 2700–6500K'],
-          ['hue', zh ? 'RGB 色相' : 'Hue Spectrum'],
-          ['blind', zh ? '卷帘位置 %' : 'Blind Position %'],
-          ['fan', zh ? '风扇档位 1–4' : 'Fan Speed 1–4'],
-          ['ac', zh ? '空调温度 °C' : 'AC Temp °C'],
-          ['toggle', zh ? '开关切换' : 'Toggle On/Off'],
-          ['scene', zh ? '运行智能场景' : 'Run Smart Scene']
-        ];
         const devChoices = [['', zh ? '— 选择设备或场景 —' : '— Choose Device or Scene —']]
           .concat(picked.map(d => [`dev:${d.id}`, `${d.emoji || '⚡'} ${shortFn(d.name || d.id, 14)}`]))
           .concat(pickedScenes.map(sc => [`scene:${sc.id}`, `✨ ${sc.name || sc.id}`]));
+        const resolveTargetMeta = (preset) => {
+          const s = String(preset || '');
+          if (s.startsWith('scene:')) {
+            const sc = pickedScenes.find(x => `scene:${x.id}` === s);
+            return { isScene: true, kind: 'scene', emoji: (sc && sc.emoji) || '✨', name: (sc && sc.name) || 'Scene' };
+          }
+          if (s.startsWith('dev:')) {
+            const dv = picked.find(x => `dev:${x.id}` === s);
+            return { isScene: false, kind: (dv && dv.kind) || 'light', emoji: (dv && dv.emoji) || '💡', name: (dv && dv.name) || '' };
+          }
+          return { isScene: false, kind: 'light', emoji: '', name: '' };
+        };
+        const w34ActiveSurfKey = opts._w34ActiveSurfKey && surfKeys.includes(opts._w34ActiveSurfKey) ? opts._w34ActiveSurfKey : surfKeys[0];
+        opts._w34ActiveSurfKey = w34ActiveSurfKey;
+        const w34ZoneBadges = {};
+        if (isK0sModel) {
+          [1, 2, 3, 4].forEach(zn => {
+            const p = opts._w30SurfacePads[`zone_${zn}`];
+            if (p && p.targetPreset) {
+              const tm = resolveTargetMeta(p.targetPreset);
+              w34ZoneBadges[zn] = { emoji: tm.emoji, name: shortFn(p.label || tm.name, 9), state: String(p.aspect || 'ready').toUpperCase().slice(0, 10) };
+            }
+          });
+        }
+        opts._w34ZoneBadges = w34ZoneBadges;
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;align-items:center;justify-content:center;padding:8px;border-radius:14px;background:rgba(240,249,255,.8);border:1px solid rgba(2,132,199,.22);max-height:170px;overflow:hidden;">
-            <div style="height:150px;display:flex;align-items:center;justify-content:center;">${w24SafeModelSvg(activeRec.mod, { size: 'medium', facia: { enabled: true, rotaryKit: 'both', rotaryMode: 'compass', pads: opts._w30SurfacePads } })}</div>
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);">
+            <div id="w34SurfLiveStage" data-w34-live-stage="1" style="width:206px;height:206px;display:flex;align-items:center;justify-content:center;position:relative;"></div>
+            <div style="font-size:10.5px;font-weight:700;color:#0369a1;margin-top:4px;text-align:center;">${zh ? '点击面板区域或下方任意行，双向联动高亮确认' : 'Tap any panel quadrant or row below to highlight & map'}</div>
           </div>
           <div class="w23-card" data-w30-surface-matrix="1" style="margin:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
@@ -12488,21 +12648,26 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <div style="display:flex;flex-direction:column;gap:5px;">
               ${surfKeys.map((sk, idx) => {
                 const cur = opts._w30SurfacePads[sk] || {
-                  targetPreset: picked[idx] ? `dev:${picked[idx].id}` : '',
+                  targetPreset: '',
                   aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle'),
-                  label: picked[idx] ? shortFn(picked[idx].name || picked[idx].id, 10) : ''
+                  label: ''
                 };
-                return `<div data-w30-mat-row="${sk}" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-radius:10px;border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.88);">
+                const tm = resolveTargetMeta(cur.targetPreset);
+                const rowAspOpts = w34AspectOptsForDomain(tm.kind, tm.isScene, zh);
+                const effAsp = rowAspOpts.some(([ak]) => ak === cur.aspect) ? cur.aspect : rowAspOpts[0][0];
+                if (opts._w30SurfacePads[sk]) opts._w30SurfacePads[sk].aspect = effAsp;
+                const isFoc = sk === w34ActiveSurfKey;
+                return `<div data-w30-mat-row="${sk}" class="${isFoc ? 'is-row-focused' : ''}" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-radius:10px;border:1.5px solid ${isFoc ? '#0284c7' : 'rgba(148,163,184,.34)'};background:${isFoc ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)'};cursor:pointer;">
                   <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#0c4a6e;">
                     <span>${surfNames[sk] || (`Zone ${idx + 1}`)}</span>
-                    <span style="opacity:.72;">${shortFn(cur.label || '', 10)}</span>
+                    <span style="opacity:.78;">${tm.emoji ? tm.emoji + ' ' : ''}${shortFn(cur.label || '', 12)}</span>
                   </div>
                   <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:5px;">
                     <select class="mlrs-select" data-w30-c-tgt="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
                       ${devChoices.map(([v, l]) => `<option value="${v}" ${cur.targetPreset === v ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                     <select class="mlrs-select" data-w30-c-asp="${sk}" style="font-size:11px;min-height:34px;padding:3px 6px;">
-                      ${aspOpts.map(([ak, al]) => `<option value="${ak}" ${cur.aspect === ak ? 'selected' : ''}>${al}</option>`).join('')}
+                      ${rowAspOpts.map(([ak, al]) => `<option value="${ak}" ${effAsp === ak ? 'selected' : ''}>${al}</option>`).join('')}
                     </select>
                   </div>
                 </div>`;
@@ -12857,9 +13022,71 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       };
       const w33EditBtn = dlg.querySelector('#w33ConfirmEditBtns');
       if (w33EditBtn) w33EditBtn.onclick = () => { step = 'SURFACES'; render(); };
+      if (step === 'SURFACES') {
+        const liveHost = dlg.querySelector('#w34SurfLiveStage');
+        if (liveHost && typeof mountInteractiveStage === 'function') {
+          try {
+            const zm = (opts._w34ActiveSurfKey || '').match(/^zone_(\d+)$/);
+            mountInteractiveStage(liveHost, {
+              model: activeRec.id,
+              uid: 'w34_surf_stage',
+              activeZone: zm ? Number(zm[1]) : 1,
+              squareHeight: '198px',
+              maxHeight: '198px',
+              suppressOwnHud: true,
+              quadrantBadges: opts._w34ZoneBadges || {},
+              facia: /^K0S(-B|-W)?$/i.test(activeRec.id) ? null : { enabled: true, pads: opts._w30SurfacePads || {} },
+              onZoneChange: (z) => {
+                opts._w34ActiveSurfKey = `zone_${z}`;
+                const sv = liveHost.querySelector('svg');
+                if (sv) mlrsHighlightSurfaceOnSvg(sv, opts._w34ActiveSurfKey);
+                dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
+                  const isM = rw.getAttribute('data-w30-mat-row') === opts._w34ActiveSurfKey;
+                  rw.classList.toggle('is-row-focused', isM);
+                  rw.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
+                  rw.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
+                  if (isM) try { rw.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+                });
+              },
+              onSelectPad: (pk) => {
+                if (dlg.querySelector(`[data-w30-mat-row="${pk}"]`)) {
+                  opts._w34ActiveSurfKey = pk;
+                  const sv = liveHost.querySelector('svg');
+                  if (sv) mlrsHighlightSurfaceOnSvg(sv, pk);
+                  dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
+                    const isM = rw.getAttribute('data-w30-mat-row') === pk;
+                    rw.classList.toggle('is-row-focused', isM);
+                    rw.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
+                    rw.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
+                  });
+                }
+              }
+            });
+            const svInit = liveHost.querySelector('svg');
+            if (svInit) mlrsHighlightSurfaceOnSvg(svInit, opts._w34ActiveSurfKey);
+          } catch (_) {}
+        }
+        dlg.querySelectorAll('[data-w30-mat-row]').forEach(rw => {
+          rw.addEventListener('click', (ev) => {
+            if (ev.target && ev.target.tagName === 'SELECT') return;
+            const sk = rw.getAttribute('data-w30-mat-row');
+            opts._w34ActiveSurfKey = sk;
+            dlg.querySelectorAll('[data-w30-mat-row]').forEach(other => {
+              const isM = other.getAttribute('data-w30-mat-row') === sk;
+              other.classList.toggle('is-row-focused', isM);
+              other.style.borderColor = isM ? '#0284c7' : 'rgba(148,163,184,.34)';
+              other.style.background = isM ? 'rgba(224,242,254,.92)' : 'rgba(255,255,255,.88)';
+            });
+            const sv = dlg.querySelector('#w34SurfLiveStage svg');
+            if (sv) mlrsHighlightSurfaceOnSvg(sv, sk);
+          });
+        });
+      }
       dlg.querySelectorAll('[data-w30-c-tgt]').forEach(sel => {
         sel.onchange = () => {
           const sk = sel.getAttribute('data-w30-c-tgt');
+          opts._w34ActiveSurfKey = sk;
+          opts._w30UserCleared = false;
           if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
           const lbl = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.replace(/^[^\w\u4e00-\u9fa5]+/, '').trim() : '';
           opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: sel.value, label: lbl });
@@ -12869,6 +13096,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       dlg.querySelectorAll('[data-w30-c-asp]').forEach(sel => {
         sel.onchange = () => {
           const sk = sel.getAttribute('data-w30-c-asp');
+          opts._w34ActiveSurfKey = sk;
           if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
           opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { aspect: sel.value });
           render();
@@ -12876,19 +13104,38 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       });
       const w30CAuto = dlg.querySelector('[data-w30-c-automap="1"]');
       if (w30CAuto) w30CAuto.onclick = () => {
+        opts._w30UserCleared = false;
         opts._w30SurfacePads = {};
+        const isK0sA = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const isRotAuto = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
-        const keysA = isRotAuto
-          ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
-          : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4))));
+        const domAspA = (d) => {
+          const k = String((d && d.kind) || 'light').toLowerCase();
+          if (k === 'cover' || k === 'blind' || k === 'shade') return 'blind';
+          if (k === 'gate' || k === 'lock') return 'lock';
+          if (k === 'fan') return 'fan';
+          if (k === 'climate' || k === 'ac') return 'ac';
+          if (k === 'media' || k === 'speaker') return 'volume';
+          if (k === 'water' || k === 'switch') return 'toggle';
+          return 'brightness';
+        };
+        const keysA = isK0sA
+          ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_hold']
+          : (isRotAuto
+            ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+            : ['zone_1', 'zone_2', 'zone_3', 'zone_4'].slice(0, Math.max(1, Math.min(4, Number(activeRec.zones || 4)))));
         keysA.forEach((sk, idx) => {
+          if (sk === 'rotary_hold' && pickedScenes[0]) {
+            opts._w30SurfacePads[sk] = { targetPreset: `scene:${pickedScenes[0].id}`, label: pickedScenes[0].name || pickedScenes[0].id, aspect: 'scene' };
+            return;
+          }
           const d = picked[idx % Math.max(1, picked.length)];
-          if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: d.name || d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : (/turn/.test(sk) ? 'brightness' : 'toggle') };
+          if (d) opts._w30SurfacePads[sk] = { targetPreset: `dev:${d.id}`, label: d.name || d.id, aspect: sk === 'rotary_turn_pushed' ? 'kelvin' : domAspA(d) };
         });
         render();
       };
       const w30CClear = dlg.querySelector('[data-w30-c-clear="1"]');
       if (w30CClear) w30CClear.onclick = () => {
+        opts._w30UserCleared = true;
         opts._w30SurfacePads = { rotary_turn_free: {}, rotary_turn_pushed: {}, rotary_push_1x: {}, rotary_push_2x: {}, rotary_hold: {}, zone_1: {}, zone_2: {}, zone_3: {}, zone_4: {} };
         render();
       };
@@ -13766,6 +14013,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w22-bd.mlrs-dark .w26-xray-fanout { background:rgba(15,23,42,.7); border-color:rgba(56,189,248,.3); }
       .w26-xray-frow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:8px; background:rgba(255,255,255,.9); color:#0f172a; font-weight:700; }
       .w22-bd.mlrs-dark .w26-xray-frow { background:rgba(30,41,59,.88); color:#f1f5f9; }
+      /* Wave 34: Bidirectional SVG surface highlight & animated Smart Scene mini-tiles */
+      @keyframes w34SurfPulse { 0%,100% { filter:drop-shadow(0 0 4px rgba(56,189,248,.75)); } 50% { filter:drop-shadow(0 0 11px rgba(14,165,233,1)); } }
+      @keyframes w34FanSpin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+      @keyframes w34Ripple { 0%,100% { transform:scale(1); opacity:.85; } 50% { transform:scale(1.18); opacity:.45; } }
+      .is-surface-focused { outline:2px solid #0ea5e9; outline-offset:1px; animation:w34SurfPulse 1.35s ease-in-out infinite; }
+      svg .is-surface-focused rect, svg .is-surface-focused circle { stroke:#38bdf8 !important; stroke-width:2.6px !important; }
+      .w34-scene-preview { display:flex; flex-direction:column; gap:7px; padding:9px; border-radius:14px; background:rgba(240,249,255,.88); border:1px solid rgba(2,132,199,.28); }
+      .w22-bd.mlrs-dark .w34-scene-preview { background:rgba(15,23,42,.78); border-color:rgba(56,189,248,.32); }
+      .w34-sp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+      .w34-sp-tile { display:flex; align-items:center; gap:7px; padding:7px 8px; border-radius:11px; border:1px solid rgba(148,163,184,.32); background:rgba(255,255,255,.94); color:#0f172a; transition:all .24s ease; min-width:0; }
+      .w34-sp-tile.is-off { opacity:.62; background:rgba(226,232,240,.65); }
+      .w22-bd.mlrs-dark .w34-sp-tile { background:rgba(30,41,59,.9); color:#f8fafc; border-color:rgba(148,163,184,.28); }
+      .w34-sp-ico { width:30px; height:30px; min-width:30px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:16px; position:relative; overflow:hidden; background:rgba(2,132,199,.12); transition:all .24s ease; }
+      .w34-sp-ico.fan-on span { display:inline-block; animation:w34FanSpin 1.1s linear infinite; }
+      .w34-sp-ico.water-on span { display:inline-block; animation:w34Ripple 1.5s ease-in-out infinite; }
+      .w34-sp-slat { position:absolute; left:0; right:0; top:0; background:repeating-linear-gradient(180deg,#0284c7 0px,#0284c7 3px,#38bdf8 3px,#38bdf8 5px); transition:height .35s ease; }
     `;
     document.head.appendChild(st);
   }
@@ -14420,6 +14683,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const editScene = opts.existingScene || null;
 
     let step = 1;
+    let previewPhase = 'active';
     let recipeKey = (editScene && editScene.recipe) || opts.defaultRecipe || (opts.selectedRoom === 'patio' ? 'alfresco' : 'bedtime');
     let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all'));
     let sceneName = (editScene && editScene.name) || (recipeKey === 'alfresco' ? (zh ? '庭院傍晚' : 'Alfresco Evening') : (zh ? '主卧就寝' : 'Bedtime'));
@@ -14556,8 +14820,56 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           <div id="w27RichTilesHost" style="display:flex;flex-direction:column;gap:9px;"></div>
         </div>`;
       } else {
+        const draftPreview = buildSceneDraft();
+        const prevActs = previewPhase === 'active'
+          ? acts
+          : w26BuildInactiveActions(draftPreview, null);
+        const renderMiniTile = (a) => {
+          const isOn = Boolean(a.on !== false && a.active !== false && a.mode !== 'off' && !(a.kind === 'light' && !(Number(a.bri) > 0)) && !(a.kind === 'fan' && !(Number(a.speed) > 0)));
+          let icoHtml = `<span>${a.emoji || '💡'}</span>`;
+          let icoStyle = '';
+          let icoCls = 'w34-sp-ico';
+          let stText = isOn ? (zh ? '开启' : 'ON') : (zh ? '关闭' : 'OFF');
+          if (a.kind === 'light') {
+            if (isOn) {
+              const bg = (a.lightMode === 'rgb' && a.rgb) ? `rgb(${a.rgb.r},${a.rgb.g},${a.rgb.b})` : (Number(a.colorTemp || 3000) >= 4800 ? '#dbeafe' : '#fed7aa');
+              icoStyle = `background:${bg};box-shadow:0 0 12px ${bg};`;
+              stText = `${Number(a.bri || 75)}%` + (a.colorPreset === 'sunset_orange' ? ' Sunset' : '');
+            } else stText = zh ? '关灯' : 'OFF';
+          } else if (a.kind === 'cover' || a.kind === 'blind' || a.kind === 'shade') {
+            const pctClosed = Math.max(0, Math.min(100, 100 - Number(a.position || 0)));
+            icoHtml = `<div class="w34-sp-slat" style="height:${pctClosed}%;"></div>`;
+            stText = Number(a.position || 0) <= 2 ? (zh ? '闭合 0%' : 'Closed 0%') : (Number(a.position || 0) >= 98 ? (zh ? '全开 100%' : 'Open 100%') : `${Number(a.position || 0)}%`);
+          } else if (a.kind === 'fan') {
+            if (isOn) icoCls += ' fan-on';
+            stText = isOn ? `${Number(a.speed || 50)}%` : (zh ? '停止' : 'OFF');
+          } else if (a.kind === 'water' || a.kind === 'pump' || a.kind === 'fountain') {
+            if (isOn) { icoCls += ' water-on'; icoStyle = 'background:rgba(14,165,233,.28);box-shadow:0 0 10px rgba(56,189,248,.65);'; }
+            stText = isOn ? (zh ? '流水运行' : 'Flowing') : (zh ? '已停水' : 'OFF');
+          } else if (a.kind === 'gate' || a.kind === 'lock') {
+            const lkd = Boolean(a.locked !== false && Number(a.position || 0) <= 2);
+            icoHtml = `<span>${lkd ? '🔒' : '🔓'}</span>`;
+            stText = lkd ? (zh ? '已锁定' : 'Locked') : (zh ? '已解锁' : 'Unlocked');
+          } else if (a.kind === 'climate' || a.kind === 'ac') {
+            stText = isOn ? `${Number(a.temp || 22)}°C` : (zh ? '关机' : 'OFF');
+          }
+          return `<div class="w34-sp-tile ${isOn || a.kind === 'gate' || a.kind === 'lock' ? '' : 'is-off'}" data-scene-mini-dev="${String(a.id || '').replace(/"/g, '')}">
+            <div class="${icoCls}" style="${icoStyle}">${icoHtml}</div>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(a.name || a.id || '')}</div>
+              <div style="font-size:10px;opacity:.8;font-weight:700;">${stText}</div>
+            </div>
+          </div>`;
+        };
         bodyHtml = `<div data-w26-scene-step="3" style="display:flex;flex-direction:column;gap:9px;">
           <div class="w24-hint-bubble"><span>2️⃣</span><span>${zh ? '再次点击同一个按键（关闭/退出）时，房间应该如何切换？' : 'Choose what happens on the 2nd tap (Inactive / OFF) — for example, turn off lights and AC while keeping blinds closed.'}</span></div>
+          <div class="w34-scene-preview" data-scene-live-preview="1" data-preview-phase="${previewPhase}">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#0c4a6e;">
+              <span>${previewPhase === 'active' ? (zh ? '▶️ 开启状态实时预览' : '▶️ Active State Preview') : (zh ? `⏹️ 关闭状态预览 (${inactiveMode})` : `⏹️ Inactive State Preview (${inactiveMode})`)}</span>
+              <span style="opacity:.75;">${prevActs.length} ${zh ? '设备' : 'devices'}</span>
+            </div>
+            <div class="w34-sp-grid">${prevActs.map(renderMiniTile).join('')}</div>
+          </div>
           <button type="button" class="w26-inactive-card ${inactiveMode === 'quiet_off' ? 'sel' : ''}" data-w26-inactive="quiet_off">
             <span style="font-size:20px;">🌙</span>
             <div style="min-width:0;flex:1;">
@@ -14580,8 +14892,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             </div>
           </button>
           <div class="w24-two-col">
-            <button type="button" class="w22-btn sub-cta" id="w26TestActiveBtn" data-w26-test-active="1">▶️ ${zh ? '测试开启状态' : 'Test Active State'}</button>
-            <button type="button" class="w22-btn" id="w26TestInactiveBtn" data-w26-test-inactive="1">⏹️ ${zh ? '测试关闭状态' : 'Test Inactive State'}</button>
+            <button type="button" class="w22-btn ${previewPhase === 'active' ? 'pri' : 'sub-cta'}" id="w26TestActiveBtn" data-w26-test-active="1">▶️ ${zh ? '测试开启状态' : 'Test Active State'}</button>
+            <button type="button" class="w22-btn ${previewPhase === 'inactive' ? 'pri' : ''}" id="w26TestInactiveBtn" data-w26-test-inactive="1">⏹️ ${zh ? '测试关闭状态' : 'Test Inactive State'}</button>
           </div>
           <div id="w26TestStatus" style="font-size:11px;font-weight:800;color:#059669;text-align:center;min-height:16px;"></div>
         </div>`;
@@ -14665,12 +14977,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       });
       const testActBtn = dlg.querySelector('#w26TestActiveBtn');
       if (testActBtn) testActBtn.onclick = async () => {
+        previewPhase = 'active';
+        render();
         const res = await executeSmartScene(buildSceneDraft(), 'active', opts);
         const stEl = dlg.querySelector('#w26TestStatus');
         if (stEl) stEl.textContent = zh ? `✅ 已触发开启状态（${res.count} 个设备）` : `✅ Active state sent (${res.count} devices)`;
       };
       const testInactBtn = dlg.querySelector('#w26TestInactiveBtn');
       if (testInactBtn) testInactBtn.onclick = async () => {
+        previewPhase = 'inactive';
+        render();
         const res = await executeSmartScene(buildSceneDraft(), 'inactive', opts);
         const stEl = dlg.querySelector('#w26TestStatus');
         if (stEl) stEl.textContent = zh ? `⏹️ 已触发关闭状态（${inactiveMode}）` : `⏹️ Inactive state sent (${inactiveMode})`;
@@ -24357,6 +24673,9 @@ span > button {
       }
       /* Wave 30: Shadow-DOM-safe Focused 3D Context Bar, Coach Strip & Push+Turn Rotary Simulator */
       .w25-focused-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) 34px 34px 34px; align-items: center; gap: 5px; height: 40px; min-height: 40px; max-height: 40px; padding: 3px 6px; border-radius: 999px; background: rgba(248,252,255,0.96); color: #0f172a; border: 1px solid rgba(2,132,199,0.34); box-sizing: border-box; width: 100%; position: relative; overflow: visible; flex-shrink: 0; }
+      .w25-focused-bar.has-ha-link { grid-template-columns: auto auto minmax(0, 1fr) 34px 34px 34px; }
+      .w25-fb-ha { appearance: none; height: 32px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.34); background: rgba(255,255,255,0.94); color: #0c4a6e; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; }
+      .w25-focused-bar.is-dark .w25-fb-ha { background: rgba(30,41,59,0.94); color: #bae6fd; border-color: rgba(56,189,248,0.4); }
       .w25-focused-bar.is-dark { background: rgba(15,23,42,0.95); border-color: rgba(56,189,248,0.42); color: #f8fafc; }
       .w25-fb-pill { appearance: none; height: 32px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(2,132,199,0.38); background: rgba(224,242,254,0.94); color: #0c4a6e; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
       .w25-fb-sel { width: 100%; min-width: 0; height: 32px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.42); background: rgba(255,255,255,0.96); color: #0f172a; font-size: 11.5px; font-weight: 800; padding: 0 8px; box-sizing: border-box; }
@@ -24490,7 +24809,8 @@ span > button {
     containerEl.innerHTML = `
       <div class="mlrs-3d-vrm-dock" data-3d-vrm-dock="1">
         <div class="w30-focused-coach-slot" data-w30-focused-coach="1"></div>
-        <div class="w25-focused-bar" data-w25-focused-bar="1" style="display:none;">
+        <div class="w25-focused-bar ${opts.platform === 'ha' ? 'has-ha-link' : ''}" data-w25-focused-bar="1" style="display:none;">
+          ${opts.platform === 'ha' ? `<a href="/lovelace" class="w25-fb-ha" data-ha-return-link="1" data-w25-ha-return="1" title="Return to Home Assistant" onclick="if(window.history&&window.location&&window.location.pathname!=='/lovelace'){window.location.assign('/lovelace');return false;}">← HA</a>` : ''}
           <button type="button" class="w25-fb-pill" data-w25-focus-pill="1">🎯 Focus</button>
           <select class="w25-fb-sel" data-w25-focused-sel="1" aria-label="Switch Remote"></select>
           <button type="button" class="w25-fb-ico" data-w25-focused-customize="1" title="Customize">🎨</button>

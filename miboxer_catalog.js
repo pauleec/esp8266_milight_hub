@@ -1435,26 +1435,42 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     if(m.layout === 'k0'){
       const isZone = Boolean(m.zonesMode);
+      const qBadges = (opts && opts.quadrantBadges) || {};
+      const fPads = (opts && opts.facia && opts.facia.pads) || {};
+      const escQ = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const pads = isZone
         ? [
-            { key:'zone_1', act:'zone', attr:'data-zone="1"', lbl:'1 ZONE', title:'Zone 1 — Short: Select / ON · Hold: OFF / Link', x:12, y:12, tx:40, ty:34 },
-            { key:'zone_2', act:'zone', attr:'data-zone="2"', lbl:'2 ZONE', title:'Zone 2 — Short: Select / ON · Hold: OFF / Link', x:101, y:12, tx:160, ty:34 },
-            { key:'zone_3', act:'zone', attr:'data-zone="3"', lbl:'3 ZONE', title:'Zone 3 — Short: Select / ON · Hold: OFF / Link', x:12, y:101, tx:40, ty:172 },
-            { key:'zone_4', act:'zone', attr:'data-zone="4"', lbl:'4 ZONE', title:'Zone 4 — Short: Select / ON · Hold: OFF / Link', x:101, y:101, tx:160, ty:172 }
+            { key:'zone_1', z:1, act:'zone', attr:'data-zone="1"', lbl:'1 ZONE', title:'Zone 1 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:12, y:12, tx:48, ty:25, bx:48, by:48 },
+            { key:'zone_2', z:2, act:'zone', attr:'data-zone="2"', lbl:'2 ZONE', title:'Zone 2 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:101, y:12, tx:152, ty:25, bx:152, by:48 },
+            { key:'zone_3', z:3, act:'zone', attr:'data-zone="3"', lbl:'3 ZONE', title:'Zone 3 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:12, y:101, tx:48, ty:180, bx:48, by:152 },
+            { key:'zone_4', z:4, act:'zone', attr:'data-zone="4"', lbl:'4 ZONE', title:'Zone 4 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:101, y:101, tx:152, ty:180, bx:152, by:152 }
           ]
         : [
-            { key:'scene_1', act:'scene', attr:'data-scene="1"', lbl:'1*', title:'Scene 1 (Top-Left) — Short: Activate · Hold 3s: Save', x:12, y:12, tx:36, ty:34 },
-            { key:'scene_2', act:'scene', attr:'data-scene="2"', lbl:'2*', title:'Scene 2 (Top-Right) — Short: Activate · Hold 3s: Save', x:101, y:12, tx:164, ty:34 },
-            { key:'scene_3', act:'scene', attr:'data-scene="3"', lbl:'3*', title:'Scene 3 (Bottom-Left) — Short: Activate · Hold 3s: Save', x:12, y:101, tx:36, ty:172 },
-            { key:'scene_4', act:'scene', attr:'data-scene="4"', lbl:'4*', title:'Scene 4 (Bottom-Right) — Short: Activate · Hold 3s: Save', x:101, y:101, tx:164, ty:172 }
+            { key:'scene_1', z:1, act:'scene', attr:'data-scene="1"', lbl:'1*', title:'Scene 1 (Top-Left) — Short: Activate · Hold 3s: Save', x:12, y:12, tx:36, ty:34, bx:48, by:52 },
+            { key:'scene_2', z:2, act:'scene', attr:'data-scene="2"', lbl:'2*', title:'Scene 2 (Top-Right) — Short: Activate · Hold 3s: Save', x:101, y:12, tx:164, ty:34, bx:152, by:52 },
+            { key:'scene_3', z:3, act:'scene', attr:'data-scene="3"', lbl:'3*', title:'Scene 3 (Bottom-Left) — Short: Activate · Hold 3s: Save', x:12, y:101, tx:36, ty:172, bx:48, by:148 },
+            { key:'scene_4', z:4, act:'scene', attr:'data-scene="4"', lbl:'4*', title:'Scene 4 (Bottom-Right) — Short: Activate · Hold 3s: Save', x:101, y:101, tx:164, ty:172, bx:152, by:148 }
           ];
-      const padSvg = pads.map((pd, i) => `
-        <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-label="${isZone ? 'Zone ' + (i+1) : 'Scene ' + (i+1)}" style="cursor:pointer">
+      const padSvg = pads.map((pd, i) => {
+        const isActiveQ = isZone && Number(az) === pd.z;
+        const rawB = qBadges[pd.z] || qBadges[String(pd.z)] || (fPads[pd.key] && fPads[pd.key].label ? { name: fPads[pd.key].label, state: fPads[pd.key].stateText || '' } : null);
+        const badgeSvg = (isZone && rawB && (rawB.name || rawB.emoji || rawB.state))
+          ? `<g data-quadrant-badge="${pd.z}" pointer-events="none">
+              <rect x="${pd.bx - 31}" y="${pd.by - 12}" width="62" height="24" rx="6" fill="${isActiveQ ? 'rgba(14,116,144,0.88)' : 'rgba(15,23,42,0.72)'}" stroke="${isActiveQ ? '#7dd3fc' : 'rgba(148,163,184,0.38)'}" stroke-width="0.9"/>
+              <text x="${pd.bx}" y="${pd.by - 2}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${escQ(((rawB.emoji ? rawB.emoji + ' ' : '') + String(rawB.name || '')).slice(0, 11))}</text>
+              <text x="${pd.bx}" y="${pd.by + 7.5}" text-anchor="middle" fill="${isActiveQ ? '#bae6fd' : '#94a3b8'}" font-size="5.6" font-weight="700">${escQ(String(rawB.state || (isActiveQ ? 'ACTIVE' : 'READY')).slice(0, 12))}</text>
+            </g>`
+          : '';
+        return `
+        <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer">
           <title>${pd.title}</title>
-          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="rgba(255,255,255,0.025)" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
-          <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="#cbd5e1" font-size="${isZone ? 8.5 : 10}" font-weight="800" pointer-events="none">${pd.lbl}</text>
-        </g>`).join('');
-      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
+          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.025)'}" stroke="${isActiveQ ? '#38bdf8' : 'rgba(148,163,184,0.22)'}" stroke-width="${isActiveQ ? '2.2' : '1'}"/>
+          ${isZone ? `<circle cx="${pd.z % 2 === 1 ? pd.x + 11 : pd.x + 76}" cy="${pd.z <= 2 ? pd.y + 11 : pd.y + 76}" r="2.8" fill="${isActiveQ ? '#38bdf8' : '#475569'}" pointer-events="none"/>` : ''}
+          <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="${isActiveQ ? '#e0f2fe' : '#cbd5e1'}" font-size="${isZone ? 7.8 : 10}" font-weight="800" pointer-events="none">${pd.lbl}</text>
+          ${badgeSvg}
+        </g>`;
+      }).join('');
+      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}">
         <rect x="10" y="10" width="180" height="180" rx="10" fill="#1c1f26" stroke="#384152" stroke-width="2"/>
         <line x1="10" y1="100" x2="190" y2="100" stroke="#0f1115" stroke-width="2"/>
         <line x1="100" y1="10" x2="100" y2="190" stroke="#0f1115" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.45"/>
@@ -5526,15 +5542,16 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   var MiBoxerCueEngine = (function () {
     var PK = 'mlrs_cue_profile_v1', CK = 'mlrs_custom_cues_v1', PROFS = ['mechanical', 'glass', 'haptic_only', 'mute'];
     var CATS = [['buttons','Buttons & Hold','按键与长按'],['toggles','Toggles & Zones','切换与分区'],['rotary','Free Turn vs. Push & Turn','轻转与按压旋转'],['sliders','Sliders & Rail Limits','滑条与限位'],['temp_mode','3s Special Mode Timer','3秒临时模式计时']];
-    var profile = 'mechanical', customCues = {}, ctx = null, bufCache = {}, lastMs = {}, hist = [], lsns = [], iosSw = null;
+    var profile = 'mechanical', customCues = {}, ctx = null, gestured = false, bufCache = {}, lastMs = {}, hist = [], lsns = [], iosSw = null;
     try {
       var sp = root.localStorage && root.localStorage.getItem(PK);
       if (sp && PROFS.indexOf(sp) >= 0) profile = sp;
       var sc = root.localStorage && root.localStorage.getItem(CK);
       if (sc) customCues = JSON.parse(sc) || {};
     } catch (_) {}
-    function ac() { if (!ctx) try { var A = root.AudioContext || root.webkitAudioContext; if (A) ctx = new A(); } catch (_) {} return ctx; }
-    function unlock() { try { var c = ac(); if (c && c.state === 'suspended' && c.resume) c.resume().catch(function () {}); } catch (_) {} }
+    function hasAct() { try { return gestured || Boolean(typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.hasBeenActive); } catch (_) { return gestured; } }
+    function ac() { if (!hasAct()) return null; if (!ctx) try { var A = root.AudioContext || root.webkitAudioContext; if (A) ctx = new A(); } catch (_) {} return ctx; }
+    function unlock(ev) { if (ev && ev.isTrusted) gestured = true; if (ctx && ctx.state === 'suspended' && ctx.resume) try { ctx.resume().catch(function () {}); } catch (_) {} }
     if (typeof document !== 'undefined' && document.addEventListener) ['pointerdown','touchstart','keydown'].forEach(function (e) { try { document.addEventListener(e, unlock, { passive: true, capture: true }); } catch (_) {} });
     function hap(pat) {
       if (!pat || profile === 'mute') return;
