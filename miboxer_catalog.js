@@ -1477,9 +1477,12 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const knobB = (isZone && opts && opts.knobBadge) ? (typeof opts.knobBadge === 'string' ? { zone: az, text: opts.knobBadge } : opts.knobBadge) : null;
       const knobBadgeSvg = knobB
         ? `<g data-k0s-knob-badge="1" pointer-events="none">
+            <defs><clipPath id="k0s_kb_${u}"><rect x="66" y="89" width="68" height="22" rx="6"/></clipPath></defs>
             <rect x="65" y="88" width="70" height="24" rx="7" fill="rgba(12,27,46,0.92)" stroke="#38bdf8" stroke-width="1"/>
-            <text data-k0s-knob-badge-zone="1" x="100" y="96.8" text-anchor="middle" fill="#38bdf8" font-size="5.5" font-weight="800" letter-spacing="0.4">Z${escQ(String(knobB.zone || az))} KNOB</text>
-            <text data-k0s-knob-badge-text="1" x="100" y="107.2" text-anchor="middle" fill="#f0f9ff" font-size="6.1" font-weight="800">${escQ(String(knobB.text || '').slice(0, 14))}</text>
+            <g clip-path="url(#k0s_kb_${u})">
+              <text data-k0s-knob-badge-zone="1" x="100" y="96.8" text-anchor="middle" fill="#38bdf8" font-size="5.5" font-weight="800" letter-spacing="0.4">${escQ(knobB.header ? String(knobB.header).slice(0, 16) : ('Z' + String(knobB.zone || az) + ' KNOB'))}</text>
+              <text data-k0s-knob-badge-text="1" x="100" y="107.2" text-anchor="middle" fill="#f0f9ff" font-size="6.1" font-weight="800">${escQ(String(knobB.text || '').slice(0, 14))}</text>
+            </g>
           </g>`
         : '';
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}">
@@ -7022,12 +7025,42 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     };
   }
 
-  function resolveZoneRotaryPad(pads, activeZone, gestureKey) {
-    if (!pads || typeof pads !== 'object') return null;
-    const g = String(gestureKey || '').replace(/^z[1-4]_/i, '');
-    if (!g) return null;
-    const z = Math.max(1, Math.min(4, Number(activeZone) || 1));
-    const isNonEmptyPad = (p) => Boolean(
+  // ================= Wave 43.1: Universal Multi-Zone Shared-Surface Resolver & acceptGroups Compiler =================
+  const MZ_SLOT_ALIASES = {
+    bri_bar: ['bri_bar', 'brightness', 'right_bar', 'bri', 'level'],
+    brightness: ['bri_bar', 'brightness', 'right_bar', 'bri', 'level'],
+    bri: ['bri_bar', 'brightness', 'right_bar', 'bri', 'level'],
+    level: ['bri_bar', 'brightness', 'right_bar', 'bri', 'level'],
+    right_bar: ['right_bar', 'bri_bar', 'brightness'],
+    cct_bar: ['cct_bar', 'kelvin', 'left_bar', 'color_temp', 'cct'],
+    kelvin: ['cct_bar', 'kelvin', 'left_bar', 'color_temp', 'cct'],
+    color_temp: ['cct_bar', 'kelvin', 'left_bar', 'color_temp', 'cct'],
+    cct: ['cct_bar', 'kelvin', 'left_bar', 'color_temp', 'cct'],
+    sat_bar: ['sat_bar', 'saturation', 'left_bar', 'sat'],
+    saturation: ['sat_bar', 'saturation', 'left_bar', 'sat'],
+    sat: ['sat_bar', 'saturation', 'left_bar', 'sat'],
+    left_bar: ['left_bar', 'cct_bar', 'kelvin', 'sat_bar', 'saturation'],
+    hue_ring: ['hue_ring', 'color_wheel', 'hue'],
+    color_wheel: ['hue_ring', 'color_wheel', 'hue'],
+    hue: ['hue_ring', 'color_wheel', 'hue'],
+    mode_pad: ['mode_pad', 'btn_m', 'mode'],
+    btn_m: ['mode_pad', 'btn_m', 'mode'],
+    mode: ['mode_pad', 'btn_m', 'mode'],
+    white_pad: ['white_pad', 'btn_w', 'set_white', 'center_w', 'white'],
+    btn_w: ['white_pad', 'btn_w', 'set_white', 'center_w', 'white'],
+    set_white: ['white_pad', 'btn_w', 'set_white', 'center_w', 'white'],
+    center_w: ['white_pad', 'btn_w', 'set_white', 'center_w', 'white'],
+    white: ['white_pad', 'btn_w', 'set_white', 'center_w', 'white'],
+    speed_up: ['speed_up', 'btn_sup', 'mode_speed_up'],
+    btn_sup: ['speed_up', 'btn_sup', 'mode_speed_up'],
+    mode_speed_up: ['speed_up', 'btn_sup', 'mode_speed_up'],
+    speed_dn: ['speed_dn', 'btn_sdn', 'mode_speed_down'],
+    btn_sdn: ['speed_dn', 'btn_sdn', 'mode_speed_down'],
+    mode_speed_down: ['speed_dn', 'btn_sdn', 'mode_speed_down']
+  };
+
+  function _mzIsNonEmptyPad(p) {
+    return Boolean(
       p && typeof p === 'object' && (
         (p.targetPreset && String(p.targetPreset).trim()) ||
         (p.label && String(p.label).trim()) ||
@@ -7035,13 +7068,371 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         (p.aspect && String(p.aspect).trim())
       )
     );
-    const hasScoped = Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k) && isNonEmptyPad(pads[k]));
+  }
+
+  function _mzIsZonePadKey(k) {
+    return /^(zone_\d+(?:_(?:on|off))?|z\d+_(?:on|off)|scene_\d+|btn_all(?:_(?:on|off))?|master_(?:on|off))$/i.test(String(k || ''));
+  }
+
+  function normalizeSharedSurfaceSlotKey(slotKey) {
+    const raw = String(slotKey || '').trim().replace(/^z[1-8]_/i, '');
+    if (!raw) return '';
+    const lc = raw.toLowerCase();
+    if (/^(hue|bri|cct|sat)_seg_\d+$/i.test(lc)) return lc;
+    if (/^(left_bar|right_bar)(?:_\d+)?$/i.test(lc)) return lc;
+    if (/^rotary_(turn_free|turn_pushed|push_1x|push_2x|hold)$/i.test(lc)) return lc;
+    if (lc === 'brightness' || lc === 'bri' || lc === 'level' || lc === 'bri_bar') return 'bri_bar';
+    if (lc === 'kelvin' || lc === 'color_temp' || lc === 'cct' || lc === 'cct_bar') return 'cct_bar';
+    if (lc === 'saturation' || lc === 'sat' || lc === 'sat_bar') return 'sat_bar';
+    if (lc === 'hue' || lc === 'color_wheel' || lc === 'hue_ring') return 'hue_ring';
+    if (lc === 'mode' || lc === 'btn_m' || lc === 'mode_pad') return 'mode_pad';
+    if (lc === 'set_white' || lc === 'white' || lc === 'btn_w' || lc === 'white_pad' || lc === 'center_w') return 'white_pad';
+    if (lc === 'mode_speed_up' || lc === 'speed_up' || lc === 'btn_sup') return 'speed_up';
+    if (lc === 'mode_speed_down' || lc === 'speed_dn' || lc === 'btn_sdn') return 'speed_dn';
+    return lc;
+  }
+
+  function resolveMultiZoneModelMeta(remoteModelOrDef) {
+    let mod = null;
+    let rem = {};
+    if (typeof remoteModelOrDef === 'string') {
+      const targetId = remoteModelOrDef.trim().toUpperCase();
+      mod = MODELS.find(m => m && String(m.id || '').toUpperCase() === targetId) ||
+            MODELS.find(m => m && String(m.base || '').toUpperCase() === targetId) ||
+            { id: targetId, zones: /^FUT089$|^FUT089-B$|^B8$|^B8-B$|^C8$/i.test(targetId) ? 8 : 4 };
+    } else if (remoteModelOrDef && typeof remoteModelOrDef === 'object') {
+      rem = remoteModelOrDef;
+      if (remoteModelOrDef.mod && typeof remoteModelOrDef.mod === 'object') mod = remoteModelOrDef.mod;
+      else if (remoteModelOrDef.baseModelId || remoteModelOrDef.model) {
+        const tid = String(remoteModelOrDef.baseModelId || remoteModelOrDef.model || '').toUpperCase();
+        mod = MODELS.find(m => m && String(m.id || '').toUpperCase() === tid) ||
+              MODELS.find(m => m && String(m.base || '').toUpperCase() === tid) ||
+              remoteModelOrDef;
+      } else {
+        mod = remoteModelOrDef;
+      }
+    } else {
+      mod = { id: 'UNKNOWN', zones: 1 };
+    }
+    const rawZones = Number((mod && mod.zones) || rem.num_zones || rem.zones || 1);
+    const maxZones = Math.max(1, Math.min(8, Number.isFinite(rawZones) ? rawZones : 1));
+    const modelId = String((mod && (mod.base || mod.id)) || rem.baseModelId || rem.model || '').toUpperCase();
+    return { model: mod, modelId, maxZones, isMultiZone: maxZones >= 2 };
+  }
+
+  function getMultiZoneZoneKind(pads, z) {
+    if (!pads || typeof pads !== 'object') return 'unassigned';
+    const zn = Math.max(1, Math.min(8, Number(z) || 1));
+    const p = pads['zone_' + zn] || pads['zone_' + zn + '_on'] || pads['z' + zn + '_on'] || pads['zone_' + zn + '_off'];
+    if (!_mzIsNonEmptyPad(p)) return 'unassigned';
+    const tp = String(p.targetPreset || '').toLowerCase();
+    const sb = (p.smartBind && typeof p.smartBind === 'object') ? p.smartBind : null;
+    const sbKind = String((sb && sb.kind) || '').toLowerCase();
+    const asp = String(p.aspect || (sb && sb.aspect) || '').toLowerCase();
+    if (tp.startsWith('scene:') || tp.startsWith('scene_id:') || sbKind === 'scene' || /^(scene|toggle_scene|activate_scene|deactivate_scene)$/.test(asp)) {
+      return 'scene';
+    }
+    if (sbKind === 'light' || sbKind === 'group' || sbKind === 'zone' || /^light\./.test(String((sb && (sb.entityId || sb.id)) || ''))) {
+      return 'light_zone';
+    }
+    if (tp.startsWith('zone:') || /^group:/i.test(tp)) {
+      return 'light_zone';
+    }
+    if (sbKind === 'knob_shift' || tp === '__shift_3s__' || /^(switch|fan|cover|blind|shade|lock|gate|garage|siren|media|speaker|climate|ac|button|script|automation|input_boolean|vacuum|water_heater)$/.test(sbKind)) {
+      return 'discrete';
+    }
+    if (tp.startsWith('dev:')) {
+      if (/^dev:light\./i.test(tp)) return 'light_zone';
+      return 'discrete';
+    }
+    return 'light_zone';
+  }
+
+  function _mzExtractContext(remoteModelOrDef, faciaOrPads) {
+    const meta = resolveMultiZoneModelMeta(remoteModelOrDef);
+    const fp = (faciaOrPads && typeof faciaOrPads === 'object') ? faciaOrPads : {};
+    const hasPadsProp = Boolean(fp.pads && typeof fp.pads === 'object');
+    const pads = hasPadsProp ? fp.pads : fp;
+    let rawMode = String(fp.sharedSurfaceMode || (fp.facia && fp.facia.sharedSurfaceMode) || (remoteModelOrDef && remoteModelOrDef.sharedSurfaceMode) || '').toLowerCase();
+    if (rawMode !== 'pinned_stencil' && rawMode !== 'hybrid_zones') {
+      const hasScopedRot = Object.keys(pads || {}).some(k => /^z[1-8]_rotary_/i.test(k) && _mzIsNonEmptyPad(pads[k]));
+      const isCustomStencil = hasPadsProp && fp.enabled === true && fp.isVirtualTryOut !== true;
+      rawMode = (isCustomStencil && meta.maxZones >= 2 && !hasScopedRot) ? 'pinned_stencil' : 'hybrid_zones';
+    }
+    return { meta, pads: pads || {}, mode: rawMode };
+  }
+
+  function compileMultiZoneGroupAcceptMap(remoteModelOrDef, faciaOrPads) {
+    const { meta, pads, mode } = _mzExtractContext(remoteModelOrDef, faciaOrPads);
+    const maxZones = meta.maxZones;
+    const allGroups = [];
+    for (let g = 0; g <= maxZones; g++) allGroups.push(g);
+    const perZoneGroups = {};
+    const padAcceptGroups = {};
+    let commonAcceptGroups = [];
+
+    if (mode === 'pinned_stencil') {
+      commonAcceptGroups = allGroups.slice();
+      Object.keys(pads).forEach(pk => {
+        const zm = pk.match(/^zone_(\d+)/i) || pk.match(/^z(\d+)_(?:on|off)$/i);
+        if (zm) {
+          padAcceptGroups[pk] = [Math.max(0, Math.min(maxZones, Number(zm[1])))];
+        } else if (!/^z[1-8]_/i.test(pk)) {
+          padAcceptGroups[pk] = allGroups.slice();
+        }
+      });
+    } else {
+      commonAcceptGroups = [0];
+      const hasAnyScopedShared = Object.keys(pads).some(k => {
+        const sm = k.match(/^z([1-8])_(.+)$/i);
+        return Boolean(sm && !/^(on|off)$/i.test(sm[2]) && _mzIsNonEmptyPad(pads[k]));
+      });
+      for (let z = 1; z <= maxZones; z++) {
+        const hasZScoped = Object.keys(pads).some(k => new RegExp('^z' + z + '_(?!on$|off$).+', 'i').test(k) && _mzIsNonEmptyPad(pads[k]));
+        const kind = getMultiZoneZoneKind(pads, z);
+        if (hasZScoped) {
+          perZoneGroups[z] = [z];
+        } else if (kind === 'scene' || kind === 'discrete' || kind === 'unassigned') {
+          commonAcceptGroups.push(z);
+        } else if (!hasAnyScopedShared) {
+          commonAcceptGroups.push(z);
+        } else {
+          perZoneGroups[z] = [z];
+        }
+      }
+      Object.keys(pads).forEach(pk => {
+        const zOnly = pk.match(/^zone_(\d+)/i) || pk.match(/^z(\d+)_(?:on|off)$/i);
+        if (zOnly) {
+          padAcceptGroups[pk] = [Math.max(0, Math.min(maxZones, Number(zOnly[1])))];
+          return;
+        }
+        const zScoped = pk.match(/^z([1-8])_(.+)$/i);
+        if (zScoped) {
+          padAcceptGroups[pk] = [Number(zScoped[1])];
+          return;
+        }
+        const normPk = normalizeSharedSurfaceSlotKey(pk);
+        const slotGroups = [0];
+        for (let z = 1; z <= maxZones; z++) {
+          const hasZSlotOverride = Object.keys(pads).some(k => {
+            const m = k.match(/^z([1-8])_(.+)$/i);
+            if (!m || Number(m[1]) !== z || !_mzIsNonEmptyPad(pads[k])) return false;
+            return m[2] === pk || normalizeSharedSurfaceSlotKey(m[2]) === normPk;
+          });
+          const hasAnyOverrideForSlot = Object.keys(pads).some(k => {
+            const m = k.match(/^z([1-8])_(.+)$/i);
+            if (!m || !_mzIsNonEmptyPad(pads[k])) return false;
+            return m[2] === pk || normalizeSharedSurfaceSlotKey(m[2]) === normPk;
+          });
+          const zKind = getMultiZoneZoneKind(pads, z);
+          if (hasZSlotOverride) continue;
+          if (zKind === 'scene' || zKind === 'discrete' || zKind === 'unassigned' || !hasAnyOverrideForSlot) {
+            slotGroups.push(z);
+          }
+        }
+        padAcceptGroups[pk] = slotGroups;
+      });
+    }
+
+    return {
+      mode,
+      maxZones,
+      allGroups,
+      commonAcceptGroups,
+      perZoneGroups,
+      padAcceptGroups
+    };
+  }
+
+  function stampMultiZoneAcceptGroups(remoteModelOrDef, faciaOrPads) {
+    const { pads } = _mzExtractContext(remoteModelOrDef, faciaOrPads);
+    const cmap = compileMultiZoneGroupAcceptMap(remoteModelOrDef, faciaOrPads);
+    const out = {};
+    Object.keys(pads).forEach(pk => {
+      const p = pads[pk];
+      if (!p || typeof p !== 'object') {
+        out[pk] = p;
+        return;
+      }
+      const clone = Object.assign({}, p);
+      if (Array.isArray(cmap.padAcceptGroups[pk])) {
+        clone.acceptGroups = cmap.padAcceptGroups[pk].slice();
+      }
+      out[pk] = clone;
+    });
+    return out;
+  }
+
+  function _mzFindFirstPad(pads, candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const ck = candidates[i];
+      if (pads[ck] && _mzIsNonEmptyPad(pads[ck])) return { key: ck, pad: pads[ck] };
+    }
+    return null;
+  }
+
+  function resolveMultiZoneSharedPad(remoteModelOrDef, faciaOrPads, activeZone, slotKey) {
+    const { meta, pads, mode } = _mzExtractContext(remoteModelOrDef, faciaOrPads);
+    if (!pads || typeof pads !== 'object') return null;
+    const rawKey = String(slotKey || '').trim().replace(/^z[1-8]_/i, '');
+    if (!rawKey || _mzIsZonePadKey(rawKey)) return null;
+    const normKey = normalizeSharedSurfaceSlotKey(rawKey);
+    const aliasList = [];
+    const pushUniq = (k) => { if (k && !aliasList.includes(k)) aliasList.push(k); };
+    pushUniq(rawKey);
+    pushUniq(normKey);
+    (MZ_SLOT_ALIASES[rawKey.toLowerCase()] || []).forEach(pushUniq);
+    (MZ_SLOT_ALIASES[normKey.toLowerCase()] || []).forEach(pushUniq);
+
+    const cmap = compileMultiZoneGroupAcceptMap(remoteModelOrDef, faciaOrPads);
+    const z = Math.max(0, Math.min(meta.maxZones, Number(activeZone) || 0));
+
+    if (mode === 'pinned_stencil') {
+      const hit = _mzFindFirstPad(pads, aliasList);
+      if (!hit) return null;
+      return Object.assign({}, hit.pad, {
+        _resolvedKey: hit.key,
+        _sharedSurfaceMode: 'pinned_stencil',
+        acceptGroups: cmap.allGroups.slice()
+      });
+    }
+
+    // hybrid_zones mode
+    if (z >= 1) {
+      const scopedCandidates = aliasList.map(k => 'z' + z + '_' + k);
+      const scopedHit = _mzFindFirstPad(pads, scopedCandidates);
+      if (scopedHit) {
+        return Object.assign({}, scopedHit.pad, {
+          _resolvedKey: scopedHit.key,
+          _sharedSurfaceMode: 'hybrid_zones',
+          acceptGroups: [z]
+        });
+      }
+      const hasAnyScopedForSlot = Object.keys(pads).some(pk => {
+        const m = pk.match(/^z([1-8])_(.+)$/i);
+        if (!m || !_mzIsNonEmptyPad(pads[pk])) return false;
+        return aliasList.includes(m[2]) || normalizeSharedSurfaceSlotKey(m[2]) === normKey;
+      });
+      const zKind = getMultiZoneZoneKind(pads, z);
+      if (zKind === 'light_zone' && hasAnyScopedForSlot) {
+        return null;
+      }
+    }
+    const commonHit = _mzFindFirstPad(pads, aliasList);
+    if (!commonHit) return null;
+    return Object.assign({}, commonHit.pad, {
+      _resolvedKey: commonHit.key,
+      _sharedSurfaceMode: 'hybrid_zones',
+      acceptGroups: (cmap.padAcceptGroups[commonHit.key] || cmap.commonAcceptGroups || [0]).slice()
+    });
+  }
+
+  function resolveZoneRotaryPad(pads, activeZone, gestureKey, opts) {
+    if (!pads || typeof pads !== 'object') return null;
+    const o = opts && typeof opts === 'object' ? opts : null;
+    if (o && o.sharedSurfaceMode === 'pinned_stencil') {
+      return resolveMultiZoneSharedPad(o.model || 'K0S', { pads, sharedSurfaceMode: 'pinned_stencil' }, activeZone, gestureKey);
+    }
+    const g = String(gestureKey || '').replace(/^z[1-4]_/i, '');
+    if (!g) return null;
+    const z = Math.max(1, Math.min(4, Number(activeZone) || 1));
+    const hasScoped = Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k) && _mzIsNonEmptyPad(pads[k]));
     if (hasScoped) {
       const scoped = pads['z' + z + '_' + g];
-      return isNonEmptyPad(scoped) ? scoped : null;
+      return _mzIsNonEmptyPad(scoped) ? scoped : null;
     }
     const leg = pads[g];
-    return isNonEmptyPad(leg) ? leg : null;
+    return _mzIsNonEmptyPad(leg) ? leg : null;
+  }
+
+  function applyContinuousSurfaceValue(padCfg, rawPctOrDeg, opts) {
+    const p = padCfg && typeof padCfg === 'object' ? padCfg : null;
+    if (!p) return null;
+    const tp = String(p.targetPreset || '');
+    const sb = (p.smartBind && typeof p.smartBind === 'object') ? p.smartBind : null;
+    if (tp.startsWith('scene:') || tp.startsWith('scene_id:') || (sb && sb.kind === 'scene')) return null;
+    const targetId = (sb && (sb.entityId || sb.id || sb.targetKey)) || (tp.startsWith('dev:') ? tp.slice(4) : '');
+    if (!targetId) return null;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const zh = Boolean(o.isZh);
+    const rawAsp = String(p.aspect || (sb && sb.aspect) || '').toLowerCase();
+    const rawKind = String((sb && sb.kind) || '').toLowerCase();
+    let aspect = rawAsp;
+    if (!aspect) {
+      if (rawKind === 'cover' || rawKind === 'blind' || rawKind === 'shade') aspect = 'position';
+      else if (rawKind === 'fan') aspect = 'fan';
+      else if (rawKind === 'media' || rawKind === 'speaker') aspect = 'volume';
+      else if (rawKind === 'climate' || rawKind === 'ac') aspect = 'ac';
+      else if (o.sourceSlot === 'hue_ring' || o.sourceSlot === 'hue') aspect = 'hue';
+      else if (o.sourceSlot === 'cct_bar' || o.sourceSlot === 'kelvin') aspect = 'kelvin';
+      else if (o.sourceSlot === 'sat_bar' || o.sourceSlot === 'saturation') aspect = 'saturation';
+      else aspect = 'brightness';
+    }
+    const specMap = {
+      position:     { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Blind Height', lblZh: '卷帘高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      blind:        { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Blind Height', lblZh: '卷帘高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      position_inv: { min: 0, max: 100, inv: true,  unit: '%', lblEn: 'Blind Height', lblZh: '反向高度', emoji: '🪟', kind: 'cover', action: 'set_cover_position', key: 'position' },
+      tilt:         { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Slat Tilt',    lblZh: '百叶角度', emoji: '🪟', kind: 'cover', action: 'tilt',               key: 'tilt' },
+      brightness:   { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Brightness',   lblZh: '亮度',     emoji: '💡', kind: 'light', action: 'brightness',         key: 'bri' },
+      kelvin:       { min: 2700, max: 6500, inv: false, unit: 'K', lblEn: 'Color Temp', lblZh: '色温',   emoji: '🌡️', kind: 'light', action: 'kelvin',           key: 'kelvin' },
+      saturation:   { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Saturation',   lblZh: '饱和度',   emoji: '💧', kind: 'light', action: 'saturation',         key: 'saturation' },
+      hue:          { min: 0, max: 359, inv: false, unit: '°', lblEn: 'Hue',          lblZh: '色相',     emoji: '🎨', kind: 'light', action: 'hue',                key: 'hue' },
+      fan:          { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Speed',        lblZh: '风速',     emoji: '🌀', kind: 'fan',   action: 'fan',                key: 'speed' },
+      volume:       { min: 0, max: 100, inv: false, unit: '%', lblEn: 'Volume',       lblZh: '音量',     emoji: '🔊', kind: 'media', action: 'volume',             key: 'volume' },
+      ac:           { min: 16, max: 30, inv: false, unit: '°C', lblEn: 'Temp',        lblZh: '温度',     emoji: '🌡️', kind: 'climate', action: 'ac',               key: 'temp' }
+    };
+    const spec = specMap[aspect];
+    if (!spec) return null;
+    const rawNum = Number(rawPctOrDeg);
+    let value;
+    if (aspect === 'hue') {
+      const n = Number.isFinite(rawNum) ? rawNum : 0;
+      value = ((Math.round(n) % 360) + 360) % 360;
+    } else {
+      const clampedPct = Math.max(0, Math.min(100, Number.isFinite(rawNum) ? rawNum : 0));
+      const frac = spec.inv ? (1 - clampedPct / 100) : (clampedPct / 100);
+      value = Math.round(spec.min + frac * (spec.max - spec.min));
+    }
+    const patch = { [spec.key]: value };
+    if (spec.key === 'bri') { patch.brightness = value; patch.on = value > 0; }
+    else if (spec.key === 'kelvin') { patch.colorTemp = value; patch.on = true; }
+    else if (spec.key === 'position') { patch.open = value > 0; patch.on = value > 0; }
+    else if (spec.key === 'speed') { patch.on = value > 0; }
+    else { patch.on = true; }
+    const tHint = (sb && sb.targetHint) || p.targetHint || '';
+    const store = o.stateStore || null;
+    if (store && typeof store.setDeviceState === 'function') {
+      try { store.setDeviceState(targetId, patch, tHint || undefined); } catch (_) {}
+    } else if (store && typeof store === 'object') {
+      store[targetId] = Object.assign({}, store[targetId] || {}, patch);
+    }
+    const cueEng = o.cueEngine || (typeof MiBoxerCueEngine !== 'undefined' ? MiBoxerCueEngine : null);
+    if (cueEng && o.skipCue !== true && typeof cueEng.play === 'function') {
+      try {
+        if (aspect === 'hue') cueEng.play('wheel_hue_tick', { hueDeg: value });
+        else if (value <= spec.min || value >= spec.max) cueEng.play('slider_rail_limit', { valuePct: value });
+        else cueEng.play('slider_scrub_tick', { valuePct: value });
+      } catch (_) {}
+    }
+    const rawName = (sb && sb.deviceName) || p.label || targetId;
+    const gLbl = o.gestureLabel ? (o.gestureLabel + ' · ') : '';
+    const invTag = spec.inv ? (zh ? ' (反向)' : ' (Inv)') : '';
+    const hudText = zh
+      ? `${gLbl}${spec.emoji} ${rawName} · ${spec.lblZh} ${value}${spec.unit}${invTag}`
+      : `${gLbl}${spec.emoji} ${rawName} · ${spec.lblEn} ${value}${spec.unit}${invTag}`;
+    return {
+      handled: true,
+      targetId,
+      targetHint: tHint,
+      deviceName: rawName,
+      kind: rawKind || spec.kind,
+      aspect,
+      value,
+      hudText,
+      patch,
+      dispatchAction: spec.action,
+      acceptGroups: Array.isArray(p.acceptGroups) ? p.acceptGroups.slice() : null
+    };
   }
 
   function stepContinuousRotaryBinding(padCfg, dir, opts) {
@@ -7170,6 +7561,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     formatSceneOffLabel,
     buildSceneInactiveActions,
     createSmartSceneToggleEngine,
+    normalizeSharedSurfaceSlotKey,
+    resolveMultiZoneModelMeta,
+    getMultiZoneZoneKind,
+    compileMultiZoneGroupAcceptMap,
+    stampMultiZoneAcceptGroups,
+    resolveMultiZoneSharedPad,
+    applyContinuousSurfaceValue,
     resolveZoneRotaryPad,
     stepContinuousRotaryBinding,
     attachCircularRotaryTwist,
