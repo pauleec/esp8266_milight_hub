@@ -1882,7 +1882,7 @@ void setup() {
   WiFi.mode(WIFI_STA); // init LwIP mbox before any Settings/HTTP/MQTT/WiFi calls
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
-  esp_task_wdt_init(15, true);
+  esp_task_wdt_init(30, true);
   esp_task_wdt_add(NULL);
 #endif
   String ssid = "ESP" + String(getESPId());

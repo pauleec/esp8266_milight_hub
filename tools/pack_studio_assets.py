@@ -211,10 +211,17 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function loadSmartScenes(){return [];}\n"
                 "  function saveSmartScene(s){return s||null;}\n"
                 "  function deleteSmartScene(){return false;}\n"
+                "  function getSmartSceneUsage(){return [];}\n"
                 "  function getActiveSceneState(){return 'inactive';}\n"
                 "  function setActiveSceneState(){return 'inactive';}\n"
                 "  function w26FormatActionSummary(){return '';}\n"
                 "  function executeSmartScene(){return Promise.resolve({ok:false});}\n"
+                "  function mlrsExecuteSmartSceneBinding(){return Promise.resolve({ok:false});}\n"
+                "  function mlrsSetVirtualDeviceState(){return null;}\n"
+                "  function mlrsGetVirtualDeviceState(){return null;}\n"
+                "  function w37GetSceneEngine(){return null;}\n"
+                "  function loadVirtualTryOutRemotes(){return [];}\n"
+                "  function saveVirtualTryOutRemote(r){return r||null;}\n"
                 "  function renderDeviceCapabilityConfiguratorTile(){return null;}\n"
                 "  function openGuidedSceneComposer(){return null;}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
@@ -328,9 +335,61 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
     return work_bytes
 
 
+def verify_studio_vm_load(js_bytes: bytes, label: str):
+    """Execute packed remote_studio.js in an isolated Node VM to catch ReferenceErrors."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError(f"[pack_studio_assets] node not found; cannot run VM load gate for {label}")
+    with tempfile.NamedTemporaryFile(suffix=".vmcheck.js", delete=False) as tf:
+        tf.write(js_bytes)
+        tmp_path = Path(tf.name)
+    checker = (
+        "const fs = require('fs');\n"
+        "const vm = require('vm');\n"
+        "const code = fs.readFileSync(process.argv[1], 'utf8');\n"
+        "const noop = () => {};\n"
+        "const ctx = {\n"
+        "  addEventListener: noop, removeEventListener: noop, dispatchEvent: noop,\n"
+        "  document: {\n"
+        "    createElement: () => ({ style: {}, setAttribute: noop, appendChild: noop, addEventListener: noop, classList: { add: noop, remove: noop, toggle: noop } }),\n"
+        "    head: { appendChild: noop }, body: { appendChild: noop },\n"
+        "    documentElement: { style: {}, dataset: {} },\n"
+        "    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],\n"
+        "    addEventListener: noop, hidden: true\n"
+        "  },\n"
+        "  navigator: { userAgent: 'node', vibrate: noop },\n"
+        "  location: { protocol: 'http:', host: '127.0.0.1', hostname: '127.0.0.1', port: '', pathname: '/', hash: '' },\n"
+        "  localStorage: { getItem: () => null, setItem: noop, removeItem: noop },\n"
+        "  sessionStorage: { getItem: () => null, setItem: noop },\n"
+        "  AbortController: class { constructor(){ this.signal = {}; } abort(){} },\n"
+        "  console, setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, clearInterval: noop,\n"
+        "  URL, URLSearchParams, CustomEvent: class {}, Event: class {},\n"
+        "  requestAnimationFrame: () => 0, cancelAnimationFrame: noop,\n"
+        "  performance: { now: () => 0 },\n"
+        "  matchMedia: () => ({ matches: false, addEventListener: noop })\n"
+        "};\n"
+        "ctx.window = ctx; ctx.globalThis = ctx; ctx.self = ctx;\n"
+        "vm.runInNewContext(code, ctx, { filename: process.argv[2] });\n"
+        "if (!ctx.MiLightRemoteStudio || typeof ctx.MiLightRemoteStudio.mountInteractiveStage !== 'function') {\n"
+        "  console.error('VM_GATE_FAIL: MiLightRemoteStudio.mountInteractiveStage missing');\n"
+        "  process.exit(2);\n"
+        "}\n"
+        "console.log('VM_GATE_OK methods=' + Object.keys(ctx.MiLightRemoteStudio).length);\n"
+    )
+    try:
+        res = subprocess.run([node, "-e", checker, str(tmp_path), label], capture_output=True, text=True)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"[pack_studio_assets] VM load gate FAILED for {label}:\n{res.stdout}\n{res.stderr}")
+    print(f"[pack_studio_assets] {label}: {res.stdout.strip()}")
+
+
 def pack_js(src_path: Path, header_path: Path, var_name: str, strip_ha_hb_workbench: bool = False, strip_certified_profiles: bool = False):
     raw = src_path.read_bytes()
     payload = minify_js_bytes(src_path, strip_ha_hb_workbench=strip_ha_hb_workbench, strip_certified_profiles=strip_certified_profiles)
+    if strip_ha_hb_workbench:
+        verify_studio_vm_load(payload, src_path.name)
     gz = gzip.compress(payload, compresslevel=9, mtime=0)
     hex_lines = []
     for i in range(0, len(gz), 20):

@@ -2,6 +2,9 @@
 #ifdef ESP32
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_task_wdt.h>
+#include <lwip/sockets.h>
+#include <errno.h>
 #endif
 #include "RemoteStudioAsset.h"
 #include <FS.h>
@@ -265,6 +268,9 @@ void MiLightHttpServer::onAbout(AboutHandler handler) {
 
 void MiLightHttpServer::handleClient() {
   server.handleClient();
+#ifdef ESP32
+  esp_task_wdt_reset();
+#endif
   wsServer.loop();
 }
 
@@ -320,8 +326,10 @@ void MiLightHttpServer::handleSystemPost(RequestContext& request) {
 }
 
 void MiLightHttpServer::serveSettings() {
-  // Save first to set defaults
-  settings.save();
+  // Save defaults only when settings file does not yet exist (avoid SPIFFS flash-cache stall on every GET)
+  if (!ProjectFS.exists(SETTINGS_FILE)) {
+    settings.save();
+  }
   serveFile(SETTINGS_FILE, APPLICATION_JSON);
 }
 
@@ -877,34 +885,88 @@ void MiLightHttpServer::streamHttpEnd() {
 }
 
 void MiLightHttpServer::handleServe_P(const char* data, size_t length, const char* contentType) {
-  const size_t CHUNK_SIZE = 4096; 
-
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.setContentLength(length);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Content-Encoding", "gzip");
   server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-  server.send(200, contentType);
+  server.send(200, contentType, "");
 
   WiFiClient client = server.client();
 
-  size_t remaining = length;
-  while (remaining > 0) {
-    size_t chunk = remaining > CHUNK_SIZE ? CHUNK_SIZE : remaining;
-    
-    // Send chunk size in hexadecimal format
-    client.printf("%X\r\n", chunk);
-    
-    // Send chunk data
-    client.write_P(data, chunk);
-    client.print("\r\n");
-    
-    data += chunk;
-    remaining -= chunk;
+#ifdef ESP32
+  extern volatile bool g_pauseCore0Radio;
+  const bool prevPause = g_pauseCore0Radio;
+  if (length > 16384) {
+    g_pauseCore0Radio = true;
   }
 
-  // Send the terminal chunk
-  client.print("0\r\n\r\n");
+  client.setNoDelay(true);
+  const int sockfd = client.fd();
+  const size_t CHUNK_SIZE = 1436;
+  size_t remaining = length;
+  unsigned long lastProgressMs = millis();
+  int lastErr = 0;
+
+  while (remaining > 0 && sockfd >= 0) {
+    esp_task_wdt_reset();
+    fd_set wfds;
+    FD_ZERO(&wfds);
+    FD_SET(sockfd, &wfds);
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000; // 200ms max wait so WDT is always fed
+    int ready = ::select(sockfd + 1, nullptr, &wfds, nullptr, &tv);
+    if (ready < 0) {
+      lastErr = errno;
+      if (lastErr == EINTR) continue;
+      break;
+    }
+    if (ready == 0) {
+      if (millis() - lastProgressMs >= 15000UL) { lastErr = ETIMEDOUT; break; }
+      continue;
+    }
+    size_t chunk = remaining > CHUNK_SIZE ? CHUNK_SIZE : remaining;
+    int sent = ::send(sockfd, data, chunk, MSG_DONTWAIT);
+    if (sent > 0) {
+      data += sent;
+      remaining -= static_cast<size_t>(sent);
+      lastProgressMs = millis();
+      lastErr = 0;
+    } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM || errno == ENOBUFS || errno == EINTR)) {
+      if (millis() - lastProgressMs >= 15000UL) { lastErr = errno; break; }
+      vTaskDelay(pdMS_TO_TICKS(5));
+    } else {
+      lastErr = errno;
+      break;
+    }
+  }
+
+  if (remaining > 0) {
+    Serial.printf("[HTTP-SERVE-ERR] len=%u rem=%u err=%d\n", (unsigned)length, (unsigned)remaining, lastErr);
+    client.stop();
+  } else {
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  g_pauseCore0Radio = prevPause;
+#else
+  const size_t CHUNK_SIZE = 2048;
+  size_t remaining = length;
+  unsigned long lastProgressMs = millis();
+  while (remaining > 0 && client.connected()) {
+    size_t chunk = remaining > CHUNK_SIZE ? CHUNK_SIZE : remaining;
+    size_t written = client.write_P(data, chunk);
+    if (written > 0) {
+      data += written;
+      remaining -= written;
+      lastProgressMs = millis();
+    } else {
+      if (millis() - lastProgressMs >= 5000UL) break;
+      delay(2);
+    }
+    yield();
+  }
   client.stop();
+#endif
 }
 
 void MiLightHttpServer::handleGetTransition(RequestContext& request) {
