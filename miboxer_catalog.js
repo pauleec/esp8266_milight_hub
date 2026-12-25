@@ -7148,6 +7148,20 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return 'light_zone';
   }
 
+  function isZoneUsingScenesCommonKnob(pads, z, sharedSurfaceMode) {
+    if (!pads || typeof pads !== 'object') return false;
+    if (String(sharedSurfaceMode || '').toLowerCase() === 'pinned_stencil') return false;
+    const zn = Math.max(1, Math.min(8, Number(z) || 1));
+    const zKind = getMultiZoneZoneKind(pads, zn);
+    if (zKind === 'scene') return true;
+    if (zKind === 'unassigned') {
+      for (let i = 1; i <= 8; i++) {
+        if (getMultiZoneZoneKind(pads, i) === 'scene') return true;
+      }
+    }
+    return false;
+  }
+
   function _mzExtractContext(remoteModelOrDef, faciaOrPads) {
     const meta = resolveMultiZoneModelMeta(remoteModelOrDef);
     const fp = (faciaOrPads && typeof faciaOrPads === 'object') ? faciaOrPads : {};
@@ -7187,12 +7201,22 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         const sm = k.match(/^z([1-8])_(.+)$/i);
         return Boolean(sm && !/^(on|off)$/i.test(sm[2]) && _mzIsNonEmptyPad(pads[k]));
       });
+      const anySceneZone = (() => {
+        for (let zi = 1; zi <= maxZones; zi++) {
+          if (getMultiZoneZoneKind(pads, zi) === 'scene') return true;
+        }
+        return false;
+      })();
       for (let z = 1; z <= maxZones; z++) {
         const hasZScoped = Object.keys(pads).some(k => new RegExp('^z' + z + '_(?!on$|off$).+', 'i').test(k) && _mzIsNonEmptyPad(pads[k]));
         const kind = getMultiZoneZoneKind(pads, z);
-        if (hasZScoped) {
+        if (kind === 'scene') {
+          commonAcceptGroups.push(z);
+        } else if (hasZScoped) {
           perZoneGroups[z] = [z];
-        } else if (kind === 'scene' || kind === 'discrete' || kind === 'unassigned') {
+        } else if (anySceneZone && (kind === 'light_zone' || kind === 'discrete')) {
+          perZoneGroups[z] = [z];
+        } else if (kind === 'discrete' || kind === 'unassigned') {
           commonAcceptGroups.push(z);
         } else if (!hasAnyScopedShared) {
           commonAcceptGroups.push(z);
@@ -7208,7 +7232,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         }
         const zScoped = pk.match(/^z([1-8])_(.+)$/i);
         if (zScoped) {
-          padAcceptGroups[pk] = [Number(zScoped[1])];
+          const znSc = Number(zScoped[1]);
+          if (isZoneUsingScenesCommonKnob(pads, znSc, 'hybrid_zones')) return;
+          padAcceptGroups[pk] = [znSc];
           return;
         }
         const normPk = normalizeSharedSurfaceSlotKey(pk);
@@ -7225,8 +7251,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             return m[2] === pk || normalizeSharedSurfaceSlotKey(m[2]) === normPk;
           });
           const zKind = getMultiZoneZoneKind(pads, z);
+          if (zKind === 'scene') {
+            slotGroups.push(z);
+            continue;
+          }
           if (hasZSlotOverride) continue;
-          if (zKind === 'scene' || zKind === 'discrete' || zKind === 'unassigned' || !hasAnyOverrideForSlot) {
+          if (anySceneZone && (zKind === 'light_zone' || zKind === 'discrete')) continue;
+          if (zKind === 'discrete' || zKind === 'unassigned' || !hasAnyOverrideForSlot) {
             slotGroups.push(z);
           }
         }
@@ -7299,12 +7330,24 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
     // hybrid_zones mode
     if (z >= 1) {
+      const useScenesCommon = isZoneUsingScenesCommonKnob(pads, z, 'hybrid_zones');
+      if (useScenesCommon) {
+        const commonScHit = _mzFindFirstPad(pads, aliasList);
+        if (!commonScHit) return null;
+        return Object.assign({}, commonScHit.pad, {
+          _resolvedKey: commonScHit.key,
+          _sharedSurfaceMode: 'hybrid_zones',
+          _scenesCommonKnob: true,
+          acceptGroups: (cmap.padAcceptGroups[commonScHit.key] || cmap.commonAcceptGroups || [0]).slice()
+        });
+      }
       const scopedCandidates = aliasList.map(k => 'z' + z + '_' + k);
       const scopedHit = _mzFindFirstPad(pads, scopedCandidates);
       if (scopedHit) {
         return Object.assign({}, scopedHit.pad, {
           _resolvedKey: scopedHit.key,
           _sharedSurfaceMode: 'hybrid_zones',
+          _scenesCommonKnob: false,
           acceptGroups: [z]
         });
       }
@@ -7314,7 +7357,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         return aliasList.includes(m[2]) || normalizeSharedSurfaceSlotKey(m[2]) === normKey;
       });
       const zKind = getMultiZoneZoneKind(pads, z);
-      if (zKind === 'light_zone' && hasAnyScopedForSlot) {
+      const anyScZone = [1, 2, 3, 4, 5, 6, 7, 8].some(zi => zi <= meta.maxZones && getMultiZoneZoneKind(pads, zi) === 'scene');
+      if ((zKind === 'light_zone' && hasAnyScopedForSlot) || (anyScZone && (zKind === 'light_zone' || zKind === 'discrete'))) {
         return null;
       }
     }
@@ -7323,6 +7367,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return Object.assign({}, commonHit.pad, {
       _resolvedKey: commonHit.key,
       _sharedSurfaceMode: 'hybrid_zones',
+      _scenesCommonKnob: false,
       acceptGroups: (cmap.padAcceptGroups[commonHit.key] || cmap.commonAcceptGroups || [0]).slice()
     });
   }
@@ -7330,19 +7375,29 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   function resolveZoneRotaryPad(pads, activeZone, gestureKey, opts) {
     if (!pads || typeof pads !== 'object') return null;
     const o = opts && typeof opts === 'object' ? opts : null;
-    if (o && o.sharedSurfaceMode === 'pinned_stencil') {
-      return resolveMultiZoneSharedPad(o.model || 'K0S', { pads, sharedSurfaceMode: 'pinned_stencil' }, activeZone, gestureKey);
+    const sm = String((o && o.sharedSurfaceMode) || '').toLowerCase();
+    if (sm === 'pinned_stencil') {
+      return resolveMultiZoneSharedPad((o && o.model) || 'K0S', { pads, sharedSurfaceMode: 'pinned_stencil' }, activeZone, gestureKey);
     }
     const g = String(gestureKey || '').replace(/^z[1-4]_/i, '');
     if (!g) return null;
     const z = Math.max(1, Math.min(4, Number(activeZone) || 1));
+    if (isZoneUsingScenesCommonKnob(pads, z, sm)) {
+      const common = pads[g];
+      return _mzIsNonEmptyPad(common) ? Object.assign({}, common, { _resolvedKey: g, _scenesCommonKnob: true }) : null;
+    }
+    const scopedKey = 'z' + z + '_' + g;
+    const scoped = pads[scopedKey];
+    if (_mzIsNonEmptyPad(scoped)) {
+      return Object.assign({}, scoped, { _resolvedKey: scopedKey, _scenesCommonKnob: false });
+    }
     const hasScoped = Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k) && _mzIsNonEmptyPad(pads[k]));
-    if (hasScoped) {
-      const scoped = pads['z' + z + '_' + g];
-      return _mzIsNonEmptyPad(scoped) ? scoped : null;
+    const anySceneZone = [1, 2, 3, 4].some(zi => getMultiZoneZoneKind(pads, zi) === 'scene');
+    if (hasScoped || anySceneZone) {
+      return null;
     }
     const leg = pads[g];
-    return _mzIsNonEmptyPad(leg) ? leg : null;
+    return _mzIsNonEmptyPad(leg) ? Object.assign({}, leg, { _resolvedKey: g, _scenesCommonKnob: false }) : null;
   }
 
   function applyContinuousSurfaceValue(padCfg, rawPctOrDeg, opts) {
@@ -7564,6 +7619,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     normalizeSharedSurfaceSlotKey,
     resolveMultiZoneModelMeta,
     getMultiZoneZoneKind,
+    isZoneUsingScenesCommonKnob,
     compileMultiZoneGroupAcceptMap,
     stampMultiZoneAcceptGroups,
     resolveMultiZoneSharedPad,

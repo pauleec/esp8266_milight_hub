@@ -2590,17 +2590,22 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             const scopedRotKey = (isK0sStage && !isPinnedS) ? `z${activeZone}_${rotKey}` : rotKey;
             const boundPad = resolveRotPadForStage(rotPads, activeZone, rotKey);
             if (boundPad && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
+              const isScComR = Boolean(boundPad._scenesCommonKnob);
               const gLbl = isPinnedS
                 ? (rotKey === 'rotary_turn_pushed'
                     ? (opts.isZh ? '🏷️ 切档旋钮' : '🏷️ Shift Knob')
                     : (opts.isZh ? '🏷️ 旋钮' : '🏷️ Knob'))
-                : (isK0sStage
+                : (isScComR
                     ? (rotKey === 'rotary_turn_pushed'
-                        ? (opts.isZh ? `Z${activeZone} 切档旋钮` : `Z${activeZone} Shift`)
-                        : (opts.isZh ? `Z${activeZone} 旋钮` : `Z${activeZone} Knob`))
-                    : (rotKey === 'rotary_turn_pushed'
-                        ? (opts.isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')
-                        : (opts.isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn')));
+                        ? (opts.isZh ? '🎬 场景切档旋钮' : '🎬 Scenes Shift')
+                        : (opts.isZh ? '🎬 场景共用旋钮' : '🎬 Scenes Knob'))
+                    : (isK0sStage
+                        ? (rotKey === 'rotary_turn_pushed'
+                            ? (opts.isZh ? `Z${activeZone} 切档旋钮` : `Z${activeZone} Shift`)
+                            : (opts.isZh ? `Z${activeZone} 旋钮` : `Z${activeZone} Knob`))
+                        : (rotKey === 'rotary_turn_pushed'
+                            ? (opts.isZh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')
+                            : (opts.isZh ? '○↻ 轻转调节' : '○↻ No-Push Turn'))));
               const cRes = Cat.stepContinuousRotaryBinding(boundPad, dir, {
                 stateStore: opts.continuousStateStore || w37GetSceneEngine(),
                 isZh: Boolean(opts.isZh),
@@ -2690,15 +2695,17 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         const isPinnedK = stageSharedMode === 'pinned_stencil';
         if (isHoldG) {
           const hPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_hold');
-          const hKey = isPinnedK ? 'rotary_hold' : `z${zNum}_rotary_hold`;
-          const hPfx = isPinnedK ? '🏷️ Knob Hold · ' : `Z${zNum} Knob Hold · `;
+          const hScCom = Boolean(hPad && hPad._scenesCommonKnob);
+          const hKey = (isPinnedK || hScCom) ? 'rotary_hold' : `z${zNum}_rotary_hold`;
+          const hPfx = isPinnedK ? '🏷️ Knob Hold · ' : (hScCom ? '🎬 Scenes Knob Hold · ' : `Z${zNum} Knob Hold · `);
           if (isDeviceOrSceneKnobPad(hPad) && executeK0sKnobPad(hPad, hKey, hPfx, zNum, 'long_hold')) {
             return { emitRf: true, handled: true, action: 'k0s_knob_hold' };
           }
         } else {
           const pPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_push_1x');
-          const pKey = isPinnedK ? 'rotary_push_1x' : `z${zNum}_rotary_push_1x`;
-          const pPfx = isPinnedK ? '🏷️ Knob Push · ' : `Z${zNum} Knob Push · `;
+          const pScCom = Boolean(pPad && pPad._scenesCommonKnob);
+          const pKey = (isPinnedK || pScCom) ? 'rotary_push_1x' : `z${zNum}_rotary_push_1x`;
+          const pPfx = isPinnedK ? '🏷️ Knob Push · ' : (pScCom ? '🎬 Scenes Knob Push · ' : `Z${zNum} Knob Push · `);
           if (isDeviceOrSceneKnobPad(pPad) && executeK0sKnobPad(pPad, pKey, pPfx, zNum, 'single_tap')) {
             return { emitRf: true, handled: true, action: 'k0s_knob_push' };
           }
@@ -2707,6 +2714,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             const vResS = vsm.press('knob_center', valNum, zNum, { hold: false, suppressCue: Boolean(m.cuePlayed) });
             const shPad = resolveRotPadForStage(rotPadsK, zNum, 'rotary_turn_pushed');
             if (actionHud && shPad && isDeviceOrSceneKnobPad(shPad)) {
+              const shScCom = Boolean(shPad._scenesCommonKnob);
               const shName = (shPad.smartBind && shPad.smartBind.deviceName) || shPad.label || 'Secondary';
               const shEmoji = (shPad.smartBind && shPad.smartBind.emoji) ? (shPad.smartBind.emoji + ' ') : '';
               const zhS = isZhStage();
@@ -2714,10 +2722,14 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 3000,
                 isPinnedK
                   ? (zhS ? `🏷️ 切档旋钮 · ${shEmoji}${shName}` : `🏷️ Shift Turn · ${shEmoji}${shName}`)
-                  : (zhS ? `🎡 Z${zNum} 切档旋钮 · ${shEmoji}${shName}` : `🎡 Z${zNum} Shift Turn · ${shEmoji}${shName}`),
+                  : (shScCom
+                    ? (zhS ? `🎬 场景切档旋钮 · ${shEmoji}${shName}` : `🎬 Scenes Shift Turn · ${shEmoji}${shName}`)
+                    : (zhS ? `🎡 Z${zNum} 切档旋钮 · ${shEmoji}${shName}` : `🎡 Z${zNum} Shift Turn · ${shEmoji}${shName}`)),
                 isPinnedK
                   ? (zhS ? '↩ 返回默认旋钮' : '↩ Default Knob')
-                  : (zhS ? `↩ 返回 Z${zNum} 默认旋钮` : `↩ Default Z${zNum} Knob`)
+                  : (shScCom
+                    ? (zhS ? '↩ 返回场景默认旋钮' : '↩ Default Scenes Knob')
+                    : (zhS ? `↩ 返回 Z${zNum} 默认旋钮` : `↩ Default Z${zNum} Knob`))
               );
             }
             if (typeof opts.onLocalLatch === 'function') opts.onLocalLatch(vResS);
@@ -4637,24 +4649,51 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         ['rotary_hold', zh ? '↳ ⏱️ 长按旋钮' : '↳ ⏱️ Knob Hold']
       ];
       const hasLegacyGlobal = !Object.keys(pads).some(k => /^z[1-4]_rotary_/i.test(k));
+      const isScCommonFn = (CatS && typeof CatS.isZoneUsingScenesCommonKnob === 'function') ? CatS.isZoneUsingScenesCommonKnob : () => false;
+      const anySceneZ = [1, 2, 3, 4].some(zn => isScCommonFn(pads, zn, sharedModeS));
       [1, 2, 3, 4].forEach(zn => {
+        const zUsesCommon = isScCommonFn(pads, zn, sharedModeS);
         const zRow = formatSummaryRow(`zone_${zn}`, pads[`zone_${zn}`], zh ? `◼ 分区 ${zn}` : `◼ Zone ${zn}`, { isZoneHeader: true, zoneNum: zn });
         const subRows = [];
-        subDefs.forEach(([gk, gl]) => {
-          const sk = `z${zn}_${gk}`;
-          const padSrc = pads[sk] || (hasLegacyGlobal && zn === 1 ? pads[gk] : null);
-          if (!padSrc) return;
-          if (gk === 'rotary_push_1x' && (padSrc.targetPreset === '__shift_3s__' || padSrc.aspect === 'shift_knob_3s')) {
-            const pSh = pads[`z${zn}_rotary_turn_pushed`] || (hasLegacyGlobal && zn === 1 ? pads.rotary_turn_pushed : null);
-            if (!pSh || (!pSh.targetPreset && !pSh.label)) return;
-          }
-          const sr = formatSummaryRow(sk, padSrc, gl, { isSubRow: true, zoneNum: zn });
-          if (sr) subRows.push(sr);
-        });
+        if (!zUsesCommon) {
+          subDefs.forEach(([gk, gl]) => {
+            const sk = `z${zn}_${gk}`;
+            const padSrc = pads[sk] || (hasLegacyGlobal && !anySceneZ && zn === 1 ? pads[gk] : null);
+            if (!padSrc) return;
+            if (gk === 'rotary_push_1x' && (padSrc.targetPreset === '__shift_3s__' || padSrc.aspect === 'shift_knob_3s')) {
+              const pSh = pads[`z${zn}_rotary_turn_pushed`] || (hasLegacyGlobal && !anySceneZ && zn === 1 ? pads.rotary_turn_pushed : null);
+              if (!pSh || (!pSh.targetPreset && !pSh.label)) return;
+            }
+            const sr = formatSummaryRow(sk, padSrc, gl, { isSubRow: true, zoneNum: zn });
+            if (sr) subRows.push(sr);
+          });
+        }
         if (!zRow && !subRows.length) return;
         rows.push(zRow || { gesture: zh ? `◼ 分区 ${zn}` : `◼ Zone ${zn}`, target: zh ? '（仅旋钮已绑定）' : '(Knob configured)', action: zh ? '选中切换旋钮' : 'Switches Knob', isZoneHeader: true, zoneNum: zn });
         subRows.forEach(sr => rows.push(sr));
       });
+      if (anySceneZ || ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_hold'].some(gk => pads[gk] && (pads[gk].targetPreset || pads[gk].label))) {
+        const comSubRows = [];
+        subDefs.forEach(([gk, gl]) => {
+          const padSrc = pads[gk];
+          if (!padSrc || (!padSrc.targetPreset && !padSrc.label)) return;
+          if (gk === 'rotary_push_1x' && (padSrc.targetPreset === '__shift_3s__' || padSrc.aspect === 'shift_knob_3s')) {
+            const pSh = pads.rotary_turn_pushed;
+            if (!pSh || (!pSh.targetPreset && !pSh.label)) return;
+          }
+          const sr = formatSummaryRow(gk, padSrc, gl, { isSubRow: true, isSharedRow: true });
+          if (sr) comSubRows.push(sr);
+        });
+        if (comSubRows.length) {
+          rows.push({
+            gesture: zh ? '🎬 所有场景共用中央旋钮' : '🎬 Scenes Common Center Knob',
+            target: zh ? '所有场景按键共用旋钮' : 'Shared by All Scene Zones',
+            action: zh ? '按下任意场景分区生效' : 'Active on any Scene Zone',
+            isZoneHeader: true
+          });
+          comSubRows.forEach(sr => rows.push(sr));
+        }
+      }
     } else {
       Object.keys(pads).forEach((k) => {
         const p = pads[k];
@@ -7830,7 +7869,14 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const fitOk = curLbl.length <= 10;
           const shortSug = curLbl.trim().split(/\s+/)[0].slice(0, 8);
           const isSmoothBar = /^(bri_bar|sat_bar|cct_bar)$/.test(selectedPadKey);
-          const savedScenesW28 = (typeof loadSmartScenes === 'function') ? loadSmartScenes() : [];
+          const cs = conciergeScope;
+          const explicitWorldVal = (opts.world === '3d' || opts.world === 'real') ? opts.world
+            : (opts.sourceMode === 'virtual_3d' ? '3d' : (opts.sourceMode === 'real' ? 'real'
+              : (cs && (cs.source === '3d' || cs.source === 'real') ? cs.source
+                : (cs && cs.sourceMode === 'virtual_3d' ? '3d' : (cs && cs.sourceMode === 'real' ? 'real'
+                  : (cs && typeof cs.isReadyFor3d === 'boolean' ? (cs.isReadyFor3d ? '3d' : 'real')
+                    : ((opts.isVirtualTryOut || opts.userConfigured3d || (opts.remote && (opts.remote.userConfigured3d || opts.remote.isVirtualTryOut)) || (opts.facia && opts.facia.isVirtualTryOut)) ? '3d' : undefined)))))));
+          const savedScenesW28 = (typeof loadSmartScenes === 'function') ? loadSmartScenes(explicitWorldVal) : [];
           const sceneOptsW28 = savedScenesW28.map(sc => ['scene_id:' + sc.id, `✨ ${zhNow ? '场景' : 'Scene'} · ${sc.name || sc.id}`]);
           const targetOpts = [
             ['', zhNow ? '— 选择绑定设备或灯光 —' : '— Select Device or Light —'],
@@ -11627,6 +11673,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w29-ql-bd.mlrs-dark .w29-fit-card { background:rgba(14,165,233,.12); color:#e0f2fe; border-color:rgba(56,189,248,.34); }
       .w29-ql-ftr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px calc(10px + env(safe-area-inset-bottom,0px)); border-top:1px solid rgba(148,163,184,.24); background:rgba(248,252,255,.98); flex-shrink:0; }
       .w29-ql-bd.mlrs-dark .w29-ql-ftr { background:rgba(11,22,38,.98); }
+      .w45-step2-short { display:none; }
+      @media (max-width:480px) {
+        .w45-step2-long { display:none; }
+        .w45-step2-short { display:inline; }
+      }
+      .w45-quick-scenes-strip { display:flex; flex-direction:column; gap:5px; padding:7px 9px; border-radius:12px; border:1px solid rgba(2,132,199,.24); background:rgba(240,249,255,.78); min-width:0; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w45-quick-scenes-strip { background:rgba(14,165,233,.10); border-color:rgba(56,189,248,.28); }
+      .w45-qsc-hdr { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px; font-weight:800; color:#0c4a6e; flex-wrap:wrap; }
+      .w22-bd.mlrs-dark .w45-qsc-hdr { color:#bae6fd; }
+      .w45-qsc-chips { display:flex; flex-wrap:wrap; gap:5px; }
+      .w45-qsc-chip { appearance:none; border:1px solid rgba(148,163,184,.42); background:rgba(255,255,255,.9); color:#0f172a; border-radius:999px; padding:4px 9px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; box-sizing:border-box; min-height:28px; }
+      .w45-qsc-chip.sel { border-color:#0284c7; background:rgba(14,165,233,.18); color:#0c4a6e; font-weight:800; }
+      .w22-bd.mlrs-dark .w45-qsc-chip { background:rgba(30,41,59,.85); color:#e2e8f0; border-color:rgba(148,163,184,.3); }
+      .w22-bd.mlrs-dark .w45-qsc-chip.sel { border-color:#38bdf8; background:rgba(56,189,248,.24); color:#f0f9ff; }
+      .w45-common-knob-badge { font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:rgba(14,116,144,.14); color:#0e7490; border:1px solid rgba(14,116,144,.32); white-space:nowrap; }
+      .w45-common-knob-copy { font-size:10.5px; line-height:1.35; color:#0c4a6e; opacity:.88; padding:2px 2px 4px; }
+      .w22-bd.mlrs-dark .w45-common-knob-copy { color:#bae6fd; }
       @media (max-width:340px) {
         .w22-own-row { grid-template-columns:1fr; }
         .w24-three-col { grid-template-columns:1fr; }
@@ -11715,7 +11778,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         return _w29ThumbSvgCache.get(cacheKey);
       }
       if (Cat && typeof Cat.renderModelSvg === 'function') {
-        const isRotaryComposite = /^(K0|K0S|K1|K2S|K2S-B|K3P)$/i.test(mId);
+        const isRotaryComposite = /^(K0|K1|K2S|K2S-B|K3P)$/i.test(mId);
         const effOpts = hasCustomFacia
           ? o
           : Object.assign(
@@ -12830,7 +12893,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         chosenModelId = (matchRes.topMatches[0] && matchRes.topMatches[0].id) || 'B8';
       }
       const activeRec = matchRes.allCompatible.find(m => m.id === chosenModelId) || matchRes.topMatches[0];
-      const stLabels = zh ? ['0. 开始', '1. 场景', '2. 设备', '3. 推荐'] : ['0. Start', '1. Space', '2. Devices', '3. Matches'];
+      const st2PillHtml = `<span class="w45-step2-long">${zh ? '2. 设备与场景' : '2. Devices &amp; Scenes'}</span><span class="w45-step2-short">${zh ? '2. 项目' : '2. Items'}</span>`;
+      const stLabels = zh ? ['0. 开始', '1. 场景', st2PillHtml, '3. 推荐'] : ['0. Start', '1. Space', st2PillHtml, '3. Matches'];
 
       const headerTitle = step === 'READY'
         ? (zh ? '🎉 遥控器已就绪' : '🎉 Your Remote Is Ready')
@@ -12838,10 +12902,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ? (zh ? `🎛️ 配置 ${activeRec.id} 按键与旋钮` : `🎛️ Configure ${activeRec.id} Surfaces`)
           : (step === 0 ? (zh ? '✨ 引导配置' : '✨ Guided Setup')
             : step === 1 ? (zh ? '📍 场景与用法' : '📍 Space & Usage')
-              : step === 2 ? (zh ? '🎛️ 选择设备' : '🎛️ Choose Devices')
+              : step === 2 ? (zh ? '🎛️ 选择设备与场景' : '🎛️ Choose Devices & Scenes')
                 : (zh ? '🎯 最佳遥控推荐' : '🎯 Best Remote Matches')));
 
-      const stLabels5 = zh ? ['1. 场景', '2. 设备', '3. 推荐', '4. 按键', '5. 确认'] : ['1. Space', '2. Devices', '3. Matches', '4. Surfaces', '5. Confirm'];
+      const stLabels5 = zh ? ['1. 场景', st2PillHtml, '3. 推荐', '4. 按键', '5. 确认'] : ['1. Space', st2PillHtml, '3. Matches', '4. Surfaces', '5. Confirm'];
       const stKeys5 = [1, 2, 3, 'SURFACES', 'READY'];
       const stepperHtml = step === 0
         ? `<div class="w24-stepper" data-w24-stepper="1">
@@ -13028,8 +13092,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <span style="font-size:10.5px;opacity:.72;font-weight:700;">${zh ? '← 返回步骤 0 切换世界' : '← Back to Step 0 to switch world'}</span>
           </div>
           <div class="w24-seg-src" data-w26-step2-mode="1">
-            <button type="button" class="w24-seg-btn ${step2Mode === 'devices' ? 'active' : ''}" data-w26-s2m="devices">🎛️ ${zh ? `单个设备 (${picked.length})` : `Individual Devices (${picked.length})`}</button>
-            <button type="button" class="w24-seg-btn ${step2Mode === 'scenes' ? 'active' : ''}" data-w26-s2m="scenes">🎬 ${zh ? `智能场景 (${worldScenes.length})` : `Smart Scenes (${worldScenes.length})`}${pickedScenes.length > 0 ? ` · ✓${pickedScenes.length}` : ''}</button>
+            <button type="button" class="w24-seg-btn ${step2Mode === 'devices' ? 'active' : ''}" data-w26-s2m="devices" data-step2-tab="devices">🎛️ ${zh ? `设备 (${picked.length})` : `Devices (${picked.length})`}${picked.length > 0 ? ' ✓' : ''}</button>
+            <button type="button" class="w24-seg-btn ${step2Mode === 'scenes' ? 'active' : ''}" data-w26-s2m="scenes" data-step2-tab="scenes">🎬 ${zh ? `智能场景 (${worldScenes.length}) · ✓${pickedScenes.length}` : `Smart Scenes (${worldScenes.length}) · ✓${pickedScenes.length}`}</button>
           </div>
           ${step2Mode === 'scenes' ? `
             <div style="display:flex;flex-direction:column;gap:8px;" data-w26-scenes-list="1">
@@ -13097,6 +13161,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ${(expandedFromRoom && roomFilter2 === 'all' && categoryFilter !== 'all') ? `<div class="w24-sum-bar" data-w27-expand-banner="1" style="background:rgba(14,165,233,.13);">
               <span>${zh ? `正在显示全屋全部 ${filteredPool.length} 个「${expandedFromCatLabel || categoryFilter}」` : `Showing all ${filteredPool.length} ${expandedFromCatLabel.replace(/^[^\w\s]+\s*/,'') || categoryFilter} across ${sourceMode === 'virtual_3d' ? '3D Virtual Home' : 'Home'}`}</span>
               <button type="button" class="w24-depth-pill" data-w27-back-room="${expandedFromRoom}">↩ ${zh ? `返回${prevRmName}` : `Back to ${prevRmName}`}</button>
+            </div>` : ''}
+            ${worldScenes.length > 0 ? `<div class="w45-quick-scenes-strip" data-w45-quick-scenes-strip="1">
+              <div class="w45-qsc-hdr">
+                <span>🎬 ${zh ? `本空间智能场景 (${pickedScenes.length}✓ / ${worldScenes.length})` : `Smart Scenes in This Space (${pickedScenes.length}✓ / ${worldScenes.length})`}</span>
+                <button type="button" data-w45-manage-scenes="1" style="appearance:none;border:none;background:transparent;color:#0284c7;font-size:10.5px;font-weight:800;cursor:pointer;padding:1px 3px;">${zh ? '管理 →' : 'Manage →'}</button>
+              </div>
+              <div class="w45-qsc-chips">
+                ${worldScenes.map(sc => {
+                  const isSelSc = selectedSceneIds.has(sc.id);
+                  return `<button type="button" class="w45-qsc-chip ${isSelSc ? 'sel' : ''}" data-w45-quick-scene="${sc.id}">${isSelSc ? '✓ ' : ''}${sc.emoji || '🎬'} ${sc.name}</button>`;
+                }).join('')}
+              </div>
             </div>` : ''}
             <button type="button" class="w22-btn sub-cta" id="w26BuildSceneInConcBtn" data-build-or-edit-scene-btn="1" style="min-height:36px;font-size:11.5px;width:100%;">${worldScenes.length > 0 ? (zh ? `🎬 创建或编辑智能场景 (已有 ${worldScenes.length} 个)` : `🎬 Build or Edit a Smart Scene (${worldScenes.length} Saved)`) : (zh ? '🎬 + 创建智能场景 (一键联动多设备)' : '🎬 + Build a Smart Scene (1 Button Runs Many)')}</button>
             ${pool.length === 0 ? `<div class="w24-hint-bubble" style="flex-direction:column;gap:8px;align-items:flex-start;">
@@ -13209,18 +13285,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </span>
             </div>` : ''}
             ${isNativeFit ? `<div style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="w22-btn pri" id="w30CustomizeSurfacesBtn" data-w30-open-surfaces="1">🎛️ ${zh ? `配置 ${activeRec.id} 按键与旋钮 →` : `Configure ${activeRec.id} Buttons & Actions →`}</button>
-              <button type="button" class="w22-btn ok-pri" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? `自动分配并确认 ${activeRec.id} 配置 →` : `Auto-Map & Review ${activeRec.id} Setup →`}</button>
+              <button type="button" class="w22-btn sub-cta" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+              <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
               ${activeRec.stencilSupport !== 'none' && usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
             </div>` : `<div style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="w22-btn pri" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `设计与配置我的 ${activeRec.id} →` : `Design & Setup My ${activeRec.id} →`}</button>
-              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配并确认配置 →' : 'Auto-Map & Review Setup →'}</button>
+              <button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `设计 ${activeRec.id} 定制贴膜与夜光 →` : `Design Custom ${activeRec.id} Stencil & Glow →`}</button>
+              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+              <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
             </div>`}
           </div>
         </div>`;
+        const ftrGoesToSurfaces = isNativeFit || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
         footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
           <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
-          <button type="button" class="w22-btn pri" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${isNativeFit ? (zh ? `🎛️ 配置 ${activeRec.id} 按键 →` : `🎛️ Configure ${activeRec.id} Buttons →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
+          <button type="button" class="w22-btn pri" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${ftrGoesToSurfaces ? (zh ? `🎛️ 配置 ${activeRec.id} 操控表面 →` : `🎛️ Configure ${activeRec.id} Surfaces →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
         </div>`;
       } else if (step === 'SURFACES') {
         const CatS = root.MiBoxerCatalog;
@@ -13249,12 +13327,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const k0sAz = opts._w43ActiveK0sZone;
         const k0sKnobKeysFor = (zn) => [`z${zn}_rotary_turn_free`, `z${zn}_rotary_push_1x`, `z${zn}_rotary_turn_pushed`, `z${zn}_rotary_hold`];
         const k0sSharedKnobKeys = ['rotary_turn_free', 'rotary_push_1x', 'rotary_turn_pushed', 'rotary_hold'];
+        const k0sIsScComFn = (CatS && typeof CatS.isZoneUsingScenesCommonKnob === 'function') ? CatS.isZoneUsingScenesCommonKnob : () => false;
+        const k0sActiveUsesScenesCommon = isK0sModel && mzModeS !== 'pinned_stencil' && k0sIsScComFn(opts._w30SurfacePads, k0sAz, mzModeS);
+        const k0sActiveKnobKeys = (mzModeS === 'pinned_stencil' || k0sActiveUsesScenesCommon) ? k0sSharedKnobKeys : k0sKnobKeysFor(k0sAz);
         const nonK0sZoneKeys = [];
         for (let _zi = 1; _zi <= maxZonesS; _zi++) nonK0sZoneKeys.push(`zone_${_zi}`);
         const surfKeys = isK0sModel
-          ? (mzModeS === 'pinned_stencil'
-              ? [`zone_${k0sAz}`, ...k0sSharedKnobKeys]
-              : [`zone_${k0sAz}`, ...k0sKnobKeysFor(k0sAz)])
+          ? [`zone_${k0sAz}`, ...k0sActiveKnobKeys]
           : (isRotM
             ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
             : [...nonK0sZoneKeys, ...sharedSurfaceKeysNonK0s]);
@@ -13280,19 +13359,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const w43SeedZoneKnobDefaults = (padsObj, zn, targetPreset, seedOpts) => {
           if (!padsObj || !targetPreset) return;
           const force = Boolean(seedOpts && seedOpts.forceOverwrite);
-          const kFree = `z${zn}_rotary_turn_free`;
-          const kPush = `z${zn}_rotary_turn_pushed`;
-          const kBtn  = `z${zn}_rotary_push_1x`;
-          const canWrite = (k) => force || !(padsObj[k] && padsObj[k].targetPreset);
           const tp = String(targetPreset || '');
+          const isScTarget = tp.startsWith('scene:');
+          if (isScTarget) {
+            [`z${zn}_rotary_turn_free`, `z${zn}_rotary_turn_pushed`, `z${zn}_rotary_push_1x`, `z${zn}_rotary_hold`].forEach(dk => { delete padsObj[dk]; });
+          }
+          const kFree = isScTarget ? 'rotary_turn_free' : `z${zn}_rotary_turn_free`;
+          const kPush = isScTarget ? 'rotary_turn_pushed' : `z${zn}_rotary_turn_pushed`;
+          const kBtn  = isScTarget ? 'rotary_push_1x' : `z${zn}_rotary_push_1x`;
+          const canWrite = (k) => force || !(padsObj[k] && padsObj[k].targetPreset);
           let m1 = null, m2 = null;
           if (tp.startsWith('dev:')) {
             const devId = tp.slice(4);
             const dv = pool.find(x => x && (x.id === devId || x.entity_id === devId)) || picked.find(x => x && x.id === devId) || null;
             if (dv && isContinuousDev(dv)) { m1 = dv; }
-          } else if (tp.startsWith('scene:')) {
+          } else if (isScTarget) {
             const sid = tp.slice(6);
-            const scObj = surfScenePool.find(x => x && x.id === sid) || (typeof loadSmartScenes === 'function' ? loadSmartScenes().find(x => x && x.id === sid) : null);
+            const scObj = surfScenePool.find(x => x && x.id === sid) || (typeof loadSmartScenes === 'function' ? loadSmartScenes(worldKey).find(x => x && x.id === sid) : null);
             const acts = (scObj && Array.isArray(scObj.actions)) ? scObj.actions : [];
             const contMembers = [];
             acts.forEach(a => {
@@ -13322,14 +13405,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             padsObj[kBtn] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
           }
         };
-        // Migrate any legacy unscoped rotary_* pads passed into K0S _w30SurfacePads onto Zone 1
+        // Only migrate legacy unscoped rotary_* pads onto Zone 1 when zone_1 is explicitly a dev: zone and zero zones are scenes
         if (isK0sModel && !Object.keys(opts._w30SurfacePads).some(k => /^z[1-4]_rotary_/i.test(k))) {
-          ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_hold'].forEach(lk => {
-            if (opts._w30SurfacePads[lk] && opts._w30SurfacePads[lk].targetPreset) {
-              opts._w30SurfacePads[`z1_${lk}`] = Object.assign({}, opts._w30SurfacePads[lk]);
-              delete opts._w30SurfacePads[lk];
-            }
-          });
+          const z1TpL = String((opts._w30SurfacePads.zone_1 && opts._w30SurfacePads.zone_1.targetPreset) || '');
+          const anyScL = [1, 2, 3, 4].some(zn => String((opts._w30SurfacePads[`zone_${zn}`] && opts._w30SurfacePads[`zone_${zn}`].targetPreset) || '').startsWith('scene:'));
+          if (z1TpL.startsWith('dev:') && !anyScL) {
+            ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_hold'].forEach(lk => {
+              if (opts._w30SurfacePads[lk] && opts._w30SurfacePads[lk].targetPreset) {
+                opts._w30SurfacePads[`z1_${lk}`] = Object.assign({}, opts._w30SurfacePads[lk]);
+                delete opts._w30SurfacePads[lk];
+              }
+            });
+          }
         }
         if (!opts._w30UserCleared && !allK0sKeys.some(sk => opts._w30SurfacePads[sk] && opts._w30SurfacePads[sk].targetPreset)) {
           const zoneItemsInit = picked.length > 0
@@ -13348,8 +13435,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               w43SeedZoneKnobDefaults(opts._w30SurfacePads, zn, opts._w30SurfacePads[sk].targetPreset, { forceOverwrite: false });
             });
             const holdScInit = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
-            if (holdScInit && !(opts._w30SurfacePads.z1_rotary_hold && opts._w30SurfacePads.z1_rotary_hold.targetPreset)) {
-              opts._w30SurfacePads.z1_rotary_hold = { targetPreset: `scene:${holdScInit.id}`, label: shortFn(holdScInit.name || holdScInit.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: holdScInit.inactiveMode || 'quiet_off' };
+            const z1IsScInit = String((opts._w30SurfacePads.zone_1 && opts._w30SurfacePads.zone_1.targetPreset) || '').startsWith('scene:');
+            const holdSlotInit = z1IsScInit ? 'rotary_hold' : 'z1_rotary_hold';
+            if (holdScInit && !(opts._w30SurfacePads[holdSlotInit] && opts._w30SurfacePads[holdSlotInit].targetPreset)) {
+              opts._w30SurfacePads[holdSlotInit] = { targetPreset: `scene:${holdScInit.id}`, label: shortFn(holdScInit.name || holdScInit.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: holdScInit.inactiveMode || 'quiet_off' };
             }
           } else if (picked[0]) {
             surfKeys.forEach((sk, idx) => {
@@ -13405,9 +13494,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
           return [`scene:${sc.id}`, `✨ ${disp}`];
         };
-        const orderedScenes = pickedScenes.slice();
-        surfScenePool.forEach(sc => { if (sc && !orderedScenes.some(x => x.id === sc.id)) orderedScenes.push(sc); });
-        const sceneOptPairs = orderedScenes.map(formatSceneOpt);
+        const selScenePairs = pickedScenes.map(formatSceneOpt);
+        const otherScenePairs = surfScenePool.filter(sc => sc && !selectedSceneIds.has(sc.id)).map(formatSceneOpt);
+        const sceneOptPairs = selScenePairs.concat(otherScenePairs);
         const escOpt = (s) => String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const sceneMemberDevIds = new Set();
         pickedScenes.forEach(sc => {
@@ -13451,9 +13540,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               if (curSc) parts.push(`<optgroup label="${escOpt(zh ? '已绑定场景' : 'Current Scene')}"><option value="${escOpt(curSc[0])}" selected>${escOpt(curSc[1])}</option></optgroup>`);
             }
           } else {
-            parts.push(`<optgroup label="${escOpt(zh ? '🎬 智能场景' : '🎬 Smart Scenes')}">${sceneOptPairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}<option value="__new_scene__">${escOpt(zh ? '➕ 新建智能场景…' : '➕ Create New Smart Scene…')}</option></optgroup>`);
+            if (selScenePairs.length) {
+              parts.push(`<optgroup label="${escOpt(zh ? '★ 已选智能场景' : '★ Selected Smart Scenes')}">${selScenePairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}</optgroup>`);
+            }
+            parts.push(`<optgroup label="${escOpt(zh ? '🎬 智能场景' : '🎬 Smart Scenes')}">${otherScenePairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}<option value="__new_scene__">${escOpt(zh ? '➕ 新建或编辑智能场景…' : '➕ Build or Edit a Smart Scene…')}</option></optgroup>`);
             if (priorityDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '★ 已选设备' : '★ Your Selected Devices')}">${devOptHtml(priorityDevs, curVal)}</optgroup>`);
-            if (moreSpaceDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 本空间全部设备' : '🏠 All Devices in Space')}">${devOptHtml(moreSpaceDevs, curVal)}</optgroup>`);
+            if (moreSpaceDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 本空间更多设备' : '🏠 More Devices in This Space')}">${devOptHtml(moreSpaceDevs, curVal)}</optgroup>`);
           }
           return parts.join('');
         };
@@ -13480,10 +13572,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           return { isScene: false, kind: 'light', emoji: '', name: '' };
         };
         const buildK0sKnobBadge = (zn) => {
-          const kp = (mzModeS === 'pinned_stencil')
-            ? opts._w30SurfacePads['rotary_turn_free']
-            : opts._w30SurfacePads[`z${zn}_rotary_turn_free`];
-          const hdrTxt = mzModeS === 'pinned_stencil' ? 'PINNED KNOB' : `Z${zn} KNOB`;
+          const isScComB = mzModeS !== 'pinned_stencil' && k0sIsScComFn(opts._w30SurfacePads, zn, mzModeS);
+          const kp = (CatS && typeof CatS.resolveZoneRotaryPad === 'function')
+            ? CatS.resolveZoneRotaryPad(opts._w30SurfacePads, zn, 'rotary_turn_free', { model: activeRec.id, sharedSurfaceMode: mzModeS })
+            : ((mzModeS === 'pinned_stencil' || isScComB) ? opts._w30SurfacePads['rotary_turn_free'] : opts._w30SurfacePads[`z${zn}_rotary_turn_free`]);
+          const hdrTxt = mzModeS === 'pinned_stencil' ? 'PINNED KNOB' : (isScComB ? 'SCENES KNOB' : `Z${zn} KNOB`);
           if (!kp || !kp.targetPreset) return { zone: zn, header: hdrTxt, text: zh ? '未绑定' : 'Unassigned' };
           const tmK = resolveTargetMeta(kp.targetPreset);
           const aspU = /^(position|position_inv|blind|tilt|brightness|fan|volume)$/i.test(String(kp.aspect || '')) ? ' %' : (String(kp.aspect || '') === 'kelvin' ? ' K' : '');
@@ -13586,12 +13679,31 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ? (zh ? `💡 贴膜安全单模式：按任意分区 1–${maxZonesS} 后，滑条、色环、按键与旋钮仍保持完全相同的功能。` : `💡 Stencil-safe single mode: sliders, wheel, pads & knob keep the exact same function even after pressing any Zone 1–${maxZonesS} button.`)
             : (zh ? '💡 场景按键共用一套控制表面；仅真实灯光/设备分区按键按分区切换控制。' : '💡 Scene buttons share one Common set of controls; only real Light/Device Zones switch controls per zone.')}</div>
         </div>` : '';
+        const activeZDevMeta = (() => {
+          const zpA = opts._w30SurfacePads[`zone_${k0sAz}`];
+          return (zpA && zpA.targetPreset && String(zpA.targetPreset).startsWith('dev:')) ? resolveTargetMeta(zpA.targetPreset) : null;
+        })();
+        const k0sKnobCardMode = mzModeS === 'pinned_stencil' ? 'pinned' : (k0sActiveUsesScenesCommon ? 'scenes_common' : 'zone_device');
+        const k0sKnobCardTitle = k0sKnobCardMode === 'pinned'
+          ? (zh ? '🎛️ 中央旋钮功能（全分区共用固定）' : '🎛️ Shared Center Knob Functions (Pinned)')
+          : (k0sKnobCardMode === 'scenes_common'
+            ? (zh ? '🎬 所有场景共用中央旋钮' : '🎬 Scenes Common Center Knob')
+            : (zh ? `🎛️ 分区 ${k0sAz} 中央旋钮${activeZDevMeta && activeZDevMeta.name ? ' (' + shortFn(activeZDevMeta.name, 14) + ')' : ''}` : `🎛️ Zone ${k0sAz} Center Knob${activeZDevMeta && activeZDevMeta.name ? ' (' + shortFn(activeZDevMeta.name, 14) + ')' : ''}`));
+        const k0sKnobCardBadge = k0sKnobCardMode === 'pinned'
+          ? `<span class="w431-mz-badge" data-mz-accept-badge="1">${mzAcceptBadgeTxt}</span>`
+          : (k0sKnobCardMode === 'scenes_common'
+            ? `<span class="w45-common-knob-badge" data-k0s-common-knob-badge="1">${zh ? '所有场景按键共用旋钮' : 'Shared by All Scene Zones'}</span>`
+            : `<span class="w43-k0s-active-badge" data-mz-accept-badge="1">${zh ? `分区 ${k0sAz} 生效` : `Active in Zone ${k0sAz}`}</span>`);
+        const k0sKnobMicroCopy = k0sKnobCardMode === 'scenes_common'
+          ? `<div class="w45-common-knob-copy" data-k0s-common-knob-copy="1">${zh ? '无论按下哪个场景分区按键，中央旋钮始终执行以下共用动作。' : 'Whenever any Scene zone button is pressed, the center knob always performs these shared actions.'}</div>`
+          : '';
         const k0sBodyMatrixHtml = isK0sModel ? `
           <div class="w43-k0s-ztabs" data-k0s-zone-tabs="1">
             ${[1, 2, 3, 4].map(zn => {
               const zp = opts._w30SurfacePads[`zone_${zn}`];
               const ztm = zp && zp.targetPreset ? resolveTargetMeta(zp.targetPreset) : null;
-              const hasB = Boolean(ztm || (mzModeS === 'pinned_stencil' ? k0sSharedKnobKeys : k0sKnobKeysFor(zn)).some(kk => opts._w30SurfacePads[kk] && opts._w30SurfacePads[kk].targetPreset));
+              const znCom = mzModeS === 'pinned_stencil' || k0sIsScComFn(opts._w30SurfacePads, zn, mzModeS);
+              const hasB = Boolean(ztm || (znCom ? k0sSharedKnobKeys : k0sKnobKeysFor(zn)).some(kk => opts._w30SurfacePads[kk] && opts._w30SurfacePads[kk].targetPreset));
               const subLbl = ztm ? shortFn(zp.label || ztm.name || '', 8) : (zh ? '空' : 'Empty');
               return `<button type="button" class="w43-k0s-ztab ${k0sAz === zn ? 'active' : ''} ${hasB ? 'has-bind' : ''}" data-k0s-zone-tab="${zn}">
                 <span style="display:inline-flex;align-items:center;gap:4px;"><span class="w43-k0s-zdot"></span><strong>Zone ${zn}</strong></span>
@@ -13599,20 +13711,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </button>`;
             }).join('')}
           </div>
-          <div class="w43-k0s-cue-banner" data-k0s-zone-cue="1">💡 ${mzModeS === 'pinned_stencil'
+          <div class="w43-k0s-cue-banner" data-k0s-zone-cue="1">💡 ${k0sKnobCardMode === 'pinned'
             ? (zh ? `已启用固定单模式 — 无论最后按下分区 1–4 哪个角键，中央旋钮始终执行同一组功能（acceptGroups: 0–4）。` : `Pinned single mode active — center knob always executes the same controls regardless of which Zone 1–4 button was pressed last (acceptGroups: 0–4).`)
-            : (zh ? `已锁定分区 ${k0sAz} — 平面角键切换分区 ${k0sAz}，下方中央旋钮控制分区 ${k0sAz}（点击分区 1–4 分别配置各分区旋钮）。` : `Latched to Zone ${k0sAz} — Flat quadrant toggles Zone ${k0sAz}; center knob below controls Zone ${k0sAz} (tap Zone 1–4 to configure each zone's knob).`)}</div>
+            : (k0sKnobCardMode === 'scenes_common'
+              ? (zh ? `分区 ${k0sAz} 已绑定至智能场景（或共用模式）— 下方显示「所有场景共用中央旋钮」，修改一次即可在所有场景按键下生效。` : `Zone ${k0sAz} uses the shared Scenes Common Center Knob — edits below apply whenever any Scene zone button is latched.`)
+              : (zh ? `已锁定分区 ${k0sAz} — 平面角键切换分区 ${k0sAz}，下方中央旋钮控制分区 ${k0sAz}（点击分区 1–4 分别配置各分区旋钮）。` : `Latched to Zone ${k0sAz} — Flat quadrant toggles Zone ${k0sAz}; center knob below controls Zone ${k0sAz} (tap Zone 1–4 to configure each zone's knob).`))}</div>
           <div data-k0s-active-zone-panel="${k0sAz}" style="display:flex;flex-direction:column;gap:6px;">
             <div style="font-size:10.5px;font-weight:800;color:#0c4a6e;">◼ ${zh ? `分区 ${k0sAz} 平面角键（锁存与开关）` : `Zone ${k0sAz} Flat Quadrant Button (Latch & Toggle)`}</div>
             ${renderSurfRowHtml(`zone_${k0sAz}`, 0)}
-            <div class="w43-k0s-knob-group">
+            <div class="w43-k0s-knob-group" data-k0s-knob-card-mode="${k0sKnobCardMode}">
               <div class="w43-k0s-knob-hdr">
-                <span>🎛️ ${mzModeS === 'pinned_stencil'
-                  ? (zh ? '中央旋钮功能（全分区共用固定）' : 'Shared Center Knob Functions (Pinned)')
-                  : (zh ? `中央旋钮功能（分区 ${k0sAz} 锁存时）` : `Center Knob Functions (When Zone ${k0sAz} Is Latched)`)}</span>
-                <span class="${mzModeS === 'pinned_stencil' ? 'w431-mz-badge' : 'w43-k0s-active-badge'}" data-mz-accept-badge="1">${mzModeS === 'pinned_stencil' ? mzAcceptBadgeTxt : (zh ? `分区 ${k0sAz} 生效` : `Active in Zone ${k0sAz}`)}</span>
+                <span>${k0sKnobCardTitle}</span>
+                ${k0sKnobCardBadge}
               </div>
-              ${(mzModeS === 'pinned_stencil' ? k0sSharedKnobKeys : k0sKnobKeysFor(k0sAz)).map((kk, idx) => renderSurfRowHtml(kk, idx + 1)).join('')}
+              ${k0sKnobMicroCopy}
+              ${k0sActiveKnobKeys.map((kk, idx) => renderSurfRowHtml(kk, idx + 1)).join('')}
             </div>
           </div>` : (sharedSurfaceKeysNonK0s.length ? `<div style="display:flex;flex-direction:column;gap:5px;">
             ${nonK0sZoneKeys.map((sk, idx) => renderSurfRowHtml(sk, idx)).join('')}
@@ -13640,6 +13753,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               <strong style="font-size:12px;">🎛️ ${zh ? `自定义 ${activeRec.id} 操控表面` : `Customize ${activeRec.id} Control Surfaces`}</strong>
               <span style="display:inline-flex;gap:4px;flex-wrap:wrap;">
                 <button type="button" class="w24-filter-pill" data-w36-jump-devices="1">🎬 ${zh ? '设备与场景' : 'Devices & Scenes'}</button>
+                <button type="button" class="w24-filter-pill" data-w45-surf-build-scene="1">🎬 ${zh ? `新建/编辑场景 (${worldScenes.length})` : `Build / Edit Scenes (${worldScenes.length})`}</button>
                 <button type="button" class="w24-filter-pill" data-w30-c-automap="1">✨ ${zh ? '智能自动分配' : 'Smart Auto-Map'}</button>
                 <button type="button" class="w24-filter-pill" data-w30-c-clear="1">🧹 ${zh ? '清空自选' : 'Clear All'}</button>
               </span>
@@ -13762,6 +13876,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       });
 
       // Step 2
+      dlg.querySelectorAll('[data-w45-quick-scene]').forEach(b => {
+        b.onclick = () => {
+          const sid = b.getAttribute('data-w45-quick-scene');
+          if (selectedSceneIds.has(sid)) selectedSceneIds.delete(sid);
+          else selectedSceneIds.add(sid);
+          userPickedModel = false;
+          render();
+        };
+      });
+      const mngScBtn = dlg.querySelector('[data-w45-manage-scenes="1"]');
+      if (mngScBtn) mngScBtn.onclick = () => { step2Mode = 'scenes'; userPickedModel = false; render(); };
       dlg.querySelectorAll('[data-w26-s2m]').forEach(b => {
         b.onclick = () => {
           step2Mode = b.getAttribute('data-w26-s2m') === 'scenes' ? 'scenes' : 'devices';
@@ -14081,9 +14206,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
       const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
-      if (w29FtrPri) w29FtrPri.onclick = (matchRes.verdict === 'optional_native_fit') ? () => { visited.add('SURFACES'); step = 'SURFACES'; render(); } : launchDesigner;
-      const w30OpenSurf = dlg.querySelector('#w30CustomizeSurfacesBtn');
-      if (w30OpenSurf) w30OpenSurf.onclick = () => { visited.add('SURFACES'); step = 'SURFACES'; render(); };
+      const ftrToSurfNow = (matchRes.verdict === 'optional_native_fit') || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+      if (w29FtrPri) w29FtrPri.onclick = ftrToSurfNow ? () => { visited.add('SURFACES'); step = 'SURFACES'; render(); } : launchDesigner;
       const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
       if (w30SurfBack) w30SurfBack.onclick = () => { userPickedModel = true; step = 3; render(); };
       const w30SurfSave = dlg.querySelector('#w30SurfSaveBtn');
@@ -14278,6 +14402,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           step = 2;
           render();
         };
+        const surfBldScBtn = dlg.querySelector('[data-w45-surf-build-scene="1"]');
+        if (surfBldScBtn) surfBldScBtn.onclick = () => {
+          if (typeof openGuidedSceneComposer !== 'function') return;
+          openGuidedSceneComposer({
+            world: worldKey,
+            selectedRoom: scope === 'single_room' ? selectedRoom : 'patio',
+            devicePool: pool,
+            hass: opts.hass || null,
+            isZh: zh,
+            onScenesChanged: () => { render(); },
+            onSave: (savedScn) => {
+              if (savedScn && savedScn.id) selectedSceneIds.add(savedScn.id);
+              render();
+            }
+          });
+        };
         const liveHost = dlg.querySelector('#w34SurfLiveStage');
         const isK0sSurfLive = /^K0S(-B|-W)?$/i.test(activeRec.id);
         const syncK0sKnobBadgeInPlace = (sv, zNum) => {
@@ -14375,7 +14515,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const sv = liveHost.querySelector('svg');
                 const zCur = isK0sSurfLive ? (opts._w43ActiveK0sZone || 1) : 1;
                 const rkNow = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
-                const focusKey = (isK0sSurfLive && liveMzMode !== 'pinned_stencil') ? `z${zCur}_${rkNow}` : rkNow;
+                const CatRS = root.MiBoxerCatalog;
+                const isScComNow = isK0sSurfLive && liveMzMode !== 'pinned_stencil' && CatRS && typeof CatRS.isZoneUsingScenesCommonKnob === 'function' && CatRS.isZoneUsingScenesCommonKnob(opts._w30SurfacePads, zCur, liveMzMode);
+                const focusKey = (isK0sSurfLive && liveMzMode !== 'pinned_stencil' && !isScComNow) ? `z${zCur}_${rkNow}` : rkNow;
                 if (sv) mlrsHighlightSurfaceOnSvg(sv, focusKey);
                 if (dlg.querySelector(`[data-w30-mat-row="${focusKey}"]`)) updateRowFocusInPlace(focusKey, false);
                 if (res && res.handled && res.hudText) {
@@ -14388,7 +14530,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const valTxt = (res && res.action === 'kelvin')
                   ? `CCT ${res.kelvin || (2700 + Math.round((res.value || 0) * 38))}K`
                   : (res && res.value !== undefined ? `Brightness ${res.value}%` : `${Math.round(deg)}°`);
-                setLiveHud(`🔊 ${(isK0sSurfLive && liveMzMode !== 'pinned_stencil') ? `Z${zCur} ` : (liveMzMode === 'pinned_stencil' ? '🏷️ ' : '')}○↻ Twist ${dir > 0 ? '+' : '−'} · ${valTxt}`);
+                setLiveHud(`🔊 ${isScComNow ? '🎬 Scenes ' : ((isK0sSurfLive && liveMzMode !== 'pinned_stencil') ? `Z${zCur} ` : (liveMzMode === 'pinned_stencil' ? '🏷️ ' : ''))}○↻ Twist ${dir > 0 ? '+' : '−'} · ${valTxt}`);
               },
               onSelectPad: (pk) => {
                 if (dlg.querySelector(`[data-w30-mat-row="${pk}"]`)) {
@@ -14512,7 +14654,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   if (created && created.id) {
                     selectedSceneIds.add(created.id);
                     if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
-                    opts._w30SurfacePads[sk] = { targetPreset: 'scene:' + created.id, label: shortFnN(created.name || created.id, 12), aspect: 'scene' };
+                    opts._w30SurfacePads[sk] = { targetPreset: 'scene:' + created.id, label: shortFnN(created.name || created.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene' };
+                    const zmNew = String(sk || '').match(/^zone_([1-4])$/);
+                    if (zmNew && /^K0S(-B|-W)?$/i.test(activeRec.id)) {
+                      const znN = Number(zmNew[1]);
+                      [`z${znN}_rotary_turn_free`, `z${znN}_rotary_turn_pushed`, `z${znN}_rotary_push_1x`, `z${znN}_rotary_hold`].forEach(dk => { delete opts._w30SurfacePads[dk]; });
+                    }
                     opts._w30UserCleared = false;
                   }
                   render();
@@ -14540,14 +14687,18 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             nextAspPatch = { aspect: 'toggle_scene', actionMode: 'toggle_scene' };
           }
           opts._w30SurfacePads[sk] = Object.assign({}, opts._w30SurfacePads[sk] || {}, { targetPreset: nextTp, label: nextTp ? lbl : '' }, nextAspPatch);
-          // Smart Auto-Follow: when picking Zone N on K0S, auto-seed zN_rotary_* if unset!
+          // Smart Auto-Follow: when picking Zone N on K0S, scene zones clear zN_rotary_* and seed common rotary_*; device zones seed zN_rotary_*
           const zmFollow = String(sk || '').match(/^zone_([1-4])$/);
           if (zmFollow && nextTp && /^K0S(-B|-W)?$/i.test(activeRec.id)) {
             const znF = Number(zmFollow[1]);
             opts._w43ActiveK0sZone = znF;
-            const kFreeF = `z${znF}_rotary_turn_free`;
-            const kPushF = `z${znF}_rotary_turn_pushed`;
-            const kBtnF = `z${znF}_rotary_push_1x`;
+            const isScF = nextTp.startsWith('scene:');
+            if (isScF) {
+              [`z${znF}_rotary_turn_free`, `z${znF}_rotary_turn_pushed`, `z${znF}_rotary_push_1x`, `z${znF}_rotary_hold`].forEach(dk => { delete opts._w30SurfacePads[dk]; });
+            }
+            const kFreeF = isScF ? 'rotary_turn_free' : `z${znF}_rotary_turn_free`;
+            const kPushF = isScF ? 'rotary_turn_pushed' : `z${znF}_rotary_turn_pushed`;
+            const kBtnF = isScF ? 'rotary_push_1x' : `z${znF}_rotary_push_1x`;
             const shortFnF = (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) ? root.MiBoxerCatalog.mlrsSmartShortLabel : (s => String(s || ''));
             const isContF = (d) => Boolean(d && (d.continuous || d.kind === 'cover' || d.kind === 'light' || d.kind === 'fan' || d.kind === 'media' || d.kind === 'climate')) && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate' && d.kind !== 'lock';
             const domAspF = (d) => {
@@ -14563,8 +14714,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               if (nextTp.startsWith('dev:')) {
                 const dvF = pool.find(x => x && (x.id === nextTp.slice(4) || x.entity_id === nextTp.slice(4)));
                 if (dvF && isContF(dvF)) fm1 = dvF;
-              } else if (nextTp.startsWith('scene:')) {
-                const scListF = (typeof loadSmartScenes === 'function' ? loadSmartScenes() : []);
+              } else if (isScF) {
+                const scListF = (typeof loadSmartScenes === 'function' ? loadSmartScenes(worldKey) : []);
                 const scF = worldScenes.find(x => x && x.id === nextTp.slice(6)) || scListF.find(x => x && x.id === nextTp.slice(6));
                 const cmF = [];
                 (scF && Array.isArray(scF.actions) ? scF.actions : []).forEach(a => {
@@ -14644,7 +14795,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ? picked.map(d => ({ isScene: false, d }))
           : pickedScenes.map(s => ({ isScene: true, s }));
         if (isK0sA) {
-          const allScA = typeof loadSmartScenes === 'function' ? loadSmartScenes() : [];
+          const allScA = typeof loadSmartScenes === 'function' ? loadSmartScenes(worldKey) : [];
           ['zone_1', 'zone_2', 'zone_3', 'zone_4'].forEach((sk, idx) => {
             const zn = idx + 1;
             const it = zoneItemsA[idx];
@@ -14660,11 +14811,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 if (dv && isContA(dv) && !cmA.some(c => c.id === dv.id)) cmA.push(dv);
               });
               cmA.sort((a, b) => (a.kind === 'light' ? 0 : 1) - (b.kind === 'light' ? 0 : 1));
-              if (cmA[0]) {
-                opts._w30SurfacePads[`z${zn}_rotary_turn_free`] = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: domAspA(cmA[0], true) };
-                if (cmA[1]) opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${cmA[1].id}`, label: shortFnA(cmA[1].name || cmA[1].id, 12), aspect: domAspA(cmA[1], true) };
-                else if (cmA[0].kind === 'light') opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`] = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: 'kelvin' };
-                if (opts._w30SurfacePads[`z${zn}_rotary_turn_pushed`]) opts._w30SurfacePads[`z${zn}_rotary_push_1x`] = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
+              if (cmA[0] && !(opts._w30SurfacePads.rotary_turn_free && opts._w30SurfacePads.rotary_turn_free.targetPreset)) {
+                opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: domAspA(cmA[0], true) };
+                if (cmA[1]) opts._w30SurfacePads.rotary_turn_pushed = { targetPreset: `dev:${cmA[1].id}`, label: shortFnA(cmA[1].name || cmA[1].id, 12), aspect: domAspA(cmA[1], true) };
+                else if (cmA[0].kind === 'light') opts._w30SurfacePads.rotary_turn_pushed = { targetPreset: `dev:${cmA[0].id}`, label: shortFnA(cmA[0].name || cmA[0].id, 12), aspect: 'kelvin' };
+                if (opts._w30SurfacePads.rotary_turn_pushed) opts._w30SurfacePads.rotary_push_1x = { targetPreset: '__shift_3s__', label: zh ? '3秒切档' : 'Shift 3s', aspect: 'shift_knob_3s' };
               }
             } else {
               opts._w30SurfacePads[sk] = { targetPreset: `dev:${it.d.id}`, label: shortFnA(it.d.name || it.d.id, 12), aspect: domAspA(it.d, false) };
@@ -14677,7 +14828,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             }
           });
           const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
-          if (hs) opts._w30SurfacePads.z1_rotary_hold = { targetPreset: `scene:${hs.id}`, label: shortFnA(hs.name || hs.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
+          const z1IsScA = String((opts._w30SurfacePads.zone_1 && opts._w30SurfacePads.zone_1.targetPreset) || '').startsWith('scene:');
+          if (hs) opts._w30SurfacePads[z1IsScA ? 'rotary_hold' : 'z1_rotary_hold'] = { targetPreset: `scene:${hs.id}`, label: shortFnA(hs.name || hs.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
         } else {
           const maxZonesA = Math.max(1, Math.min(8, Number(activeRec.zones || 4)));
           const keysA = isRotAuto
@@ -27354,9 +27506,11 @@ span > button {
         knobBadge: (/^K0S(-B|-W)?$/i.test(String(baseMod.id || '')) && Cat && typeof Cat.resolveZoneRotaryPad === 'function')
           ? (() => {
               const sModeD = (entry.facia && entry.facia.sharedSurfaceMode) || entry.sharedSurfaceMode || '';
-              const kpD = Cat.resolveZoneRotaryPad(entry.surfaceBindings || (entry.facia && entry.facia.pads) || {}, activeZone, 'rotary_turn_free', { model: baseMod, sharedSurfaceMode: sModeD });
+              const padsD = entry.surfaceBindings || (entry.facia && entry.facia.pads) || {};
+              const isScComD = sModeD !== 'pinned_stencil' && typeof Cat.isZoneUsingScenesCommonKnob === 'function' && Cat.isZoneUsingScenesCommonKnob(padsD, activeZone, sModeD);
+              const kpD = Cat.resolveZoneRotaryPad(padsD, activeZone, 'rotary_turn_free', { model: baseMod, sharedSurfaceMode: sModeD });
               const txtD = kpD ? (((kpD.smartBind && kpD.smartBind.emoji) ? kpD.smartBind.emoji + ' ' : '') + String((kpD.smartBind && kpD.smartBind.deviceName) || kpD.label || '').slice(0, 9)) : (zh ? '未绑定' : 'Unassigned');
-              return { zone: activeZone, header: sModeD === 'pinned_stencil' ? 'PINNED KNOB' : `Z${activeZone} KNOB`, text: txtD };
+              return { zone: activeZone, header: sModeD === 'pinned_stencil' ? 'PINNED KNOB' : (isScComD ? 'SCENES KNOB' : `Z${activeZone} KNOB`), text: txtD };
             })()
           : null,
         onZoneChange: (z) => {
@@ -27365,11 +27519,13 @@ span > button {
             const svD = stageEl.querySelector('svg');
             if (svD) {
               const sModeD = (entry.facia && entry.facia.sharedSurfaceMode) || entry.sharedSurfaceMode || '';
-              const kpD = Cat.resolveZoneRotaryPad(entry.surfaceBindings || (entry.facia && entry.facia.pads) || {}, activeZone, 'rotary_turn_free', { model: baseMod, sharedSurfaceMode: sModeD });
+              const padsD = entry.surfaceBindings || (entry.facia && entry.facia.pads) || {};
+              const isScComD = sModeD !== 'pinned_stencil' && typeof Cat.isZoneUsingScenesCommonKnob === 'function' && Cat.isZoneUsingScenesCommonKnob(padsD, activeZone, sModeD);
+              const kpD = Cat.resolveZoneRotaryPad(padsD, activeZone, 'rotary_turn_free', { model: baseMod, sharedSurfaceMode: sModeD });
               const txtD = kpD ? (((kpD.smartBind && kpD.smartBind.emoji) ? kpD.smartBind.emoji + ' ' : '') + String((kpD.smartBind && kpD.smartBind.deviceName) || kpD.label || '').slice(0, 9)) : (zh ? '未绑定' : 'Unassigned');
               const zt = svD.querySelector('[data-k0s-knob-badge-zone="1"]');
               const tt = svD.querySelector('[data-k0s-knob-badge-text="1"]');
-              if (zt) zt.textContent = sModeD === 'pinned_stencil' ? 'PINNED KNOB' : `Z${activeZone} KNOB`;
+              if (zt) zt.textContent = sModeD === 'pinned_stencil' ? 'PINNED KNOB' : (isScComD ? 'SCENES KNOB' : `Z${activeZone} KNOB`);
               if (tt) tt.textContent = txtD;
             }
           }
