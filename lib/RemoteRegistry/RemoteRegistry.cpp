@@ -329,7 +329,7 @@ void RemoteRegistry::load() {
         remotes.push_back(r);
       }
     }
-    return !remotes.empty();
+    return true;
   };
 
   if (tryLoadFromFile("/remotes.json")) {

@@ -14,6 +14,7 @@ export interface NavItem {
 interface SidebarPillNavProps extends React.HTMLAttributes<HTMLElement> {
   items: NavItem[];
   defaultActiveId?: NavId;
+  onTabChange?: (id: NavId) => void;
 }
 
 export type NavChildProps<T extends NavId> =
@@ -25,6 +26,7 @@ export function SidebarPillNav<T extends NavId>({
   className,
   items,
   defaultActiveId,
+  onTabChange,
   children,
 }: React.PropsWithChildren<SidebarPillNavProps>) {
   const [activeId, setActiveId] = React.useState<NavId>(
@@ -53,7 +55,10 @@ export function SidebarPillNav<T extends NavId>({
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveId(item.id)}
+              onClick={() => {
+                setActiveId(item.id);
+                onTabChange?.(item.id);
+              }}
               className={cn(
                 "px-3 py-1.5 lg:py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap text-left transition cursor-pointer shrink-0",
                 active

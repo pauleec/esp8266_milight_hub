@@ -148,9 +148,10 @@ export function MainNav({
             <button
               type="button"
               onClick={() => setGuideOpen((v) => !v)}
-              title={isZh ? "查看整页灯具光晕与遥控卡片颜色图例" : "Toggle page-wide Bulb Aura & Remote Card Color Guide"}
+              title={isZh ? "查看颜色图例与新机引导" : "Toggle Color Guide & Guided Setup"}
+              aria-label={isZh ? "图例与向导" : "Guide"}
               className={cn(
-                "hidden md:inline-flex min-h-[36px] px-3 rounded-full text-xs font-bold border items-center gap-1.5 cursor-pointer transition whitespace-nowrap",
+                "inline-flex h-[34px] min-h-[34px] px-2 sm:px-3 rounded-full text-xs font-bold border items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0",
                 guideOpen
                   ? "bg-cyan-700 text-white border-cyan-700"
                   : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-700 dark:text-slate-100 hover:border-cyan-500"
@@ -162,7 +163,7 @@ export function MainNav({
                 <i className="w-1.5 h-1.5 rounded-full bg-teal-500 inline-block" />
                 <i className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" />
               </span>
-              <span>{isZh ? "图例" : "Guide"}</span>
+              <span className="hidden min-[390px]:inline">{isZh ? "图例" : "Guide"}</span>
             </button>
 
             <div className="relative overflow-visible" onClick={(e) => e.stopPropagation()}>
@@ -281,23 +282,28 @@ export function MainNav({
                     <RefreshCw size={12.5} />
                     <span>{isZh ? "推送配置至 HA / Homebridge" : "Sync Homebridge / HA Discovery"}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setToolsOpen(false);
-                      const fn = (window as any).openStudioAboutStatusModal;
-                      if (typeof fn === "function") {
-                        fn({ platformName: "ESP32 Hub — Lighting Studio", hubIp: window.location.host || "192.168.7.121", isZh });
-                      } else {
-                        window.location.hash = "#/settings";
-                      }
-                    }}
+                  <a
+                    href="#/settings?tab=about"
+                    onClick={() => setToolsOpen(false)}
                     className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
                   >
                     <span>ℹ️</span>
                     <span>{isZh ? "关于与网关运行状态" : "About & Hub Status"}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                      window.location.hash = "#/dashboard?guide=1";
+                      window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
+                    }}
+                    className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-cyan-800 dark:text-cyan-200"
+                  >
+                    <span>🧭</span>
+                    <span>{isZh ? "新机引导设置向导" : "Guided Setup"}</span>
                   </button>
-                  <a href="#/settings" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                  <a href="#/settings?tab=network" onClick={() => setToolsOpen(false)} className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
                     <Settings size={13} />
                     <span>{isZh ? "网关硬件与 MQTT 设置" : "Hub Hardware & MQTT Settings"}</span>
                   </a>
@@ -335,6 +341,23 @@ export function MainNav({
                 <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-400/50 text-blue-900 dark:text-blue-200 font-bold">◈ Printed Hardware Stencil</span>
                 <span className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-400/50 text-teal-900 dark:text-teal-200 font-bold">⚡ Virtual Smart Panel</span>
               </div>
+            </div>
+            <div className="md:col-span-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                {isZh ? "第一次使用这台网关？打开分步引导向导配置射频、遥控器与灯具。" : "First time setting up this hub? Launch the step-by-step setup guide for radio, remote, and lights."}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuideOpen(false);
+                  try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                  window.location.hash = "#/dashboard?guide=1";
+                  window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              >
+                {isZh ? "🧭 启动新机引导向导" : "🧭 Launch Guided Hub Setup"}
+              </button>
             </div>
           </div>
         )}

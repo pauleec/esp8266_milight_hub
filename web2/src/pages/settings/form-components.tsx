@@ -21,13 +21,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export const extractSchemaType = (schema: z.ZodTypeAny): z.ZodTypeAny => {
+  if (!schema) return null as any;
   if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
-    return extractSchemaType(schema.unwrap());
+    return typeof schema.unwrap === "function" ? extractSchemaType(schema.unwrap()) : schema;
   } else if (schema instanceof z.ZodDefault) {
-    return extractSchemaType(schema.removeDefault());
+    return typeof schema.removeDefault === "function" ? extractSchemaType(schema.removeDefault()) : schema;
   } else if (schema instanceof z.ZodUnion) {
-    // don't try to be fancy, just pick an arbitrary option
-    return extractSchemaType(schema.options[0]);
+    const firstOpt = Array.isArray(schema.options) ? schema.options[0] : null;
+    return firstOpt ? extractSchemaType(firstOpt) : schema;
   }
   return schema;
 };
@@ -42,8 +43,24 @@ export const DynamicFormControl: React.FC<{
 }> = ({ field, fieldType: fieldTypeOverride, onChange }) => {
   const form = useFormContext<Settings>();
   const fieldSchema = schemas.Settings.shape[field];
+  if (!fieldSchema) {
+    return (
+      <Controller
+        control={form.control}
+        name={field}
+        render={({ field: formField }) => (
+          <Input
+            type={fieldTypeOverride || "text"}
+            {...formField}
+            value={(formField.value ?? "") as string | number}
+          />
+        )}
+      />
+    );
+  }
   const fieldType = extractSchemaType(fieldSchema);
 
+  if (!fieldType) return <></>;
   if (fieldType instanceof z.ZodString || fieldType instanceof z.ZodNumber) {
     let inputType = fieldTypeOverride || "text";
     if (fieldTypeOverride) {
@@ -220,7 +237,9 @@ export const StandardFormField: React.FC<{
             )}
           </FormLabel>
           <FormControl>{children}</FormControl>
-          <FormDescription>{fieldSchema.description}</FormDescription>
+          {fieldSchema?.description ? (
+            <FormDescription>{fieldSchema.description}</FormDescription>
+          ) : null}
           <FormMessage />
         </FormItem>
       )}

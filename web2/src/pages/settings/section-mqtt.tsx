@@ -116,7 +116,7 @@ const TopicFieldsSelector: React.FC<{}> = ({}) => {
                     </code>
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    {schemas.Settings.shape[key as SettingsKey].description}
+                    {schemas.Settings.shape[key as SettingsKey]?.description || ""}
                   </div>
                 </li>
               )

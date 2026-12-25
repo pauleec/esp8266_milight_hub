@@ -47,6 +47,7 @@ import {
   GroupConsensusSnapshot,
   evaluateGroupConsensus,
 } from "./guided-zone-modal";
+import { DayZeroHubConcierge } from "@/components/onboarding/day-zero-hub-concierge";
 import {
   HardwareModeStyleTag,
   InspectorHardwareEffectsPanel,
@@ -723,6 +724,12 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
 
   const [addZoneOpen, setAddZoneOpen] = useState(false);
   const [zoneToEdit, setZoneToEdit] = useState<GatewayItem | null>(null);
+  const [dayZeroDismissed, setDayZeroDismissed] = useState<boolean>(() => {
+    try { return localStorage.getItem("mlrs_day_zero_dismissed_v1") === "1"; } catch { return false; }
+  });
+  const [dayZeroForceOpen, setDayZeroForceOpen] = useState<boolean>(() =>
+    typeof window !== "undefined" && window.location.hash.includes("guide=1")
+  );
   const [groupTrackMode, setGroupTrackMode] = useState<Record<string, TrackMode>>({});
   const [groupActivationStamp, setGroupActivationStamp] = useState<Record<string, { active: boolean; sigByZone: Record<string, string> }>>({});
   const [inspectedGroupKey, setInspectedGroupKey] = useState<string | null>(null);
@@ -2574,6 +2581,13 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
     window.dispatchEvent(new CustomEvent("mlrs-hub-area", { detail: studioAreaId }));
   }, [studioAreaId]);
   useEffect(() => {
+    const syncGuideHash = () => {
+      if (typeof window !== "undefined" && window.location.hash.includes("guide=1")) {
+        setDayZeroForceOpen(true);
+        setDayZeroDismissed(false);
+      }
+    };
+    window.addEventListener("hashchange", syncGuideHash);
     const onHubCmd = (e: any) => {
       const act = String(e?.detail || "");
       if (act === "add-zone") { setZoneToEdit(null); setAddZoneOpen(true); }
@@ -2582,10 +2596,14 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
       else if (act === "sync-hb") { setHbSyncModalOpen(true); }
       else if (act === "catalog") { openCatalog(inspectedZoneKeyRef.current, "append"); }
       else if (act === "manage-areas") { setDashAreaModalOpen(true); }
+      else if (act === "open-day-zero") { setDayZeroDismissed(false); setDayZeroForceOpen(true); }
       else if (act === "refresh-all") { window.location.reload(); }
     };
     window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
-    return () => window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+    return () => {
+      window.removeEventListener("hashchange", syncGuideHash);
+      window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+    };
   }, []);
 
   const activeCustomFilterGrp = studioAreaId.startsWith("custom:")
@@ -2601,7 +2619,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
   const ActiveDashWatermark = activeDashArea?.icon ? (AREA_ICON_CATALOG[activeDashArea.icon] || AREA_ICON_CATALOG.home) : null;
 
   return (
-    <div className={`${embeddedCockpit ? "xl:h-[calc(100vh-88px)] flex flex-col bg-transparent px-1 py-0.5 space-y-2 mlrs-compact-zones " + (showTechIds ? "mlrs-show-tech" : "mlrs-hide-tech") : "px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3"} relative overflow-hidden rounded-2xl transition-colors duration-300 w-full ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
+    <div className={`${embeddedCockpit ? ((dayZeroForceOpen || (lights.length === 0 && !dayZeroDismissed)) ? "min-h-[calc(100vh-88px)]" : "xl:h-[calc(100vh-88px)]") + " flex flex-col bg-transparent px-1 py-0.5 space-y-2 mlrs-compact-zones " + (showTechIds ? "mlrs-show-tech" : "mlrs-hide-tech") : "px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3"} relative overflow-x-hidden overflow-y-auto rounded-2xl transition-colors duration-300 w-full ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
       {ActiveDashWatermark && activeDashTheme && (
         <div className={`pointer-events-none select-none fixed bottom-2 right-4 z-0 ${activeDashTheme.watermarkCls}`}>
           <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
@@ -2627,7 +2645,10 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
           .mlrs-compact-zones article, .mlrs-compact-zones [data-zone-tile] { padding: 10px 12px !important; }
           .mlrs-compact-zones .space-y-3 { gap: 8px !important; }
           .mlrs-compact-zones h3 { font-size: 13px !important; line-height: 1.25 !important; }
-          .mlrs-hide-tech .font-mono, .mlrs-hide-tech [title*="0x"], .mlrs-hide-tech [data-tech-spec="1"] { display: none !important; }
+          .mlrs-hide-tech .mlrs-hue-live-grid .font-mono,
+          .mlrs-hide-tech .mlrs-hue-live-grid [title*="0x"],
+          .mlrs-hide-tech .mlrs-hue-live-grid [data-tech-spec="1"],
+          .mlrs-hide-tech [data-tech-spec="1"] { display: none !important; }
         `}</style>
       )}
 
@@ -3230,37 +3251,44 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   </button>
                 </div>
 
-                {lights.length === 0 && (
-                  <div className="lg-tile rounded-2xl border border-cyan-500/35 bg-white/80 dark:bg-slate-900/75 p-4 space-y-3">
-                    <div className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-                      ✨ {isZh ? "欢迎使用 Mi-Boxer 2.4GHz 空间工坊 — 选择起步方式" : "Welcome to Mi-Boxer Hub — Choose Your Starting Path"}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => { setZoneToEdit(null); setAddZoneOpen(true); }}
-                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 transition cursor-pointer"
-                      >
-                        <div className="text-xs font-extrabold text-cyan-900 dark:text-cyan-200">💡 {isZh ? "1. 配对 2.4G 灯具分区" : "1. Pair 2.4G Bulb Zone"}</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "通电 3 秒内点击对码，快速接管灯光" : "Link a Mi-Light bulb in 3 seconds with blink confirmation"}</div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { window.location.hash = "#/remotes"; }}
-                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-white/80 dark:bg-slate-800/80 hover:bg-cyan-500/15 transition cursor-pointer"
-                      >
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">📡 {isZh ? "2. 抓包配对实体遥控器" : "2. Sniff Physical Remote"}</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "按一下实体按键，自动识别 Hex ID 与型号" : "Press any key on a physical B8/FUT089 to auto-detect ID"}</div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { window.location.hash = "#/remotes?view=stencils"; }}
-                        className="min-h-[44px] text-left p-3 rounded-xl border border-cyan-500/40 bg-white/80 dark:bg-slate-800/80 hover:bg-cyan-500/15 transition cursor-pointer"
-                      >
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">✨ {isZh ? "3. 创建虚拟遥控贴膜" : "3. Create Virtual Stencil"}</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? "无需实体硬件，立即设计并测试专属面板贴膜" : "Design & dry-run a custom panel stencil before hardware arrives"}</div>
-                      </button>
-                    </div>
+                {(dayZeroForceOpen || (lights.length === 0 && !dayZeroDismissed)) && (
+                  <DayZeroHubConcierge
+                    lights={lights}
+                    showDismiss={dayZeroForceOpen || lights.length > 0}
+                    onDismiss={() => {
+                      setDayZeroForceOpen(false);
+                      setDayZeroDismissed(true);
+                      try { localStorage.setItem("mlrs_day_zero_dismissed_v1", "1"); } catch {}
+                      if (window.location.hash.includes("guide=1")) {
+                        window.location.hash = "#/dashboard";
+                      }
+                    }}
+                    onRefreshLights={() => {
+                      api.getGateways().then((rows: any) => {
+                        if (Array.isArray(rows)) {
+                          dispatch({ type: "SET_LIGHTS", lights: rows });
+                          try { localStorage.setItem("mlrs_gateways_cache_v1", JSON.stringify(rows)); } catch {}
+                        }
+                      }).catch(() => {});
+                    }}
+                  />
+                )}
+                {!dayZeroForceOpen && lights.length === 0 && dayZeroDismissed && (
+                  <div className="lg-tile rounded-2xl border border-cyan-500/35 bg-white/80 dark:bg-slate-900/75 p-4 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {isZh ? "尚未配对任何灯具分区" : "No 2.4 GHz light zones paired yet"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDayZeroDismissed(false);
+                        setDayZeroForceOpen(true);
+                        try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      {isZh ? "打开新机引导向导" : "Launch Guided Setup"}
+                    </button>
                   </div>
                 )}
 

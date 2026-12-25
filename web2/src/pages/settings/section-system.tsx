@@ -414,6 +414,16 @@ export const SystemSettings: React.FC<NavChildProps<"system">> = () => {
 
   return (
     <FieldSections>
+      <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/[0.07] dark:bg-cyan-400/[0.08] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-bold text-slate-800 dark:text-slate-100">
+          {about?.pan211?.initialized
+            ? `PAN211x ${about?.pan211_r2?.initialized ? "Dual-Radio" : "Radio 1"} · ${about?.ip_address || ""}`
+            : (about?.ip_address ? `Hub IP ${about.ip_address}` : "Hub System")}
+        </span>
+        <a href="#/settings?tab=about" className="font-extrabold text-cyan-800 dark:text-cyan-200 underline underline-offset-2">
+          About &amp; Live Radio Health →
+        </a>
+      </div>
       <FieldSection title="🖥️ System Information" fields={[]}>
         <SystemInfoSection systemInfo={about} isLoading={isLoadingAbout} />
       </FieldSection>

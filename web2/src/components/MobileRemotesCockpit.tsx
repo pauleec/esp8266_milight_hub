@@ -844,7 +844,19 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
               </div>
             </>
           ) : (
-            <div className={`p-6 text-center text-xs ${txtMuted}`}>{L.emptyRemotes}</div>
+            <div className={`p-5 rounded-2xl border border-cyan-500/30 bg-white/80 dark:bg-slate-900/75 text-center space-y-3`}>
+              <div className={`text-xs font-bold ${txtMuted}`}>{L.emptyRemotes}</div>
+              <a
+                href="#/dashboard?guide=1"
+                onClick={() => {
+                  try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                  window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold inline-flex items-center justify-center"
+              >
+                {isZh ? "启动新机引导向导" : "Launch Day-Zero Guided Setup"}
+              </a>
+            </div>
           )}
         </div>
       </div>
