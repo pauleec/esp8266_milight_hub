@@ -213,9 +213,23 @@ void MiLightHttpServer::begin() {
     .buildHandler("/raw_commands/:type")
     .on(HTTP_ANY, std::bind(&MiLightHttpServer::handleSendRaw, this, _1));
 
-  server
-    .buildHandler("/about")
-    .on(HTTP_GET, std::bind(&MiLightHttpServer::handleAbout, this, _1));
+  server.on("/about", HTTP_GET, [this]() {
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    server.sendHeader("Connection", "close");
+    DynamicJsonDocument doc(8192);
+    AboutHelper::generateAboutObject(doc);
+    if (this->aboutHandler) {
+      this->aboutHandler(doc);
+    }
+    JsonObject queueStats = doc.createNestedObject("queue_stats");
+    queueStats[F("length")] = packetSender->queueLength();
+    queueStats[F("dropped_packets")] = packetSender->droppedPackets();
+    String out;
+    out.reserve(2048);
+    serializeJson(doc, out);
+    server.send(200, APPLICATION_JSON, out);
+  });
 
   server
     .buildHandler("/system")
@@ -258,6 +272,7 @@ void MiLightHttpServer::begin() {
     }
   );
   wsServer.begin();
+  wsServer.enableHeartbeat(15000, 3000, 2);
 
   server.begin();
 }
@@ -564,10 +579,19 @@ void MiLightHttpServer::sendGroupState(bool allowAsync, BulbId& bulbId, RichHttp
   bool normalizedFormat = server.arg("fmt").equalsIgnoreCase("normalized");
 
   // Wait for packet queue to flush out.  State will not have been updated before that.
-  // Bit hacky to call loop outside of main loop, but should be fine.
+#ifdef ESP32
+  if (blockOnQueue) {
+    uint32_t waitStart = millis();
+    while (packetSender->isSending() && (millis() - waitStart < 2000UL)) {
+      esp_task_wdt_reset();
+      vTaskDelay(1);
+    }
+  }
+#else
   while (blockOnQueue && packetSender->isSending()) {
     packetSender->loop();
   }
+#endif
 
   JsonObject obj = response.json.to<JsonObject>();
   GroupState* state = stateStore->get(bulbId);
@@ -775,9 +799,19 @@ void MiLightHttpServer::handleSendRaw(RequestContext& request) {
   packetSender->enqueue(packet, config, numRepeats);
 
   // To make this response synchronous, wait for packet to be flushed
+#ifdef ESP32
+  {
+    uint32_t waitStart = millis();
+    while (packetSender->isSending() && (millis() - waitStart < 2000UL)) {
+      esp_task_wdt_reset();
+      vTaskDelay(1);
+    }
+  }
+#else
   while (packetSender->isSending()) {
     packetSender->loop();
   }
+#endif
 
   request.response.json["success"] = true;
 }
@@ -859,6 +893,7 @@ void MiLightHttpServer::broadcastWsText(const char* txt) {
 void MiLightHttpServer::sendHttpJson(int code, const char* body) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Connection", "close");
   server.send(code, "application/json", body);
 }
 
@@ -894,12 +929,6 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
   WiFiClient client = server.client();
 
 #ifdef ESP32
-  extern volatile bool g_pauseCore0Radio;
-  const bool prevPause = g_pauseCore0Radio;
-  if (length > 16384) {
-    g_pauseCore0Radio = true;
-  }
-
   client.setNoDelay(true);
   const int sockfd = client.fd();
   const size_t CHUNK_SIZE = 1436;
@@ -914,7 +943,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
     FD_SET(sockfd, &wfds);
     struct timeval tv;
     tv.tv_sec = 0;
-    tv.tv_usec = 200000; // 200ms max wait so WDT is always fed
+    tv.tv_usec = 25000; // 25ms max wait so WDT & Core 1 WS stay responsive
     int ready = ::select(sockfd + 1, nullptr, &wfds, nullptr, &tv);
     if (ready < 0) {
       lastErr = errno;
@@ -922,7 +951,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
       break;
     }
     if (ready == 0) {
-      if (millis() - lastProgressMs >= 15000UL) { lastErr = ETIMEDOUT; break; }
+      if (millis() - lastProgressMs >= 5000UL) { lastErr = ETIMEDOUT; break; }
       continue;
     }
     size_t chunk = remaining > CHUNK_SIZE ? CHUNK_SIZE : remaining;
@@ -933,7 +962,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
       lastProgressMs = millis();
       lastErr = 0;
     } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM || errno == ENOBUFS || errno == EINTR)) {
-      if (millis() - lastProgressMs >= 15000UL) { lastErr = errno; break; }
+      if (millis() - lastProgressMs >= 5000UL) { lastErr = errno; break; }
       vTaskDelay(pdMS_TO_TICKS(5));
     } else {
       lastErr = errno;
@@ -945,9 +974,8 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
     Serial.printf("[HTTP-SERVE-ERR] len=%u rem=%u err=%d\n", (unsigned)length, (unsigned)remaining, lastErr);
     client.stop();
   } else {
-    vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(2));
   }
-  g_pauseCore0Radio = prevPause;
 #else
   const size_t CHUNK_SIZE = 2048;
   size_t remaining = length;

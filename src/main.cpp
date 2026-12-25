@@ -778,10 +778,17 @@ struct Core0RadioEvent {
   uint8_t packet[16];
   uint8_t packetLen;
   uint8_t radioCfgIx;
+  uint32_t rx_ms;
   const MiLightRemoteConfig* remoteConfig;
   bool isFromRxSniffer;
   bool isInternalTx;
 };
+
+static volatile uint32_t g_core0MaxLatencyMs = 0;
+static volatile uint32_t g_core0LastLatencyMs = 0;
+static volatile uint32_t g_core0DroppedStale = 0;
+static volatile uint32_t g_core0QueueHighWater = 0;
+static volatile uint32_t g_core0QueueFullDrops = 0;
 
 QueueHandle_t g_core0EventQueue = nullptr;
 TaskHandle_t g_core0RadioTaskHandle = nullptr;
@@ -1055,16 +1062,22 @@ portENTER_CRITICAL(&g_clientCmdMux);
 
 void onPacketSentHandler(uint8_t* packet, const MiLightRemoteConfig& config, bool isInternal) {
 #ifdef ESP32
-  if (g_core0EventQueue != nullptr && xPortGetCoreID() == 0) {
-    Core0RadioEvent ev;
+  if (g_core0EventQueue != nullptr && g_core0RadioTaskHandle != nullptr && xTaskGetCurrentTaskHandle() == g_core0RadioTaskHandle) {
+    Core0RadioEvent ev = {};
     size_t len = config.packetFormatter->getPacketLength();
     if (len > MILIGHT_MAX_PACKET_LENGTH) len = MILIGHT_MAX_PACKET_LENGTH;
     memcpy(ev.packet, packet, len);
     ev.packetLen = (uint8_t)len;
+    ev.rx_ms = millis();
     ev.remoteConfig = &config;
     ev.isFromRxSniffer = false;
     ev.isInternalTx = isInternal;
-    xQueueSend(g_core0EventQueue, &ev, 0);
+    if (xQueueSend(g_core0EventQueue, &ev, 0) != pdTRUE) {
+      g_core0QueueFullDrops++;
+    } else {
+      uint32_t qLen = (uint32_t)uxQueueMessagesWaiting(g_core0EventQueue);
+      if (qLen > g_core0QueueHighWater) g_core0QueueHighWater = qLen;
+    }
     return;
   }
 #endif
@@ -1116,10 +1129,13 @@ void pollRadioListenOnce() {
     return;
   }
 
-  size_t polls = (rxRadios != nullptr) ? 3 : min((size_t)4, (size_t)settings.listenRepeats);
+  size_t maxDrain = (rxRadios != nullptr) ? 8 : min((size_t)4, (size_t)settings.listenRepeats);
 
-  for (size_t i = 0; i < polls; i++) {
-    if (activeRx->available()) {
+  for (size_t i = 0; i < maxDrain; i++) {
+    if (!activeRx->available()) {
+      break;
+    }
+    {
       uint8_t readPacket[16] = {0};
       size_t packetLen = activeRx->read(readPacket);
 
@@ -1172,15 +1188,21 @@ void pollRadioListenOnce() {
       memcpy(s_lastRxPkt, readPacket, s_lastRxLen);
       s_lastRxMs = rxNow;
 
-      if (g_core0EventQueue != nullptr && xPortGetCoreID() == 0) {
+      if (g_core0EventQueue != nullptr && g_core0RadioTaskHandle != nullptr && xTaskGetCurrentTaskHandle() == g_core0RadioTaskHandle) {
         Core0RadioEvent ev = {};
         size_t copyLen = (packetLen <= 16) ? packetLen : 16;
         memcpy(ev.packet, readPacket, copyLen);
         ev.packetLen = (uint8_t)copyLen;
+        ev.rx_ms = rxNow;
         ev.remoteConfig = remoteConfig;
         ev.isFromRxSniffer = true;
         ev.isInternalTx = false;
-        xQueueSend(g_core0EventQueue, &ev, 0);
+        if (xQueueSend(g_core0EventQueue, &ev, 0) != pdTRUE) {
+          g_core0QueueFullDrops++;
+        } else {
+          uint32_t qLen = (uint32_t)uxQueueMessagesWaiting(g_core0EventQueue);
+          if (qLen > g_core0QueueHighWater) g_core0QueueHighWater = qLen;
+        }
         continue;
       }
 #endif
@@ -1196,25 +1218,22 @@ void drainCore0RadioEvents() {
   uint8_t drained = 0;
   while (drained < 16 && xQueueReceive(g_core0EventQueue, &ev, 0) == pdTRUE) {
     if (ev.remoteConfig != nullptr) {
+      uint32_t ageMs = millis() - ev.rx_ms;
+      if (ev.isFromRxSniffer && ageMs > 250) {
+        g_core0DroppedStale++;
+        drained++;
+        continue;
+      }
+      g_core0LastLatencyMs = ageMs;
+      if (ageMs > g_core0MaxLatencyMs) g_core0MaxLatencyMs = ageMs;
       processDecodedPacket(ev.packet, *ev.remoteConfig, ev.isFromRxSniffer, ev.isInternalTx);
     }
     drained++;
   }
 }
 
-void core0RadioTask(void* param) {
-  for (;;) {
-    if (g_pauseCore0Radio) {
-      g_core0RadioPausedAck = true;
-      vTaskDelay(pdMS_TO_TICKS(2));
-      continue;
-    }
-    g_core0RadioPausedAck = false;
-
-    bool didWork = false;
-    if (packetSender != nullptr) {
-      if (packetSender->isSending()) didWork = true;
-      while (g_pendingBridgeTail != g_pendingBridgeHead) {
+void drainPendingBridgeQueue() {
+  while (g_pendingBridgeTail != g_pendingBridgeHead) {
     PendingBridgeRelay& slot = g_pendingBridgeQueue[g_pendingBridgeTail];
     if (slot.pending && milightClient != nullptr) {
       StaticJsonDocument<192> relayDoc;
@@ -1241,8 +1260,21 @@ void core0RadioTask(void* param) {
     }
     g_pendingBridgeTail = (g_pendingBridgeTail + 1) % BRIDGE_QUEUE_CAP;
   }
+}
 
-  packetSender->loop();
+void core0RadioTask(void* param) {
+  for (;;) {
+    if (g_pauseCore0Radio) {
+      g_core0RadioPausedAck = true;
+      vTaskDelay(pdMS_TO_TICKS(2));
+      continue;
+    }
+    g_core0RadioPausedAck = false;
+
+    bool didWork = false;
+    if (packetSender != nullptr) {
+      if (packetSender->isSending()) didWork = true;
+      packetSender->loop();
     }
     if (radios != nullptr || rxRadios != nullptr) {
 #ifdef ENABLE_RF_LAB_SNIFFER
@@ -1261,7 +1293,7 @@ void core0RadioTask(void* param) {
     g_core0LoopTicks++;
 
     if (!didWork) {
-      vTaskDelay(pdMS_TO_TICKS(2));
+      vTaskDelay(pdMS_TO_TICKS(3));
     } else {
       vTaskDelay(1);
     }
@@ -1482,13 +1514,15 @@ void applySettings() {
   }
   WiFi.setPhyMode(wifiPhyMode);
 #elif ESP32
-  switch (settings.wifiMode) {
-    case WifiMode::B: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B); break;
-    case WifiMode::G: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11G); break;
-    default:
-    case WifiMode::N: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11N); break;
+  if (!WiFi.isConnected()) {
+    switch (settings.wifiMode) {
+      case WifiMode::B: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B); break;
+      case WifiMode::G: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G); break;
+      default:
+      case WifiMode::N: esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N); break;
+    }
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
   }
-  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
   g_pauseCore0Radio = false;
   if (g_core0EventQueue == nullptr) {
     g_core0EventQueue = xQueueCreate(32, sizeof(Core0RadioEvent));
@@ -1496,12 +1530,12 @@ void applySettings() {
   if (g_core0RadioTaskHandle == nullptr && g_core0EventQueue != nullptr) {
     xTaskCreatePinnedToCore(
       core0RadioTask,
-      "RadioCore0",
+      "RadioTask",
       6144,
       nullptr,
-      3,
+      1,
       &g_core0RadioTaskHandle,
-      0
+      1
     );
   }
 #endif
@@ -1712,6 +1746,17 @@ void aboutHandler(JsonDocument& json) {
   r2["core0_task_active"] = (g_core0RadioTaskHandle != nullptr);
   r2["core0_ticks"] = g_core0LoopTicks;
   r2["tx_coalesced"] = packetSender ? packetSender->coalescedPackets() : 0;
+  r2["max_latency_ms"] = g_core0MaxLatencyMs;
+  r2["last_latency_ms"] = g_core0LastLatencyMs;
+  r2["dropped_stale"] = g_core0DroppedStale;
+  r2["queue_high_water"] = g_core0QueueHighWater;
+  r2["queue_full_drops"] = g_core0QueueFullDrops;
+  {
+    wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
+    esp_wifi_get_ps(&ps);
+    r2["wifi_ps"] = (int)ps;
+    r2["wifi_rssi"] = WiFi.RSSI();
+  }
 #endif
 }
 
@@ -1758,6 +1803,10 @@ void setupMdns() {
 void postConnectSetup() {
   if (initialized) return;
   initialized = true;
+#ifdef ESP32
+  WiFi.setSleep(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
+#endif
   applySettings();
 
   delete wifiManager;
@@ -1881,6 +1930,7 @@ void setup() {
 #ifdef ESP32
   WiFi.mode(WIFI_STA); // init LwIP mbox before any Settings/HTTP/MQTT/WiFi calls
   WiFi.setSleep(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);
   esp_task_wdt_init(30, true);
   esp_task_wdt_add(NULL);
@@ -2022,7 +2072,17 @@ void loop() {
     #ifdef ESP8266
       MDNS.update();
       #endif
+#ifdef ESP32
+    if (g_core0RadioTaskHandle != nullptr) {
+      drainCore0RadioEvents();
+    }
+#endif
       httpServer->handleClient();
+#ifdef ESP32
+    if (g_core0RadioTaskHandle != nullptr) {
+      drainCore0RadioEvents();
+    }
+#endif
 
   if (g_pendingApplySettings) {
     g_pendingApplySettings = false;
@@ -2048,8 +2108,10 @@ void loop() {
 #endif
     if (g_core0RadioTaskHandle != nullptr) {
       drainCore0RadioEvents();
+      drainPendingBridgeQueue();
     } else {
       pollRadioListenOnce();
+      drainPendingBridgeQueue();
       packetSender->loop();
     }
 #else
