@@ -10,6 +10,7 @@ import {
   Home,
   Lightbulb,
   Link2,
+  Pencil,
   Power,
   Radio,
   ShieldCheck,
@@ -33,31 +34,54 @@ import { allocateCollisionFreeSlot } from "@/components/light/guided-zone-modal"
 
 type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
 type WizardPathId = "radio" | "remote" | "light" | "bridge" | null;
+type LightWizardMode = "pair_new" | "adopt_remote";
+type RemotePurpose = "hub_lights" | "smart_home" | "hybrid";
+
+interface ParsedRfFrame {
+  deviceId: number;
+  hexId: string;
+  proto: string;
+  groupId: number;
+  summary: string;
+}
 
 const STANDALONE_STORAGE_KEY = "mlrs_day_zero_standalone_v1";
+const SPI_EXCLUDED_MODELS = new Set(["B6", "C6", "C9", "C10"]);
+const BULB_CYCLE_ORDER = ["rgb_cct", "fut089", "cct", "rgbw", "fut020"] as const;
 
-// Strictly non-SPI MiBoxer models (excludes B6, C6, C9, C10)
 const PICKABLE_REMOTE_MODELS = [
-  { id: "FUT089", labelEn: "FUT089 · 8-Zone Handheld", labelZh: "FUT089 · 8区手持遥控", proto: "fut089", zones: 8 },
-  { id: "B8", labelEn: "B8 · 8-Zone Glass Wall Panel", labelZh: "B8 · 8区玻璃墙面面板", proto: "fut089", zones: 8 },
-  { id: "B4", labelEn: "B4 · 4-Zone Glass Wall Panel", labelZh: "B4 · 4区玻璃墙面面板", proto: "rgb_cct", zones: 4 },
-  { id: "B0", labelEn: "B0 · 1-Zone Wall Panel", labelZh: "B0 · 单区墙面面板", proto: "fut089", zones: 1 },
-  { id: "FUT092", labelEn: "FUT092 · 4-Zone RGB+CCT", labelZh: "FUT092 · 4区全彩遥控", proto: "rgb_cct", zones: 4 },
-  { id: "K0S", labelEn: "K0S · 4-Zone Rotary Panel", labelZh: "K0S · 4区旋钮面板", proto: "fut089", zones: 4 },
+  { id: "FUT089", labelEn: "FUT089 · 8Z Handheld", labelZh: "FUT089 · 8区手持", proto: "fut089", zones: 8 },
+  { id: "B8", labelEn: "B8 · 8Z Wall Panel", labelZh: "B8 · 8区墙面", proto: "fut089", zones: 8 },
+  { id: "FUT089-B", labelEn: "FUT089-B · 8Z Black", labelZh: "FUT089-B · 8区黑", proto: "fut089", zones: 8 },
+  { id: "FUT089S", labelEn: "FUT089S · 6Z Scene", labelZh: "FUT089S · 6区场景", proto: "fut089", zones: 6 },
+  { id: "K0S", labelEn: "K0S · 4Z Rotary", labelZh: "K0S · 4区旋钮", proto: "rgb_cct", zones: 4 },
+  { id: "B4", labelEn: "B4 · 4Z Wall Panel", labelZh: "B4 · 4区墙面", proto: "rgb_cct", zones: 4 },
+  { id: "FUT092", labelEn: "FUT092 · 4Z RGB+CCT", labelZh: "FUT092 · 4区全彩", proto: "rgb_cct", zones: 4 },
+  { id: "K5", labelEn: "K5 · 4Z LED Knob", labelZh: "K5 · 4区数显旋钮", proto: "rgb_cct", zones: 4 },
+  { id: "K1", labelEn: "K1 · 1Z Rotary", labelZh: "K1 · 单区旋钮", proto: "rgb_cct", zones: 1 },
+  { id: "T4", labelEn: "T4 · 4Z Glass Panel", labelZh: "T4 · 4区面板", proto: "rgb_cct", zones: 4 },
+  { id: "FUT096", labelEn: "FUT096 · 4Z RGBW", labelZh: "FUT096 · 4区RGBW", proto: "rgbw", zones: 4 },
+  { id: "B3", labelEn: "B3 · 4Z RGBW Panel", labelZh: "B3 · 4区RGBW面板", proto: "rgbw", zones: 4 },
+  { id: "T3", labelEn: "T3 · 4Z RGBW Glass", labelZh: "T3 · 4区RGBW玻璃", proto: "rgbw", zones: 4 },
+  { id: "FUT095", labelEn: "FUT095 · 4Z Touch", labelZh: "FUT095 · 4区触控", proto: "rgbw", zones: 4 },
+  { id: "FUT007", labelEn: "FUT007 · 4Z CCT", labelZh: "FUT007 · 4区双色", proto: "cct", zones: 4 },
+  { id: "K2", labelEn: "K2 · 1Z CCT Ring", labelZh: "K2 · 单区双色环", proto: "cct", zones: 1 },
+  { id: "B2", labelEn: "B2 · 4Z CCT Panel", labelZh: "B2 · 4区双色面板", proto: "cct", zones: 4 },
+  { id: "T2", labelEn: "T2 · 4Z CCT Glass", labelZh: "T2 · 4区双色玻璃", proto: "cct", zones: 4 },
+  { id: "K0", labelEn: "K0 · Scene Knob", labelZh: "K0 · 场景旋钮", proto: "fut091", zones: 1 },
+  { id: "B0", labelEn: "B0 · 1Z Wall Panel", labelZh: "B0 · 单区面板", proto: "fut089", zones: 1 },
   { id: "K6", labelEn: "K6 · Round LED Knob", labelZh: "K6 · 圆形数显旋钮", proto: "fut089", zones: 1 },
-  { id: "S2-W", labelEn: "S2-W · Touch-Ring Puck", labelZh: "S2-W · 触控环旋钮", proto: "fut089", zones: 1 },
+  { id: "S2-W", labelEn: "S2-W · Touch Ring", labelZh: "S2-W · 触控环", proto: "fut089", zones: 1 },
 ] as const;
 
 const BULB_PROTOS = [
-  { id: "fut089", labelEn: "RGB+CCT (8-Ch)", labelZh: "五路全彩+色温 (8通道)", descEn: "MiBoxer RGB+CCT bulbs, downlights, 5-in-1 strips", descZh: "全彩冷暖球泡、筒灯与五合一灯带" },
-  { id: "cct", labelEn: "Dual White CCT", labelZh: "双色温白光 (CCT)", descEn: "2700K–6500K tunable white fixtures", descZh: "2700K–6500K 暖白冷白双色温灯具" },
-  { id: "rgbw", labelEn: "RGBW (4-Ch)", labelZh: "四路彩光+白光 (RGBW)", descEn: "4-zone RGBW bulbs & strip controllers", descZh: "四分区 RGBW 灯泡与控制器" },
-  { id: "rgb", labelEn: "Single / Dimmer", labelZh: "单色调光 / 开关", descEn: "Single-channel dimmers & smart switches", descZh: "单色灯带调光器或智能通断模块" },
+  { id: "rgb_cct", labelEn: "RGB+CCT (5-in-1)", labelZh: "五合一全彩+色温", descEn: "Standard 4-zone RGB+CCT bulbs & strips", descZh: "标准四区全彩冷暖球泡与灯带" },
+  { id: "cct", labelEn: "Dual White CCT", labelZh: "双色温白光 (CCT)", descEn: "2700K–6500K tunable white fixtures", descZh: "2700K–6500K 暖白冷白灯具" },
+  { id: "rgbw", labelEn: "RGBW (4-Ch)", labelZh: "四路彩光+白光", descEn: "4-zone RGBW bulbs & controllers", descZh: "四分区 RGBW 球泡与控制器" },
+  { id: "fut020", labelEn: "Single / FUT020", labelZh: "单色 / FUT020", descEn: "Single-channel RGB / dimmer controllers", descZh: "单色 / 调光器控制器" },
 ] as const;
 
-function extractDeviceId(msg: any): number {
-  if (!msg) return 0;
-  const raw = msg.device_id ?? msg.deviceId ?? msg.id;
+function parseHexOrDec(raw: any): number {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
   if (typeof raw === "string") {
     const clean = raw.trim();
@@ -72,13 +96,46 @@ function fmtHex(id: number): string {
   return "0x" + (id & 0xffff).toString(16).toUpperCase().padStart(4, "0");
 }
 
-function guessModelForProto(proto: string, zones: number): string {
+function summarizeRfUpdate(u: any, fallback: any): string {
+  const src = u && typeof u === "object" ? u : fallback;
+  if (!src || typeof src !== "object") return "RF";
+  if (typeof src.state === "string") return src.state.toUpperCase();
+  if (typeof src.command === "string") return src.command;
+  if (typeof src.level === "number") return `level ${src.level}`;
+  if (typeof src.brightness === "number") return `bri ${src.brightness}`;
+  if (typeof src.kelvin === "number") return `kelvin ${src.kelvin}`;
+  if (typeof src.color_temp === "number") return `cct ${src.color_temp}`;
+  if (typeof src.hue === "number") return `hue ${src.hue}`;
+  if (typeof src.saturation === "number") return `sat ${src.saturation}`;
+  if (typeof src.mode === "number") return `mode ${src.mode}`;
+  return "RF";
+}
+
+function parseWsRfFrame(msg: any): ParsedRfFrame | null {
+  if (!msg || typeof msg !== "object") return null;
+  const d = msg.d && typeof msg.d === "object" ? msg.d : null;
+  const deviceId = parseHexOrDec(d?.di ?? msg.device_id ?? msg.deviceId ?? msg.id);
+  if (!deviceId || deviceId <= 0) return null;
+  const proto = String(d?.rt ?? msg.device_type ?? msg.remote_type ?? msg.protocol ?? msg.type ?? "fut089").toLowerCase();
+  const groupRaw = Number(d?.gi ?? msg.group_id ?? msg.group ?? 0);
+  const groupId = Number.isFinite(groupRaw) ? Math.max(0, Math.min(8, groupRaw)) : 0;
+  return {
+    deviceId,
+    hexId: fmtHex(deviceId),
+    proto,
+    groupId,
+    summary: summarizeRfUpdate(msg.u, msg),
+  };
+}
+
+function getSuggestedModelIds(proto: string, maxZone: number): string[] {
   const p = (proto || "").toLowerCase();
-  if (p === "fut089") return zones >= 8 ? "FUT089" : "B4";
-  if (p === "rgb_cct") return "FUT092";
-  if (p === "rgbw") return "FUT096";
-  if (p === "cct") return "FUT007";
-  return "FUT089";
+  if (p === "fut089" && maxZone >= 5) return ["FUT089", "B8", "FUT089-B", "FUT089S"];
+  if (p === "rgb_cct" || p === "fut092" || p === "fut089") return ["K0S", "B4", "FUT092", "K5", "K1", "T4"];
+  if (p === "rgbw") return ["FUT096", "B3", "T3", "FUT095"];
+  if (p === "cct") return ["FUT007", "K2", "B2", "T2"];
+  if (p === "fut091") return ["K0", "K0S", "K1", "K2"];
+  return ["FUT089", "B8", "K0S", "B4"];
 }
 
 function safeRenderModelSvg(modelId: string): string {
@@ -88,7 +145,8 @@ function safeRenderModelSvg(modelId: string): string {
     const models: any[] = Array.isArray(cat.MODELS) ? cat.MODELS : [];
     const hit = models.find((m) => String(m?.id || "").toUpperCase() === modelId.toUpperCase());
     if (!hit) return "";
-    return String(cat.renderModelSvg(hit, { width: 88, height: 112, compact: true }) || "");
+    const raw = String(cat.renderModelSvg(hit, { size: "thumb", uid: `dz_${modelId}` }) || "");
+    return raw.replace(/\s(width|height)="[^"]*"/gi, "");
   } catch {
     return "";
   }
@@ -124,37 +182,59 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const [remotes, setRemotes] = useState<any[]>([]);
   const [remotesLoaded, setRemotesLoaded] = useState(false);
   const [activePath, setActivePath] = useState<WizardPathId>(null);
+  const [catalogRev, setCatalogRev] = useState(0);
   const [standaloneDone, setStandaloneDone] = useState<boolean>(() => {
     try { return localStorage.getItem(STANDALONE_STORAGE_KEY) === "1"; } catch { return false; }
   });
 
-  // Path 1: Radio & Hostname
+  // Hub hostname editor (shared between Path 1 & Readiness card)
   const [hostDraft, setHostDraft] = useState(currentHost);
   const [savingHost, setSavingHost] = useState(false);
+  const [editingHostInline, setEditingHostInline] = useState(false);
   const [radioListening, setRadioListening] = useState(false);
   const radioStartSeqRef = useRef<number>(0);
 
-  // Path 2: Sniff & Add Remote
-  const [remListening, setRemListening] = useState(true);
+  // Path 2: Smart Remote Sniff Wizard
   const remStartSeqRef = useRef<number>(0);
+  const remLastProcessedSeqRef = useRef<number>(0);
+  const remModelTouchedRef = useRef<boolean>(false);
+  const remNameRef = useRef<string>("");
+  const observedMaxZoneRef = useRef<number>(0);
   const [remHex, setRemHex] = useState("");
   const [remProto, setRemProto] = useState("fut089");
-  const [remZone, setRemZone] = useState(1);
+  const [remZone, setRemZone] = useState(0);
+  const [observedMaxZone, setObservedMaxZone] = useState(0);
+  const [lastRfSummary, setLastRfSummary] = useState("");
   const [remModel, setRemModel] = useState("FUT089");
   const [remModelTouched, setRemModelTouched] = useState(false);
+  const [browseAllModels, setBrowseAllModels] = useState(false);
   const [remName, setRemName] = useState("");
+  const [remPurpose, setRemPurpose] = useState<RemotePurpose>("hub_lights");
+  const [remHubLightRef, setRemHubLightRef] = useState("");
   const [savingRem, setSavingRem] = useState(false);
-  const [savedRemInfo, setSavedRemInfo] = useState<{ name: string; hex: string } | null>(null);
+  const [savedRemInfo, setSavedRemInfo] = useState<{ name: string; hex: string; purpose: RemotePurpose } | null>(null);
 
-  // Path 3: Pair Light Zone (3 steps)
-  const [lightStep, setLightStep] = useState<1 | 2 | 3>(1);
-  const [lightProto, setLightProto] = useState("fut089");
+  // Path 3: Guided Light Wizard (Mode A pair_new | Mode B adopt_remote)
+  const [lightMode, setLightMode] = useState<LightWizardMode>("pair_new");
+  const [lightProto, setLightProto] = useState("rgb_cct");
   const [lightName, setLightName] = useState("");
   const [lightDevId, setLightDevId] = useState<number>(0);
   const [lightGrpId, setLightGrpId] = useState<number>(1);
   const [pairCountdown, setPairCountdown] = useState<number>(0);
   const [pairingBusy, setPairingBusy] = useState(false);
   const [pairSent, setPairSent] = useState(false);
+  const [lastAliasId, setLastAliasId] = useState<number | null>(null);
+  const [lastAliasName, setLastAliasName] = useState<string>("");
+
+  // Mode B (Adopt Existing Remote)
+  const adoptStartSeqRef = useRef<number>(0);
+  const adoptLastProcessedSeqRef = useRef<number>(0);
+  const adoptNameRef = useRef<string>("");
+  const [adoptHex, setAdoptHex] = useState("");
+  const [adoptProto, setAdoptProto] = useState("fut089");
+  const [adoptGrpId, setAdoptGrpId] = useState(1);
+  const [adoptName, setAdoptName] = useState("");
+  const [adoptSaving, setAdoptSaving] = useState(false);
 
   useEffect(() => {
     if (s.hostname && String(s.hostname).trim()) setHostDraft(String(s.hostname).trim());
@@ -176,37 +256,79 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     loadRemotes();
   }, []);
 
-  // Live RF sniff capture for Path 2
-  const latestFrame = capturedFrames.length ? capturedFrames[capturedFrames.length - 1] : null;
+  // Lazy-load /miboxer_catalog.js when Path 2 opens so 1:1 SVGs render
   useEffect(() => {
-    if (activePath !== "remote" || !remListening || !latestFrame) return;
-    if (latestFrame.seq <= remStartSeqRef.current) return;
-    const m: any = latestFrame.msg || {};
-    const did = extractDeviceId(m);
-    if (!did) return;
-    const proto = String(m.device_type || m.remote_type || m.type || "fut089").toLowerCase();
-    const grp = Number(m.group_id ?? m.group ?? 1) || 1;
-    setRemHex(fmtHex(did));
-    setRemProto(proto);
-    setRemZone(Math.max(1, Math.min(8, grp)));
-    if (!remModelTouched) {
-      setRemModel(guessModelForProto(proto, grp >= 5 ? 8 : 4));
+    if (activePath !== "remote" || typeof document === "undefined") return;
+    const w = window as any;
+    if (Array.isArray(w.MiBoxerCatalog?.MODELS) && w.MiBoxerCatalog.MODELS.length > 0) return;
+    let sEl = document.querySelector('script[src*="miboxer_catalog.js"]') as HTMLScriptElement | null;
+    if (!sEl) {
+      sEl = document.createElement("script");
+      sEl.src = "/miboxer_catalog.js";
+      sEl.async = true;
+      sEl.onload = () => setCatalogRev((n) => n + 1);
+      document.head.appendChild(sEl);
+    } else {
+      const iv = window.setInterval(() => {
+        if (Array.isArray(w.MiBoxerCatalog?.MODELS) && w.MiBoxerCatalog.MODELS.length > 0) {
+          setCatalogRev((n) => n + 1);
+          window.clearInterval(iv);
+        }
+      }, 150);
+      return () => window.clearInterval(iv);
     }
-    if (!remName) {
-      setRemName(isZh ? `遥控器 ${fmtHex(did)}` : `Remote ${fmtHex(did)}`);
-    }
-  }, [activePath, remListening, latestFrame, remName, remModelTouched, isZh]);
+  }, [activePath]);
 
-  // Pre-fill collision-free light slot only while on Step 1 before pairing
+  const latestFrame = capturedFrames.length ? capturedFrames[capturedFrames.length - 1] : null;
+  const latestParsed = useMemo(() => (latestFrame ? parseWsRfFrame(latestFrame.msg) : null), [latestFrame]);
+
+  remModelTouchedRef.current = remModelTouched;
+  remNameRef.current = remName;
+  observedMaxZoneRef.current = observedMaxZone;
+  adoptNameRef.current = adoptName;
+
+  // Live RF sniff capture for Path 2 (strictly once per WS frame seq)
   useEffect(() => {
-    if (activePath === "light" && lightStep === 1 && !pairSent) {
+    if (activePath !== "remote" || !latestFrame || !latestParsed) return;
+    if (latestFrame.seq <= remStartSeqRef.current || latestFrame.seq <= remLastProcessedSeqRef.current) return;
+    remLastProcessedSeqRef.current = latestFrame.seq;
+    const nextMax = Math.max(observedMaxZoneRef.current, latestParsed.groupId || 1);
+    setRemHex(latestParsed.hexId);
+    setRemProto(latestParsed.proto);
+    setRemZone(latestParsed.groupId || 1);
+    setObservedMaxZone(nextMax);
+    setLastRfSummary(latestParsed.summary);
+    if (!remModelTouchedRef.current) {
+      const suggested = getSuggestedModelIds(latestParsed.proto, nextMax);
+      if (suggested[0]) setRemModel(suggested[0]);
+    }
+    if (!remNameRef.current) {
+      setRemName(isZh ? `遥控器 ${latestParsed.hexId}` : `Remote ${latestParsed.hexId}`);
+    }
+  }, [activePath, latestFrame, latestParsed, isZh]);
+
+  // Live RF capture for Path 3 Mode B (strictly once per WS frame seq)
+  useEffect(() => {
+    if (activePath !== "light" || lightMode !== "adopt_remote" || !latestFrame || !latestParsed) return;
+    if (latestFrame.seq <= adoptStartSeqRef.current || latestFrame.seq <= adoptLastProcessedSeqRef.current) return;
+    adoptLastProcessedSeqRef.current = latestFrame.seq;
+    setAdoptHex(latestParsed.hexId);
+    setAdoptProto(latestParsed.proto);
+    setAdoptGrpId(Math.max(1, latestParsed.groupId || 1));
+    if (!adoptNameRef.current) {
+      setAdoptName(isZh ? `灯光 Z${latestParsed.groupId || 1}` : `Light Z${latestParsed.groupId || 1}`);
+    }
+  }, [activePath, lightMode, latestFrame, latestParsed, isZh]);
+
+  // Pre-fill collision-free light slot before pairing
+  useEffect(() => {
+    if (activePath === "light" && lightMode === "pair_new" && !pairSent) {
       const slot = allocateCollisionFreeSlot(lights, lightProto);
       setLightDevId(slot.device_id);
       setLightGrpId(slot.group_id);
     }
-  }, [activePath, lightProto, lights, lightStep, pairSent]);
+  }, [activePath, lightMode, lightProto, lights, pairSent]);
 
-  // Pair 3s pulse countdown timer
   useEffect(() => {
     if (pairCountdown <= 0) return;
     const t = window.setTimeout(() => setPairCountdown((c) => Math.max(0, c - 1)), 1000);
@@ -219,6 +341,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const loopbackOk = Boolean(p2?.loopback_r1_to_r2 && p2?.loopback_r2_to_r1);
   const mqttReady = Boolean(a.mqtt?.configured || (s.mqtt_server && String(s.mqtt_server).trim()));
   const bridgeDone = mqttReady || standaloneDone;
+  const crcPassDisplay = Math.max(Number(r2?.crc_pass ?? 0), Number(r2?.rx_packets_decoded ?? 0), Number(p2?.rx_ok ?? 0));
 
   const doneCount =
     (radioReady && !radioNeedsConfig ? 1 : 0) +
@@ -233,12 +356,18 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       radioStartSeqRef.current = curSeq;
     } else if (id === "remote") {
       remStartSeqRef.current = curSeq;
-      setRemListening(true);
+      remLastProcessedSeqRef.current = curSeq;
       setRemModelTouched(false);
+      setBrowseAllModels(false);
+      setObservedMaxZone(0);
+      setLastRfSummary("");
       setSavedRemInfo(null);
     } else if (id === "light") {
-      setLightStep(1);
+      adoptStartSeqRef.current = curSeq;
+      adoptLastProcessedSeqRef.current = curSeq;
       setPairSent(false);
+      setLastAliasId(null);
+      setLastAliasName("");
     }
   };
 
@@ -249,33 +378,57 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     try {
       await api.putSettings({ hostname: clean });
       updateSettings({ hostname: clean });
-      toast({
-        title: isZh ? "网关名称已保存" : "Hub name saved",
-        description: clean,
-      });
+      setEditingHostInline(false);
+      toast({ title: isZh ? "网关名称已保存" : "Hub name saved", description: clean });
     } catch (e: any) {
-      toast({
-        title: isZh ? "保存失败" : "Save failed",
-        description: e?.message || "HTTP error",
-        variant: "destructive",
-      });
+      toast({ title: isZh ? "保存失败" : "Save failed", description: e?.message || "HTTP error", variant: "destructive" });
     } finally {
       setSavingHost(false);
     }
   };
 
+  const allNonSpiModels = useMemo(() => {
+    const base = [...PICKABLE_REMOTE_MODELS];
+    const seen = new Set(base.map((m) => m.id.toUpperCase()));
+    const catModels: any[] = typeof window !== "undefined" && Array.isArray((window as any).MiBoxerCatalog?.MODELS)
+      ? (window as any).MiBoxerCatalog.MODELS
+      : [];
+    for (const cm of catModels) {
+      const id = String(cm?.id || "").trim();
+      const up = id.toUpperCase();
+      if (!id || SPI_EXCLUDED_MODELS.has(up) || seen.has(up)) continue;
+      seen.add(up);
+      base.push({
+        id,
+        labelEn: `${id} · ${cm.zones || 4}Z`,
+        labelZh: `${id} · ${cm.zones || 4}区`,
+        proto: String(cm.proto || "fut089").toLowerCase(),
+        zones: Number(cm.zones || 4),
+      } as any);
+    }
+    return base.filter((m) => !SPI_EXCLUDED_MODELS.has(m.id.toUpperCase()));
+  }, [catalogRev]);
+
+  const displayedModels = useMemo(() => {
+    if (browseAllModels) return allNonSpiModels;
+    const ids = getSuggestedModelIds(remProto, observedMaxZone);
+    const list = ids
+      .filter((id) => !SPI_EXCLUDED_MODELS.has(id.toUpperCase()))
+      .map((id) => allNonSpiModels.find((m) => m.id.toUpperCase() === id.toUpperCase()))
+      .filter(Boolean) as typeof allNonSpiModels;
+    return list.length > 0 ? list : allNonSpiModels.slice(0, 6);
+  }, [browseAllModels, allNonSpiModels, remProto, observedMaxZone]);
+
   const handleSaveRemote = async () => {
-    const cleanHex = remHex.trim();
-    const parsedId = /^0x/i.test(cleanHex) ? parseInt(cleanHex, 16) : parseInt(cleanHex, 10);
-    if (!Number.isFinite(parsedId) || parsedId <= 0) {
-      toast({
-        title: isZh ? "请先抓包或填写有效 Hex ID" : "Enter or sniff a valid Hex ID",
-        variant: "destructive",
-      });
+    const parsedId = parseHexOrDec(remHex);
+    if (!parsedId || parsedId <= 0) {
+      toast({ title: isZh ? "请先抓包或填写有效 Hex ID" : "Enter or sniff a valid Hex ID", variant: "destructive" });
       return;
     }
     const label = remName.trim() || (isZh ? `遥控器 ${fmtHex(parsedId)}` : `Remote ${fmtHex(parsedId)}`);
-    const modelMeta = PICKABLE_REMOTE_MODELS.find((m) => m.id === remModel) || PICKABLE_REMOTE_MODELS[0];
+    const modelMeta = allNonSpiModels.find((m) => m.id.toUpperCase() === remModel.toUpperCase()) || allNonSpiModels[0];
+    const effectiveProto = remProto || modelMeta.proto;
+    const studioReady = remPurpose === "smart_home" || remPurpose === "hybrid";
     setSavingRem(true);
     try {
       const resp = await fetch("/api/remotes", {
@@ -284,26 +437,24 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
         body: JSON.stringify({
           device_id: parsedId,
           hex_id: fmtHex(parsedId),
-          remote_type: remProto || modelMeta.proto,
+          remote_type: effectiveProto,
+          protocol: effectiveProto,
           visual_model: modelMeta.id,
+          model_id: modelMeta.id,
           name: label,
-          num_zones: modelMeta.zones,
+          num_zones: Math.max(modelMeta.zones || 1, observedMaxZone || 1),
           active: true,
+          purpose: remPurpose,
+          studio_ready: studioReady,
+          observed_zones: observedMaxZone || remZone || 1,
         }),
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      setSavedRemInfo({ name: label, hex: fmtHex(parsedId) });
+      setSavedRemInfo({ name: label, hex: fmtHex(parsedId), purpose: remPurpose });
       loadRemotes();
-      toast({
-        title: isZh ? "遥控器已保存" : "Remote saved",
-        description: `${label} (${fmtHex(parsedId)})`,
-      });
+      toast({ title: isZh ? "遥控器已保存" : "Remote saved", description: `${label} (${fmtHex(parsedId)})` });
     } catch (e: any) {
-      toast({
-        title: isZh ? "保存遥控器失败" : "Could not save remote",
-        description: e?.message || "HTTP error",
-        variant: "destructive",
-      });
+      toast({ title: isZh ? "保存遥控器失败" : "Could not save remote", description: e?.message || "HTTP error", variant: "destructive" });
     } finally {
       setSavingRem(false);
     }
@@ -319,24 +470,22 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       const aliasRes = await fetch("/aliases", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          alias: finalName,
-          device_id: devId,
-          group_id: grpId,
-          device_type: lightProto,
-        }),
+        body: JSON.stringify({ alias: finalName, device_id: devId, group_id: grpId, device_type: lightProto }),
       });
       if (!aliasRes.ok) {
         const errTxt = await aliasRes.text().catch(() => "");
         throw new Error(`Alias HTTP ${aliasRes.status}${errTxt ? `: ${errTxt.slice(0, 80)}` : ""}`);
       }
+      const aliasJson = await aliasRes.json().catch(() => ({}));
+      if (aliasJson && typeof aliasJson.id === "number") setLastAliasId(aliasJson.id);
+      setLastAliasName(finalName);
+
       const pairRes = await fetch(`/gateways/${devId}/${lightProto}/${grpId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command: "pair" }),
       });
       if (!pairRes.ok) throw new Error(`HTTP ${pairRes.status}`);
-      // Send a second confirm pulse within the 3-second link window
       window.setTimeout(() => {
         fetch(`/gateways/${devId}/${lightProto}/${grpId}`, {
           method: "PUT",
@@ -348,25 +497,59 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       setLightGrpId(grpId);
       setPairSent(true);
       onRefreshLights?.();
-      toast({
-        title: isZh ? "已发送 3 秒对码信号" : "Pair pulse sent",
-        description: `${finalName} (${fmtHex(devId)} · Z${grpId})`,
-      });
+      toast({ title: isZh ? "已发送 3 秒对码信号" : "Pair pulse sent", description: `${finalName} (${fmtHex(devId)} · ${lightProto} · Z${grpId})` });
     } catch (e: any) {
-      toast({
-        title: isZh ? "对码发送失败" : "Pair failed",
-        description: e?.message || "HTTP error",
-        variant: "destructive",
-      });
+      toast({ title: isZh ? "对码发送失败" : "Pair failed", description: e?.message || "HTTP error", variant: "destructive" });
     } finally {
       setPairingBusy(false);
     }
   };
 
-  const sendLightTest = async (payload: Record<string, any>) => {
-    if (!lightDevId) return;
+  const handleTryNextBulbType = async () => {
+    let deleteId = lastAliasId;
+    if (deleteId === null && lastAliasName) {
+      try {
+        const listRes = await fetch("/aliases?page=1&page_size=200");
+        if (listRes.ok) {
+          const j = await listRes.json();
+          const hit = (j.aliases || []).find((it: any) => it.alias === lastAliasName);
+          if (hit && typeof hit.id === "number") deleteId = hit.id;
+        }
+      } catch {}
+    }
+    if (deleteId !== null) {
+      await fetch(`/aliases/${deleteId}`, { method: "DELETE" }).catch(() => {});
+    }
+    const idx = BULB_CYCLE_ORDER.indexOf(lightProto as any);
+    const nextProto = BULB_CYCLE_ORDER[(idx + 1) % BULB_CYCLE_ORDER.length];
+    const nextSlot = allocateCollisionFreeSlot(lights, nextProto);
+    setLightProto(nextProto);
+    setLightDevId(nextSlot.device_id);
+    setLightGrpId(nextSlot.group_id);
+    setLastAliasId(null);
+    setPairSent(false);
+    onRefreshLights?.();
+    toast({
+      title: isZh ? `已切换为 ${nextProto}` : `Switched bulb protocol to ${nextProto}`,
+      description: isZh ? "已清理上一个测试别名，可重新点击对码。" : "Previous test alias cleared. Ready to re-pair.",
+    });
+  };
+
+  const handleSaveAndAnotherLight = () => {
+    setLightName("");
+    setPairSent(false);
+    setLastAliasId(null);
+    setLastAliasName("");
+    const nextSlot = allocateCollisionFreeSlot(lights, lightProto);
+    setLightDevId(nextSlot.device_id);
+    setLightGrpId(nextSlot.group_id);
+    onRefreshLights?.();
+  };
+
+  const sendGatewayTest = async (devId: number, proto: string, grpId: number, payload: Record<string, any>) => {
+    if (!devId) return;
     try {
-      await fetch(`/gateways/${lightDevId}/${lightProto}/${lightGrpId}`, {
+      await fetch(`/gateways/${devId}/${proto}/${grpId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -375,15 +558,35 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     } catch {}
   };
 
+  const handleAdoptSave = async () => {
+    const devId = parseHexOrDec(adoptHex);
+    if (!devId || devId <= 0) {
+      toast({ title: isZh ? "请先按下遥控器或输入 Hex ID" : "Press a remote button or enter Hex ID", variant: "destructive" });
+      return;
+    }
+    const finalName = adoptName.trim() || (isZh ? `已接管灯光 Z${adoptGrpId}` : `Adopted Light Z${adoptGrpId}`);
+    setAdoptSaving(true);
+    try {
+      const res = await fetch("/aliases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alias: finalName, device_id: devId, group_id: adoptGrpId || 1, device_type: adoptProto || "fut089" }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      onRefreshLights?.();
+      toast({ title: isZh ? "已保存为网关灯光分区" : "Saved as Hub Light Zone", description: `${finalName} (${fmtHex(devId)} · Z${adoptGrpId})` });
+      setActivePath(null);
+    } catch (e: any) {
+      toast({ title: isZh ? "保存失败" : "Save failed", description: e?.message || "HTTP error", variant: "destructive" });
+    } finally {
+      setAdoptSaving(false);
+    }
+  };
+
   const handleCopyHubUrl = () => {
     const url = `http://${hostIp}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(url).catch(() => {});
-    }
-    toast({
-      title: isZh ? "已复制网关地址" : "Hub URL copied",
-      description: url,
-    });
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).catch(() => {});
+    toast({ title: isZh ? "已复制网关地址" : "Hub URL copied", description: url });
   };
 
   const handleStandalone = () => {
@@ -400,17 +603,12 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     return capturedFrames.filter((f) => f.seq > radioStartSeqRef.current).length;
   }, [capturedFrames, radioListening]);
 
-  const modelSvgHtml = useMemo(() => safeRenderModelSvg(remModel), [remModel]);
-
   const glassCardCls =
     "rounded-2xl border border-cyan-500/28 dark:border-cyan-400/24 bg-white/82 dark:bg-slate-900/74 backdrop-blur-lg shadow-sm";
 
   return (
-    <section
-      data-day-zero-hub-concierge="1"
-      className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-x-hidden"
-    >
-      {/* 1. Live Day-Zero Readiness & Progress Header */}
+    <section data-day-zero-hub-concierge="1" className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-x-hidden">
+      {/* 1. Readiness & Progress Header */}
       <div className={`${glassCardCls} p-4 sm:p-5`}>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0">
@@ -418,9 +616,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
               {isZh ? "Mi-Boxer 网关新机引导设置" : "Mi-Boxer Hub Guided Setup"}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
-              {isZh
-                ? `已完成 ${doneCount} / 4 步 · 可立即添加首台设备或先测试双射频信号`
-                : `${doneCount} of 4 Complete · Ready for First Device`}
+              {isZh ? `已完成 ${doneCount} / 4 步 · 可立即添加首台设备或先测试双射频信号` : `${doneCount} of 4 Complete · Ready for First Device`}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -441,7 +637,6 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
           </div>
         </div>
 
-        {/* 4 Progress Bar Segments */}
         <div className="mt-3 h-2 w-full rounded-full bg-slate-200/85 dark:bg-slate-800 overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-cyan-600 to-sky-500 transition-all duration-300"
@@ -449,7 +644,6 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
           />
         </div>
 
-        {/* 4 Auto-Detected Checklist Pills */}
         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
           <button
             type="button"
@@ -463,9 +657,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             <span className="truncate">
               {radioNeedsConfig
                 ? (isZh ? "1. 配置射频引脚 →" : "1. Configure Radio Pins →")
-                : (isZh
-                    ? `1. ${dualRadio ? "双射频在线" : "射频已就绪"} · ${hostIp}`
-                    : `1. ${dualRadio ? "Dual-Radio Online" : "Radio Online"} · ${hostIp}`)}
+                : (isZh ? `1. ${dualRadio ? "双射频在线" : "射频已就绪"} · ${hostIp}` : `1. ${dualRadio ? "Dual-Radio Online" : "Radio Online"} · ${hostIp}`)}
             </span>
             {radioNeedsConfig ? <AlertTriangle size={14} className="shrink-0" /> : <CheckCircle2 size={14} className="shrink-0 text-emerald-600 dark:text-emerald-300" />}
           </button>
@@ -525,19 +717,15 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
         </div>
       </div>
 
-      {/* 2. Responsive Bento Grid: 4 Guided Paths (Left) + Live Hub Readiness (Right) */}
+      {/* 2. Bento Grid: 4 Paths + Active Wizard (Left) | Live Readiness Card (Right) */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-start">
-        {/* LEFT: 4 Setup Path Cards OR Active Inline Wizard */}
         <div className="md:col-span-7 xl:col-span-8 space-y-3 min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Path 1 */}
             <button
               type="button"
               data-day-zero-path="radio"
               onClick={() => openPath("radio")}
-              className={`${glassCardCls} p-4 text-left min-h-[118px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${
-                activePath === "radio" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""
-              }`}
+              className={`${glassCardCls} p-4 text-left min-h-[112px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${activePath === "radio" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-cyan-600/14 dark:bg-cyan-400/18 border border-cyan-500/30 flex items-center justify-center shrink-0">
@@ -548,77 +736,56 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "验证双射频与网关名称" : "Verify Radio & Hub Identity"}
-                </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
-                  {isZh ? "查看 R1/R2 状态与回环测试，设置友好的主机名并实时测试收包。" : "Check R1/R2 loopback health, rename your hub, and test live RF reception."}
-                </div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "验证双射频与网关名称" : "Verify Radio & Hub Identity"}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "查看 R1/R2 回环状态、命名网关并测试收包。" : "Check R1/R2 loopback, rename hub, and test live RF RX."}</div>
               </div>
             </button>
 
-            {/* Path 2 */}
             <button
               type="button"
               data-day-zero-path="remote"
               onClick={() => openPath("remote")}
-              className={`${glassCardCls} p-4 text-left min-h-[118px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${
-                activePath === "remote" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""
-              }`}
+              className={`${glassCardCls} p-4 text-left min-h-[112px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${activePath === "remote" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-cyan-600/14 dark:bg-cyan-400/18 border border-cyan-500/30 flex items-center justify-center shrink-0">
                   <Sliders size={18} className="text-cyan-700 dark:text-cyan-300" />
                 </div>
                 <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border border-cyan-500/35 whitespace-nowrap">
-                  {isZh ? "推荐" : "Guided"}
+                  {isZh ? "智能识别" : "Smart Sniff"}
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "抓包添加首支实体遥控器" : "Sniff & Add Physical Remote"}
-                </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
-                  {isZh ? "按一下实体按键，自动填充 Hex ID、协议与型号并生成手机二维码。" : "Press any key to auto-fill Hex ID, protocol, and 1:1 virtual phone twin."}
-                </div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "抓包添加首支实体遥控器" : "Sniff & Add Physical Remote"}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "自动解析 WS:81 协议并筛选匹配的实体外观图。" : "Auto-detect WS:81 protocol, narrow SVG shells, and set purpose."}</div>
               </div>
             </button>
 
-            {/* Path 3 */}
             <button
               type="button"
               data-day-zero-path="light"
               onClick={() => openPath("light")}
-              className={`${glassCardCls} p-4 text-left min-h-[118px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${
-                activePath === "light" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""
-              }`}
+              className={`${glassCardCls} p-4 text-left min-h-[112px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${activePath === "light" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-cyan-600/14 dark:bg-cyan-400/18 border border-cyan-500/30 flex items-center justify-center shrink-0">
                   <Lightbulb size={18} className="text-cyan-700 dark:text-cyan-300" />
                 </div>
                 <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-sky-500/15 text-sky-900 dark:text-sky-100 border border-sky-500/35 whitespace-nowrap">
-                  {isZh ? "3 步完成" : "3 Steps"}
+                  {isZh ? "双模式" : "2 Modes"}
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "配对首组 2.4GHz 灯具分区" : "Pair Your First 2.4G Light"}
-                </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
-                  {isZh ? "选择灯具类型，上电 3 秒内发射对码脉冲并立即测试开关与暖白光。" : "Pick bulb protocol, send the 3-second link pulse, and blink-test live."}
-                </div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "配对或接管 2.4GHz 灯具" : "Pair or Adopt 2.4G Light"}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "对码新灯具并闪烁确认，或直接接管已有遥控分区。" : "3-second bulb link with blink check, or adopt an existing remote."}</div>
               </div>
             </button>
 
-            {/* Path 4 */}
             <button
               type="button"
               data-day-zero-path="bridge"
               onClick={() => openPath("bridge")}
-              className={`${glassCardCls} p-4 text-left min-h-[118px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${
-                activePath === "bridge" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""
-              }`}
+              className={`${glassCardCls} p-4 text-left min-h-[112px] flex flex-col justify-between transition cursor-pointer hover:border-cyan-500/60 ${activePath === "bridge" ? "ring-2 ring-cyan-500/70 bg-cyan-50/90 dark:bg-slate-800/90" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="w-9 h-9 rounded-xl bg-cyan-600/14 dark:bg-cyan-400/18 border border-cyan-500/30 flex items-center justify-center shrink-0">
@@ -629,26 +796,19 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 </span>
               </div>
               <div className="mt-2.5">
-                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "接入 Home Assistant / Homebridge" : "Connect HA or Homebridge"}
-                </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
-                  {isZh ? "支持局域网 HTTP 直连或 MQTT 自动发现，也可保持独立本地运行。" : "Link via direct LAN HTTP or MQTT discovery, or run fully standalone."}
-                </div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "接入 Home Assistant / Homebridge" : "Connect HA or Homebridge"}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "支持局域网 HTTP 或 MQTT 自动发现，亦可独立运行。" : "Link via LAN HTTP or MQTT discovery, or run standalone."}</div>
               </div>
             </button>
           </div>
 
-          {/* Active Inline Interactive Wizard Panel */}
+          {/* Path 1: Radio & Hub Identity */}
           {activePath === "radio" && (
             <div data-day-zero-wizard="radio" className={`${glassCardCls} p-4 space-y-3`}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "射频自检与网关命名" : "Verify Radio & Hub Identity"}
-                </h3>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "射频自检与网关命名" : "Verify Radio & Hub Identity"}</h3>
                 <button type="button" onClick={() => setActivePath(null)} className="min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer">
-                  <ArrowLeft size={13} />
-                  {isZh ? "收起" : "Close"}
+                  <ArrowLeft size={13} />{isZh ? "收起" : "Close"}
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono tabular-nums">
@@ -666,13 +826,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  value={hostDraft}
-                  onChange={(e) => setHostDraft(e.target.value)}
-                  placeholder="milight-hub"
-                  className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70"
-                  aria-label={isZh ? "网关主机名" : "Hub hostname"}
-                />
+                <Input value={hostDraft} onChange={(e) => setHostDraft(e.target.value)} placeholder="milight-hub" className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70" aria-label={isZh ? "网关主机名" : "Hub hostname"} />
                 <Button type="button" onClick={handleSaveHost} disabled={savingHost} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer shrink-0">
                   {savingHost ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存网关名称" : "Save Hub Name")}
                 </Button>
@@ -702,113 +856,235 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             </div>
           )}
 
+          {/* Path 2: Smart Remote Sniff Wizard */}
           {activePath === "remote" && (
             <div data-day-zero-wizard="remote" className={`${glassCardCls} p-4 space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "实时抓包添加实体遥控器" : "Sniff & Add Your First Physical Remote"}
+                  {isZh ? "实时抓包添加实体遥控器" : "Sniff & Add Physical Remote"}
                 </h3>
                 <button type="button" onClick={() => setActivePath(null)} className="min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer">
-                  <ArrowLeft size={13} />
-                  {isZh ? "收起" : "Close"}
+                  <ArrowLeft size={13} />{isZh ? "收起" : "Close"}
                 </button>
               </div>
+
               <div className={`rounded-xl border p-3 text-xs font-bold flex items-center justify-between gap-2 ${
                 remHex
                   ? "border-emerald-500/45 bg-emerald-500/12 text-emerald-950 dark:text-emerald-100"
                   : "border-cyan-500/35 bg-cyan-500/10 text-cyan-950 dark:text-cyan-100"
               }`}>
-                <span>
+                <span className="truncate font-mono">
                   {remHex
-                    ? (isZh ? `已捕获遥控器 ${remHex} · 协议 ${remProto} · 分区 ${remZone}` : `Detected ${remHex} · ${remProto} · Zone ${remZone}`)
-                    : (isZh ? "请按下您的实体 MiBoxer 遥控器任意按键..." : "Press any button on your MiBoxer remote...")}
+                    ? (isZh
+                        ? `Heard ${remHex} · ${remProto} · 分区 ${remZone || 1}${lastRfSummary ? ` · ${lastRfSummary}` : ""}`
+                        : `Heard ${remHex} · ${remProto} · Zone ${remZone || 1}${lastRfSummary ? ` · ${lastRfSummary}` : ""}`)
+                    : (isZh ? "请按下实体 MiBoxer 遥控器任意按键..." : "Press any button on your MiBoxer remote...")}
                 </span>
-                <span className="font-mono text-[10.5px] shrink-0">
-                  {wsConnected ? "WS:81" : "WAIT"}
-                </span>
+                <span className="font-mono text-[10.5px] shrink-0">{wsConnected ? "WS:81" : "WAIT"}</span>
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <Input value={remHex} onChange={(e) => setRemHex(e.target.value)} placeholder="Hex ID (e.g. 0xE4D1)" className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70" />
+                <Input value={remName} onChange={(e) => setRemName(e.target.value)} placeholder={isZh ? "遥控器名称" : "Friendly name"} className="min-h-[44px] bg-white/90 dark:bg-slate-950/70" />
                 <Input
-                  value={remHex}
-                  onChange={(e) => setRemHex(e.target.value)}
-                  placeholder="Hex ID (e.g. 0x125C)"
+                  value={remProto}
+                  onChange={(e) => setRemProto(e.target.value.toLowerCase())}
+                  placeholder="Protocol (fut089)"
                   className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70"
+                  aria-label={isZh ? "协议" : "Protocol"}
                 />
-                <Input
-                  value={remName}
-                  onChange={(e) => setRemName(e.target.value)}
-                  placeholder={isZh ? "遥控器名称" : "Friendly name"}
-                  className="min-h-[44px] bg-white/90 dark:bg-slate-950/70"
-                />
-                <select
-                  value={remModel}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setRemModel(id);
-                    setRemModelTouched(true);
-                    const hit = PICKABLE_REMOTE_MODELS.find((m) => m.id === id);
-                    if (hit && !remHex) setRemProto(hit.proto);
-                  }}
-                  aria-label={isZh ? "选择遥控器型号" : "Select remote model"}
-                  className="min-h-[44px] rounded-md border border-input bg-white/90 dark:bg-slate-950/70 px-3 text-sm font-semibold text-slate-900 dark:text-slate-100"
-                >
-                  {PICKABLE_REMOTE_MODELS.map((m) => (
-                    <option key={m.id} value={m.id}>{isZh ? m.labelZh : m.labelEn}</option>
-                  ))}
-                </select>
               </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                {modelSvgHtml ? (
-                  <div
-                    className="w-[88px] h-[112px] shrink-0 rounded-xl border border-cyan-500/25 bg-white/80 dark:bg-slate-800/70 flex items-center justify-center p-1 mx-auto sm:mx-0"
-                    dangerouslySetInnerHTML={{ __html: modelSvgHtml }}
-                  />
-                ) : null}
-                <div className="flex-1 flex flex-wrap gap-2">
-                  <Button type="button" onClick={handleSaveRemote} disabled={savingRem} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer">
-                    <Check size={14} className="mr-1.5" />
-                    {savingRem ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存遥控器" : "Save Remote")}
-                  </Button>
-                  <a
-                    href="#/remotes?view=stencils"
-                    className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100"
+
+              {/* Auto-narrowed 1:1 SVG Shell Picker */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    {browseAllModels
+                      ? (isZh ? `全部兼容型号 (${displayedModels.length})` : `All Compatible Models (${displayedModels.length})`)
+                      : (isZh ? `匹配型号推荐 (${remProto}${observedMaxZone > 0 ? ` · Z${observedMaxZone}` : ""})` : `Matched Shells (${remProto}${observedMaxZone > 0 ? ` · Z${observedMaxZone}` : ""})`)}
+                  </span>
+                  <button
+                    type="button"
+                    data-browse-other-models="1"
+                    onClick={() => setBrowseAllModels((v) => !v)}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-cyan-500/35 text-[11px] font-bold text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/10 cursor-pointer"
                   >
-                    <Sparkles size={14} className="text-cyan-700 dark:text-cyan-300" />
-                    {isZh ? "创建虚拟 / 贴膜遥控" : "Create Virtual / Stencil Remote"}
-                  </a>
-                  {savedRemInfo && (
-                    <a
-                      href="#/remotes?view=studio"
-                      className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
-                    >
-                      {isZh ? "打开虚拟遥控 / 二维码 →" : "Open Virtual Remote / QR Twin →"}
-                    </a>
-                  )}
+                    {browseAllModels ? (isZh ? "仅看匹配型号" : "Show Matches Only") : (isZh ? "浏览其他型号" : "Browse Other Models")}
+                  </button>
                 </div>
+                <div data-auto-narrow-models="1" className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-0.5">
+                  {displayedModels.map((m) => {
+                    const selected = remModel.toUpperCase() === m.id.toUpperCase();
+                    const svg = safeRenderModelSvg(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        data-remote-shell-id={m.id}
+                        onClick={() => {
+                          setRemModel(m.id);
+                          setRemModelTouched(true);
+                          if (!remHex) setRemProto(m.proto);
+                        }}
+                        className={`p-2 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
+                          selected
+                            ? "border-cyan-600 bg-cyan-500/14 ring-1 ring-cyan-500/60"
+                            : "border-cyan-500/22 bg-white/75 dark:bg-slate-800/70 hover:border-cyan-500/50"
+                        }`}
+                      >
+                        <div className="w-[64px] h-[84px] flex items-center justify-center overflow-hidden [&_svg]:w-full [&_svg]:h-full [&_svg]:max-w-[64px] [&_svg]:max-h-[84px]">
+                          {svg ? (
+                            <div dangerouslySetInnerHTML={{ __html: svg }} />
+                          ) : (
+                            <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300">{m.id}</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-50 leading-tight">{m.id}</div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate max-w-full">{m.zones}Z · {m.proto}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3-Way Purpose Selection */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  {isZh ? "这支遥控器的用途" : "Remote Purpose"}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {([
+                    { id: "hub_lights" as const, en: "Hub Lights Only", zh: "仅控制网关灯光", descEn: "Direct 2.4GHz zone control", descZh: "直接控制 2.4G 灯具分区" },
+                    { id: "smart_home" as const, en: "Smart Home Studio", zh: "智能家居控制台", descEn: "HA / HB actions & stencils", descZh: "供 HA / HB 动作与贴膜使用" },
+                    { id: "hybrid" as const, en: "Hybrid (Both)", zh: "混合模式 (两者兼顾)", descEn: "Lights + Smart Home studio", descZh: "同时控制灯光与智能家居" },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-remote-purpose={opt.id}
+                      onClick={() => setRemPurpose(opt.id)}
+                      className={`min-h-[54px] p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                        remPurpose === opt.id
+                          ? "border-cyan-600 bg-cyan-500/14 text-slate-950 dark:text-white"
+                          : "border-cyan-500/22 bg-white/75 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold">{isZh ? opt.zh : opt.en}</div>
+                      <div className="text-[10.5px] text-slate-600 dark:text-slate-300 mt-0.5">{isZh ? opt.descZh : opt.descEn}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(remPurpose === "smart_home" || remPurpose === "hybrid") && (
+                <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {isZh ? "Studio 接入地址：" : "Studio Hub URL: "}
+                    <code className="font-mono">http://{hostIp}</code>
+                  </span>
+                  <button type="button" onClick={handleCopyHubUrl} className="min-h-[32px] px-2.5 rounded-lg border border-cyan-500/35 bg-white/85 dark:bg-slate-900 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <Copy size={12} />{isZh ? "复制" : "Copy"}
+                  </button>
+                </div>
+              )}
+
+              {(remPurpose === "hub_lights" || remPurpose === "hybrid") && lights.length > 0 && (
+                <select
+                  value={remHubLightRef}
+                  onChange={(e) => setRemHubLightRef(e.target.value)}
+                  aria-label={isZh ? "关联灯光分区（可选）" : "Link Hub Light Zone (optional)"}
+                  className="w-full min-h-[40px] rounded-lg border border-input bg-white/90 dark:bg-slate-950/70 px-3 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  <option value="">{isZh ? "可选：关联已有灯光分区" : "Optional: link to an existing Hub Light Zone"}</option>
+                  {lights.map((l) => {
+                    const dev: any = (l as any).device || l;
+                    const dId = dev.device_id;
+                    const gId = dev.group_id;
+                    const dType = dev.device_type;
+                    const alias = dev.alias;
+                    return (
+                      <option key={`${dId}-${gId}-${dType}`} value={`${dId}:${dType}:${gId}`}>
+                        {alias || `${fmtHex(Number(dId))} Z${gId}`}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={handleSaveRemote} disabled={savingRem} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer">
+                  <Check size={14} className="mr-1.5" />
+                  {savingRem ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存遥控器" : "Save Remote")}
+                </Button>
+                <a href="#/remotes?view=stencils" className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
+                  <Sparkles size={14} className="text-cyan-700 dark:text-cyan-300" />
+                  {isZh ? "贴膜设计工坊" : "Stencil Studio"}
+                </a>
+                {savedRemInfo && (
+                  <a href="#/remotes?view=studio" className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
+                    {isZh ? "打开虚拟遥控 / 二维码 →" : "Open Virtual Remote / QR Twin →"}
+                  </a>
+                )}
               </div>
             </div>
           )}
 
+          {/* Path 3: Hub-Centric Guided Light Wizard (Mode A & Mode B) */}
           {activePath === "light" && (
             <div data-day-zero-wizard="light" className={`${glassCardCls} p-4 space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? `配对首组 2.4GHz 灯具 (${lightStep}/3)` : `Pair Your First 2.4G Light (${lightStep}/3)`}
+                  {isZh ? "配对或接管 2.4GHz 灯具" : "Pair or Adopt a 2.4G Light"}
                 </h3>
                 <button type="button" onClick={() => setActivePath(null)} className="min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer">
-                  <ArrowLeft size={13} />
-                  {isZh ? "收起" : "Close"}
+                  <ArrowLeft size={13} />{isZh ? "收起" : "Close"}
                 </button>
               </div>
 
-              {lightStep === 1 && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-light-wizard-mode="pair_new"
+                  onClick={() => setLightMode("pair_new")}
+                  className={`min-h-[42px] px-3 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                    lightMode === "pair_new" ? "border-cyan-600 bg-cyan-500/15 text-slate-950 dark:text-white" : "border-cyan-500/22 bg-white/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {isZh ? "配对新灯具" : "Pair New Bulb"}
+                </button>
+                <button
+                  type="button"
+                  data-light-wizard-mode="adopt_remote"
+                  onClick={() => {
+                    adoptStartSeqRef.current = capturedFrames.length ? capturedFrames[capturedFrames.length - 1].seq : 0;
+                    setLightMode("adopt_remote");
+                  }}
+                  className={`min-h-[42px] px-3 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                    lightMode === "adopt_remote" ? "border-cyan-600 bg-cyan-500/15 text-slate-950 dark:text-white" : "border-cyan-500/22 bg-white/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {isZh ? "接管已有遥控器" : "Adopt Existing Remote"}
+                </button>
+              </div>
+
+              {lightMode === "pair_new" && (
                 <div className="space-y-3">
+                  <Input
+                    value={lightName}
+                    onChange={(e) => setLightName(e.target.value)}
+                    placeholder={isZh ? "例如：客厅主筒灯" : "Friendly zone name (e.g. Living Room)"}
+                    className="min-h-[44px] bg-white/90 dark:bg-slate-950/70"
+                  />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {BULB_PROTOS.map((bp) => (
                       <button
                         key={bp.id}
                         type="button"
-                        onClick={() => setLightProto(bp.id)}
+                        data-bulb-proto={bp.id}
+                        onClick={() => {
+                          setLightProto(bp.id);
+                          setPairSent(false);
+                        }}
                         className={`min-h-[54px] p-3 rounded-xl border text-left cursor-pointer transition ${
                           lightProto === bp.id
                             ? "border-cyan-600 bg-cyan-500/14 text-slate-950 dark:text-white"
@@ -820,60 +1096,113 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                       </button>
                     ))}
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <Input
-                      value={lightName}
-                      onChange={(e) => setLightName(e.target.value)}
-                      placeholder={isZh ? "例如：客厅主筒灯" : "e.g. Living Room Downlights"}
-                      className="min-h-[44px] bg-white/90 dark:bg-slate-950/70"
-                    />
-                    <Button type="button" onClick={() => setLightStep(2)} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer shrink-0">
-                      {isZh ? "下一步：3 秒对码 →" : "Next: 3s Link →"}
-                    </Button>
-                  </div>
-                </div>
-              )}
+                  {!BULB_PROTOS.some((bp) => bp.id === lightProto) && (
+                    <div className="rounded-xl border border-cyan-600/50 bg-cyan-500/12 px-3 py-1.5 text-xs font-bold text-cyan-950 dark:text-cyan-100">
+                      {isZh ? `当前已切换协议：${lightProto} (8 通道 RGB+CCT)` : `Active cycled protocol: ${lightProto} (8-Ch RGB+CCT)`}
+                    </div>
+                  )}
 
-              {lightStep === 2 && (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 font-semibold">
+                  <details data-advanced-hex-zone="1" className="rounded-xl border border-cyan-500/22 bg-white/60 dark:bg-slate-950/40 px-3 py-2 text-xs">
+                    <summary className="cursor-pointer font-bold text-slate-700 dark:text-slate-200 select-none">
+                      {isZh ? `高级 Hex / 分区地址（自动分配：${fmtHex(lightDevId)} · Z${lightGrpId}）` : `Advanced Hex / Zone (auto: ${fmtHex(lightDevId)} · Z${lightGrpId})`}
+                    </summary>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <Input
+                        value={lightDevId ? fmtHex(lightDevId) : ""}
+                        onChange={(e) => {
+                          const v = parseHexOrDec(e.target.value);
+                          if (v > 0) setLightDevId(v);
+                        }}
+                        placeholder="0x1001"
+                        className="min-h-[40px] font-mono bg-white/90 dark:bg-slate-950/70"
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        max={8}
+                        value={lightGrpId}
+                        onChange={(e) => setLightGrpId(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
+                        className="min-h-[40px] font-mono bg-white/90 dark:bg-slate-950/70"
+                      />
+                    </div>
+                  </details>
+
+                  <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-3 text-xs text-slate-900 dark:text-slate-100 font-semibold">
                     {isZh
-                      ? "请将灯具断电再重新通电，在 3 秒内点击下方「发射对码脉冲」。灯具闪烁 3 次即表示成功。"
-                      : "Power the bulb OFF, then ON now. Click Pair within 3 seconds — the bulb will blink 3 times to confirm."}
+                      ? "将灯具断电后重新通电，并在 3 秒内点击下方「立即对码」。灯具闪烁 3 次表示配对成功。"
+                      : "Power the bulb OFF then ON now, and click Link Bulb Now within 3 seconds. The bulb blinks 3 times when linked."}
                   </div>
+
                   <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" onClick={handleLightPair} disabled={pairingBusy} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-extrabold cursor-pointer">
                       <Link2 size={15} className="mr-1.5" />
                       {pairCountdown > 0
-                        ? (isZh ? `正在对码 (${pairCountdown}s)...` : `Pairing (${pairCountdown}s)...`)
-                        : (isZh ? "发射对码脉冲 (3s)" : "Pair Within 3s")}
+                        ? (isZh ? `正在对码 (${pairCountdown}s)...` : `Linking (${pairCountdown}s)...`)
+                        : (isZh ? "立即对码 (3 秒窗口)" : "Link Bulb Now (3s Window)")}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => setLightStep(3)} className="min-h-[44px] rounded-xl font-bold cursor-pointer">
-                      {pairSent ? (isZh ? "去测试开关 →" : "Continue to Test →") : (isZh ? "跳过并测试" : "Skip to Test")}
-                    </Button>
-                    <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                      {lightDevId ? `${fmtHex(lightDevId)} · ${lightProto} · Z${lightGrpId}` : lightProto}
-                    </span>
+                    {pairSent && (
+                      <>
+                        <Button type="button" onClick={() => sendGatewayTest(lightDevId, lightProto, lightGrpId, { state: "ON", level: 100 })} className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                          <Power size={14} className="mr-1.5" />{isZh ? "闪烁测试 开" : "Blink Test ON"}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => sendGatewayTest(lightDevId, lightProto, lightGrpId, { state: "OFF" })} className="min-h-[44px] rounded-xl font-bold cursor-pointer">
+                          {isZh ? "测试关" : "Test OFF"}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => sendGatewayTest(lightDevId, lightProto, lightGrpId, { state: "ON", level: 70, color_temp: 357 })} className="min-h-[44px] rounded-xl font-bold cursor-pointer">
+                          <Sun size={14} className="mr-1.5" />{isZh ? "暖白 2800K" : "Warm 2800K"}
+                        </Button>
+                      </>
+                    )}
                   </div>
+
+                  {pairSent && (
+                    <div className="flex flex-wrap gap-2 pt-1 border-t border-cyan-500/20">
+                      <Button type="button" onClick={() => { onRefreshLights?.(); setActivePath(null); }} className="min-h-[42px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer">
+                        {isZh ? "灯已闪烁 — 保存分区" : "It Blinked — Save Zone!"}
+                      </Button>
+                      <Button type="button" variant="outline" onClick={handleSaveAndAnotherLight} className="min-h-[42px] rounded-xl text-xs font-bold cursor-pointer">
+                        {isZh ? "保存并继续配对下一组" : "Save & Pair Another Light"}
+                      </Button>
+                      <button
+                        type="button"
+                        data-try-next-bulb-type="1"
+                        onClick={handleTryNextBulbType}
+                        className="min-h-[42px] px-3 rounded-xl border border-amber-500/45 bg-amber-500/12 text-amber-950 dark:text-amber-100 text-xs font-bold cursor-pointer"
+                      >
+                        {isZh ? "没闪烁？尝试下一灯具协议" : "Didn't Blink? Try Next Bulb Type"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {lightStep === 3 && (
+              {lightMode === "adopt_remote" && (
                 <div className="space-y-3">
+                  <div className={`rounded-xl border p-3 text-xs font-bold font-mono flex items-center justify-between gap-2 ${
+                    adoptHex ? "border-emerald-500/45 bg-emerald-500/12 text-emerald-950 dark:text-emerald-100" : "border-cyan-500/35 bg-cyan-500/10 text-cyan-950 dark:text-cyan-100"
+                  }`}>
+                    <span className="truncate">
+                      {adoptHex
+                        ? `Captured ${adoptHex} · ${adoptProto} · Zone ${adoptGrpId}`
+                        : (isZh ? "按下您现有遥控器对应的分区按键..." : "Press the target zone button on your existing remote...")}
+                    </span>
+                    <span className="shrink-0">{wsConnected ? "WS:81" : "WAIT"}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <Input value={adoptHex} onChange={(e) => setAdoptHex(e.target.value)} placeholder="Hex ID" className="min-h-[42px] font-mono bg-white/90 dark:bg-slate-950/70" />
+                    <Input value={adoptProto} onChange={(e) => setAdoptProto(e.target.value.toLowerCase())} placeholder="fut089" className="min-h-[42px] font-mono bg-white/90 dark:bg-slate-950/70" />
+                    <Input type="number" min={1} max={8} value={adoptGrpId} onChange={(e) => setAdoptGrpId(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} className="min-h-[42px] font-mono bg-white/90 dark:bg-slate-950/70" />
+                    <Input value={adoptName} onChange={(e) => setAdoptName(e.target.value)} placeholder={isZh ? "分区名称" : "Zone name"} className="min-h-[42px] bg-white/90 dark:bg-slate-950/70" />
+                  </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" onClick={() => sendLightTest({ state: "ON", level: 100 })} className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
-                      <Power size={14} className="mr-1.5" />
-                      {isZh ? "测试开启" : "Test ON"}
+                    <Button type="button" variant="outline" onClick={() => sendGatewayTest(parseHexOrDec(adoptHex), adoptProto, adoptGrpId, { state: "ON" })} className="min-h-[42px] rounded-xl text-xs font-bold cursor-pointer">
+                      {isZh ? "测试开" : "Test ON"}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => sendLightTest({ state: "OFF" })} className="min-h-[44px] rounded-xl font-bold cursor-pointer">
-                      {isZh ? "测试关闭" : "Test OFF"}
+                    <Button type="button" variant="outline" onClick={() => sendGatewayTest(parseHexOrDec(adoptHex), adoptProto, adoptGrpId, { state: "OFF" })} className="min-h-[42px] rounded-xl text-xs font-bold cursor-pointer">
+                      {isZh ? "测试关" : "Test OFF"}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => sendLightTest({ state: "ON", level: 70, color_temp: 357 })} className="min-h-[44px] rounded-xl font-bold cursor-pointer">
-                      <Sun size={14} className="mr-1.5" />
-                      {isZh ? "暖白 2800K" : "Warm 2800K"}
-                    </Button>
-                    <Button type="button" onClick={() => { setActivePath(null); onRefreshLights?.(); }} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer">
-                      {isZh ? "完成" : "Done"}
+                    <Button type="button" onClick={handleAdoptSave} disabled={adoptSaving} className="min-h-[42px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer">
+                      {adoptSaving ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存为网关灯光分区" : "Save as Hub Light Zone")}
                     </Button>
                   </div>
                 </div>
@@ -881,41 +1210,30 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             </div>
           )}
 
+          {/* Path 4: Connect HA or Homebridge */}
           {activePath === "bridge" && (
             <div data-day-zero-wizard="bridge" className={`${glassCardCls} p-4 space-y-3`}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">
-                  {isZh ? "连接 Home Assistant 或 Homebridge（可选）" : "Connect to Home Assistant or Homebridge"}
-                </h3>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "连接 Home Assistant 或 Homebridge（可选）" : "Connect to Home Assistant or Homebridge"}</h3>
                 <button type="button" onClick={() => setActivePath(null)} className="min-h-[36px] px-2.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer">
-                  <ArrowLeft size={13} />
-                  {isZh ? "收起" : "Close"}
+                  <ArrowLeft size={13} />{isZh ? "收起" : "Close"}
                 </button>
               </div>
               <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.06] p-3 space-y-2 text-xs">
-                <div className="font-extrabold text-slate-900 dark:text-slate-100">
-                  {isZh ? "方式 A：Smart Spaces Studio 局域网 HTTP 直连（推荐）" : "Option A: Direct LAN HTTP in Smart Spaces Studio"}
-                </div>
+                <div className="font-extrabold text-slate-900 dark:text-slate-100">{isZh ? "方式 A：Smart Spaces Studio 局域网 HTTP 直连（推荐）" : "Option A: Direct LAN HTTP in Smart Spaces Studio"}</div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <code className="px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-slate-950/70 border border-cyan-500/25 font-mono text-slate-900 dark:text-slate-100">
-                    http://{hostIp}
-                  </code>
+                  <code className="px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-slate-950/70 border border-cyan-500/25 font-mono text-slate-900 dark:text-slate-100">http://{hostIp}</code>
                   <Button type="button" variant="outline" onClick={handleCopyHubUrl} className="min-h-[40px] rounded-xl font-bold cursor-pointer">
-                    <Copy size={13} className="mr-1.5" />
-                    {isZh ? "复制地址" : "Copy URL"}
+                    <Copy size={13} className="mr-1.5" />{isZh ? "复制地址" : "Copy URL"}
                   </Button>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a
-                  href="#/settings?tab=mqtt"
-                  className="min-h-[44px] px-4 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100"
-                >
+                <a href="#/settings?tab=mqtt" className="min-h-[44px] px-4 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
                   {isZh ? "配置 MQTT 自动发现 →" : "Configure MQTT Discovery →"}
                 </a>
                 <Button type="button" onClick={handleStandalone} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer">
-                  <Check size={14} className="mr-1.5" />
-                  {isZh ? "仅作独立本地网关使用" : "Use Standalone Hub Only"}
+                  <Check size={14} className="mr-1.5" />{isZh ? "仅作独立本地网关使用" : "Use Standalone Hub Only"}
                 </Button>
               </div>
             </div>
@@ -930,22 +1248,38 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
               <span className="truncate">{isZh ? "网关与双射频实时就绪状态" : "Live Hub & Radio Readiness"}</span>
             </h3>
             <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border shrink-0 ${
-              wsConnected
-                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-emerald-500/35"
-                : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70"
+              wsConnected ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-emerald-500/35" : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/70"
             }`}>
               {wsConnected ? (isZh ? "实时连接" : "LIVE") : (isZh ? "等待WS" : "WS")}
             </span>
           </div>
 
           <dl className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
-            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5">
-              <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "主机名" : "Hostname"}</dt>
-              <dd className="font-bold text-slate-900 dark:text-slate-100 truncate mt-0.5">{currentHost}</dd>
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5 col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "主机名" : "Hostname"}</dt>
+                <button
+                  type="button"
+                  onClick={() => setEditingHostInline((v) => !v)}
+                  className="font-sans text-[10.5px] font-bold text-cyan-800 dark:text-cyan-200 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Pencil size={11} />{editingHostInline ? (isZh ? "取消" : "Cancel") : (isZh ? "重命名" : "Rename")}
+                </button>
+              </div>
+              {editingHostInline ? (
+                <div className="mt-1.5 flex gap-1.5">
+                  <Input value={hostDraft} onChange={(e) => setHostDraft(e.target.value)} className="h-8 text-xs font-mono bg-white dark:bg-slate-950" aria-label={isZh ? "快速重命名网关" : "Quick rename hub"} />
+                  <Button type="button" size="sm" onClick={handleSaveHost} disabled={savingHost} className="h-8 px-2.5 text-xs bg-cyan-700 hover:bg-cyan-800 text-white cursor-pointer shrink-0">
+                    {isZh ? "保存" : "Save"}
+                  </Button>
+                </div>
+              ) : (
+                <dd className="font-bold text-slate-900 dark:text-slate-100 truncate mt-0.5">{currentHost}</dd>
+              )}
             </div>
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5">
               <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "局域网 IP" : "IP Address"}</dt>
-              <dd className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">{hostIp}</dd>
+              <dd className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 truncate">{hostIp}</dd>
             </div>
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5">
               <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "Wi-Fi 信号" : "RSSI"}</dt>
@@ -956,23 +1290,31 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             </div>
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5">
               <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "可用内存" : "Free Heap"}</dt>
-              <dd className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                {typeof a.free_heap === "number" ? `${Math.round(a.free_heap / 1024)} KB` : "--"}
-              </dd>
+              <dd className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">{typeof a.free_heap === "number" ? `${Math.round(a.free_heap / 1024)} KB` : "--"}</dd>
+            </div>
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-2.5">
+              <dt className="font-sans text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{isZh ? "实时 WS 帧" : "WS RX Count"}</dt>
+              <dd className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">{capturedFrames.length}</dd>
             </div>
           </dl>
+
+          {latestParsed && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-mono font-bold text-emerald-900 dark:text-emerald-200 truncate">
+              {isZh ? "最近帧: " : "Last: "}{latestParsed.hexId} · {latestParsed.proto} · Z{latestParsed.groupId} · {latestParsed.summary}
+            </div>
+          )}
 
           <div className="rounded-xl border border-cyan-500/22 bg-white/65 dark:bg-slate-950/45 p-3 space-y-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-slate-600 dark:text-slate-300">Radio 1 (TX)</span>
               <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                {p1?.initialized ? `PAN211 OK (${p1.csn_pin}/${p1.sck_pin}/${p1.data_pin})` : (p1 ? "ERR" : "OK")}
+                {p1?.initialized ? `OK (${p1.csn_pin}/${p1.sck_pin}/${p1.data_pin})` : (p1 ? "ERR" : "OK")}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-slate-600 dark:text-slate-300">Radio 2 (RX)</span>
               <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                {p2?.initialized ? `PAN211 OK (${p2.csn_pin}/${p2.sck_pin}/${p2.data_pin})` : (r2?.dual_rx_active ? "ACTIVE" : "--")}
+                {p2?.initialized ? `OK (${p2.csn_pin}/${p2.sck_pin}/${p2.data_pin})` : (r2?.dual_rx_active ? "ACTIVE" : "--")}
               </span>
             </div>
             {p2 && (
@@ -985,9 +1327,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             )}
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
               <span className="font-semibold text-slate-600 dark:text-slate-300">{isZh ? "已解码 / CRC" : "Decoded / CRC"}</span>
-              <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {r2?.rx_packets_decoded ?? 0} / {r2?.crc_pass ?? p2?.rx_ok ?? 0}
-              </span>
+              <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">{r2?.rx_packets_decoded ?? 0} / {crcPassDisplay}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-slate-600 dark:text-slate-300">{isZh ? "监听信道" : "Listen CH"}</span>
@@ -998,27 +1338,15 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <a
-              href="#/settings?tab=rf"
-              className="min-h-[44px] px-3 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 hover:bg-cyan-500/12 text-xs font-extrabold flex items-center justify-center gap-1.5 text-slate-900 dark:text-slate-100"
-            >
-              <Radio size={13} className="text-cyan-700 dark:text-cyan-300" />
-              {isZh ? "射频诊断" : "RF Diagnostics"}
+            <a href="#/settings?tab=rf" className="min-h-[44px] px-3 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 hover:bg-cyan-500/12 text-xs font-extrabold flex items-center justify-center gap-1.5 text-slate-900 dark:text-slate-100">
+              <Radio size={13} className="text-cyan-700 dark:text-cyan-300" />{isZh ? "射频诊断" : "RF Diagnostics"}
             </a>
-            <a
-              href="#/settings?tab=about"
-              className="min-h-[44px] px-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-            >
-              <ShieldCheck size={13} />
-              {isZh ? "关于网关" : "About Hub"}
+            <a href="#/settings?tab=about" className="min-h-[44px] px-3 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+              <ShieldCheck size={13} />{isZh ? "关于网关" : "About Hub"}
             </a>
           </div>
           {remotesLoaded && (
-            <button
-              type="button"
-              onClick={() => { reloadAbout(); loadRemotes(); }}
-              className="w-full min-h-[36px] text-[11px] font-bold text-cyan-800 dark:text-cyan-200 hover:underline cursor-pointer"
-            >
+            <button type="button" onClick={() => { reloadAbout(); loadRemotes(); }} className="w-full min-h-[36px] text-[11px] font-bold text-cyan-800 dark:text-cyan-200 hover:underline cursor-pointer">
               {isZh ? "刷新实时遥测" : "Refresh live telemetry"}
             </button>
           )}

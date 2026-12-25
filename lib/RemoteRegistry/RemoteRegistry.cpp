@@ -34,12 +34,39 @@ static void writeSurfaceJson(const SurfaceSegmentConfig& sc, JsonObject& sObj) {
 
 void RemoteRegistry::parseRemoteFromJson(const JsonObject& obj, RegisteredRemote& r) {
   r.deviceId = obj["device_id"] | (obj["id"] | 0);
-  r.remoteType = obj["remote_type"] | (obj["type"] | "fut089");
-  r.visualModel = obj["visual_model"] | (obj["model"] | "FUT089");
+  if (r.deviceId == 0 && obj.containsKey("hex_id")) {
+    const char* hx = obj["hex_id"] | "";
+    if (hx && hx[0]) {
+      r.deviceId = (uint16_t)strtoul(hx, nullptr, 0);
+    }
+  }
+  const char* rt = obj["remote_type"] | static_cast<const char*>(nullptr);
+  if (!rt || !rt[0]) rt = obj["protocol"] | static_cast<const char*>(nullptr);
+  if (!rt || !rt[0]) rt = obj["type"] | "fut089";
+  r.remoteType = String(rt);
+
+  const char* vm = obj["visual_model"] | static_cast<const char*>(nullptr);
+  if (!vm || !vm[0]) vm = obj["model_id"] | static_cast<const char*>(nullptr);
+  if (!vm || !vm[0]) vm = obj["model"] | "FUT089";
+  r.visualModel = String(vm);
+
   r.name = obj["name"] | "Remote";
   r.topicPrefix = obj["topic_prefix"] | (obj["prefix"] | "milight/actions/remote");
   r.numZones = obj["num_zones"] | (obj["zones"] | 8);
   r.active = obj["active"] | true;
+
+  if (obj.containsKey("purpose")) {
+    const char* purp = obj["purpose"] | "hub_lights";
+    if (purp && purp[0]) r.purpose = String(purp);
+  }
+  if (obj.containsKey("studio_ready")) {
+    r.studioReady = obj["studio_ready"] | false;
+  } else if (obj.containsKey("purpose")) {
+    r.studioReady = (r.purpose == "smart_home" || r.purpose == "hybrid");
+  }
+  if (obj.containsKey("observed_zones")) {
+    r.observedZones = (uint8_t)constrain((int)(obj["observed_zones"] | 0), 0, 16);
+  }
 
   if (obj.containsKey("gestures") && obj["gestures"].is<JsonObject>()) {
     JsonObject g = obj["gestures"].as<JsonObject>();
@@ -79,15 +106,23 @@ void RemoteRegistry::writeRemoteToJson(const RegisteredRemote& r, JsonObject& ob
     obj["prefix"] = r.topicPrefix;
     obj["zones"] = r.numZones;
     obj["active"] = r.active;
+    obj["purpose"] = r.purpose;
+    obj["studio_ready"] = r.studioReady;
+    obj["observed_zones"] = r.observedZones;
   } else {
     obj["device_id"] = r.deviceId;
     obj["hex_id"] = hexBuf;
     obj["remote_type"] = r.remoteType;
+    obj["protocol"] = r.remoteType;
     obj["visual_model"] = r.visualModel;
+    obj["model_id"] = r.visualModel;
     obj["name"] = r.name;
     obj["topic_prefix"] = r.topicPrefix;
     obj["num_zones"] = r.numZones;
     obj["active"] = r.active;
+    obj["purpose"] = r.purpose;
+    obj["studio_ready"] = r.studioReady;
+    obj["observed_zones"] = r.observedZones;
   }
 
   JsonObject g = obj.createNestedObject("gestures");

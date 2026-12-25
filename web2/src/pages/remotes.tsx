@@ -200,11 +200,16 @@ interface RegisteredRemote {
   device_id: number;
   hex_id: string;
   remote_type: string;
+  protocol?: string;
   visual_model: string;
+  model_id?: string;
   name: string;
   topic_prefix: string;
   num_zones: number;
   active: boolean;
+  purpose?: string;
+  studio_ready?: boolean;
+  observed_zones?: number;
   gestures?: GestureConfig;
   child_lock?: { enabled: boolean; timeout_sec: number; sequence: string; locked?: boolean };
   touch_zones?: TouchZonesConfig;
@@ -1492,10 +1497,15 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               ...r,
               hex_id: finalHex,
               remote_type: r.remote_type || "fut089",
-              visual_model: r.visual_model || "FUT089",
+              visual_model: r.visual_model || r.model_id || "FUT089",
+              protocol: r.protocol || r.remote_type,
+              model_id: r.model_id || r.visual_model,
               name: r.name || `Remote ${finalHex}`,
               topic_prefix: r.topic_prefix || `milight/actions/rem_${Number(r.device_id || 0).toString(16).toLowerCase().padStart(4, "0")}`,
               num_zones: typeof r.num_zones === "number" ? r.num_zones : 8,
+              purpose: r.purpose || "hub_lights",
+              studio_ready: Boolean(r.studio_ready),
+              observed_zones: typeof r.observed_zones === "number" ? r.observed_zones : 0,
               ...(hydratedFacia ? { facia: hydratedFacia } : {}),
               ...(hydratedCal ? { calibration: hydratedCal } : {}),
               ...(hydratedLink !== undefined ? { linked_device_id: hydratedLink } : {}),
@@ -2576,30 +2586,73 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     pairingCustomIdRef.current = pairingCustomId;
   }, [pairingCustomId]);
 
+  const toggleStudioPromote = async (rem: RegisteredRemote) => {
+    const nextReady = !Boolean(rem.studio_ready);
+    const nextPurpose = nextReady
+      ? (rem.purpose === "smart_home" ? "smart_home" : "hybrid")
+      : "hub_lights";
+    try {
+      const resp = await fetch("/api/remotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...rem,
+          protocol: rem.protocol || rem.remote_type,
+          model_id: rem.model_id || rem.visual_model,
+          purpose: nextPurpose,
+          studio_ready: nextReady,
+        }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      await loadRemotes();
+      toast({
+        title: nextReady
+          ? (isZh ? `已推送至智能家居 Studio` : "Promoted to Smart Home Studio")
+          : (isZh ? "已切回仅网关灯光模式" : "Returned to Hub Lights Only"),
+        description: `${rem.name} (${rem.hex_id})`,
+      });
+    } catch (e: any) {
+      toast({
+        title: isZh ? "更新失败" : "Update failed",
+        description: e?.message || "HTTP error",
+        variant: "destructive",
+      });
+    }
+  };
+
   const saveRemoteLink = async (
     customRem: RegisteredRemote,
     physTarget: { device_id: number; hex_id: string; name?: string } | null,
     switchToId?: number
   ) => {
-    await fetch("/api/remotes/studio_meta", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        device_id: customRem.device_id,
-        hex_id: customRem.hex_id,
-        linked_device_id: physTarget ? physTarget.device_id : 0,
-        linked_hex_id: physTarget ? physTarget.hex_id : "",
-      }),
-    });
-    setPairingCustomId(null);
-    await loadRemotes();
-    if (switchToId) setSelectedId(switchToId);
-    toast({
-      title: physTarget ? `Linked to ${physTarget.name || physTarget.hex_id}` : "Unlinked Custom Panel",
-      description: physTarget
-        ? `Live 2.4GHz presses on ${physTarget.hex_id} & UI clicks on "${customRem.name}" are now synchronized.`
-        : `"${customRem.name}" returned to standalone virtual mode (${customRem.hex_id}).`,
-    });
+    try {
+      const resp = await fetch("/api/remotes/studio_meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: customRem.device_id,
+          hex_id: customRem.hex_id,
+          linked_device_id: physTarget ? physTarget.device_id : 0,
+          linked_hex_id: physTarget ? physTarget.hex_id : "",
+        }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      setPairingCustomId(null);
+      await loadRemotes();
+      if (switchToId) setSelectedId(switchToId);
+      toast({
+        title: physTarget ? `Linked to ${physTarget.name || physTarget.hex_id}` : "Unlinked Custom Panel",
+        description: physTarget
+          ? `Live 2.4GHz presses on ${physTarget.hex_id} & UI clicks on "${customRem.name}" are now synchronized.`
+          : `"${customRem.name}" returned to standalone virtual mode (${customRem.hex_id}).`,
+      });
+    } catch (e: any) {
+      toast({
+        title: isZh ? "关联保存失败" : "Link update failed",
+        description: e?.message || "HTTP error",
+        variant: "destructive",
+      });
+    }
   };
   saveRemoteLinkRef.current = saveRemoteLink;
 
@@ -4907,6 +4960,21 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     {!isVirtualShowcaseRemote(r) && (
                       <button
                         type="button"
+                        data-promote-studio-btn="1"
+                        onClick={() => toggleStudioPromote(r)}
+                        title={isZh ? "切换智能家居 Studio 可见性" : "Promote to Smart Home Studio"}
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
+                          r.studio_ready
+                            ? "border-cyan-500/60 bg-cyan-500/20 text-cyan-950 dark:text-cyan-100"
+                            : "border-slate-300/70 dark:border-slate-700 bg-background/90 hover:bg-accent text-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        {r.studio_ready ? (isZh ? "Studio已就绪" : "Studio Ready") : (isZh ? "推送Studio" : "Promote")}
+                      </button>
+                    )}
+                    {!isVirtualShowcaseRemote(r) && (
+                      <button
+                        type="button"
                         onClick={() => openPairModalFor(r.device_id, 1)}
                         className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 cursor-pointer"
                       >
@@ -5887,6 +5955,19 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                           <option key={ar.id} value={ar.id}>{dtx("areaAssignLabel")} {ar.name}</option>
                         ))}
                       </select>
+                      {!isVirtualShowcaseRemote(inspectedRemote) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          data-promote-studio-btn="1"
+                          className={inspectedRemote.studio_ready ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-950 dark:text-cyan-100" : ""}
+                          onClick={() => toggleStudioPromote(inspectedRemote)}
+                        >
+                          {inspectedRemote.studio_ready
+                            ? (isZh ? "已推送至 Studio（取消）" : "Studio Ready (Toggle)")
+                            : (isZh ? "推送至智能家居 Studio" : "Promote to Smart Home Studio")}
+                        </Button>
+                      )}
                       {!isVirtualShowcaseRemote(inspectedRemote) && (
                         <Button
                           size="sm"

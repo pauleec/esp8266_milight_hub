@@ -468,7 +468,7 @@ export function PacketMessageDisplay() {
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold">
               {isZh ? "双射频监听：" : "Dual-RX: "}<b className="text-emerald-600 dark:text-emerald-400">{r2.dual_rx_active ? (isZh ? "已激活" : "ACTIVE") : (isZh ? "关闭" : "OFF")}</b> ({r2.patch_rev})
             </span>
-            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC通过：" : "CRC Pass: "}<b>{r2.crc_pass ?? 0}</b></span>
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC通过：" : "CRC Pass: "}<b>{Math.max(Number(r2.crc_pass ?? 0), Number(r2.rx_packets_decoded ?? 0))}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC失败：" : "CRC Fail: "}<b>{r2.crc_fail ?? 0}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "已解码：" : "Decoded RX: "}<b>{r2.rx_packets_decoded ?? 0}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "回声过滤：" : "Echo Ignored: "}<b>{r2.self_echo_ignored ?? 0}</b></span>

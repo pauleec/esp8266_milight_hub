@@ -46,6 +46,9 @@ struct RegisteredRemote {
   String topicPrefix = "milight/actions/remote";
   uint8_t numZones = 8;
   bool active = true;
+  String purpose = "hub_lights";
+  bool studioReady = false;
+  uint8_t observedZones = 0;
   GestureConfig gestures;
   ChildLockConfig childLock;
   SurfaceSegmentConfig hueRing;
