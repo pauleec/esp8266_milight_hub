@@ -62,6 +62,14 @@ void MiLightHttpServer::begin() {
     });
 
   server
+    .buildHandler("/remote_studio.js")
+    .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
+      server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript");
+    });
+
+  server
     .buildHandler("/api/remotes/download")
     .onSimple(HTTP_POST, [this](const UrlTokenBindings*) {
       String fn = server.arg("filename");
@@ -924,6 +932,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Content-Encoding", "gzip");
   server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  server.sendHeader("Connection", "close");
   server.send(200, contentType, "");
 
   WiFiClient client = server.client();
@@ -931,29 +940,15 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
 #ifdef ESP32
   client.setNoDelay(true);
   const int sockfd = client.fd();
-  const size_t CHUNK_SIZE = 1436;
+  const size_t CHUNK_SIZE = 2872;
   size_t remaining = length;
-  unsigned long lastProgressMs = millis();
+  const unsigned long totalStartMs = millis();
+  unsigned long lastProgressMs = totalStartMs;
   int lastErr = 0;
 
   while (remaining > 0 && sockfd >= 0) {
     esp_task_wdt_reset();
-    fd_set wfds;
-    FD_ZERO(&wfds);
-    FD_SET(sockfd, &wfds);
-    struct timeval tv;
-    tv.tv_sec = 0;
-    tv.tv_usec = 25000; // 25ms max wait so WDT & Core 1 WS stay responsive
-    int ready = ::select(sockfd + 1, nullptr, &wfds, nullptr, &tv);
-    if (ready < 0) {
-      lastErr = errno;
-      if (lastErr == EINTR) continue;
-      break;
-    }
-    if (ready == 0) {
-      if (millis() - lastProgressMs >= 5000UL) { lastErr = ETIMEDOUT; break; }
-      continue;
-    }
+    if (millis() - totalStartMs >= 30000UL) { lastErr = ETIMEDOUT; break; }
     size_t chunk = remaining > CHUNK_SIZE ? CHUNK_SIZE : remaining;
     int sent = ::send(sockfd, data, chunk, MSG_DONTWAIT);
     if (sent > 0) {
@@ -961,20 +956,51 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
       remaining -= static_cast<size_t>(sent);
       lastProgressMs = millis();
       lastErr = 0;
-    } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM || errno == ENOBUFS || errno == EINTR)) {
-      if (millis() - lastProgressMs >= 5000UL) { lastErr = errno; break; }
-      vTaskDelay(pdMS_TO_TICKS(5));
-    } else {
-      lastErr = errno;
-      break;
+      continue;
     }
+    if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM || errno == ENOBUFS || errno == EINTR)) {
+      if (millis() - lastProgressMs >= 5000UL) { lastErr = errno; break; }
+      fd_set wfds;
+      FD_ZERO(&wfds);
+      FD_SET(sockfd, &wfds);
+      struct timeval tv;
+      tv.tv_sec = 0;
+      tv.tv_usec = 10000; // 10ms max wait only when send buffer is full
+      int ready = ::select(sockfd + 1, nullptr, &wfds, nullptr, &tv);
+      if (ready < 0 && errno != EINTR) { lastErr = errno; break; }
+      if (ready == 0) vTaskDelay(1);
+      continue;
+    }
+    lastErr = errno;
+    break;
   }
 
   if (remaining > 0) {
     Serial.printf("[HTTP-SERVE-ERR] len=%u rem=%u err=%d\n", (unsigned)length, (unsigned)remaining, lastErr);
     client.stop();
-  } else {
-    vTaskDelay(pdMS_TO_TICKS(2));
+  } else if (sockfd >= 0) {
+    // Brief graceful half-close + peer-ACK drain (<=80ms) so LwIP flushes final segment with FIN instead of RST
+    ::shutdown(sockfd, SHUT_WR);
+    unsigned long drainStart = millis();
+    char drainBuf[64];
+    while (millis() - drainStart < 80UL) {
+      esp_task_wdt_reset();
+      fd_set rfds;
+      FD_ZERO(&rfds);
+      FD_SET(sockfd, &rfds);
+      struct timeval dtv;
+      dtv.tv_sec = 0;
+      dtv.tv_usec = 10000;
+      int rdy = ::select(sockfd + 1, &rfds, nullptr, nullptr, &dtv);
+      if (rdy > 0) {
+        int n = ::recv(sockfd, drainBuf, sizeof(drainBuf), MSG_DONTWAIT);
+        if (n <= 0) break;
+      } else if (rdy < 0 && errno != EINTR) {
+        break;
+      }
+      vTaskDelay(1);
+    }
+    client.stop();
   }
 #else
   const size_t CHUNK_SIZE = 2048;

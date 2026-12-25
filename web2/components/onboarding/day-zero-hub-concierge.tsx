@@ -156,6 +156,7 @@ export interface DayZeroHubConciergeProps {
   lights: GatewayItem[];
   onRefreshLights?: () => void;
   onDismiss?: () => void;
+  onWizardActiveChange?: (active: boolean) => void;
   showDismiss?: boolean;
 }
 
@@ -163,8 +164,11 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   lights,
   onRefreshLights,
   onDismiss,
+  onWizardActiveChange,
   showDismiss = false,
 }) => {
+  const conciergeRef = useRef<HTMLElement | null>(null);
+  const catalogRetriedRef = useRef<boolean>(false);
   const { about, settings, reloadAbout, updateSettings } = useSettings();
   const { capturedFrames, wsConnected } = useWebSocketContext();
   const { lang } = useI18n();
@@ -256,22 +260,49 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     loadRemotes();
   }, []);
 
-  // Lazy-load /miboxer_catalog.js when Path 2 opens so 1:1 SVGs render
+  // Lazy-load /miboxer_catalog.js when Path 2 opens so 1:1 SVGs render (1 automatic cache-busted retry)
   useEffect(() => {
     if (activePath !== "remote" || typeof document === "undefined") return;
     const w = window as any;
-    if (Array.isArray(w.MiBoxerCatalog?.MODELS) && w.MiBoxerCatalog.MODELS.length > 0) return;
-    let sEl = document.querySelector('script[src*="miboxer_catalog.js"]') as HTMLScriptElement | null;
-    if (!sEl) {
-      sEl = document.createElement("script");
-      sEl.src = "/miboxer_catalog.js";
+    const hasCatalog = () => Array.isArray(w.MiBoxerCatalog?.MODELS) && w.MiBoxerCatalog.MODELS.length > 0;
+    if (hasCatalog()) return;
+    const loadScript = (src: string, isRetry: boolean) => {
+      const sEl = document.createElement("script");
+      sEl.src = src;
       sEl.async = true;
-      sEl.onload = () => setCatalogRev((n) => n + 1);
-      document.head.appendChild(sEl);
-    } else {
-      const iv = window.setInterval(() => {
-        if (Array.isArray(w.MiBoxerCatalog?.MODELS) && w.MiBoxerCatalog.MODELS.length > 0) {
+      sEl.setAttribute("data-mbx-catalog-loader", "1");
+      sEl.onload = () => {
+        if (hasCatalog()) {
           setCatalogRev((n) => n + 1);
+        } else if (!isRetry && !catalogRetriedRef.current) {
+          catalogRetriedRef.current = true;
+          sEl.remove();
+          loadScript(`/miboxer_catalog.js?r=${Date.now()}`, true);
+        }
+      };
+      sEl.onerror = () => {
+        if (!isRetry && !catalogRetriedRef.current) {
+          catalogRetriedRef.current = true;
+          sEl.remove();
+          loadScript(`/miboxer_catalog.js?r=${Date.now()}`, true);
+        }
+      };
+      document.head.appendChild(sEl);
+    };
+    const existing = document.querySelector('script[src*="miboxer_catalog.js"]') as HTMLScriptElement | null;
+    if (!existing) {
+      loadScript("/miboxer_catalog.js", false);
+    } else {
+      let tries = 0;
+      const iv = window.setInterval(() => {
+        tries++;
+        if (hasCatalog()) {
+          setCatalogRev((n) => n + 1);
+          window.clearInterval(iv);
+        } else if (tries >= 25 && !catalogRetriedRef.current) {
+          catalogRetriedRef.current = true;
+          existing.remove();
+          loadScript(`/miboxer_catalog.js?r=${Date.now()}`, true);
           window.clearInterval(iv);
         }
       }, 150);
@@ -351,6 +382,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
 
   const openPath = (id: WizardPathId) => {
     setActivePath(id);
+    onWizardActiveChange?.(id !== null);
     const curSeq = capturedFrames.length ? capturedFrames[capturedFrames.length - 1].seq : 0;
     if (id === "radio") {
       radioStartSeqRef.current = curSeq;
@@ -368,6 +400,14 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       setPairSent(false);
       setLastAliasId(null);
       setLastAliasName("");
+    }
+    if (id !== null && typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        try {
+          window.scrollTo({ top: 0, behavior: "auto" });
+          conciergeRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+        } catch {}
+      });
     }
   };
 
@@ -606,10 +646,18 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const glassCardCls =
     "rounded-2xl border border-cyan-500/28 dark:border-cyan-400/24 bg-white/82 dark:bg-slate-900/74 backdrop-blur-lg shadow-sm";
 
+  const stepPills: Array<{ id: Exclude<WizardPathId, null>; num: number; en: string; zh: string; done: boolean }> = [
+    { id: "radio", num: 1, en: "Radio", zh: "射频", done: radioReady && !radioNeedsConfig },
+    { id: "remote", num: 2, en: "Remote", zh: "遥控", done: remotes.length > 0 },
+    { id: "light", num: 3, en: "Lights", zh: "灯光", done: lights.length > 0 },
+    { id: "bridge", num: 4, en: "Link", zh: "联动", done: bridgeDone },
+  ];
+
   return (
-    <section data-day-zero-hub-concierge="1" className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-x-hidden">
-      {/* 1. Readiness & Progress Header */}
-      <div className={`${glassCardCls} p-4 sm:p-5`}>
+    <section ref={conciergeRef} data-day-zero-hub-concierge="1" className="w-full min-w-0 space-y-3 sm:space-y-4 overflow-x-clip scroll-mt-2">
+      {/* 1. Readiness & Progress Header (shown on Overview; replaced by compact Focused Bar when a step is open) */}
+      {activePath === null && (
+      <div className={`${glassCardCls} p-3.5 sm:p-5`}>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
@@ -716,10 +764,57 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
           </button>
         </div>
       </div>
+      )}
 
-      {/* 2. Bento Grid: 4 Paths + Active Wizard (Left) | Live Readiness Card (Right) */}
+      {/* 2. Bento Grid: 4 Paths OR In-Place Focused Step Wizard at Top (Left) | Live Readiness Card (Right) */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-start">
         <div className="md:col-span-7 xl:col-span-8 space-y-3 min-w-0">
+          {activePath !== null && (
+            <div data-day-zero-focused-bar="1" className={`${glassCardCls} px-3 py-2.5 flex flex-wrap items-center justify-between gap-2`}>
+              <button
+                type="button"
+                data-day-zero-back="1"
+                onClick={() => openPath(null)}
+                className="min-h-[36px] px-2.5 rounded-xl border border-cyan-500/30 bg-white/85 dark:bg-slate-800 text-xs font-extrabold text-cyan-900 dark:text-cyan-100 inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <ArrowLeft size={13} />
+                <span>{isZh ? "返回 4 步" : "All 4 Steps"}</span>
+              </button>
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {stepPills.map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    data-day-zero-step-pill={sp.id}
+                    onClick={() => openPath(sp.id)}
+                    className={`min-h-[34px] px-2.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition ${
+                      activePath === sp.id
+                        ? "bg-cyan-700 text-white border-cyan-700"
+                        : sp.done
+                        ? "bg-emerald-500/12 border-emerald-500/40 text-emerald-900 dark:text-emerald-200"
+                        : "bg-white/80 dark:bg-slate-800 border-cyan-500/25 text-slate-700 dark:text-slate-200"
+                    }`}
+                  >
+                    <span>{sp.num}</span>
+                    <span className="hidden min-[360px]:inline">{isZh ? sp.zh : sp.en}</span>
+                  </button>
+                ))}
+              </div>
+              {showDismiss && onDismiss && (
+                <button
+                  type="button"
+                  onClick={() => { openPath(null); onDismiss(); }}
+                  className="min-h-[34px] px-2 rounded-full border border-slate-300/70 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                  aria-label={isZh ? "收起向导" : "Dismiss setup guide"}
+                >
+                  <X size={12} />
+                  <span className="hidden sm:inline">{isZh ? "收起" : "Hide"}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {activePath === null && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
@@ -757,7 +852,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
               </div>
               <div className="mt-2.5">
                 <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "抓包添加首支实体遥控器" : "Sniff & Add Physical Remote"}</div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "自动解析 WS:81 协议并筛选匹配的实体外观图。" : "Auto-detect WS:81 protocol, narrow SVG shells, and set purpose."}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "按下遥控器任意按键，自动识别型号并绑定。" : "Press any button on your remote to identify its model and link it."}</div>
               </div>
             </button>
 
@@ -801,6 +896,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
               </div>
             </button>
           </div>
+          )}
 
           {/* Path 1: Radio & Hub Identity */}
           {activePath === "radio" && (
@@ -873,14 +969,28 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                   ? "border-emerald-500/45 bg-emerald-500/12 text-emerald-950 dark:text-emerald-100"
                   : "border-cyan-500/35 bg-cyan-500/10 text-cyan-950 dark:text-cyan-100"
               }`}>
-                <span className="truncate font-mono">
+                <span className="font-mono break-words leading-snug min-w-0">
                   {remHex
                     ? (isZh
                         ? `Heard ${remHex} · ${remProto} · 分区 ${remZone || 1}${lastRfSummary ? ` · ${lastRfSummary}` : ""}`
                         : `Heard ${remHex} · ${remProto} · Zone ${remZone || 1}${lastRfSummary ? ` · ${lastRfSummary}` : ""}`)
                     : (isZh ? "请按下实体 MiBoxer 遥控器任意按键..." : "Press any button on your MiBoxer remote...")}
                 </span>
-                <span className="font-mono text-[10.5px] shrink-0">{wsConnected ? "WS:81" : "WAIT"}</span>
+                <span className="font-mono text-[10.5px] shrink-0">{wsConnected ? (isZh ? "实时" : "Live") : (isZh ? "连接中" : "WAIT")}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 min-w-0">
+                  {isZh ? "手边没有遥控器？可直接选型号：" : "No remote handy? Pick its shell directly:"}
+                </span>
+                <button
+                  type="button"
+                  data-manual-remote-toggle="1"
+                  onClick={() => setBrowseAllModels((v) => !v)}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-[11px] font-extrabold text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/12 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {browseAllModels ? (isZh ? "仅看匹配型号" : "Matches Only") : (isZh ? "手动选择型号" : "Pick Manually")}
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -932,7 +1042,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                             : "border-cyan-500/22 bg-white/75 dark:bg-slate-800/70 hover:border-cyan-500/50"
                         }`}
                       >
-                        <div className="w-[64px] h-[84px] flex items-center justify-center overflow-hidden [&_svg]:w-full [&_svg]:h-full [&_svg]:max-w-[64px] [&_svg]:max-h-[84px]">
+                        <div className="w-[68px] h-[88px] rounded-lg bg-slate-200/70 dark:bg-slate-900/70 border border-slate-300/60 dark:border-slate-700/60 p-1 flex items-center justify-center overflow-hidden [&_svg]:w-full [&_svg]:h-full [&_svg]:max-w-[60px] [&_svg]:max-h-[80px]">
                           {svg ? (
                             <div dangerouslySetInnerHTML={{ __html: svg }} />
                           ) : (
@@ -1021,9 +1131,19 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                   {isZh ? "贴膜设计工坊" : "Stencil Studio"}
                 </a>
                 {savedRemInfo && (
-                  <a href="#/remotes?view=studio" className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5">
-                    {isZh ? "打开虚拟遥控 / 二维码 →" : "Open Virtual Remote / QR Twin →"}
-                  </a>
+                  <>
+                    <button
+                      type="button"
+                      data-next-step-light="1"
+                      onClick={() => openPath("light")}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {isZh ? "下一步：配对 2.4G 灯具 →" : "Next: Pair a 2.4G Light →"}
+                    </button>
+                    <a href="#/remotes?view=studio" className="min-h-[44px] px-3.5 rounded-xl border border-emerald-500/45 bg-emerald-500/12 text-emerald-950 dark:text-emerald-100 text-xs font-extrabold inline-flex items-center gap-1.5">
+                      {isZh ? "打开虚拟遥控 / 二维码 →" : "Open Virtual Remote / QR Twin →"}
+                    </a>
+                  </>
                 )}
               </div>
             </div>
@@ -1157,11 +1277,20 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
 
                   {pairSent && (
                     <div className="flex flex-wrap gap-2 pt-1 border-t border-cyan-500/20">
-                      <Button type="button" onClick={() => { onRefreshLights?.(); setActivePath(null); }} className="min-h-[42px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer">
-                        {isZh ? "灯已闪烁 — 保存分区" : "It Blinked — Save Zone!"}
+                      <Button
+                        type="button"
+                        data-day-zero-finish-lights="1"
+                        onClick={() => {
+                          onRefreshLights?.();
+                          openPath(null);
+                          onDismiss?.();
+                        }}
+                        className="min-h-[42px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        {isZh ? "✅ 完成 — 前往我的灯光" : "✅ Done — Go to My Lights"}
                       </Button>
                       <Button type="button" variant="outline" onClick={handleSaveAndAnotherLight} className="min-h-[42px] rounded-xl text-xs font-bold cursor-pointer">
-                        {isZh ? "保存并继续配对下一组" : "Save & Pair Another Light"}
+                        {isZh ? "➕ 保存并继续配对下一组" : "➕ Save & Pair Another Light"}
                       </Button>
                       <button
                         type="button"
@@ -1186,7 +1315,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                         ? `Captured ${adoptHex} · ${adoptProto} · Zone ${adoptGrpId}`
                         : (isZh ? "按下您现有遥控器对应的分区按键..." : "Press the target zone button on your existing remote...")}
                     </span>
-                    <span className="shrink-0">{wsConnected ? "WS:81" : "WAIT"}</span>
+                    <span className="shrink-0">{wsConnected ? (isZh ? "实时" : "Live") : (isZh ? "连接中" : "WAIT")}</span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <Input value={adoptHex} onChange={(e) => setAdoptHex(e.target.value)} placeholder="Hex ID" className="min-h-[42px] font-mono bg-white/90 dark:bg-slate-950/70" />

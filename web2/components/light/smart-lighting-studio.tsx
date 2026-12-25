@@ -2618,8 +2618,9 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
   const activeDashTheme = activeDashArea ? AREA_ACCENT_THEMES[(activeDashArea.accent as AreaAccentKey) || "sky"] : null;
   const ActiveDashWatermark = activeDashArea?.icon ? (AREA_ICON_CATALOG[activeDashArea.icon] || AREA_ICON_CATALOG.home) : null;
 
+  const dzShowing = Boolean(dayZeroForceOpen || (lights.length === 0 && !dayZeroDismissed));
   return (
-    <div className={`${embeddedCockpit ? ((dayZeroForceOpen || (lights.length === 0 && !dayZeroDismissed)) ? "min-h-[calc(100vh-88px)]" : "xl:h-[calc(100vh-88px)]") + " flex flex-col bg-transparent px-1 py-0.5 space-y-2 mlrs-compact-zones " + (showTechIds ? "mlrs-show-tech" : "mlrs-hide-tech") : "px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 space-y-2.5 sm:space-y-3"} relative overflow-x-hidden overflow-y-auto rounded-2xl transition-colors duration-300 w-full ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
+    <div className={`${embeddedCockpit ? (dzShowing ? "min-h-[calc(100dvh-88px)] pb-28 md:pb-6 " : "xl:h-[calc(100vh-88px)] xl:overflow-y-auto pb-28 md:pb-4 ") + "flex flex-col bg-transparent px-1 py-0.5 space-y-2 mlrs-compact-zones " + (showTechIds ? "mlrs-show-tech" : "mlrs-hide-tech") : "px-1 sm:px-4 lg:px-6 2xl:px-8 py-1.5 sm:py-3 pb-28 md:pb-6 space-y-2.5 sm:space-y-3"} relative overflow-x-clip rounded-2xl transition-colors duration-300 w-full ${activeDashTheme ? activeDashTheme.panelTintCls : ""}`}>
       {ActiveDashWatermark && activeDashTheme && (
         <div className={`pointer-events-none select-none fixed bottom-2 right-4 z-0 ${activeDashTheme.watermarkCls}`}>
           <ActiveDashWatermark className="w-44 h-44 stroke-[1.25]" />
@@ -2944,7 +2945,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         </div>
       </header>
 
-      <div className={embeddedCockpit ? "mlrs-left-scroll-body flex-1 min-h-0 overflow-y-auto pr-1 space-y-3" : "space-y-3"}>
+      <div className={embeddedCockpit && !dzShowing ? "mlrs-left-scroll-body xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 space-y-3" : "mlrs-left-scroll-body space-y-3"}>
       
       <style id="mlrs-hue-responsive-tile-css">{`
         :root { --mlrs-zone-cols: repeat(auto-fill, minmax(min(100%, 265px), 1fr)); }
@@ -3255,6 +3256,9 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   <DayZeroHubConcierge
                     lights={lights}
                     showDismiss={dayZeroForceOpen || lights.length > 0}
+                    onWizardActiveChange={(active) => {
+                      if (active) setDayZeroForceOpen(true);
+                    }}
                     onDismiss={() => {
                       setDayZeroForceOpen(false);
                       setDayZeroDismissed(true);
