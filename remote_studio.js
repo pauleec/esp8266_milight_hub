@@ -12537,8 +12537,460 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return Math.min(2147483620, Math.max(Number(minZ || 100050), maxZ + 50));
   }
 
+  // === WAVE 47B: HUB PROMOTE INBOX + LIVE RF SNIFF AUTO-NARROWING ===
+  function w47bEnsureCss() {
+    if (typeof document === 'undefined' || document.getElementById('w47bStudioCss')) return;
+    const s = document.createElement('style');
+    s.id = 'w47bStudioCss';
+    s.textContent = `
+      .w47b-inbox{margin:8px 0 10px;padding:10px 11px;border-radius:14px;background:linear-gradient(145deg,rgba(224,242,254,.88),rgba(240,249,255,.94));border:1.5px solid rgba(2,132,199,.38);box-sizing:border-box;width:100%;}
+      .theme-evening .w47b-inbox,.mlrs-dark .w47b-inbox{background:linear-gradient(145deg,rgba(12,35,58,.92),rgba(15,41,66,.92));border-color:rgba(56,189,248,.42);color:#e0f2fe;}
+      .w47b-inbox-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+      .w47b-inbox-title{font-size:12.5px;font-weight:900;color:#0c4a6e;display:inline-flex;align-items:center;gap:6px;}
+      .theme-evening .w47b-inbox-title,.mlrs-dark .w47b-inbox-title{color:#bae6fd;}
+      .w47b-inbox-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:8px;}
+      .w47b-cand{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:12px;background:rgba(255,255,255,.9);border:1px solid rgba(14,165,233,.3);min-width:0;box-sizing:border-box;}
+      .theme-evening .w47b-cand,.mlrs-dark .w47b-cand{background:rgba(15,23,42,.72);border-color:rgba(125,211,252,.28);}
+      .w47b-cand-thumb{width:46px;height:60px;flex-shrink:0;border-radius:8px;background:rgba(241,245,249,.9);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px;box-sizing:border-box;}
+      .theme-evening .w47b-cand-thumb,.mlrs-dark .w47b-cand-thumb{background:rgba(30,41,59,.85);}
+      .w47b-cand-thumb svg{width:100%;height:100%;max-width:42px;max-height:56px;display:block;}
+      .w47b-cand-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+      .w47b-cand-name{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a;}
+      .theme-evening .w47b-cand-name,.mlrs-dark .w47b-cand-name{color:#f8fafc;}
+      .w47b-cand-meta{font-size:10.5px;font-family:var(--mlrs-font-mono,ui-monospace,monospace);color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .theme-evening .w47b-cand-meta,.mlrs-dark .w47b-cand-meta{color:#cbd5e1;}
+      .w47b-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:800;border:1px solid rgba(2,132,199,.38);background:rgba(2,132,199,.12);color:#0369a1;width:fit-content;}
+      .w47b-pill.is-ready{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#047857;}
+      .theme-evening .w47b-pill.is-ready,.mlrs-dark .w47b-pill.is-ready{color:#6ee7b7;}
+      .w47b-promote-btn{appearance:none;border:none;border-radius:9px;min-height:36px;padding:5px 9px;background:#0284c7;color:#fff;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;margin-top:3px;}
+      .w47b-promote-btn:hover{background:#0369a1;}
+      .w47b-promo-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:rgba(16,185,129,.11);border:1.5px solid rgba(16,185,129,.4);font-size:11.5px;color:#065f46;}
+      .theme-evening .w47b-promo-banner,.mlrs-dark .w47b-promo-banner{color:#a7f3d0;}
+      .w47b-sniff-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px;max-height:248px;overflow-y:auto;padding:2px;}
+      .w47b-shell-card{appearance:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 5px;border-radius:12px;border:1.5px solid rgba(148,163,184,.4);background:rgba(255,255,255,.92);color:#0f172a;cursor:pointer;text-align:center;box-sizing:border-box;min-height:112px;}
+      .w47b-shell-card.sel{border-color:#0284c7;background:rgba(224,242,254,.92);box-shadow:0 0 0 1px rgba(2,132,199,.45);}
+      .w47b-shell-thumb{width:54px;height:70px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+      .w47b-shell-thumb svg{width:100%;height:100%;max-width:54px;max-height:70px;display:block;}
+      .w47b-tele{padding:9px 11px;border-radius:12px;font-family:var(--mlrs-font-mono,ui-monospace,monospace);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1.5px solid rgba(2,132,199,.38);background:rgba(224,242,254,.72);color:#0c4a6e;}
+      .w47b-tele.heard{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.14);color:#065f46;}
+      @media(max-width:520px){.w47b-inbox-list{grid-template-columns:1fr;}.w47b-promote-btn{width:100%;min-height:42px;}}
+    `;
+    document.head.appendChild(s);
+  }
+
+  const W47B_SPI_EXCL = new Set(['B6', 'C6', 'C9', 'C10']);
+  const W47B_FLAGSHIP = new Set(['FUT089', 'B8', 'FUT089-B', 'FUT089S', 'K0S', 'B4', 'FUT092', 'K5', 'FUT096', 'B3', 'FUT007', 'K2', 'B0', 'K0', 'K1', 'K6', 'S2-W', 'T4', 'T3', 'T2']);
+
+  function w47bEsc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function w47bNormHex(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return '0x' + (raw & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const n = /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return '0x' + (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+  }
+  function w47bRenderBareThumbSvg(modelId, uid) {
+    try {
+      const cat = (typeof root !== 'undefined' && root.MiBoxerCatalog) || (typeof window !== 'undefined' && window.MiBoxerCatalog);
+      if (!cat || typeof cat.renderModelSvg !== 'function') return '';
+      const models = Array.isArray(cat.MODELS) ? cat.MODELS : [];
+      const up = String(modelId || '').toUpperCase();
+      const hit = models.find(m => m && String(m.id || '').toUpperCase() === up);
+      if (!hit) return '';
+      return String(cat.renderModelSvg(hit, { size: 'thumb', uid: uid || ('w47b_' + up), facia: null }) || '').replace(/\s(width|height)="[^"]*"/gi, '');
+    } catch (_) { return ''; }
+  }
+
+  function mlrsAutoNarrowShellsForRf(proto, observedMaxZone, showAll) {
+    const cat = (typeof root !== 'undefined' && root.MiBoxerCatalog) || (typeof window !== 'undefined' && window.MiBoxerCatalog);
+    const models = (cat && Array.isArray(cat.MODELS)) ? cat.MODELS : [];
+    const pLow = String(proto || 'fut089').toLowerCase();
+    const minZ = Math.max(1, Number(observedMaxZone || 1));
+    const allNonSpi = models.filter(m => {
+      if (!m || !m.id) return false;
+      const up = String(m.id).toUpperCase();
+      if (W47B_SPI_EXCL.has(up) || m.virtualOnly || /^CUST_/i.test(up)) return false;
+      if (cat && typeof cat.isExcludedSpiModel === 'function' && cat.isExcludedSpiModel(up)) return false;
+      return true;
+    });
+    const scoreModel = (m) => {
+      const up = String(m.id || '').toUpperCase();
+      const mp = String(m.proto || '').toLowerCase();
+      const mz = Number(m.zones || 1);
+      let sc = 0;
+      if (mp === pLow) sc += 50;
+      else if (pLow === 'fut089' && (mp === 'rgb_cct' || mp === 'fut091')) sc += 22;
+      else if ((pLow === 'rgb_cct' || pLow === 'fut092') && mp === 'fut089') sc += 18;
+      if (minZ >= 5 && mz >= 5) sc += 30;
+      else if (minZ <= 4 && mz >= minZ && mz <= 4) sc += 24;
+      else if (mz >= minZ) sc += 12;
+      if (W47B_FLAGSHIP.has(up)) sc += 14;
+      if (/-B$/i.test(up)) sc -= 3;
+      return sc;
+    };
+    const sortedAll = allNonSpi.slice().sort((a, b) => scoreModel(b) - scoreModel(a) || String(a.id).localeCompare(String(b.id)));
+    if (showAll) return { narrowed: sortedAll, allNonSpi: sortedAll };
+    const matched = sortedAll.filter(m => {
+      const mz = Number(m.zones || 1);
+      if (mz < minZ) return false;
+      const mp = String(m.proto || '').toLowerCase();
+      if (mp === pLow) return true;
+      if (minZ >= 5 && pLow === 'fut089') return mz >= 5;
+      if ((pLow === 'rgb_cct' || pLow === 'fut092') && (mp === 'rgb_cct' || mp === 'fut089')) return mz >= minZ && mz <= 4;
+      return false;
+    });
+    return { narrowed: matched.length ? matched.slice(0, 12) : sortedAll.filter(m => Number(m.zones || 1) >= minZ).slice(0, 12), allNonSpi: sortedAll };
+  }
+
+  function mlrsCollectHubPromoteCandidates(hubRemotes, localRemotes, lastSeen, rules, hubUrl) {
+    const hArr = Array.isArray(hubRemotes) ? hubRemotes : [];
+    const lArr = Array.isArray(localRemotes) ? localRemotes : [];
+    const rArr = Array.isArray(rules) ? rules : [];
+    const configuredHexes = new Set();
+    rArr.forEach(ru => { if (ru && ru.remoteHex) configuredHexes.add(w47bNormHex(ru.remoteHex)); });
+    lArr.forEach(lr => {
+      if (!lr) return;
+      const hx = w47bNormHex(lr.hex || lr.hex_id || lr.device_id);
+      const hasPads = Boolean(lr.facia && lr.facia.enabled && lr.facia.pads && Object.values(lr.facia.pads).some(p => p && (p.smartBind || p.targetPreset)));
+      if (hx && (hasPads || lr.promotedFromHub)) configuredHexes.add(hx);
+    });
+    const out = [];
+    const seenHex = new Set();
+    hArr.forEach(hr => {
+      if (!hr) return;
+      const hx = w47bNormHex(hr.hex_id || hr.hex || hr.device_id || hr.id);
+      if (!hx || seenHex.has(hx) || /^0x(FE|S)/i.test(hx)) return;
+      const proto = String(hr.protocol || hr.remote_type || hr.type || 'fut089').toLowerCase();
+      const obsZ = Math.max(Number(hr.observed_zones || 0), 0);
+      const rawMod = String(hr.model_id || hr.visual_model || hr.model || '').toUpperCase().replace(/^CUST_/, '');
+      if (rawMod && W47B_SPI_EXCL.has(rawMod)) return;
+      const nar = mlrsAutoNarrowShellsForRf(proto, obsZ || Number(hr.num_zones || hr.zones || 1), false).narrowed;
+      const modelId = rawMod || ((nar[0] && String(nar[0].id).toUpperCase()) || 'FUT089');
+      if (W47B_SPI_EXCL.has(modelId)) return;
+      if (configuredHexes.has(hx)) return;
+      seenHex.add(hx);
+      const purp = String(hr.purpose || 'hub_lights').toLowerCase();
+      const isReady = Boolean(hr.studio_ready) || purp === 'smart_home' || purp === 'hybrid';
+      out.push({
+        hex: hx,
+        deviceId: parseInt(hx.slice(2), 16) || Number(hr.device_id || hr.id || 0),
+        protocol: proto,
+        modelId,
+        name: String(hr.name || `${modelId} ${hx}`),
+        numZones: Math.max(Number(hr.num_zones || hr.zones || 0), obsZ || 4),
+        observedZones: obsZ || Number(hr.num_zones || hr.zones || 4),
+        purpose: purp,
+        studioReady: isReady,
+        badge: isReady ? 'studio_ready' : 'hub_saved',
+        priority: isReady ? 1 : 2,
+        hubUrl: String(hubUrl || '')
+      });
+    });
+    const recEvents = [];
+    if (lastSeen && typeof lastSeen === 'object') {
+      if (lastSeen.device_id || lastSeen.hex_id) recEvents.push(lastSeen);
+      if (Array.isArray(lastSeen.recent)) lastSeen.recent.forEach(ev => { if (ev) recEvents.push(ev); });
+    }
+    recEvents.forEach(ev => {
+      const hx = w47bNormHex(ev.hex_id || ev.hex || ev.device_id || ev.id);
+      if (!hx || seenHex.has(hx) || configuredHexes.has(hx) || /^0x(FE|S)/i.test(hx)) return;
+      const proto = String(ev.remote_type || ev.protocol || ev.type || 'fut089').toLowerCase();
+      const gz = Math.max(1, Number(ev.group_id || ev.group || 1));
+      const nar = mlrsAutoNarrowShellsForRf(proto, gz, false).narrowed;
+      const modelId = (nar[0] && String(nar[0].id).toUpperCase()) || (gz >= 5 ? 'FUT089' : 'K0S');
+      if (W47B_SPI_EXCL.has(modelId)) return;
+      seenHex.add(hx);
+      out.push({
+        hex: hx,
+        deviceId: parseInt(hx.slice(2), 16) || Number(ev.device_id || 0),
+        protocol: proto,
+        modelId,
+        name: `Detected ${modelId} ${hx}`,
+        numZones: Math.max(gz, (nar[0] && Number(nar[0].zones)) || 4),
+        observedZones: gz,
+        purpose: 'recent_rf',
+        studioReady: false,
+        badge: 'recent_rf',
+        priority: 3,
+        hubUrl: String(hubUrl || '')
+      });
+    });
+    out.sort((a, b) => a.priority - b.priority || String(a.hex).localeCompare(String(b.hex)));
+    return out;
+  }
+
+  async function mlrsFetchHubPromoteInbox(opts) {
+    opts = opts || {};
+    const mock = opts.hubInboxOverride || (typeof window !== 'undefined' && window.__MLRS_W47B_HUB_INBOX_MOCK) || null;
+    if (mock && typeof mock === 'object') {
+      const cands = mlrsCollectHubPromoteCandidates(mock.remotes || [], opts.localRemotes || [], mock.last_seen || {}, opts.rules || [], mock.hub_url || opts.hubUrl || '');
+      return { candidates: cands, hubUrl: mock.hub_url || opts.hubUrl || '', fetchedAt: Date.now() };
+    }
+    const plat = opts.platform || 'ha';
+    let snap = null;
+    try {
+      if (plat === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+        snap = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'snapshot' }).catch(() => null);
+        if (!snap) {
+          const r2 = await opts.hass.callApi('GET', 'milight_remote_studio/remotes').catch(() => null);
+          if (r2) snap = { remotes: r2.remotes || [], hub_url: r2.hub_url || opts.hubUrl || '', last_seen: {} };
+        }
+      } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
+        snap = await window.homebridge.request('/plumbing-doctor', { op: 'snapshot' }).catch(() => null);
+        if (!snap) {
+          const [rr, ls] = await Promise.all([
+            window.homebridge.request('/remotes').catch(() => []),
+            window.homebridge.request('/last-event').catch(() => ({}))
+          ]);
+          snap = { remotes: Array.isArray(rr) ? rr : (rr && rr.remotes) || [], last_seen: ls || {}, hub_url: opts.hubUrl || '' };
+        }
+      }
+    } catch (_) { snap = null; }
+    if (!snap) return { candidates: [], hubUrl: opts.hubUrl || '', fetchedAt: Date.now() };
+    const cands = mlrsCollectHubPromoteCandidates(snap.remotes || [], opts.localRemotes || [], snap.last_seen || {}, opts.rules || [], snap.hub_url || opts.hubUrl || '');
+    return { candidates: cands, hubUrl: snap.hub_url || opts.hubUrl || '', fetchedAt: Date.now() };
+  }
+
+  function openLiveRfSniffModal(opts) {
+    opts = opts || {};
+    w22InjectCss();
+    w47bEnsureCss();
+    const zh = w22IsZh(opts);
+    const plat = opts.platform || 'ha';
+    const targetRem = opts.targetRemote || null;
+    const isLinkMode = Boolean(targetRem);
+    let closed = false;
+    let pollTimer = null;
+    let lastProcessedSeq = -1;
+    let detectedHex = w47bNormHex(opts.initialHex || (targetRem && targetRem.linked_hex_id) || '');
+    let detectedProto = String(opts.initialProto || (targetRem && targetRem.remote_type) || 'fut089').toLowerCase();
+    let observedMaxZone = Math.max(0, Number(opts.initialZone || 0));
+    let lastCmd = '';
+    let selectedModel = String(opts.initialModel || (targetRem && (targetRem.visual_model || targetRem.model)) || '').toUpperCase().replace(/^CUST_/, '');
+    if (W47B_SPI_EXCL.has(selectedModel)) selectedModel = '';
+    let modelTouched = false;
+    let showAll = false;
+    let customName = String((targetRem && targetRem.name) || '');
+
+    document.querySelectorAll('[data-w47b-sniff-modal="1"]').forEach(el => el.remove());
+    const bd = document.createElement('div');
+    bd.className = 'w22-bd' + (isHostDark() ? ' mlrs-dark' : '');
+    bd.setAttribute('data-w47b-sniff-modal', '1');
+    bd.style.zIndex = String(mlrsNextTopModalZ(100200));
+    bd.innerHTML = `<div class="w22-dlg" role="dialog" aria-modal="true" style="max-width:600px;" onclick="event.stopPropagation()"></div>`;
+    document.body.appendChild(bd);
+    const dlg = bd.querySelector('.w22-dlg');
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      try { document.removeEventListener('keydown', onKey); } catch (_) {}
+      bd.remove();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') cleanup(); };
+    document.addEventListener('keydown', onKey);
+    bd.onclick = cleanup;
+
+    const applyPacket = (ev) => {
+      if (!ev || typeof ev !== 'object') return false;
+      const d = (ev.d && typeof ev.d === 'object') ? ev.d : ev;
+      const hx = w47bNormHex(d.hex_id || d.hex || d.di || d.device_id || ev.hex_id || ev.device_id);
+      if (!hx) return false;
+      const seqNum = typeof ev.seq === 'number' ? ev.seq : (lastProcessedSeq + 1);
+      if (seqNum <= lastProcessedSeq) return false;
+      const isMockActive = Boolean(opts.sniffOverride || (typeof window !== 'undefined' && window.__MLRS_W47B_SNIFF_MOCK));
+      if (!isMockActive && lastProcessedSeq < 0 && ((ev.source === 'virtual') || (typeof ev.age_ms === 'number' && ev.age_ms > 10000))) {
+        lastProcessedSeq = seqNum;
+        return false;
+      }
+      lastProcessedSeq = seqNum;
+      const pr = String(d.rt || ev.remote_type || ev.protocol || d.device_type || detectedProto || 'fut089').toLowerCase();
+      const gz = Math.max(1, Number(d.gi !== undefined ? d.gi : (ev.group_id !== undefined ? ev.group_id : (ev.group !== undefined ? ev.group : 1))));
+      const u = (ev.u && typeof ev.u === 'object') ? ev.u : ev;
+      const cmd = u.state ? String(u.state).toUpperCase() : (u.command ? String(u.command) : (ev.action ? String(ev.action).toUpperCase() : (u.level !== undefined ? ('LVL ' + u.level) : 'RF')));
+      detectedHex = hx;
+      detectedProto = pr;
+      observedMaxZone = Math.max(observedMaxZone, gz);
+      lastCmd = cmd;
+      if (!modelTouched) {
+        const nar = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone, false).narrowed;
+        if (nar[0]) selectedModel = String(nar[0].id).toUpperCase();
+      }
+      if (!customName) customName = `${selectedModel || 'Remote'} ${detectedHex}`;
+      return true;
+    };
+
+    const renderSniff = () => {
+      if (closed) return;
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      const keepFocusId = (activeEl && (activeEl.id === 'w47bSniffHexInp' || activeEl.id === 'w47bSniffNameInp')) ? activeEl.id : '';
+      const keepSelStart = keepFocusId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const { narrowed, allNonSpi } = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone || 1, showAll);
+      if (!selectedModel && narrowed[0]) selectedModel = String(narrowed[0].id).toUpperCase();
+      const heardTxt = detectedHex
+        ? `Heard ${detectedHex} · ${detectedProto} · Zone ${observedMaxZone || 1}${lastCmd ? ' · ' + lastCmd : ''}`
+        : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
+      const shellsHtml = narrowed.map(m => {
+        const up = String(m.id).toUpperCase();
+        const isSel = up === selectedModel;
+        const svg = w47bRenderBareThumbSvg(up, `w47b_sn_${up}`);
+        return `<button type="button" class="w47b-shell-card ${isSel ? 'sel' : ''}" data-w47b-shell="${w47bEsc(up)}">
+          <div class="w47b-shell-thumb">${svg || `<span>${w47bEsc(up)}</span>`}</div>
+          <div style="font-size:11px;font-weight:900;line-height:1.1;">${w47bEsc(up)}</div>
+          <div style="font-size:9.5px;opacity:.75;">${Number(m.zones || 1)}Z · ${w47bEsc(m.proto || '')}</div>
+        </button>`;
+      }).join('');
+      dlg.innerHTML = `
+        <div class="w22-hdr">
+          <h3>${isLinkMode ? (zh ? '📡 关联实体 2.4 GHz 遥控器' : '📡 Link Physical Remote') : (zh ? '📡 实时抓包识别遥控器' : '📡 Sniff a Physical Remote Now')}</h3>
+          <button type="button" class="w22-x" data-w47b-close="1" aria-label="Close">✕</button>
+        </div>
+        <div class="w22-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="w47b-tele ${detectedHex ? 'heard' : ''}" data-w47b-sniff-telemetry="1">
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${w47bEsc(heardTxt)}</span>
+            <span style="font-size:10px;opacity:.85;flex-shrink:0;">LIVE RF</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
+              <span>Hex ID</span>
+              <input type="text" id="w47bSniffHexInp" value="${w47bEsc(detectedHex)}" placeholder="0xE4D1" style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.5);font-family:monospace;font-size:16px;box-sizing:border-box;"/>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
+              <span>${zh ? '遥控器名称' : 'Remote Name'}</span>
+              <input type="text" id="w47bSniffNameInp" value="${w47bEsc(customName)}" placeholder="${zh ? '客厅面板' : 'Living Room Panel'}" style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.5);font-size:16px;box-sizing:border-box;"/>
+            </label>
+          </div>
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <strong style="font-size:12px;">${showAll ? (zh ? `全部兼容型号 (${allNonSpi.length})` : `All Compatible Models (${allNonSpi.length})`) : (zh ? `自动匹配外观 (${detectedProto} · ${observedMaxZone || 1}区+)` : `Auto-Matched Shells (${detectedProto} · ${observedMaxZone || 1}Z+)`)}</strong>
+              <button type="button" class="w24-filter-pill" data-w47b-sniff-show-all="1">${showAll ? (zh ? '仅看匹配' : 'Show Matched Only') : (zh ? '显示全部型号' : 'Show All Models')}</button>
+            </div>
+            <div class="w47b-sniff-grid" data-w47b-sniff-shells="1">${shellsHtml}</div>
+          </div>
+        </div>
+        <div class="w22-ftr">
+          <div class="w22-ftr-row" style="gap:8px;flex-wrap:wrap;">
+            <button type="button" class="w22-btn" data-w47b-close="1">${opts.onBackToGuidedStart ? (zh ? '← 返回' : '← Back') : (zh ? '取消' : 'Cancel')}</button>
+            ${isLinkMode
+              ? `<button type="button" class="w22-btn pri" data-w47b-sniff-link-btn="1" style="flex:1;">📡 ${zh ? '关联该实体遥控器' : 'Link Physical Remote'}</button>`
+              : `<button type="button" class="w22-btn" data-w47b-sniff-save="1">${zh ? '仅保存实体' : 'Save Physical Remote'}</button>
+                 <button type="button" class="w22-btn pri" data-w47b-sniff-promote="1" style="flex:1;">🚀 ${zh ? '升级为智能家居遥控 →' : 'Promote to Smart Home Remote →'}</button>`}
+          </div>
+        </div>`;
+
+      dlg.querySelectorAll('[data-w47b-close="1"]').forEach(b => {
+        b.onclick = () => {
+          const cb = b.textContent.includes('Back') || b.textContent.includes('返回') ? opts.onBackToGuidedStart : null;
+          cleanup();
+          if (typeof cb === 'function') cb();
+        };
+      });
+      const hxInp = dlg.querySelector('#w47bSniffHexInp');
+      if (hxInp) hxInp.oninput = (e) => { detectedHex = w47bNormHex(e.target.value) || e.target.value.trim(); };
+      const nmInp = dlg.querySelector('#w47bSniffNameInp');
+      if (nmInp) nmInp.oninput = (e) => { customName = e.target.value; };
+      const saBtn = dlg.querySelector('[data-w47b-sniff-show-all="1"]');
+      if (saBtn) saBtn.onclick = () => { showAll = !showAll; renderSniff(); };
+      dlg.querySelectorAll('[data-w47b-shell]').forEach(b => {
+        b.onclick = () => { selectedModel = b.getAttribute('data-w47b-shell'); modelTouched = true; renderSniff(); };
+      });
+      const buildMeta = () => {
+        const hx = w47bNormHex(detectedHex) || '0x' + Math.floor(0x5100 + Math.random() * 0x2E00).toString(16).toUpperCase();
+        const modId = selectedModel || 'FUT089';
+        return {
+          hex: hx,
+          deviceId: parseInt(hx.slice(2), 16) || 0,
+          protocol: detectedProto || 'fut089',
+          modelId: modId,
+          name: (customName || '').trim() || `${modId} ${hx}`,
+          numZones: Math.max(observedMaxZone || 1, (narrowed.find(x => String(x.id).toUpperCase() === modId) || {}).zones || 4),
+          observedZones: Math.max(1, observedMaxZone || 1)
+        };
+      };
+      const linkBtn = dlg.querySelector('[data-w47b-sniff-link-btn="1"]');
+      if (linkBtn) linkBtn.onclick = async () => {
+        const meta = buildMeta();
+        try {
+          if (typeof opts.onLinkPhysical === 'function') await opts.onLinkPhysical(targetRem, meta.hex, meta);
+        } catch (_) {} finally { cleanup(); }
+      };
+      const saveBtn = dlg.querySelector('[data-w47b-sniff-save="1"]');
+      if (saveBtn) saveBtn.onclick = async () => {
+        const meta = buildMeta();
+        try {
+          if (typeof opts.onSavePhysicalRemote === 'function') {
+            await opts.onSavePhysicalRemote(meta);
+          } else if (plat === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+            await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', {
+              op: 'save_remote',
+              remote: { device_id: meta.deviceId, hex_id: meta.hex, remote_type: meta.protocol, protocol: meta.protocol, visual_model: meta.modelId, model_id: meta.modelId, name: meta.name, num_zones: meta.numZones, observed_zones: meta.observedZones, active: true, purpose: 'hybrid', studio_ready: true }
+            });
+          } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
+            await window.homebridge.request('/remote-upsert', { device_id: meta.deviceId, hex_id: meta.hex, remote_type: meta.protocol, protocol: meta.protocol, visual_model: meta.modelId, model_id: meta.modelId, name: meta.name, num_zones: meta.numZones, observed_zones: meta.observedZones, active: true, purpose: 'hybrid', studio_ready: true });
+          }
+        } catch (_) {} finally { cleanup(); }
+      };
+      const promBtn = dlg.querySelector('[data-w47b-sniff-promote="1"]');
+      if (promBtn) promBtn.onclick = () => {
+        const meta = buildMeta();
+        cleanup();
+        openGuidedRemoteConcierge(Object.assign({}, opts, {
+          promotedHubRemote: meta,
+          preselectedModel: meta.modelId,
+          alreadyOwned: true,
+          initialStep: 2
+        }));
+      };
+      if (keepFocusId) {
+        const rf = dlg.querySelector('#' + keepFocusId);
+        if (rf && typeof rf.focus === 'function') {
+          rf.focus();
+          if (keepSelStart !== null && typeof rf.setSelectionRange === 'function') {
+            try { rf.setSelectionRange(keepSelStart, keepSelStart); } catch (_) {}
+          }
+        }
+      }
+    };
+
+    const pollOnce = async () => {
+      if (closed) return;
+      const mock = opts.sniffOverride || (typeof window !== 'undefined' && window.__MLRS_W47B_SNIFF_MOCK) || null;
+      if (mock) {
+        const data = typeof mock === 'function' ? mock() : mock;
+        const ev = data && data.last_seen ? data.last_seen : data;
+        if (Array.isArray(ev)) {
+          let changed = false;
+          ev.forEach(item => { if (applyPacket(item)) changed = true; });
+          if (changed) renderSniff();
+        } else if (applyPacket(ev)) {
+          renderSniff();
+        }
+        return;
+      }
+      try {
+        let res = null;
+        if (plat === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+          res = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'sniff' }).catch(() => null);
+        } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
+          res = await window.homebridge.request('/plumbing-doctor', { op: 'sniff' }).catch(() => null);
+        }
+        if (res && res.last_seen && applyPacket(res.last_seen)) renderSniff();
+      } catch (_) {}
+    };
+
+    renderSniff();
+    pollOnce();
+    pollTimer = setInterval(pollOnce, 450);
+    return bd;
+  }
+
   function openGuidedRemoteConcierge(opts) {
     opts = opts || {};
+    w47bEnsureCss();
     if (typeof window !== 'undefined' && typeof window.mlrsCloseAllToolsMenus === 'function') {
       try { window.mlrsCloseAllToolsMenus(); } catch (_) {}
     }
@@ -12547,8 +12999,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const zh = w22IsZh(opts);
     const seedRem = opts.seedFrom3dRemote || null;
     const excludedSpi = new Set(['B6', 'C6', 'C9', 'C10']);
-    const seedModelRaw = String(opts.preselectedModel || opts.seedModel || (seedRem && (seedRem.baseModelId || seedRem.visual_model || seedRem.model)) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
+    let promotedRemote = opts.promotedHubRemote && typeof opts.promotedHubRemote === 'object' ? Object.assign({}, opts.promotedHubRemote) : null;
+    let promotedSkipMatches = Boolean(promotedRemote);
+    const seedModelRaw = String((promotedRemote && promotedRemote.modelId) || opts.preselectedModel || opts.seedModel || (seedRem && (seedRem.baseModelId || seedRem.visual_model || seedRem.model)) || '').toUpperCase().replace(/^CUST_/, '').replace(/-B$/, '');
     const seedModel = (seedModelRaw && !excludedSpi.has(seedModelRaw)) ? seedModelRaw : '';
+    let hubInboxCandidates = [];
+    let hubInboxLoaded = false;
 
     // Normalize real devices via Wave 20 curator when available (keep lights included!)
     const rawDevs = Array.isArray(opts.devices) ? opts.devices : [];
@@ -12605,7 +13061,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     // State
     let step = (opts.initialStep === 'SURFACES' || opts.initialStep === 'READY')
       ? opts.initialStep
-      : ((opts.initialStep !== undefined && [0, 1, 2, 3].includes(Number(opts.initialStep))) ? Number(opts.initialStep) : 0);
+      : ((opts.initialStep !== undefined && [0, 1, 2, 3].includes(Number(opts.initialStep))) ? Number(opts.initialStep) : (promotedRemote ? 2 : 0));
     let sourceMode = opts.sourceMode || ((Array.isArray(opts.seedVirtualDevices) && opts.seedVirtualDevices.length) ? 'virtual_3d' : (realDevices.length ? 'real' : 'virtual_3d'));
     if (opts.seedFrom3dRemote && !opts.sourceMode) sourceMode = 'virtual_3d';
     let scope = opts.scope || 'single_room';
@@ -12624,9 +13080,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let browseSearch = '';
     let browseFormFilter = 'all'; // 'all' | 'wall' | 'handheld' | 'rotary'
     let browseOpen = false;
-    let hardwareIntent = opts.alreadyOwned ? 'own' : 'try_virtual'; // 'try_virtual' | 'own' | 'buy_bundle'
+    let hardwareIntent = (opts.alreadyOwned || promotedRemote) ? 'own' : 'try_virtual'; // 'try_virtual' | 'own' | 'buy_bundle'
     let chosenFinish = darkRoom ? 'obsidian_glow' : 'pure_white';
-    let panelName = (seedRem && seedRem.name) ? `${seedRem.name.replace(/^\[Sample\]\s*/i, '')}` : (zh ? '我的智能遥控' : 'My Smart Remote');
+    let panelName = (promotedRemote && promotedRemote.name)
+      ? promotedRemote.name
+      : ((seedRem && seedRem.name) ? `${seedRem.name.replace(/^\[Sample\]\s*/i, '')}` : (zh ? '我的智能遥控' : 'My Smart Remote'));
     let savedTryOutResult = null;
     let confirmDeleteSceneId = '';
     let sceneToastMsg = '';
@@ -12845,17 +13303,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       let hash = 0;
       const hashSrc = `${activeRec.id}|${panelName}|${picked.map(p => p.id).join(',')}|${(pickedScenes || []).map(s => s.id).join(',')}`;
       for (let i = 0; i < hashSrc.length; i++) hash = ((hash << 5) - hash + hashSrc.charCodeAt(i)) & 0xffff;
-      const hexId = '0xFE' + (hash & 0xff).toString(16).toUpperCase().padStart(2, '0');
-      const built = buildAutoFaciaAndTz(activeRec.id, picked, finishKey, hardwareIntent === 'buy_bundle', isVirtualOnly, topCodes, pickedScenes);
+      const isPromoReal = Boolean(promotedRemote && promotedRemote.hex);
+      const hexId = isPromoReal ? w47bNormHex(promotedRemote.hex) : ('0xFE' + (hash & 0xff).toString(16).toUpperCase().padStart(2, '0'));
+      const built = buildAutoFaciaAndTz(activeRec.id, picked, finishKey, hardwareIntent === 'buy_bundle', isPromoReal ? false : isVirtualOnly, topCodes, pickedScenes);
       const virtRem = {
-        id: `vtry_${activeRec.id.toLowerCase()}_${cleanSlug}`,
+        id: isPromoReal ? `promo_${activeRec.id.toLowerCase()}_${hexId.slice(2).toLowerCase()}` : `vtry_${activeRec.id.toLowerCase()}_${cleanSlug}`,
         hex: hexId, hexId,
-        device_id: parseInt(hexId.replace(/^0x/i, ''), 16) || 65024,
+        device_id: (isPromoReal && Number(promotedRemote.deviceId)) || parseInt(hexId.replace(/^0x/i, ''), 16) || 65024,
         name: panelName || `${activeRec.id} Remote`,
         visual_model: activeRec.id, base_model: activeRec.id, baseModelId: activeRec.id, model: activeRec.id,
-        remote_type: (activeRec.mod && activeRec.mod.proto) || 'fut089',
-        num_zones: (activeRec.mod && activeRec.mod.zones) || 4,
-        isVirtualTryOut: isVirtualOnly, is_virtual_base: isVirtualOnly,
+        remote_type: (isPromoReal && promotedRemote.protocol) || (activeRec.mod && activeRec.mod.proto) || 'fut089',
+        num_zones: (isPromoReal && Number(promotedRemote.numZones)) || (activeRec.mod && activeRec.mod.zones) || 4,
+        isVirtualTryOut: isPromoReal ? false : isVirtualOnly, is_virtual_base: isPromoReal ? false : isVirtualOnly,
+        promotedFromHub: isPromoReal,
+        purpose: isPromoReal ? 'hybrid' : undefined,
+        studio_ready: isPromoReal ? true : undefined,
         userConfigured3d: sourceMode === 'virtual_3d',
         conciergeScope: built.conciergeScope,
         needsHardwarePurchase: hardwareIntent === 'buy_bundle',
@@ -12863,6 +13325,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         facia: built.facia, touchZones: built.touchZones, touch_zones: built.touchZones,
         createdAt: new Date().toISOString()
       };
+      if (isPromoReal && typeof opts.onPromoteSaved === 'function') {
+        try { opts.onPromoteSaved(virtRem, buildUniversalRemotePubRec(virtRem, opts)); } catch (_) {}
+      }
       saveVirtualTryOutRemote(virtRem);
       const pubRec = buildUniversalRemotePubRec(virtRem, opts);
       savePublishedRemoteRecord(pubRec);
@@ -12978,12 +13443,37 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       let footerHtml = '';
 
       if (step === 0) {
+        if (!hubInboxLoaded) {
+          hubInboxLoaded = true;
+          mlrsFetchHubPromoteInbox(opts).then(res => {
+            if (!bd.isConnected) return;
+            hubInboxCandidates = (res && Array.isArray(res.candidates)) ? res.candidates : [];
+            if (step === 0 && hubInboxCandidates.length) render();
+          }).catch(() => {});
+        }
         const realLightCnt = realDevices.filter(d => d.kind === 'light').length;
         const realOtherCnt = realDevices.length - realLightCnt;
         const realBadge = realDevices.length
           ? (zh ? `${realLightCnt} 灯光 · ${realOtherCnt} 智能设备` : `${realLightCnt} lights · ${realOtherCnt} smart devices`)
           : (zh ? '待连接设备' : 'Ready to connect');
+        const promoInboxHtml = hubInboxCandidates.length ? `<div class="w47b-inbox" data-w47b-concierge-hub-inbox="1">
+          <div class="w47b-inbox-hdr">
+            <span class="w47b-inbox-title">✨ ${zh ? `RF 网关待升级遥控器 (${hubInboxCandidates.length})` : `Remotes Ready on RF Hub (${hubInboxCandidates.length})`}</span>
+          </div>
+          <div class="w47b-inbox-list">
+            ${hubInboxCandidates.slice(0, 4).map(c => `<div class="w47b-cand" data-w47b-cand="${w47bEsc(c.hex)}">
+              <div class="w47b-cand-thumb">${w47bRenderBareThumbSvg(c.modelId, 'w47bc_' + c.hex.slice(2))}</div>
+              <div class="w47b-cand-body">
+                <div class="w47b-cand-name">${w47bEsc(c.name)}</div>
+                <div class="w47b-cand-meta">${w47bEsc(c.hex)} · ${w47bEsc(c.modelId)} · ${w47bEsc(c.protocol)}</div>
+                <span class="w47b-pill ${c.badge === 'studio_ready' ? 'is-ready' : ''}">${c.badge === 'studio_ready' ? (zh ? 'Studio 已就绪' : 'Studio Ready') : (c.badge === 'recent_rf' ? (zh ? '最近抓包' : 'Recent RF') : (zh ? '网关已存' : 'On RF Hub'))}</span>
+                <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${w47bEsc(c.hex)}">🚀 ${zh ? '升级为智能家居遥控 →' : 'Promote to Smart Home Remote →'}</button>
+              </div>
+            </div>`).join('')}
+          </div>
+        </div>` : '';
         bodyHtml = `<div data-concierge-step="0" data-guided-add-fork="1" style="display:flex;flex-direction:column;gap:9px;">
+          ${promoInboxHtml}
           <div class="w24-hint-bubble"><span>💡</span><span>${zh ? '不确定从哪里开始？可以直接连接真实家居立刻打造遥控器，或先在 3D 虚拟家中零硬件体验。' : 'Not sure where to start? Pick your real home to build a working remote right away, or try our interactive 3D Virtual Home first — zero hardware needed.'}</span></div>
           <button type="button" class="w22-fork-card is-rec" data-w24-path="real_home" data-fork-card="concierge">
             <div class="w22-f-ico">🏠</div>
@@ -13138,6 +13628,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               : (zh ? `已选 ${picked.length} 项（${sliderCount} 个滑条）` : `Selected: ${picked.length} (${sliderCount} ${sliderCount === 1 ? 'slider' : 'sliders'})`)));
 
         bodyHtml = `<div data-concierge-step="2" style="display:flex;flex-direction:column;gap:9px;">
+          ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
+            <span><strong>${w47bEsc(promotedRemote.hex)} · ${w47bEsc(activeRec.id)}</strong> · ${w47bEsc(promotedRemote.protocol || 'fut089')} — ${zh ? '已锁定实体外壳，选完设备直达按键配置' : 'Physical shell locked — jump straight to button setup'}</span>
+            <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
+          </div>` : ''}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
             <span class="w22-badge ${sourceMode === 'virtual_3d' ? 'alt' : ''}" data-w26-world="${worldKey}">${sourceMode === 'virtual_3d' ? (zh ? '🏡 3D 虚拟家居' : '🏡 3D Virtual Home') : (zh ? '🏠 真实智能家居' : '🏠 Real Home')}</span>
             <span style="font-size:10.5px;opacity:.72;font-weight:700;">${zh ? '← 返回步骤 0 切换世界' : '← Back to Step 0 to switch world'}</span>
@@ -13253,7 +13747,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>`;
         footerHtml = `<div class="w22-ftr-row">
           <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
-          <button type="button" class="w22-btn pri" id="w24NextBtn" ${(picked.length === 0 && pickedScenes.length === 0) ? 'disabled style="opacity:.5"' : ''}>${zh ? '查看推荐遥控 →' : 'Find My Best Remotes →'}</button>
+          <button type="button" class="w22-btn pri" id="w24NextBtn" ${(picked.length === 0 && pickedScenes.length === 0) ? 'disabled style="opacity:.5"' : ''}>${promotedSkipMatches && promotedRemote ? (zh ? `配置 ${activeRec.id} 按键与旋钮 →` : `Configure ${activeRec.id} Surfaces →`) : (zh ? '查看推荐遥控 →' : 'Find My Best Remotes →')}</button>
         </div>`;
       } else if (step === 3) {
         const isNativeFit = matchRes.verdict === 'optional_native_fit';
@@ -13791,6 +14285,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ${surfKeys.map((sk, idx) => renderSurfRowHtml(sk, idx)).join('')}
           </div>`);
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
+          ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
+            <span><strong>${w47bEsc(promotedRemote.hex)} · ${w47bEsc(activeRec.id)}</strong> · ${w47bEsc(promotedRemote.protocol || 'fut089')}</span>
+            <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
+          </div>` : ''}
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);box-sizing:border-box;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
               <span style="font-size:11px;font-weight:800;color:#0c4a6e;">${activeRec.id} ${zh ? '实景交互测试' : 'Live Faceplate Test'}</span>
@@ -13880,6 +14378,27 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         };
       });
 
+      // Step 0 Promote Inbox buttons
+      dlg.querySelectorAll('[data-w47b-promote-btn]').forEach(b => {
+        b.onclick = () => {
+          const hx = b.getAttribute('data-w47b-promote-btn');
+          const cand = hubInboxCandidates.find(c => c.hex === hx);
+          if (!cand) return;
+          promotedRemote = Object.assign({}, cand);
+          promotedSkipMatches = true;
+          chosenModelId = cand.modelId;
+          userPickedModel = true;
+          hardwareIntent = 'own';
+          panelName = cand.name || `${cand.modelId} ${cand.hex}`;
+          sourceMode = realDevices.length ? 'real' : 'virtual_3d';
+          step = 2; visited.add(1); visited.add(2);
+          ensureDefaultRoomSelection(); ensureDefaultDevices();
+          render();
+        };
+      });
+      dlg.querySelectorAll('[data-w47b-change-shell="1"]').forEach(b => {
+        b.onclick = () => { promotedSkipMatches = false; step = 3; visited.add(3); render(); };
+      });
       // Step 0
       dlg.querySelectorAll('[data-w24-path]').forEach(b => {
         b.onclick = () => {
@@ -13891,9 +14410,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             sourceMode = 'virtual_3d'; roomFilter2 = 'all'; ensureDefaultRoomSelection(); ensureDefaultDevices();
             step = 1; visited.add(1); render();
           } else if (p === 'pair_own') {
+            cleanupConciergeListeners();
             bd.remove();
-            if (typeof opts.onPairPhysical === 'function') opts.onPairPhysical({ onBackToGuidedStart: () => openGuidedRemoteConcierge(Object.assign({}, opts, { initialStep: 0 })) });
-            else openSampleRemotesBrowser(opts);
+            const backCb = () => openGuidedRemoteConcierge(Object.assign({}, opts, { initialStep: 0 }));
+            if (typeof opts.onPairPhysical === 'function') opts.onPairPhysical({ onBackToGuidedStart: backCb });
+            else openLiveRfSniffModal(Object.assign({}, opts, { onBackToGuidedStart: backCb }));
           }
         };
       });
@@ -14963,7 +15484,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ensureDefaultDevices();
           step = 2; visited.add(2); render();
         } else if (step === 2 && (picked.length > 0 || pickedScenes.length > 0)) {
-          step = 3; visited.add(3); render();
+          if (promotedSkipMatches && promotedRemote) {
+            step = 'SURFACES'; visited.add('SURFACES'); render();
+          } else {
+            step = 3; visited.add(3); render();
+          }
         }
       };
     }
@@ -17534,6 +18059,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       openGuidedRemoteConcierge,
       openGuidedAddRemoteFork,
       openStencilDecisionConcierge,
+      mlrsAutoNarrowShellsForRf,
+      mlrsCollectHubPromoteCandidates,
+      mlrsFetchHubPromoteInbox,
+      openLiveRfSniffModal,
       openRemoteCapabilityQuickLook,
       openRemoteQuickLookModal: openRemoteCapabilityQuickLook,
       mlrsSmartShortLabel: (root.MiBoxerCatalog && root.MiBoxerCatalog.mlrsSmartShortLabel) || (s => String(s || '')),
@@ -20367,7 +20896,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       activeStencilSub: null,
       cardNight: {},
       cardPeel: {},
-      expandedZoneCards: new Set()
+      expandedZoneCards: new Set(),
+      hubInboxCandidates: [],
+      hubInboxLoaded: false,
+      hubInboxFetching: false
     };
     const getRemotes = () => {
       const base = (adapter.getRemotes && adapter.getRemotes()) || [];
@@ -20747,6 +21279,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         let rightCtaHtml = "";
         if (m.isVirtualTryOut) {
           rightCtaHtml = `<div class="mlrs-cta-grp" style="flex-wrap:wrap;">
+            <button type="button" class="shwb-btn mlrs-act-pill" data-w47b-link-card="${esc(hx)}" data-w47b-link-phys-btn="1">📡 ${esc(isZhWb ? "关联实体" : "Link Physical")}</button>
             <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-order-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>
             <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u7F16\u8F91" : "Edit")}</button>
           </div>`;
@@ -20887,6 +21420,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                     '<option value="">\u2014 Direct Physical / Hub ID (' + esc(st.selHex) + ") \u2014</option>" +
                     physCandidates.map((p) => '<option value="' + esc(p.hex) + '" ' + (String(curRem.linked_hex_id || "").toUpperCase() === String(p.hex || "").toUpperCase() ? "selected" : "") + ">" + esc(p.name + " (" + p.hex + ")") + "</option>").join("") +
                   "</select>" +
+                  '<button type="button" class="shwb-btn" data-w47b-link-phys-btn="1" id="wbSniffLinkPhysBtn">📡 ' + esc(isZhWb ? "关联实体遥控" : "Link Physical Remote") + '</button>' +
                   '<button type="button" class="shwb-btn primary-role" id="wbGoStep2Btn">' + esc(tr("Go to 2. Button & Slider Actions \u2192")) + "</button>" +
                 "</div>"
               )) +
@@ -21131,6 +21665,67 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           (fitnessOk && !st.readOnly ? '<button type="button" class="shwb-btn primary-indigo" id="wbLockActiveBtn">' + esc(tr("\uD83D\uDD12 Lock & Activate Remote")) + "</button>" : "");
       }
 
+      const wbRefreshInbox = (force) => {
+        if ((st.hubInboxLoaded && !force) || st.hubInboxFetching) return;
+        const fetchFn = window.MiLightRemoteStudio && window.MiLightRemoteStudio.mlrsFetchHubPromoteInbox;
+        if (typeof fetchFn !== "function") return;
+        st.hubInboxFetching = true;
+        fetchFn({
+          platform,
+          hass: getHass(),
+          hubUrl: (adapter && typeof adapter.getHubUrl === "function") ? adapter.getHubUrl() : "",
+          localRemotes: allRems,
+          rules
+        }).then((res) => {
+          st.hubInboxLoaded = true;
+          st.hubInboxFetching = false;
+          st.hubInboxCandidates = (res && Array.isArray(res.candidates)) ? res.candidates : [];
+          if (hostEl.isConnected) render();
+        }).catch(() => { st.hubInboxLoaded = true; st.hubInboxFetching = false; });
+      };
+      wbRefreshInbox(false);
+      const wbInboxHtml = (st.viewMode === "remotes" && st.hubInboxCandidates.length > 0)
+        ? (() => {
+            if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openLiveRfSniffModal) {
+              try {
+                if (!document.getElementById('w47bWbInboxCss')) {
+                  const _st = document.createElement('style'); _st.id = 'w47bWbInboxCss';
+                  _st.textContent = '.w47b-inbox{margin:8px 0 10px;padding:10px 11px;border-radius:14px;background:linear-gradient(145deg,rgba(224,242,254,.88),rgba(240,249,255,.94));border:1.5px solid rgba(2,132,199,.38);box-sizing:border-box;width:100%}.theme-evening .w47b-inbox,.mlrs-dark .w47b-inbox{background:linear-gradient(145deg,rgba(12,35,58,.92),rgba(15,41,66,.92));border-color:rgba(56,189,248,.42);color:#e0f2fe}.w47b-inbox-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.w47b-inbox-title{font-size:12.5px;font-weight:900;color:#0c4a6e;display:inline-flex;align-items:center;gap:6px}.theme-evening .w47b-inbox-title,.mlrs-dark .w47b-inbox-title{color:#bae6fd}.w47b-inbox-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:8px}.w47b-cand{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:12px;background:rgba(255,255,255,.9);border:1px solid rgba(14,165,233,.3);min-width:0;box-sizing:border-box}.theme-evening .w47b-cand,.mlrs-dark .w47b-cand{background:rgba(15,23,42,.72);border-color:rgba(125,211,252,.28)}.w47b-cand-thumb{width:46px;height:60px;flex-shrink:0;border-radius:8px;background:rgba(241,245,249,.9);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px;box-sizing:border-box}.w47b-cand-thumb svg{width:100%;height:100%;max-width:42px;max-height:56px;display:block}.w47b-cand-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.w47b-cand-name{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a}.theme-evening .w47b-cand-name,.mlrs-dark .w47b-cand-name{color:#f8fafc}.w47b-cand-meta{font-size:10.5px;font-family:var(--mlrs-font-mono,ui-monospace,monospace);color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.theme-evening .w47b-cand-meta,.mlrs-dark .w47b-cand-meta{color:#cbd5e1}.w47b-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:800;border:1px solid rgba(2,132,199,.38);background:rgba(2,132,199,.12);color:#0369a1;width:fit-content}.w47b-pill.is-ready{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#047857}.theme-evening .w47b-pill.is-ready,.mlrs-dark .w47b-pill.is-ready{color:#6ee7b7}.w47b-promote-btn{appearance:none;border:none;border-radius:9px;min-height:36px;padding:5px 9px;background:#0284c7;color:#fff;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;margin-top:3px}.w47b-promote-btn:hover{background:#0369a1}@media(max-width:520px){.w47b-inbox-list{grid-template-columns:1fr}.w47b-promote-btn{width:100%;min-height:42px}}';
+                  document.head.appendChild(_st);
+                }
+              } catch (_) {}
+            }
+            const _wbThumb = (mid, uid) => {
+              try {
+                const mod = Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.find((x) => x && String(x.id || "").toUpperCase() === String(mid || "").toUpperCase());
+                if (!mod || !Cat.renderModelSvg) return "";
+                return String(Cat.renderModelSvg(mod, { size: "thumb", uid, facia: null }) || "").replace(/\s(width|height)="[^"]*"/gi, "");
+              } catch (_) { return ""; }
+            };
+            return `<div class="w47b-inbox" data-w47b-hub-inbox="1">
+              <div class="w47b-inbox-hdr">
+                <span class="w47b-inbox-title">✨ ${esc(isZhWb ? `RF 网关待升级遥控器 (${st.hubInboxCandidates.length})` : `Remotes Ready on RF Hub (${st.hubInboxCandidates.length})`)}</span>
+                <button type="button" class="shwb-btn" data-w47b-inbox-refresh="1" style="min-height:30px!important;padding:3px 9px!important;font-size:10.5px!important;">↻ ${esc(isZhWb ? "刷新" : "Refresh")}</button>
+              </div>
+              <div class="w47b-inbox-list">
+                ${st.hubInboxCandidates.slice(0, 6).map((c) => {
+                  const svg = _wbThumb(c.modelId, "wb_p_" + String(c.hex || "").slice(2));
+                  const bCls = c.badge === "studio_ready" ? "is-ready" : "";
+                  const bTxt = c.badge === "studio_ready" ? (isZhWb ? "Studio 已就绪" : "Studio Ready") : (c.badge === "recent_rf" ? (isZhWb ? "最近抓包" : "Recent RF") : (isZhWb ? "网关已存" : "On RF Hub"));
+                  return `<div class="w47b-cand" data-w47b-cand="${esc(c.hex)}">
+                    <div class="w47b-cand-thumb">${svg || `<span>${esc(c.modelId)}</span>`}</div>
+                    <div class="w47b-cand-body">
+                      <div class="w47b-cand-name">${esc(c.name)}</div>
+                      <div class="w47b-cand-meta">${esc(c.hex)} · ${esc(c.modelId)} · ${esc(c.protocol)}</div>
+                      <span class="w47b-pill ${bCls}">${esc(bTxt)}</span>
+                      <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${esc(c.hex)}">🚀 ${esc(isZhWb ? "升级为智能家居遥控 →" : "Promote to Smart Home Remote →")}</button>
+                    </div>
+                  </div>`;
+                }).join("")}
+              </div>
+            </div>`;
+          })()
+        : "";
       hostEl.innerHTML =
         "<style>" +
           ".shwb-wrap{display:flex;flex-direction:column;gap:8px;font-family:var(--mlrs-font-sans);color:#0f172a;width:100%;box-sizing:border-box}" +
@@ -21311,7 +21906,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         '<div class="shwb-wrap ' + (st.mobileFocused ? "mob-focused" : "mob-deck") + '">' +
           '<div class="shwb-keybar" style="' + (st.showColorKey ? "" : "display:none") + '"><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><strong style="font-size:10px;color:#64748b;margin-right:2px">' + esc(tr("COLOR KEY:")) + "</strong>" + keyPillsHtml + "</div></div>" +
 
-          '<div class="shwb-strip-card">' + segBarHtml + samplesBannerHtml + (emptyDeckHtml || ('<div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + '</div>')) + "</div>" +
+          '<div class="shwb-strip-card">' + segBarHtml + wbInboxHtml + samplesBannerHtml + (emptyDeckHtml || ('<div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + '</div>')) + "</div>" +
 
           '<div class="shwb-mob-back-bar">' +
             '<button type="button" class="shwb-btn" id="wbMobBackDeckBtn" style="min-height:36px!important;padding:4px 11px!important;border-radius:999px!important;">← ' + esc(isZhWb ? "全部遥控器" : "All Remotes") + '</button>' +
@@ -21691,6 +22286,61 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       const linkSel = hostEl.querySelector("#wbLinkPhysSel");
       if (linkSel && adapter.onLinkPhysical) linkSel.onchange = async (e) => { await adapter.onLinkPhysical(curRem, e.target.value); render(); };
+      const wbRefBtn = hostEl.querySelector("[data-w47b-inbox-refresh='1']");
+      if (wbRefBtn) wbRefBtn.onclick = () => wbRefreshInbox(true);
+      hostEl.querySelectorAll("[data-w47b-promote-btn]").forEach((pb) => {
+        pb.onclick = (e) => {
+          e.stopPropagation();
+          const hx = pb.getAttribute("data-w47b-promote-btn");
+          const cand = st.hubInboxCandidates.find((c) => c.hex === hx);
+          if (!cand) return;
+          if (typeof adapter.onPromoteHubRemote === "function") {
+            adapter.onPromoteHubRemote(cand, () => {
+              st.hubInboxCandidates = st.hubInboxCandidates.filter((c) => String(c.hex || "").toUpperCase() !== String(hx || "").toUpperCase());
+              if (hostEl.isConnected) render();
+            });
+          } else if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.openGuidedRemoteConcierge === "function") {
+            window.MiLightRemoteStudio.openGuidedRemoteConcierge({
+              platform,
+              hass: getHass(),
+              hubUrl: (adapter && typeof adapter.getHubUrl === "function") ? adapter.getHubUrl() : "",
+              devices: (adapter && typeof adapter.getDevices === "function") ? adapter.getDevices() : [],
+              isZh: isZhWb,
+              promotedHubRemote: cand,
+              preselectedModel: cand.modelId,
+              alreadyOwned: true,
+              initialStep: 2,
+              onPromoteSaved: () => {
+                st.hubInboxCandidates = st.hubInboxCandidates.filter((c) => String(c.hex || "").toUpperCase() !== String(hx || "").toUpperCase());
+                if (hostEl.isConnected) render();
+              }
+            });
+          }
+        };
+      });
+      hostEl.querySelectorAll("[data-w47b-link-phys-btn='1']").forEach((lb) => {
+        lb.onclick = (e) => {
+          e.stopPropagation();
+          const cardHx = lb.getAttribute("data-w47b-link-card");
+          const target = cardHx ? allRems.find((x) => String(x.hex || "").toUpperCase() === String(cardHx).toUpperCase()) : curRem;
+          if (!target || !window.MiLightRemoteStudio || typeof window.MiLightRemoteStudio.openLiveRfSniffModal !== "function") return;
+          window.MiLightRemoteStudio.openLiveRfSniffModal({
+            platform,
+            hass: getHass(),
+            hubUrl: (adapter && typeof adapter.getHubUrl === "function") ? adapter.getHubUrl() : "",
+            targetRemote: target,
+            isZh: isZhWb,
+            onLinkPhysical: async (remObj, physHex, meta) => {
+              if (remObj && physHex) remObj.linked_hex_id = physHex;
+              if (remObj && remObj.isVirtualTryOut && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.saveVirtualTryOutRemote === "function") {
+                try { window.MiLightRemoteStudio.saveVirtualTryOutRemote(remObj); } catch (_) {}
+              }
+              if (adapter.onLinkPhysical) await adapter.onLinkPhysical(remObj, physHex, meta);
+              render();
+            }
+          });
+        };
+      });
     }
 
     render();
