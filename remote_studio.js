@@ -1318,13 +1318,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     });
     rootNode.querySelectorAll('.mlrs-topbar').forEach((tb) => {
       if (!tb.querySelector('[data-mlrs-lang-sw="1"]')) {
-        const closeBtn = tb.querySelector('button:last-of-type');
+        const closeBtn = tb.querySelector('#mlrsCloseBtn') || tb.querySelector(':scope > div:last-child button:last-of-type') || tb.querySelector('button:last-of-type');
         if (closeBtn && closeBtn.parentElement === tb) {
           const rightGrp = document.createElement('div');
-          rightGrp.style.cssText = 'display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;';
+          rightGrp.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0;';
           tb.insertBefore(rightGrp, closeBtn);
           rightGrp.appendChild(createSwitcherEl());
           rightGrp.appendChild(closeBtn);
+        } else if (closeBtn && closeBtn.parentElement && tb.contains(closeBtn.parentElement)) {
+          closeBtn.parentElement.insertBefore(createSwitcherEl(), closeBtn);
         } else {
           tb.appendChild(createSwitcherEl());
         }
@@ -2009,22 +2011,35 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       }
       .mlrs-modal {
         background: var(--mlrs-bg); color: var(--mlrs-fg); border: 1px solid var(--mlrs-border); border-radius: 12px;
-        width: 96vw; max-width: 1840px; height: 94vh; display: flex; flex-direction: column; overflow: hidden;
+        width: 96vw; max-width: 1840px; height: 96vh; display: flex; flex-direction: column; overflow: hidden;
         box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25);
       }
-      .mlrs-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--mlrs-bg); border-bottom: 1px solid var(--mlrs-border); }
-      .mlrs-preset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 20px; background: var(--mlrs-muted); border-bottom: 1px solid var(--mlrs-border); font-size: 12px; }
-      .mlrs-body { display: grid; grid-template-columns: minmax(290px, 355px) minmax(0, 1fr) minmax(315px, 405px); flex: 1; min-height: 0; overflow: hidden; }
+      .mlrs-topbar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 14px; background: var(--mlrs-bg); border-bottom: 1px solid var(--mlrs-border); flex-shrink: 0; min-width: 0; }
+      .mlrs-topbar > div { min-width: 0; flex-wrap: nowrap; }
+      .mlrs-preset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 14px; background: var(--mlrs-muted); border-bottom: 1px solid var(--mlrs-border); font-size: 12px; flex-shrink: 0; }
+      .mlrs-stencil-flowbar { flex-shrink: 0; }
+      .mlrs-body { display: grid; grid-template-columns: minmax(275px, 330px) minmax(0, 1fr) minmax(300px, 375px); flex: 1; min-height: 0; overflow: hidden; }
       .mlrs-modal *, .mlrs-modal *::before, .mlrs-modal *::after { box-sizing: border-box; }
-      @media (max-width: 1040px) { .mlrs-body { grid-template-columns: 1fr; overflow-y: auto; } }
+      @media (max-width: 1040px) { .mlrs-body { grid-template-columns: 1fr; overflow-y: auto; } .mlrs-topbar { flex-wrap: wrap; } }
+      @media (min-width: 769px) and (max-width: 1040px) { .mlrs-stage-wrap[data-stage-mode="edit"] { height: min(62vh, 460px); flex: 0 0 auto; } }
       .mlrs-acc-hdr { cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; margin:-4px -4px 6px -4px; border-radius:7px; background:var(--mlrs-muted); border:1px solid var(--mlrs-border); font-weight:700; font-size:12px; color:var(--mlrs-fg); transition:background .15s; }
       .mlrs-acc-hdr:hover { border-color:var(--mlrs-ring); }
       .mlrs-acc-chev { font-size:11px; color:var(--mlrs-muted-fg); font-weight:800; flex-shrink:0; }
       .mlrs-acc-collapsed > .mlrs-acc-hdr { margin-bottom:-2px; }
       .mlrs-acc-collapsed > .mlrs-acc-body { display:none !important; }
-      .mlrs-col { padding: 14px 16px; overflow-y: auto; overflow-x: hidden; min-width: 0; border-right: 1px solid var(--mlrs-border); background: var(--mlrs-bg); }
+      .mlrs-col { padding: 12px 14px; overflow-y: auto; overflow-x: hidden; min-width: 0; border-right: 1px solid var(--mlrs-border); background: var(--mlrs-bg); }
       .mlrs-col:last-child { border-right: none; border-left: 1px solid var(--mlrs-border); }
-      .mlrs-stage-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--mlrs-muted); padding: 16px; overflow: auto; }
+      .mlrs-stage-wrap { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; background: var(--mlrs-muted); padding: 6px 12px; overflow-y: auto; overflow-x: hidden; min-height: 0; min-width: 0; gap: 4px; }
+      .mlrs-stage-wrap > [data-stencil-stage-bar="1"] { flex: 0 0 auto; align-self: center; max-width: 100%; margin: 0 !important; }
+      .mlrs-stage-wrap > .mlrs-desk-only-hint, .mlrs-stage-wrap > .mlrs-desk-slot-nav { flex: 0 0 auto; align-self: center; margin: 0 !important; }
+      .mlrs-stage-wrap[data-stage-mode="edit"] > .mlrs-stage-card { overflow: hidden; justify-content: center; flex: 1 1 0px; min-height: 0; padding: 8px 12px; }
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage { flex: 1 1 0px; min-height: 0; height: 100%; max-height: 100%; width: 100%; overflow: hidden; }
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage > * { height: 100%; max-height: 100%; max-width: 100%; display: flex; align-items: center; justify-content: center; }
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage svg,
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage .mlrs-peel-stack,
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage .mlrs-peel-under,
+      .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage .mlrs-peel-over { height: 100% !important; min-height: 0 !important; max-height: 100% !important; max-width: 100% !important; width: auto !important; }
+      .mlrs-stage-wrap[data-stage-mode="test"] > .mlrs-stage-card { flex: 0 0 auto; overflow: visible; justify-content: flex-start; }
       
       @keyframes mlrsSpotPulse {
         0%, 100% { box-shadow: 0 0 0 2px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.45); }
@@ -2255,9 +2270,17 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       @media (hover: hover) and (pointer: fine) {
         .w23-pill:hover, .w23-slot-pill:hover, .w23-theme-card:hover, .w28-gest-btn:hover { border-color: #0284c7; }
       }
-      .mlrs-stage-card { background: var(--mlrs-bg); border: 1px solid var(--mlrs-border); border-radius: 12px; padding: 16px 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 100%; flex: 1 1 auto; min-height: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-.mlrs-stage-card svg { width: auto; height: auto; max-width: 100%; max-height: min(58vh, 540px); }
-      .mlrs-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; background: var(--mlrs-bg); border-top: 1px solid var(--mlrs-border); }
+      .mlrs-stage-card { background: var(--mlrs-bg); border: 1px solid var(--mlrs-border); border-radius: 12px; padding: 10px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 100%; flex: 1 1 auto; min-height: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+      .mlrs-stage-card svg { width: auto; height: auto; max-width: 100%; max-height: min(56vh, 500px); }
+      .mlrs-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: var(--mlrs-bg); border-top: 1px solid var(--mlrs-border); flex-shrink: 0; }
+      .mlrs-footer .mlrs-btn { color: var(--mlrs-fg); background: var(--mlrs-bg); border-color: var(--mlrs-border); }
+      .mlrs-footer .mlrs-btn.mlrs-ftr-indigo { background: #eef2ff; border-color: #6366f1; color: #1e3a8a; font-weight: 800; }
+      .mlrs-footer .mlrs-btn.mlrs-ftr-sky { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; font-weight: 800; }
+      .mlrs-footer .mlrs-btn.primary { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #0284c7; color: #ffffff; font-weight: 800; }
+      .mlrs-dark .mlrs-footer .mlrs-btn { color: #f1f5f9; background: #1e293b; border-color: #475569; }
+      .mlrs-dark .mlrs-footer .mlrs-btn.mlrs-ftr-indigo { background: #1e293b; border-color: #818cf8; color: #e0e7ff; }
+      .mlrs-dark .mlrs-footer .mlrs-btn.mlrs-ftr-sky { background: #0c4a6e; border-color: #38bdf8; color: #f0f9ff; }
+      .mlrs-dark .mlrs-footer .mlrs-btn.primary { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #38bdf8; color: #ffffff; }
       .mlrs-btn { background: var(--mlrs-bg); color: var(--mlrs-fg); border: 1px solid var(--mlrs-border); border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
       .mlrs-btn:hover { background: var(--mlrs-hover); }
       .mlrs-btn.primary, .mlrs-btn.active-tab { background: var(--mlrs-primary); border-color: var(--mlrs-primary); color: var(--mlrs-primary-fg); font-weight: 600; }
@@ -2426,7 +2449,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       ? (opts.squareHeight || 'clamp(350px, 66vh, 500px)')
       : (opts.maxHeight || 'clamp(390px, 68vh, 640px)');
     svgEl.style.height = targetH;
-    svgEl.style.minHeight = opts.mobileCompact ? '0px' : ((vbRatio > 0.88) ? '260px' : '280px');
+    svgEl.style.minHeight = (opts.mobileCompact || opts.allowShrink) ? '0px' : ((vbRatio > 0.88) ? '260px' : '280px');
     svgEl.style.maxHeight = 'none';
     svgEl.style.width = 'auto';
     svgEl.style.maxWidth = '100%';
@@ -2577,6 +2600,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (tp === '__shift_3s__' || asp === 'shift_knob_3s' || (p.smartBind && p.smartBind.kind === 'knob_shift')) return false;
       return Boolean(tp.startsWith('dev:') || tp.startsWith('scene:') || tp.startsWith('scene_id:') || (p.smartBind && (p.smartBind.id || p.smartBind.entityId || p.smartBind.sceneId)));
     };
+    let clutchKelvin = 3200;
     const rotaryCtrl = (!editMode && Cat && typeof Cat.attachCircularRotaryTwist === 'function' && /K0|K1|K2|K3|K5|K6|FUT087/i.test(String(model.id || '')))
       ? Cat.attachCircularRotaryTwist(svgEl, {
           modelId: model.id,
@@ -2584,8 +2608,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           actionHud,
           onStep: (dir, deg) => {
             const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
+            const isClutchOn = typeof opts.isPushTurnClutchActive === 'function' ? Boolean(opts.isPushTurnClutchActive()) : false;
             const rotPads = opts.surfaceBindings || (opts.facia && opts.facia.pads) || null;
-            const rotKey = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
+            const rotKey = (isClutchOn || (stPre && stPre.tempMode)) ? 'rotary_turn_pushed' : 'rotary_turn_free';
             const isPinnedS = stageSharedMode === 'pinned_stencil';
             const scopedRotKey = (isK0sStage && !isPinnedS) ? `z${activeZone}_${rotKey}` : rotKey;
             const boundPad = resolveRotPadForStage(rotPads, activeZone, rotKey);
@@ -2623,9 +2648,32 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 return;
               }
             }
+            if (isClutchOn && !(stPre && stPre.tempMode)) {
+              const prevK = clutchKelvin;
+              clutchKelvin = Math.max(2700, Math.min(6500, clutchKelvin + (dir > 0 ? 300 : -300)));
+              const kPct = Math.round(((clutchKelvin - 2700) / 3800) * 100);
+              const atLim = clutchKelvin === prevK || clutchKelvin === 2700 || clutchKelvin === 6500;
+              const ceK = cueEng();
+              if (ceK && typeof ceK.play === 'function') {
+                ceK.play(dir > 0 ? 'dial_push_cw' : 'dial_push_ccw', { direction: dir > 0 ? 'cw' : 'ccw', valuePct: kPct });
+                if (atLim) ceK.play('slider_rail_limit');
+              }
+              const resC = { emitRf: true, action: 'kelvin', value: kPct, kelvin: clutchKelvin, ledText: `CCT ${clutchKelvin}K`, groupId: activeZone };
+              const hLblC = `⬇↻ ${model.id} · CCT ${clutchKelvin}K`;
+              if (svgEl && Cat && typeof Cat.mlrsSyncK6DigitalDisplay === 'function' && /^(K5|K6)(-B|-W)?$/i.test(String(model.id || ''))) {
+                Cat.mlrsSyncK6DigitalDisplay(svgEl, { mode: 'cct', kelvin: clutchKelvin, zone: activeZone, ringDeg: deg, on: true });
+              }
+              if (actionHud) actionHud.show(hLblC);
+              if (typeof opts.onAction === 'function') {
+                opts.onAction('kelvin', kPct, activeZone, hLblC, { gesture: 'rotary_twist', dir, dialAngleDeg: deg, cuePlayed: true, hudText: hLblC });
+              }
+              if (typeof opts.onRotaryStep === 'function') opts.onRotaryStep(dir, deg, resC, Object.assign({}, stPre || {}, { kelvin: clutchKelvin }));
+              return;
+            }
             if (!vsm) return;
             const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
             const stNow = vsm.getState ? vsm.getState() : null;
+            if (stNow && Number.isFinite(Number(stNow.kelvin))) clutchKelvin = Number(stNow.kelvin);
             const hLbl = (res && res.ledText)
               ? `${model.id} · ${res.ledText}`
               : (res && res.action === 'kelvin'
@@ -6400,25 +6448,25 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             <button type="button" class="w22-mob-x" id="mlrsMobCloseBtn" aria-label="${zhNow ? '关闭' : 'Close'}">✕</button>
           </div>
           <div class="mlrs-topbar">
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-              ${onBackToConcierge ? `<button type="button" class="mlrs-btn" id="mlrsBackToConciergeBtn" style="font-size:12px;font-weight:800;border-color:#0284c7;color:#0369a1;">← ${zhNow ? '返回向导' : 'Back to Concierge'}</button>` : ''}
-              <div class="mlrs-pill-group" id="mlrsTourStepModeBar" style="background:var(--mlrs-muted);padding:3px;border-radius:10px;border:1px solid var(--mlrs-border)">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;overflow:hidden">
+              ${onBackToConcierge ? `<button type="button" class="mlrs-btn" id="mlrsBackToConciergeBtn" style="font-size:11.5px;font-weight:800;border-color:#0284c7;color:#0369a1;white-space:nowrap;flex-shrink:0;">← ${zhNow ? '返回向导' : 'Back'}</button>` : ''}
+              <div class="mlrs-pill-group" id="mlrsTourStepModeBar" style="background:var(--mlrs-muted);padding:2px;border-radius:10px;border:1px solid var(--mlrs-border);flex-shrink:0">
                 ${lockModel
-                  ? `<span class="mlrs-btn" id="mlrsLockedModelChip" data-w25-locked-model="${baseModel.id}" style="font-size:12px;font-weight:800;cursor:default;opacity:.92;">🔒 <span class="w28-model-code">${baseModel.id}</span> · ${friendlyHardwareModelName(baseModel, zhNow)}</span>`
-                  : `<button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="font-size:12px;font-weight:700" title="Go back to choose a different base remote or sample template">1. \u{1F9E9} Choose Remote (<span class="w28-model-code">${baseModel.id}</span>)</button>`}
-                <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit" style="font-size:12px;font-weight:800">2. \u270F\uFE0F Edit Stencil</button>
-                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="font-size:12px;font-weight:800;${mode === 'test' ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff;' : ''}">3. \u{1F9EA} Test Stencil</button>
+                  ? `<span class="mlrs-btn" id="mlrsLockedModelChip" data-w25-locked-model="${baseModel.id}" style="font-size:11.5px;font-weight:800;cursor:default;opacity:.92;white-space:nowrap;">🔒 <span class="w28-model-code">${baseModel.id}</span> · ${friendlyHardwareModelName(baseModel, zhNow)}</span>`
+                  : `<button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="font-size:11.5px;font-weight:700;white-space:nowrap" title="Go back to choose a different base remote or sample template">1. \u{1F9E9} Remote (<span class="w28-model-code">${baseModel.id}</span>)</button>`}
+                <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit" style="font-size:11.5px;font-weight:800;white-space:nowrap">2. \u270F\uFE0F Edit Stencil</button>
+                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="font-size:11.5px;font-weight:800;white-space:nowrap;${mode === 'test' ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff;' : ''}">3. \u{1F9EA} Test Stencil</button>
               </div>
-              <span style="font-size:12px;color:var(--mlrs-muted-fg);font-weight:600">${dims.width_mm} &times; ${dims.height_mm} mm Glass Overlay</span>
+              <span style="font-size:11px;color:var(--mlrs-muted-fg);font-weight:600;white-space:nowrap">${dims.width_mm}&times;${dims.height_mm}mm</span>
             </div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <span id="mlrsAutoSaveBadge" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0369a1'}">
-                ${lastAutoSaveShort ? `\u{1F7E2} Draft Auto-Saved ${lastAutoSaveShort}` : '\u{1F7E2} Draft Auto-Save On'}
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;flex-shrink:0">
+              <span id="mlrsAutoSaveBadge" style="padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0369a1'}">
+                ${lastAutoSaveShort ? `\u{1F7E2} Saved ${lastAutoSaveShort}` : '\u{1F7E2} Auto-Save'}
               </span>
-              <button type="button" class="mlrs-btn" id="mlrsDeskVersionsBtn" style="font-size:11.5px;font-weight:800">🗂️ ${verShortLbl} ▾</button>
-              <button type="button" class="mlrs-btn" id="mlrsDeskUndoBtn" style="font-size:11.5px;font-weight:800" ${undoStack.length ? '' : 'disabled'}>↶ Undo</button>
-              <button type="button" class="mlrs-btn ${isFullscreen ? 'active-tab' : ''}" id="mlrsFullBtn">${isFullscreen ? '\u2750 Exit Fullscreen' : '\u2922 Fullscreen'}</button>
-              <button type="button" class="mlrs-btn" id="mlrsCloseBtn" title="Close editor (your WIP draft is auto-saved)">\u2715 Close</button>
+              <button type="button" class="mlrs-btn" id="mlrsDeskVersionsBtn" style="font-size:11px;font-weight:800;padding:4px 8px;white-space:nowrap">🗂️ ${verShortLbl} ▾</button>
+              <button type="button" class="mlrs-btn" id="mlrsDeskUndoBtn" style="font-size:11px;font-weight:800;padding:4px 8px;white-space:nowrap" ${undoStack.length ? '' : 'disabled'}>↶ Undo</button>
+              <button type="button" class="mlrs-btn ${isFullscreen ? 'active-tab' : ''}" id="mlrsFullBtn" style="font-size:11px;padding:4px 8px;white-space:nowrap">${isFullscreen ? '\u2750 Exit Full' : '\u2922 Full'}</button>
+              <button type="button" class="mlrs-btn" id="mlrsCloseBtn" style="font-size:11px;padding:4px 9px;white-space:nowrap" title="Close editor (your WIP draft is auto-saved)">\u2715 Close</button>
             </div>
           </div>
 
@@ -6463,8 +6511,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               </div>
             ` : ''}
           </div>
-          <div id="mlrsStudioTourMount" style="padding:8px 20px 0;background:var(--mlrs-bg)"></div>
-          <div class="mlrs-stencil-flowbar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 16px;background:var(--mlrs-sub-bg,#f1f5f9);border-bottom:1px solid var(--mlrs-border,#cbd5e1);font-size:11.5px;flex-wrap:wrap">
+          <div id="mlrsStudioTourMount" style="padding:3px 14px 0;background:var(--mlrs-bg);flex-shrink:0"></div>
+          <div class="mlrs-stencil-flowbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 14px;background:var(--mlrs-sub-bg,#f1f5f9);border-bottom:1px solid var(--mlrs-border,#cbd5e1);font-size:11px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <strong style="color:#0369a1">🧭 4-Step Flow:</strong>
               <span style="padding:2px 9px;border-radius:999px;background:#dcfce7;color:#15803d;font-weight:700;border:1px solid #86efac">✓ 1. Shell (${baseModel.id})</span>
@@ -6645,8 +6693,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
               </div>
             <!-- CENTER: Accurate 1:1 Capacitive Stencil Canvas -->
-            <div class="mlrs-stage-wrap ${luminousPreview ? 'mlrs-night-room' : ''}">
-              <div data-stencil-stage-bar="1" style="position:relative;z-index:20;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:6px 10px;margin-bottom:10px;border-radius:12px;background:${luminousPreview ? 'rgba(15,23,42,0.92)' : 'var(--mlrs-bg)'};border:1.5px solid ${luminousPreview ? 'rgba(56,189,248,0.48)' : 'var(--mlrs-border)'};box-shadow:0 4px 14px rgba(15,23,42,0.14)">
+            <div class="mlrs-stage-wrap ${luminousPreview ? 'mlrs-night-room' : ''}" data-stage-mode="${mode}">
+              <div data-stencil-stage-bar="1" style="position:relative;z-index:20;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:4px 9px;margin:0;border-radius:12px;background:${luminousPreview ? 'rgba(15,23,42,0.92)' : 'var(--mlrs-bg)'};border:1.5px solid ${luminousPreview ? 'rgba(56,189,248,0.48)' : 'var(--mlrs-border)'};box-shadow:0 3px 10px rgba(15,23,42,0.12)">
                 <div style="display:inline-flex;border-radius:999px;padding:2px;gap:2px;background:${luminousPreview ? 'rgba(30,41,59,0.95)' : 'var(--mlrs-muted)'};border:1px solid ${luminousPreview ? 'rgba(148,163,184,0.35)' : 'var(--mlrs-border)'}">
                   <button type="button" class="mlrs-btn ${!luminousPreview ? 'active-tab' : ''}" id="mlrsStageDayBtn" style="padding:3px 8px;font-size:10.5px;border-radius:999px;font-weight:700;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(148,163,184,0.35);' : ''}">☀️ ${zhNow ? '日光' : 'Day'}</button>
                   <button type="button" class="mlrs-btn ${luminousPreview ? 'active-tab' : ''}" id="mlrsStageNightBtn" style="padding:3px 8px;font-size:10.5px;border-radius:999px;font-weight:700;${luminousPreview ? 'background:#0284c7;color:#ffffff;border-color:#38bdf8;' : ''}">🌙 ${zhNow ? '夜光' : 'Night'}</button>
@@ -6675,7 +6723,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 <button type="button" class="mlrs-btn" id="mlrsStageCueBtn" data-cue-profile-btn="1" data-cue-compact="1" style="padding:3px 7px;font-size:11px;font-weight:800;${luminousPreview ? 'background:#1e293b;color:#e2e8f0;border-color:rgba(56,189,248,0.45);' : ''}" title="${zhNow ? '触感音效与震动' : 'Sound & Haptics'}">${(window.MiBoxerCueEngine ? window.MiBoxerCueEngine.getProfileMeta(undefined, zhNow).icon : '🔊')}</button>
                 ${(returnToOrderStep && mobStep !== 'order') ? `<button type="button" class="mlrs-btn w23-mob-only" id="mlrsBackToReviewBtn" style="padding:3px 8px;font-size:10.5px;font-weight:800;background:#0284c7;color:#fff;border-color:#0284c7;">↩ ${zhNow ? '返回核对' : 'Review'}</button>` : ''}
               </div>
-              <div class="mlrs-desk-only-hint" style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
+              <div class="mlrs-desk-only-hint" style="margin-bottom:4px;font-size:11px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center">
                 <span>${mode === 'edit' ? '&#128070; <b>Design Mode:</b> Click any button, room rocker, or segmented wheel/bar slot to assign its icon &amp; function' : '&#129514; <b>Interactive Test:</b> Drag sliders, short-tap to step, or <b>Hold Mouse 0.6s</b> on any button for Long-Hold!'}</span>
                 ${mode === 'test' ? `<label style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--mlrs-bg);border:1px solid #0369a1;color:var(--mlrs-fg);font-size:11px;font-weight:700;cursor:pointer" title="Keeps the orange/purple finger-press reticle frozen on screen so you can take screenshots effortlessly!"><input type="checkbox" id="mlrsPinPuckChk" ${pinTouchPuck ? 'checked' : ''}/> &#128204; Pin Touch Reticle (Screenshot Hold)</label>` : ''}
               </div>
@@ -6690,7 +6738,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 </div>`;
               })() : ''}
               <div class="mlrs-stage-card">
-                <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;${isMobNow ? 'min-height:0;' : 'min-height:300px;'}position:relative"></div>
+                <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:0;position:relative"></div>
                 ${(mode === 'test' && !isMobNow) ? (() => {
                   const lanHostSt = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
                   const rHex = encodeURIComponent(String(opts.hexId || rawModel.id || '0x125C'));
@@ -6707,7 +6755,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                     </div>
                   </div>`;
                 })() : ''}
-                <div id="mlrsTestBanner" style="margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:${luminousPreview ? '#cbd5e1' : 'var(--mlrs-fg)'};background:${luminousPreview ? 'rgba(15,23,42,0.85)' : 'var(--mlrs-muted)'};padding:6px 12px;border-radius:6px;border:1px solid ${luminousPreview ? 'rgba(56,189,248,0.35)' : 'var(--mlrs-border)'};text-align:center">
+                <div id="mlrsTestBanner" style="margin-top:4px;flex-shrink:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:${luminousPreview ? '#cbd5e1' : 'var(--mlrs-fg)'};background:${luminousPreview ? 'rgba(15,23,42,0.85)' : 'var(--mlrs-muted)'};padding:4px 10px;border-radius:6px;border:1px solid ${luminousPreview ? 'rgba(56,189,248,0.35)' : 'var(--mlrs-border)'};text-align:center">
                   ${lastTestReadout}
                 </div>
                 ${(mode === 'test' && !isMobNow) ? (() => {
@@ -7202,12 +7250,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               </div>
               ${isEditingExistingCustom ? `<button type="button" class="mlrs-btn" id="mlrsSaveCopyBtn">Duplicate</button><button type="button" class="mlrs-btn danger-outline" id="mlrsDeleteCustomBtn">Delete</button>` : ''}
             </div>
-            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               ${mode === 'edit'
-                ? `<button type="button" class="mlrs-btn" id="mlrsFooterNextTestBtn" style="padding:7px 14px;font-weight:800;border-color:#1e3a8a;color:#1e3a8a">Next: \u{1F9EA} Test Stencil &rarr;</button>`
-                : `<button type="button" class="mlrs-btn" id="mlrsFooterBackEditBtn" style="padding:7px 14px;font-weight:700">&larr; Back to Edit Stencil</button>`}
-              <button type="button" class="mlrs-btn" id="mlrsOpenTestActivateBtn" data-stencil-test-trigger="1" style="padding:7px 14px;font-weight:800;border-color:#0284c7;color:#0369a1">\u2713 Test &amp; Activate</button>
-              <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn" style="padding:8px 18px;font-weight:800;font-size:13px">${isEditingExistingCustom ? '\u2705 Save Updated Stencil' : '\u2705 Save &amp; Apply Stencil'}</button>
+                ? `<button type="button" class="mlrs-btn mlrs-ftr-indigo" id="mlrsFooterNextTestBtn" style="padding:7px 13px">Next: \u{1F9EA} Test Stencil &rarr;</button>`
+                : `<button type="button" class="mlrs-btn" id="mlrsFooterBackEditBtn" style="padding:7px 13px;font-weight:700">&larr; Back to Edit Stencil</button>`}
+              <button type="button" class="mlrs-btn mlrs-ftr-sky" id="mlrsOpenTestActivateBtn" data-stencil-test-trigger="1" style="padding:7px 13px">\u2713 Test &amp; Activate</button>
+              <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn" style="padding:8px 16px;font-size:12.5px">${isEditingExistingCustom ? '\u2705 Save Updated Stencil' : '\u2705 Save &amp; Apply Stencil'}</button>
             </div>
           </div>
           <div id="mlrsMobThumbDeck" data-w23-lower-deck="1" ${mobStep === 'controls' ? 'data-mob-slot-sheet="1"' : ''}></div>
@@ -7224,7 +7272,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           ? 'calc(37dvh - 50px)'
           : (editorPeelPct > 0
             ? 'min(44vh, 380px)'
-            : (mode === 'test' ? (isFullscreen ? 'min(56vh, 520px)' : 'min(48vh, 430px)') : (isFullscreen ? 'min(68vh, 640px)' : 'min(58vh, 510px)')));
+            : (mode === 'test' ? (isFullscreen ? 'min(52vh, 480px)' : 'min(46vh, 400px)') : (isFullscreen ? 'min(64vh, 600px)' : 'min(52vh, 420px)')));
         let overTarget = stageBox;
         let underBox = null;
         if (stageBox && editorPeelPct > 0) {
@@ -7237,7 +7285,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           if (underBox) {
             mountInteractiveStage(underBox, {
               model: baseModel, hexId, uid: 'facia_editor_bare_svg', maxHeight: effMaxH,
-              squareHeight: effMaxH, mobileCompact: isMobNow,
+              squareHeight: effMaxH, mobileCompact: isMobNow, allowShrink: true,
               facia: null, touchZones: null, calibration: cal, activeZone,
               editMode: false, luminousPreview: false, peelPct: 0
             });
@@ -7246,7 +7294,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         mountInteractiveStage(overTarget, {
           model, hexId, uid: 'facia_editor_svg', maxHeight: effMaxH,
           squareHeight: isMobNow ? effMaxH : (editorPeelPct > 0 ? effMaxH : (isFullscreen ? 'min(70vh, 720px)' : 'min(56vh, 500px)')),
-          mobileCompact: isMobNow,
+          mobileCompact: isMobNow, allowShrink: true,
           facia: draft, touchZones: tz, calibration: cal, activeZone,
           editMode: mode === 'edit', selectedPadKey: mode === 'edit' ? selectedPadKey : null,
           luminousPreview, peelPct: editorPeelPct, pinTouchPuck: (mode === 'test' && pinTouchPuck), stepState,
@@ -8824,6 +8872,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         const tourCtrl = mountShowcaseTour(tourBox, {
           tourId: 'stencil_build_path_v5',
           scopeEl: backdrop,
+          defaultCollapsed: true,
           steps: [
             {
               title: `Step 1 (${baseModel.id}) \u2014 Name Your Custom Stencil & Pick Starting Point`,
@@ -10525,7 +10574,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const storageKey = `mlrs_tour_${opts.tourId || 'default'}`;
     let idx = Number(localStorage.getItem(storageKey + '_idx') || 0);
     if (idx < 0 || idx >= opts.steps.length) idx = 0;
-    let hidden = localStorage.getItem(storageKey + '_hide') === '1';
+    const savedHidePref = localStorage.getItem(storageKey + '_hide');
+    let hidden = savedHidePref !== null ? (savedHidePref === '1') : Boolean(opts.defaultCollapsed);
 
     function clearHighlights() {
       scopeRoot.querySelectorAll('.mlrs-tour-focus').forEach(el => el.classList.remove('mlrs-tour-focus'));
@@ -10546,7 +10596,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     function render(skipScroll) {
       if (hidden) {
         clearHighlights();
-        containerEl.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="mlrs-tour-reopen" data-tour="open">🧭 Guided Build Path (${opts.steps.length} Steps: Bare Remote → Device-Linked Stencil)</button></div>`;
+        containerEl.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:2px"><button type="button" class="mlrs-tour-reopen" data-tour="open" style="padding:2px 10px!important;font-size:10.5px!important">🧭 Guided Tour (${opts.steps.length})</button></div>`;
         const ob = containerEl.querySelector('[data-tour="open"]');
         if (ob) ob.onclick = () => { hidden = false; localStorage.setItem(storageKey + '_hide', '0'); render(); };
         return;
@@ -11729,10 +11779,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     { id: 'virt_blind_right_master', name: 'Right Bedroom Blind', nameZh: '主卧右卷帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z2_blinds', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
     { id: 'virt_fan_master', name: 'Bedroom Ceiling Fan', nameZh: '卧室吊扇', kind: 'fan', icon: 'fan', emoji: '🌀', continuous: true, targetHint: 'z4_fan', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
     { id: 'virt_ac_master', name: 'Bedroom Split AC', nameZh: '卧室空调', kind: 'climate', icon: 'snowflake', emoji: '❄️', continuous: true, targetHint: 'z3_ac', room: 'master', roomLabel: 'Master Suite', roomLabelZh: '主卧套房', isVirtual: true },
-    // Patio (4) — mapped to distinct real twin3d.html exterior anchors!
+    // Patio (5) — mapped to distinct real twin3d.html exterior anchors!
     { id: 'virt_light_patio', name: 'Pergola Lights', nameZh: '凉亭灯光', kind: 'light', lightCap: 'rgb_cct', icon: 'lightbulb', emoji: '🌿', continuous: true, targetHint: 'z0_driveway', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
     { id: 'virt_blind_patio', name: 'Patio Blind', nameZh: '露台卷帘', kind: 'cover', icon: 'blinds', emoji: '🪟', continuous: true, targetHint: 'z2_blinds', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
     { id: 'virt_gate_patio', name: 'Driveway Entry Gate', nameZh: '车道大门', kind: 'gate', icon: 'lock', emoji: '🚪', continuous: false, targetHint: 'z7_gate', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
+    { id: 'virt_garage_door', name: 'Garage Door', nameZh: '车库门', kind: 'cover', icon: 'garage', emoji: '🚗', continuous: true, targetHint: 'z6_garage', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true },
     { id: 'virt_fountain_patio', name: 'Courtyard Fountain', nameZh: '庭院喷泉', kind: 'water', icon: 'power', emoji: '⛲', continuous: false, targetHint: 'z8_fountain', room: 'patio', roomLabel: 'Patio & Exterior', roomLabelZh: '露台与庭院', isVirtual: true }
   ];
 
@@ -12949,7 +13000,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
                 <strong style="font-size:13.5px;">${zh ? '在 3D 虚拟智能家居中体验' : 'Experiment in the 3D Virtual Smart Home'}</strong>
-                <span class="w22-badge alt">${zh ? '4 房间 · 18 设备 · 无需硬件' : '4 virtual rooms · 18 devices · Zero hardware'}</span>
+                <span class="w22-badge alt">${zh ? '4 房间 · 19 设备 · 无需硬件' : '4 virtual rooms · 19 devices · Zero hardware'}</span>
               </div>
               <div style="font-size:11.5px;opacity:.8;line-height:1.35;">${zh ? '无需实体设备，随时组合虚拟卷帘、空调、音箱与彩光灯带' : 'Zero hardware required — try virtual blinds, AC, speakers & lights anytime'}</div>
             </div>
@@ -12974,7 +13025,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const hintMsg = usageMode === 'qr_only'
           ? (zh ? '仅用手机扫码控制非常轻量，我们已自动跳过墙面安装与暗光贴膜问题。' : 'Since you chose QR Remote only, we skipped wall-mount and dark-room questions to keep setup fast.')
           : (sourceMode === 'virtual_3d'
-            ? (zh ? '正在使用 3D 虚拟家居场景：选定房间与使用方式后，即可挑选 18 个虚拟设备体验。' : 'Exploring the 3D Virtual Home — choose a room and control style, then pick from 18 virtual devices.')
+            ? (zh ? '正在使用 3D 虚拟家居场景：选定房间与使用方式后，即可挑选 19 个虚拟设备体验。' : 'Exploring the 3D Virtual Home — choose a room and control style, then pick from 19 virtual devices.')
             : (zh ? '告诉我们遥控器放在哪、是否需要暗光使用，我们就能避开不合适的型号。' : 'Tell us where this remote lives so we only recommend shapes and glow options that actually fit.'));
 
         bodyHtml = `<div data-concierge-step="1" style="display:flex;flex-direction:column;gap:10px;">
@@ -27281,7 +27332,7 @@ span > button {
             <button type="button" class="w25-fb-mitem" data-w25-m-atm="1">☀️ / 🌙 Day / Night Lighting</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-cue="1">🔊 Sound &amp; Haptics</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-qr="1">📱 Phone QR Remote</button>
-            <button type="button" class="w25-fb-mitem" data-w25-m-tiles="1">🎛️ Browse All 18 Device Tiles</button>
+            <button type="button" class="w25-fb-mitem" data-w25-m-tiles="1">🎛️ Browse All 19 Device Tiles</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-whole="1">🏠 Toggle Whole House View</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-reset="1">⟲ Reset 3D Camera</button>
             <button type="button" class="w25-fb-mitem" data-w25-m-fs="1">⛶ Fullscreen 3D</button>
@@ -27456,7 +27507,7 @@ span > button {
         const cnt = (Array.isArray(scope.targetHints) && scope.targetHints.length) || scope.deviceCount || 1;
         const rmLbl = scope.roomLabel || (scope.roomKey === 'patio' ? (zh ? '露台' : 'Patio') : (zh ? '空间' : 'Area'));
         fPillEl.textContent = wholeHouseOverride
-          ? (zh ? '🏠 全屋 (18)' : '🏠 Whole (18)')
+          ? (zh ? '🏠 全屋 (19)' : '🏠 Whole (19)')
           : `🎯 ${rmLbl.split(' ')[0]} · ${cnt}`;
       }
       if (typeof opts.onSendTo3d === 'function') {
@@ -27502,6 +27553,7 @@ span > button {
         hasBoundDevice: true,
         editMode: false,
         isZh: zh,
+        isPushTurnClutchActive: () => rotaryPushedMode,
         actionHudHost: hudHostEl,
         knobBadge: (/^K0S(-B|-W)?$/i.test(String(baseMod.id || '')) && Cat && typeof Cat.resolveZoneRotaryPad === 'function')
           ? (() => {
@@ -27541,7 +27593,7 @@ span > button {
           if (stNow && Number.isFinite(Number(stNow.brightness))) rotaryValFree = Number(stNow.brightness);
           if (stNow && Number.isFinite(Number(stNow.kelvin))) rotaryValPushed = Number(stNow.kelvin);
           if (stNow && stNow.ringMode === 'cct') rotaryPushedMode = true;
-          else if (stNow && stNow.ringMode === 'brightness') rotaryPushedMode = false;
+          else if (stNow && stNow.ringMode === 'brightness' && !(res && res.action === 'kelvin')) rotaryPushedMode = false;
           if (telMsgEl && res) {
             telMsgEl.textContent = res.ledText ? `${baseMod.id} · ${res.ledText}` : (res.action === 'kelvin' ? `🎡 CCT ${stNow.kelvin}K` : `○↻ Brightness ${stNow.brightness}%`);
           }
@@ -27618,30 +27670,53 @@ span > button {
         } else {
           rotStripEl.style.display = 'flex';
           rotStripEl.innerHTML = `
+            <button type="button" class="w30-rot-pill ${rotaryPushedMode ? 'active' : ''}" data-push-turn-clutch="1" data-w30-rot-mode="pushed" aria-pressed="${rotaryPushedMode ? 'true' : 'false'}" style="min-height:36px;padding:4px 11px;font-weight:800;border-width:1.5px;${rotaryPushedMode ? 'background:#0284c7;color:#fff;border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,0.28);' : ''}">${zh ? '⬇↻ 按压旋转' : '⬇↻ Push-Turn'}${rotaryPushedMode ? ' ON' : ''}</button>
             <button type="button" class="w30-rot-pill ${!rotaryPushedMode ? 'active' : ''}" data-w30-rot-mode="free">${zh ? '○↻ 轻转' : '○↻ Free Turn'}</button>
-            <button type="button" class="w30-rot-pill ${rotaryPushedMode ? 'active' : ''}" data-w30-rot-mode="pushed">${zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn'}</button>
             <button type="button" class="w30-rot-pill" data-w30-rot-btn="push1">👆 1×</button>
             <button type="button" class="w30-rot-pill" data-w30-rot-btn="push2">👆👆 2×</button>
             <button type="button" class="w30-rot-pill" data-w30-rot-btn="hold">⏱️ Hold</button>
             <button type="button" class="w30-rot-pill" data-w30-rot-step="-1">↺ -</button>
             <button type="button" class="w30-rot-pill" data-w30-rot-step="1">+ ↻</button>
           `;
-          rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(b => {
-            b.onclick = () => {
-              const nextPushed = b.getAttribute('data-w30-rot-mode') === 'pushed';
-              const changedP = nextPushed !== rotaryPushedMode;
-              rotaryPushedMode = nextPushed;
-              rotStripEl.querySelectorAll('[data-w30-rot-mode]').forEach(x => x.classList.toggle('active', x === b));
+          const clutchBtn = rotStripEl.querySelector('[data-push-turn-clutch="1"]');
+          const freeBtnEl = rotStripEl.querySelector('[data-w30-rot-mode="free"]');
+          const applyClutchUi = () => {
+            if (clutchBtn) {
+              clutchBtn.classList.toggle('active', rotaryPushedMode);
+              clutchBtn.setAttribute('aria-pressed', rotaryPushedMode ? 'true' : 'false');
+              clutchBtn.textContent = (zh ? '⬇↻ 按压旋转' : '⬇↻ Push-Turn') + (rotaryPushedMode ? ' ON' : '');
+              clutchBtn.style.cssText = 'min-height:36px;padding:4px 11px;font-weight:800;border-width:1.5px;' + (rotaryPushedMode ? 'background:#0284c7;color:#fff;border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,0.28);' : '');
+            }
+            if (freeBtnEl) freeBtnEl.classList.toggle('active', !rotaryPushedMode);
+          };
+          if (clutchBtn) {
+            clutchBtn.onclick = () => {
+              const changedP = true;
+              rotaryPushedMode = !rotaryPushedMode;
+              applyClutchUi();
               syncRotUi();
               const ce = cueEngDock();
               if (ce && changedP) ce.play(rotaryPushedMode ? 'dial_push_engage' : 'dial_push_release');
               const hMsg = rotaryPushedMode
-                ? `⬇↻ Push & Turn · Kelvin ${rotaryValPushed}K`
-                : `○↻ Free Turn · Brightness ${rotaryValFree}%`;
+                ? (zh ? '⬇↻ 按压旋转已开启 · 旋转控副档' : '⬇↻ Push-Turn ON · Twist controls secondary')
+                : (zh ? '○↻ 轻转模式 · 旋转控主档' : '○↻ Free Turn · Twist controls primary');
               if (telMsgEl) telMsgEl.textContent = hMsg;
               if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
             };
-          });
+          }
+          if (freeBtnEl) {
+            freeBtnEl.onclick = () => {
+              const changedP = rotaryPushedMode !== false;
+              rotaryPushedMode = false;
+              applyClutchUi();
+              syncRotUi();
+              const ce = cueEngDock();
+              if (ce && changedP) ce.play('dial_push_release');
+              const hMsg = zh ? `○↻ 轻转模式 · 亮度 ${rotaryValFree}%` : `○↻ Free Turn · Brightness ${rotaryValFree}%`;
+              if (telMsgEl) telMsgEl.textContent = hMsg;
+              if (stageCtrl && stageCtrl.actionHud) stageCtrl.actionHud.show(hMsg);
+            };
+          }
           rotStripEl.querySelectorAll('[data-w30-rot-step]').forEach(b => {
             b.onclick = () => {
               const dir = Number(b.getAttribute('data-w30-rot-step') || 1);
