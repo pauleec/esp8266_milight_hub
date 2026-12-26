@@ -147,6 +147,7 @@ declare global {
       MODELS: CatalogModel[];
       renderModelSvg: (model: CatalogModel, opts?: any) => string;
       isCapacitiveFlatPanel?: (model: any) => boolean;
+      isStencilEditable?: (model: any) => boolean;
       isRfCertified?: (model: any) => boolean;
       getCertifiedProfile?: (model: any) => any;
       syncCustomModelsFromHub?: (hubBase?: string) => Promise<CatalogModel[]>;
@@ -4651,7 +4652,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             const rTarget = getDefaultRelayTarget(r);
             const incoming = getIncomingRelaySources(r.device_id);
             const isMaster = controlsRealHouseLights(r);
-            const isStencilTile = hasCustomStencil(r) || String(r.visual_model || "").startsWith("CUST_");
+            const rCanStEdit = Boolean((window.MiBoxerCatalog as any)?.isStencilEditable ? (window.MiBoxerCatalog as any).isStencilEditable(r.visual_model || r.model || "") : ((window.MiBoxerCatalog as any)?.isStencilCapable?.(r.visual_model || r.model || "") ?? false));
+            const isStencilTile = rCanStEdit && (hasCustomStencil(r) || String(r.visual_model || "").startsWith("CUST_"));
             const zNames = aliasNamesByDev[r.device_id] || [];
             const act = tileActivity[r.device_id];
             const isFresh = Boolean(act && Date.now() - act.ts < 3500);
@@ -5822,7 +5824,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         const spRawMsg = spLog.raw ? (isZh ? spLog.raw.zh : spLog.raw.en) : "";
         const spSpec = resolveStencilSpec(inspectedRemote, window.MiBoxerCatalog, studioMetaMap);
         const spShell = String(spSpec.baseMod?.id || "B8");
-        const spIsStencil = Boolean(spSpec.effFacia || String(inspectedRemote.visual_model || "").startsWith("CUST_"));
+        const spCanStEdit = Boolean((window.MiBoxerCatalog as any)?.isStencilEditable ? (window.MiBoxerCatalog as any).isStencilEditable(spShell) : false);
+        const spIsStencil = spCanStEdit && Boolean(spSpec.effFacia || String(inspectedRemote.visual_model || "").startsWith("CUST_"));
         const spPeel = tilePeelMap[inspectedRemote.device_id] ?? 0;
         const spQrSurface: "stencil" | "raw" = spIsStencil && spPeel < 55 ? "stencil" : "raw";
         const spQrUrl = buildWebRemoteUrl(inspectedRemote, spQrSurface);
@@ -6017,7 +6020,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         const stencilRemotes = remotes.filter((r) => {
           if (isVirtualShowcaseRemote(r) && !hasActiveShPlugin) return false;
           const mId = String(r.visual_model || r.model || "");
-          const capOk = Cat?.isStencilCapable ? Boolean(Cat.isStencilCapable(mId)) : Boolean(Cat?.isCapacitiveFlatPanel?.(mId));
+          const capOk = Cat?.isStencilEditable ? Boolean(Cat.isStencilEditable(mId)) : (Cat?.isStencilCapable ? Boolean(Cat.isStencilCapable(mId)) : Boolean(Cat?.isCapacitiveFlatPanel?.(mId)));
           if (!capOk) return false;
           return hasCustomStencil(r) || isVirtualShowcaseRemote(r);
         });
@@ -6645,14 +6648,14 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           return null;
         })()}
         {currentRemote && !isSmartHomeManagedRemote(currentRemote) && (() => {
-          const isCapPanel = Boolean((window.MiBoxerCatalog as any)?.isStencilCapable?.(currentCatalogModel) ?? window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel));
+          const isCapPanel = Boolean((window.MiBoxerCatalog as any)?.isStencilEditable ? (window.MiBoxerCatalog as any).isStencilEditable(currentCatalogModel) : ((window.MiBoxerCatalog as any)?.isStencilCapable?.(currentCatalogModel) ?? window.MiBoxerCatalog?.isCapacitiveFlatPanel?.(currentCatalogModel)));
           const curFaciaObj = lookupRemoteFacia(currentRemote);
-          const hasTrueStencilFacia = Boolean(
+          const hasTrueStencilFacia = isCapPanel && Boolean(
             (curFaciaObj && typeof curFaciaObj === "object" && (curFaciaObj.enabled || (curFaciaObj.pads && Object.keys(curFaciaObj.pads).length > 0))) ||
             String(currentRemote.visual_model || "").startsWith("CUST_") ||
             currentCatalogModel?.isCustom
           );
-          const hasActiveSlices = Boolean(
+          const hasActiveSlices = isCapPanel && Boolean(
             currentRemote.touch_zones &&
             (currentRemote.touch_zones.hue_ring?.enabled ||
              currentRemote.touch_zones.cct_bar?.enabled ||
@@ -6660,7 +6663,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
              currentRemote.touch_zones.bri_bar?.enabled)
           );
           const isCustomEntry = hasTrueStencilFacia;
-          const isStencilLayer = hasTrueStencilFacia || hasActiveSlices;
+          const isStencilLayer = isCapPanel && (hasTrueStencilFacia || hasActiveSlices);
           const isCoreZoneMaster = !isStencilLayer && controlsRealHouseLights(currentRemote);
           const outboundBridges = zoneBridges.filter(
             (b: any) => Number(b.source_device_id) === currentRemote.device_id && Number(b.target_device_id) !== currentRemote.device_id && Number(b.source_group) > 0
@@ -8766,7 +8769,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           const rep = entry.whiteMod || entry.primary;
           const z = Number(rep.zones) || 1;
           const isPanelOrPuck = rep.cat === "panel" || /^(B[0-8]|T[1-4]|K[0-9]|P[1-3]|S[12])/i.test(canonId);
-          const isCap = Boolean((Cat as any)?.isStencilCapable ? (Cat as any).isStencilCapable(rep) : (Cat?.isCapacitiveFlatPanel?.(rep) || /^(B[0-8]|T[1-4])/i.test(canonId)));
+          const isCap = Boolean((Cat as any)?.isStencilEditable ? (Cat as any).isStencilEditable(rep) : ((Cat as any)?.isStencilCapable ? (Cat as any).isStencilCapable(rep) : (Cat?.isCapacitiveFlatPanel?.(rep) || /^(B[0-8]|T[1-4])/i.test(canonId))));
           const supportedCounts = new Set<number>([z >= 8 ? 8 : z]);
           if (/^(B[1-4]|T[1-4])$/i.test(canonId)) {
             supportedCounts.add(2);

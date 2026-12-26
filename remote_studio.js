@@ -2021,7 +2021,26 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       .mlrs-body { display: grid; grid-template-columns: minmax(275px, 330px) minmax(0, 1fr) minmax(300px, 375px); flex: 1; min-height: 0; overflow: hidden; }
       .mlrs-modal *, .mlrs-modal *::before, .mlrs-modal *::after { box-sizing: border-box; }
       @media (max-width: 1040px) { .mlrs-body { grid-template-columns: 1fr; overflow-y: auto; } .mlrs-topbar { flex-wrap: wrap; } }
-      @media (min-width: 769px) and (max-width: 1040px) { .mlrs-stage-wrap[data-stage-mode="edit"] { height: min(62vh, 460px); flex: 0 0 auto; } }
+      @media (min-width: 769px) and (max-width: 1024px) {
+        .mlrs-modal { width: calc(100vw - 12px); max-width: 100vw; height: calc(100dvh - 12px); }
+        .mlrs-topbar { padding: 5px 8px; gap: 5px; flex-wrap: wrap; }
+        .mlrs-preset-bar { padding: 4px 8px; gap: 5px; }
+        .mlrs-stencil-flowbar { padding: 3px 8px !important; gap: 4px !important; }
+        .mlrs-body { grid-template-columns: minmax(190px, 210px) minmax(0, 1fr) minmax(195px, 215px); overflow: hidden; }
+        .mlrs-col { padding: 8px 9px; min-width: 0; }
+        .mlrs-stage-wrap { padding: 5px 6px; min-width: 0; overflow-y: auto; }
+        .mlrs-stage-wrap > [data-stencil-stage-bar="1"] { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding: 3px 6px; gap: 4px; }
+        .mlrs-stage-wrap[data-stage-mode="edit"] { height: auto; min-height: 0; }
+        .mlrs-stage-wrap[data-stage-mode="edit"] > .mlrs-stage-card { padding: 6px; }
+        .mlrs-stage-wrap[data-stage-mode="test"] > .mlrs-stage-card { gap: 8px; padding: 8px 10px; overflow: hidden; }
+        .mlrs-stage-wrap[data-stage-mode="test"] #mlrsCanvasStage { flex: 0 0 auto !important; height: auto !important; min-height: 220px !important; flex-direction: column !important; gap: 6px !important; overflow: hidden !important; }
+        .mlrs-stage-wrap[data-stage-mode="test"] #mlrsCanvasStage > div { height: auto !important; max-height: none !important; }
+        .mlrs-stage-wrap[data-stage-mode="test"] #mlrsCanvasStage svg { max-height: 220px !important; max-width: 100% !important; width: auto !important; height: auto !important; }
+        .mlrs-stage-wrap[data-stage-mode="test"] #mlrsCanvasStage .mc-hud { display: none !important; }
+        .mlrs-stage-wrap[data-stage-mode="test"] #mlrsTestBanner { position: relative !important; z-index: 2; flex-shrink: 0; width: 100%; max-width: 480px; margin-top: 6px !important; }
+        .mlrs-footer { padding: 6px 8px; gap: 5px; flex-wrap: wrap; }
+      }
+      .w22-mob-pills.w49b-3step { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
       .mlrs-acc-hdr { cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; margin:-4px -4px 6px -4px; border-radius:7px; background:var(--mlrs-muted); border:1px solid var(--mlrs-border); font-weight:700; font-size:12px; color:var(--mlrs-fg); transition:background .15s; }
       .mlrs-acc-hdr:hover { border-color:var(--mlrs-ring); }
       .mlrs-acc-chev { font-size:11px; color:var(--mlrs-muted-fg); font-weight:800; flex-shrink:0; }
@@ -2033,6 +2052,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       .mlrs-stage-wrap > [data-stencil-stage-bar="1"] { flex: 0 0 auto; align-self: center; max-width: 100%; margin: 0 !important; }
       .mlrs-stage-wrap > .mlrs-desk-only-hint, .mlrs-stage-wrap > .mlrs-desk-slot-nav { flex: 0 0 auto; align-self: center; margin: 0 !important; }
       .mlrs-stage-wrap[data-stage-mode="edit"] > .mlrs-stage-card { overflow: hidden; justify-content: center; flex: 1 1 0px; min-height: 0; padding: 8px 12px; }
+      .mlrs-stage-wrap #mlrsCanvasStage { flex-direction: column; gap: 6px; }
+      .mlrs-stage-wrap #mlrsCanvasStage .mc-hud { position: static; flex: 0 0 auto; width: 100%; max-width: 420px; }
       .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage { flex: 1 1 0px; min-height: 0; height: 100%; max-height: 100%; width: 100%; overflow: hidden; }
       .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage > * { height: 100%; max-height: 100%; max-width: 100%; display: flex; align-items: center; justify-content: center; }
       .mlrs-stage-wrap[data-stage-mode="edit"] #mlrsCanvasStage svg,
@@ -2154,7 +2175,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         }
         .mlrs-body > .mlrs-stage-wrap {
           order: 1 !important; min-height: 0 !important;
-          flex: 0 0 37dvh !important; height: 37dvh !important; max-height: 37dvh !important;
+          flex: 0 0 40dvh !important; height: 40dvh !important; max-height: 40dvh !important;
           padding: 4px 6px 4px !important; display: flex !important; flex-direction: column !important;
           justify-content: flex-start !important; align-items: stretch !important; width: 100%; box-sizing: border-box;
           overflow: hidden !important; border-bottom: 1px solid var(--mlrs-border);
@@ -2170,21 +2191,25 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           white-space: nowrap !important; flex-shrink: 0 !important; padding: 3px 7px !important; font-size: 10.5px !important; min-height: 26px !important;
         }
         .mlrs-body > .mlrs-stage-wrap .mlrs-stage-card {
-          flex: 1 1 0 !important; min-height: 0 !important; width: 100% !important; padding: 4px !important;
+          flex: 1 1 0 !important; min-height: 0 !important; max-height: 100% !important; width: 100% !important; padding: 2px 4px !important;
           border: none !important; background: transparent !important; box-shadow: none !important;
           display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
           overflow: hidden !important;
         }
         .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage {
-          flex: 1 1 0 !important; min-height: 0 !important; height: 100% !important; max-height: 100% !important;
+          flex: 1 1 0 !important; flex-direction: column !important; gap: 2px !important;
+          min-height: 0 !important; height: 100% !important; max-height: 100% !important;
           width: 100% !important; display: flex !important; align-items: center !important; justify-content: center !important;
           overflow: hidden !important; padding: 2px 0 !important; box-sizing: border-box !important;
         }
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage > div { height: 100% !important; max-height: 100% !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; }
+        .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mc-hud { display: none !important; }
+        .mlrs-body > .mlrs-stage-wrap [data-virtual-action-hud="1"] { flex: 0 0 auto !important; margin-top: 2px !important; padding: 3px 8px !important; font-size: 10px !important; min-height: 24px !important; }
         .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage svg,
         .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-stack,
         .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-over,
         .mlrs-body > .mlrs-stage-wrap #mlrsCanvasStage .mlrs-peel-under {
-          min-height: 0 !important; height: 100% !important; max-height: 100% !important;
+          min-height: 0 !important; height: auto !important; max-height: 100% !important;
           max-width: 100% !important; width: auto !important; object-fit: contain !important;
         }
         .mlrs-body > .mlrs-stage-wrap #mlrsStagePeelSlider { width: 42px !important; }
@@ -3663,6 +3688,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const Cat = root.MiBoxerCatalog;
     if (facia && facia.bgImage && facia.bgImage.presetId && Cat.buildDynamicFaciaArtwork) { facia.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, touchZones, facia.bgImage.presetId); }
     const dims = Cat.getPhysicalDims(model);
+    const stCap = (Cat && typeof Cat.getStencilCapability === 'function') ? Cat.getStencilCapability(model) : { tier: 'full_panel', workflowPath: 'full_stencil' };
+    const isCutLabel = stCap.workflowPath === 'cut_label_stencil';
     const podMeta = buildPodOrderPayload(model.name || model.id, '', model, facia, touchZones, activeZone);
     const rendered = Cat.renderCapacitiveStencilSvg(model, {
       size: 'large', uid: 'print_1to1',
@@ -3673,14 +3700,31 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const vb = vbMatch ? vbMatch[1] : '0 0 210 210';
     const inner = rendered.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
     const safeJson = JSON.stringify(podMeta).replace(/]]>/g, ']]&gt;');
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width_mm}mm" height="${dims.height_mm}mm" viewBox="${vb}" data-model="${model.id}" data-bg-color="${podMeta.appearance.background_color}" data-boundary-color="${podMeta.appearance.boundary_line_color}" data-luminous="${podMeta.luminous_glow.enabled ? '1' : '0'}">\n<metadata><pod_order><![CDATA[${safeJson}]]></pod_order></metadata>\n${inner}\n</svg>`;
+    if (isCutLabel) {
+      const escXmlP = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const capPad = (facia && facia.pads && (facia.pads.center_cap || facia.pads.rotary_push_1x)) || {};
+      const capLabel = String(capPad.label || (facia && facia.panelTitle) || model.id || 'KNOB').slice(0, 12);
+      const capSub = String(capPad.sublabel || 'Ø34 mm CAP').slice(0, 16);
+      const capIcKey = capPad.icon && capPad.icon !== 'none' ? capPad.icon : '';
+      const capIcObj = (capIcKey && Cat.FACIA_ICONS && Cat.FACIA_ICONS[capIcKey]) ? Cat.FACIA_ICONS[capIcKey] : null;
+      const capIcSvg = (capIcObj && capIcObj.svg)
+        ? `<g transform="translate(105,31) scale(0.34)" color="${escXmlP(podMeta.appearance.ink_color || '#f8fafc')}">${capIcObj.svg}</g>`
+        : '';
+      const capBg = podMeta.appearance.background_color || '#181c24';
+      const capInk = /#fff|#f8f|#f1f|#e2e|#eee/i.test(capBg) ? '#0f172a' : '#f8fafc';
+      const capGlow = podMeta.luminous_glow.enabled ? '#4ade80' : '#0284c7';
+      return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="130mm" height="86mm" viewBox="0 0 130 86" data-model="${model.id}" data-stencil-tier="cut_label" data-physical-dims="86x86mm" data-skirt-mm="86x86" data-punchout-mm="42" data-cap-diameter-mm="34" data-bg-color="${podMeta.appearance.background_color}" data-boundary-color="${podMeta.appearance.boundary_line_color}" data-luminous="${podMeta.luminous_glow.enabled ? '1' : '0'}">\n<metadata><pod_order><![CDATA[${safeJson}]]></pod_order></metadata>\n<g data-die-cut="outer_skirt">\n<svg x="0" y="0" width="86" height="86" viewBox="${vb}">${inner}</svg>\n<rect x="0.2" y="0.2" width="85.6" height="85.6" rx="4" fill="none" stroke="#e11d48" stroke-width="0.35" stroke-dasharray="2.4 1.4"/>\n<circle data-die-cut="knob_punchout" data-diameter-mm="42" cx="43" cy="43" r="21" fill="#ffffff" fill-opacity="0.72" stroke="#e11d48" stroke-width="0.45" stroke-dasharray="2.2 1.4"/>\n<line x1="40" y1="43" x2="46" y2="43" stroke="#e11d48" stroke-width="0.25"/><line x1="43" y1="40" x2="43" y2="46" stroke="#e11d48" stroke-width="0.25"/>\n<text x="43" y="40.5" text-anchor="middle" font-family="monospace" font-size="2.7" font-weight="700" fill="#be123c">CUT Ø42mm</text>\n<text x="43" y="47.2" text-anchor="middle" font-family="sans-serif" font-size="2.1" font-weight="700" fill="#9f1239">KNOB PUNCH-OUT</text>\n</g>\n<g data-die-cut="center_cap" data-diameter-mm="34">\n<circle cx="109" cy="43" r="17" fill="${escXmlP(capBg)}" stroke="${capGlow}" stroke-width="0.6"/>\n<circle cx="109" cy="43" r="17" fill="none" stroke="#e11d48" stroke-width="0.4" stroke-dasharray="2.2 1.4"/>\n${capIcSvg}\n<text x="109" y="${capIcSvg ? '44.5' : '42.8'}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${capLabel.length > 7 ? '3.1' : '4.0'}" font-weight="800" fill="${capInk}">${escXmlP(capLabel)}</text>\n<text x="109" y="${capIcSvg ? '49.2' : '48.0'}" text-anchor="middle" font-family="monospace" font-size="2.1" font-weight="700" fill="${capGlow}">${escXmlP(capSub)}</text>\n<text x="109" y="65.0" text-anchor="middle" font-family="monospace" font-size="2.4" font-weight="700" fill="#475569">CAP STICKER Ø34mm</text>\n</g>\n</svg>`;
+    }
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width_mm}mm" height="${dims.height_mm}mm" viewBox="${vb}" data-model="${model.id}" data-stencil-tier="full_panel" data-physical-dims="${dims.width_mm}x${dims.height_mm}mm" data-bg-color="${podMeta.appearance.background_color}" data-boundary-color="${podMeta.appearance.boundary_line_color}" data-luminous="${podMeta.luminous_glow.enabled ? '1' : '0'}">\n<metadata><pod_order><![CDATA[${safeJson}]]></pod_order></metadata>\n${inner}\n</svg>`;
   }
 
   function openPrintSheetWindow(remoteName, hexId, model, facia, touchZones, activeZone) {
     const Cat = root.MiBoxerCatalog;
     const dims = Cat.getPhysicalDims(model);
+    const stCap = (Cat && typeof Cat.getStencilCapability === 'function') ? Cat.getStencilCapability(model) : { workflowPath: 'full_stencil' };
+    const isCutLabel = stCap.workflowPath === 'cut_label_stencil';
     const svg1to1 = buildOneToOnePrintSvg(model, facia, touchZones, activeZone);
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>1:1 Capacitive Stencil — ${remoteName} (${model.id})</title>
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>1:1 ${isCutLabel ? 'Die-Cut Label Sheet' : 'Capacitive Stencil'} — ${remoteName} (${model.id})</title>
       <style>
         @page { size: A4 portrait; margin: 12mm; }
         body { font-family:var(--mlrs-font-sans); color: #0f172a; margin: 0; padding: 16px; background: #f8fafc; }
@@ -3693,13 +3737,13 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         @media print { body { background: #fff; padding: 0; } .no-print { display: none; } .sheet { border: none; padding: 4mm; } }
       </style></head><body>
       <div class="no-print">
-        <div><strong>1:1 Capacitive Glass Overlay Sheet</strong> — Set Printer Scale to <b>100% / Actual Size</b></div>
+        <div><strong>1:1 ${isCutLabel ? 'Die-Cut Skirt &amp; Cap Label Sheet' : 'Capacitive Glass Overlay Sheet'}</strong> — Set Printer Scale to <b>100% / Actual Size</b></div>
         <button onclick="window.print()">Print / Save 1:1 PDF</button>
       </div>
       <div class="sheet">
         <div style="text-align:center">
           <div style="font-size:15px;font-weight:800">${remoteName} • ${model.name || model.id} (${hexId})</div>
-          <div style="font-size:11px;color:#475569;margin-top:3px">Exact Outer Cut: <b>${dims.width_mm} mm × ${dims.height_mm} mm</b> • Inner Glass: ${dims.glass_w_mm} × ${dims.glass_h_mm} mm</div>
+          <div style="font-size:11px;color:#475569;margin-top:3px">${isCutLabel ? 'Outer Skirt: <b>86 mm × 86 mm</b> (Ø42 mm Center Knob Punch-Out) + Separate <b>Ø34 mm Circular Cap Sticker</b>' : `Exact Outer Cut: <b>${dims.width_mm} mm × ${dims.height_mm} mm</b> • Inner Glass: ${dims.glass_w_mm} × ${dims.glass_h_mm} mm`}</div>
         </div>
         <div class="crop-wrap">${svg1to1}</div>
         <div class="ruler-row">
@@ -4868,7 +4912,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     function renderQrModal() {
       const shareUrl = buildTargetUrl();
       const qrSvgHtml = buildQrCodeSvgHtml(shareUrl, 236);
-      const isSt = Boolean(pubEntry.facia && pubEntry.facia.enabled !== false && (!Cat || !Cat.isStencilCapable || Cat.isStencilCapable(baseMod)));
+      const isSt = Boolean(pubEntry.facia && pubEntry.facia.enabled !== false && Cat && (Cat.isStencilEditable ? Cat.isStencilEditable(baseMod) : (!Cat.isStencilCapable || Cat.isStencilCapable(baseMod))));
       const controlRows = mlrsSummarizeRemoteControls(pubEntry, baseMod, zh);
       const previewSvg = (Cat && Cat.renderModelSvg)
         ? Cat.renderModelSvg(baseMod.id, {
@@ -4991,7 +5035,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find(m => m.id === baseModId && !m.isCustom) || Cat.MODELS.find(m => m.id === baseModId) || Cat.MODELS.find(m => m.id === rawVm))) || { id: baseModId, name: (rem && rem.name) || baseModId, zones: (rem && rem.num_zones) || 8 };
     const hexId = String((rem && (rem.hex || rem.hex_id)) || ('0x' + Number((rem && rem.device_id) || 0).toString(16).toUpperCase().padStart(4, '0'))).toUpperCase();
     const relayTargetHex = String((rem && (rem.linked_hex_id || rem.relay_target_hex || rem.relayTarget)) || '').trim().toUpperCase();
-    const canSt = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod))));
+    const canSt = Boolean(Cat && (Cat.isStencilEditable ? Cat.isStencilEditable(baseMod) : (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod)))));
     const rawPads = (rem && rem.facia && rem.facia.pads && typeof rem.facia.pads === 'object') ? JSON.parse(JSON.stringify(rem.facia.pads)) : ((rem && rem.surfaceBindings && typeof rem.surfaceBindings === 'object') ? JSON.parse(JSON.stringify(rem.surfaceBindings)) : null);
     const sharedSurfaceModeQr = String((rem && ((rem.facia && rem.facia.sharedSurfaceMode) || rem.sharedSurfaceMode)) || '').toLowerCase() || ((canSt && Number(baseMod.zones || (rem && rem.num_zones) || 1) >= 2 && !(rawPads && Object.keys(rawPads).some(k => /^z[1-8]_rotary_/i.test(k)))) ? 'pinned_stencil' : 'hybrid_zones');
     const stampedPadsQr = (rawPads && Cat && typeof Cat.stampMultiZoneAcceptGroups === 'function')
@@ -5122,7 +5166,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === baseModId && !m.isCustom) || Cat.MODELS.find((m) => m.id === baseModId) || Cat.MODELS.find((m) => m.id === rawVm))) || { id: baseModId, name: (rem && rem.name) || baseModId, zones: (rem && rem.num_zones) || 8 };
     const hexId = String((rem && (rem.hex || rem.hex_id)) || ('0x' + Number((rem && rem.device_id) || 0).toString(16).toUpperCase().padStart(4, '0'))).toUpperCase();
     const relayTargetHex = String((rem && (rem.linked_hex_id || rem.relay_target_hex || rem.relayTarget)) || '').trim().toUpperCase();
-    const canSt = Boolean(Cat && (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod))));
+    const canSt = Boolean(Cat && (Cat.isStencilEditable ? Cat.isStencilEditable(baseMod) : (Cat.isStencilCapable ? Cat.isStencilCapable(baseMod) : (Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(baseMod)))));
     const rawFaciaPub = (rem && rem.facia && rem.facia.enabled !== false) ? JSON.parse(JSON.stringify(rem.facia)) : null;
     const sharedModePub = String((rem && ((rem.facia && rem.facia.sharedSurfaceMode) || rem.sharedSurfaceMode)) || '').toLowerCase() || ((canSt && Number(baseMod.zones || (rem && rem.num_zones) || 1) >= 2 && !(rawFaciaPub && rawFaciaPub.pads && Object.keys(rawFaciaPub.pads).some(k => /^z[1-8]_rotary_/i.test(k)))) ? 'pinned_stencil' : 'hybrid_zones');
     const effPadsPub = (rawFaciaPub && rawFaciaPub.pads && Cat && typeof Cat.stampMultiZoneAcceptGroups === 'function')
@@ -6115,29 +6159,34 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     if (typeof w26InjectCss === 'function') w26InjectCss();
     const Cat = root.MiBoxerCatalog;
     const rawModel = typeof opts.model === 'string' ? (Cat.MODELS.find(m => m.id === opts.model) || Cat.MODELS[0]) : opts.model;
-    if (!Cat.isCapacitiveFlatPanel(rawModel)) {
-      const nb = document.createElement('div');
-      nb.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
-      nb.innerHTML = `<div class="mlrs-modal" data-mech-notice="1" style="max-width:440px;height:auto;padding:20px" onclick="event.stopPropagation()">
-        <div style="font-size:15.5px;font-weight:800;margin-bottom:6px">🎛️ ${rawModel.id} — No Vinyl Stencil Layer</div>
-        <div style="font-size:12.5px;color:var(--mlrs-muted-fg);line-height:1.45;margin-bottom:14px">${rawModel.id} uses physical buttons/sliders, so full-surface glass stencil decals are only for capacitive wall panels. You can still launch its <b>1:1 Mobile Virtual Remote QR</b> immediately!</div>
-        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-          <button type="button" class="mlrs-btn" id="mlrsMechNoticeClose">✕ Close</button>
-          <button type="button" class="mlrs-btn primary" id="mlrsMechNoticeQr">📱 Open QR Virtual Remote</button>
-        </div>
-      </div>`;
-      nb.onclick = () => nb.remove();
-      nb.querySelector('#mlrsMechNoticeClose').onclick = () => nb.remove();
-      nb.querySelector('#mlrsMechNoticeQr').onclick = () => {
-        nb.remove();
-        openUniversalRemoteQrModal(Object.assign({ visual_model: rawModel.id, model: rawModel.id, hex: opts.hexId, name: opts.remoteName || rawModel.name }, opts.remote || {}), { platform: opts.platform || 'hb', hass: opts.hass });
-      };
-      document.body.appendChild(nb);
-      return nb;
+    if (!Cat.isStencilEditable(rawModel)) {
+      const zhG = w23IsZh();
+      const toastG = document.createElement('div');
+      toastG.setAttribute('data-w49b-ootb-toast', '1');
+      toastG.textContent = zhG
+        ? `🎛️ ${rawModel.id} 采用原厂物理面板 — 正在打开按键与动作映射`
+        : `🎛️ ${rawModel.id} uses its factory faceplate — opening Button & Action Mapping`;
+      toastG.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483620;background:#0f172a;color:#f8fafc;border:1px solid rgba(56,189,248,0.5);border-radius:999px;padding:10px 16px;font-size:12px;font-weight:700;box-shadow:0 10px 28px rgba(15,23,42,0.38);max-width:92vw;text-align:center;';
+      document.body.appendChild(toastG);
+      setTimeout(() => { try { toastG.remove(); } catch (_) {} }, 4500);
+      if (typeof opts.onRouteToSurfaces === 'function') {
+        opts.onRouteToSurfaces(rawModel);
+        return toastG;
+      }
+      if (typeof openGuidedRemoteConcierge === 'function') {
+        openGuidedRemoteConcierge(Object.assign({}, opts, {
+          initialStep: 'SURFACES',
+          preselectedModel: rawModel.id,
+          sourceMode: opts.sourceMode || (opts.isVirtualTryOut ? 'virtual_3d' : undefined)
+        }));
+      }
+      return toastG;
     }
 
     const isEditingExistingCustom = Boolean(rawModel.isCustom && !opts.forceClone);
     const baseModel = Cat.resolveBaseModel ? Cat.resolveBaseModel(rawModel) : rawModel;
+    const stCapFd = (Cat && typeof Cat.getStencilCapability === 'function') ? Cat.getStencilCapability(baseModel) : { tier: 'full_panel', workflowPath: 'full_stencil', v1Enabled: true };
+    const isCutLabelV1 = stCapFd.workflowPath === 'cut_label_stencil';
     const bp = Cat.getPanelBlueprint(baseModel);
     const dims = Cat.getPhysicalDims(baseModel);
     const presets = Cat.getSamplePresetsForModel(baseModel);
@@ -6214,7 +6263,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     let editorPeelPct = 0;
     let pinTouchPuck = true; // Keep last touch/slider reticle visible in Test Mode for easy screenshots!
     let step1Confirmed = false;
-    let mobStep = opts.initialStep || (mode === 'test' ? 'order' : 'zones');
+    let mobStep = opts.initialStep || (mode === 'test' ? 'order' : (isCutLabelV1 ? 'controls' : 'zones'));
+    if (isCutLabelV1 && mobStep === 'zones') mobStep = 'controls';
     const litRoomsOnly = Boolean(opts.litRoomsOnly);
     const onBackToConcierge = typeof opts.onBackToConcierge === 'function' ? opts.onBackToConcierge : null;
     if (mobStep === 'panel') mobStep = 'theme';
@@ -6436,15 +6486,19 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       const verShortLbl = (String(activeVerObj.name || activeVerObj.id || 'v1').match(/^v\d+/i) || [String(activeVerObj.id || 'v1').slice(0, 4)])[0];
       backdrop.innerHTML = `
         <div class="mlrs-modal ${isFullscreen ? 'mlrs-fullscreen' : ''}" onclick="event.stopPropagation()">
-          <div data-mob-stencil-stepper="1">
+          <div data-mob-stencil-stepper="1" ${isCutLabelV1 ? 'data-cut-label-steps="3"' : ''}>
             ${onBackToConcierge ? `<button type="button" class="w22-mob-x" id="mlrsMobBackConcBtn" aria-label="${zhNow ? '返回向导' : 'Back to Concierge'}" style="margin-right:3px;">←</button>` : ''}
-            <div class="w22-mob-pills">
+            ${isCutLabelV1 ? `<div class="w22-mob-pills w49b-3step">
+              <button type="button" class="w22-mob-pill ${mobStep === 'controls' ? 'active' : (visitedSteps.has('controls') ? 'visited' : '')}" data-mob-step="controls">${zhNow ? '1.裙边与顶盖' : '1. Skirt & Cap'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'theme' ? 'active' : (visitedSteps.has('theme') ? 'visited' : '')}" data-mob-step="theme">${zhNow ? '2.样式与夜光' : '2. Style & Glow'}</button>
+              <button type="button" class="w22-mob-pill ${mobStep === 'order' ? 'active' : (visitedSteps.has('order') ? 'visited' : '')}" data-mob-step="order">${zhNow ? '3.模切打印' : '3. Print / Order'}</button>
+            </div>` : `<div class="w22-mob-pills">
               <button type="button" class="w22-mob-pill ${mobStep === 'zones' ? 'active' : (visitedSteps.has('zones') ? 'visited' : '')}" data-mob-step="zones">${zhNow ? '1.操控' : '1. Controls'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'controls' ? 'active' : (visitedSteps.has('controls') ? 'visited' : '')}" data-mob-step="controls">${zhNow ? '2.表面分配' : '2. Surfaces'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'theme' ? 'active' : (visitedSteps.has('theme') ? 'visited' : '')}" data-mob-step="theme">${zhNow ? '3.主题' : '3. Theme'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'glow' ? 'active' : (visitedSteps.has('glow') ? 'visited' : '')}" data-mob-step="glow">${zhNow ? '4.夜光' : '4. Glow'}</button>
               <button type="button" class="w22-mob-pill ${mobStep === 'order' ? 'active' : (visitedSteps.has('order') ? 'visited' : '')}" data-mob-step="order">${zhNow ? '5.下单' : '5. Order'}</button>
-            </div>
+            </div>`}
             <button type="button" class="w22-mob-x" id="mlrsMobCloseBtn" aria-label="${zhNow ? '关闭' : 'Close'}">✕</button>
           </div>
           <div class="mlrs-topbar">
@@ -6512,8 +6566,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             ` : ''}
           </div>
           <div id="mlrsStudioTourMount" style="padding:3px 14px 0;background:var(--mlrs-bg);flex-shrink:0"></div>
-          <div class="mlrs-stencil-flowbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 14px;background:var(--mlrs-sub-bg,#f1f5f9);border-bottom:1px solid var(--mlrs-border,#cbd5e1);font-size:11px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <div class="mlrs-stencil-flowbar" ${isCutLabelV1 ? 'data-cut-label-flowbar="1"' : ''} style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 14px;background:var(--mlrs-sub-bg,#f1f5f9);border-bottom:1px solid var(--mlrs-border,#cbd5e1);font-size:11px;flex-wrap:wrap">
+            ${isCutLabelV1 ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="color:#0369a1">✂️ 3-Step Cut-Label Flow:</strong>
+              <button type="button" class="mlrs-btn ${mode === 'edit' && rightSlotTab === 'label' ? 'active-tab' : ''}" data-cutlabel-pick="skirt" onclick="const b=this.closest('.mlrs-modal')?.querySelector('[data-right-tab=label]');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">1. Skirt &amp; Cap (${baseModel.id})</button>
+              <span style="color:#94a3b8">→</span>
+              <button type="button" class="mlrs-btn ${mode === 'edit' && leftPanelTab === 'artwork' ? 'active-tab' : ''}" onclick="const b=this.closest('.mlrs-modal')?.querySelector('[data-left-tab=artwork]');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">2. Style &amp; Glow</button>
+              <span style="color:#94a3b8">→</span>
+              <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" onclick="const b=this.closest('.mlrs-modal')?.querySelector('#mlrsFooterNextTestBtn, #mlrsModeTest');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">3. Die-Cut Print &amp; Order</button>
+            </div>` : `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <strong style="color:#0369a1">🧭 4-Step Flow:</strong>
               <span style="padding:2px 9px;border-radius:999px;background:#dcfce7;color:#15803d;font-weight:700;border:1px solid #86efac">✓ 1. Shell (${baseModel.id})</span>
               <span style="color:#94a3b8">→</span>
@@ -6522,8 +6583,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               <button type="button" class="mlrs-btn ${rightSlotTab === 'label' && mode === 'edit' ? 'active-tab' : ''}" onclick="const b=this.closest('.mlrs-modal')?.querySelector('[data-rtab=label]');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">🎨 3. Stencil Design</button>
               <span style="color:#94a3b8">→</span>
               <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" onclick="const b=this.closest('.mlrs-modal')?.querySelector('#mlrsFooterNextTestBtn, #mlrsModeTestBtn');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">✅ 4. Test, QR &amp; Print</button>
-            </div>
-            <div>${(draft && draft.virtual_only) ? '<span style="padding:2px 10px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb;font-weight:800">🟣 VIRTUAL REMOTE ONLY</span>' : '<span style="padding:2px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-weight:800">🟢 2.4 GHz Physical Ready</span>'}</div>
+            </div>`}
+            <div>${isCutLabelV1 ? '<span style="padding:2px 10px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-weight:800">✂️ 86×86mm Skirt (Ø42 Cutout) + Ø34mm Cap</span>' : ((draft && draft.virtual_only) ? '<span style="padding:2px 10px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb;font-weight:800">🟣 VIRTUAL REMOTE ONLY</span>' : '<span style="padding:2px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-weight:800">🟢 2.4 GHz Physical Ready</span>')}</div>
           </div>
           <div class="mlrs-body ${mobSheetOpen ? 'w22-mob-sheet-open' : ''} ${mobPanelOpen ? 'w22-mob-panel-open' : ''}">
             <!-- LEFT: Whole-Panel Style (2 Focused Tabs: Theme vs Artwork & Night Glow) -->
@@ -6840,9 +6901,12 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                 <button type="button" class="mlrs-btn" id="mlrsMobCloseSheetBtn" style="padding:2px 9px;font-size:11px;border-radius:999px;">Done ▾</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
-                <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg)">Selected Button / Bar</span>
+                <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg)">${isCutLabelV1 ? 'Skirt &amp; Cap Label Zone' : 'Selected Button / Bar'}</span>
                 <code style="padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:800;background:rgba(2,132,199,0.1);color:#0369a1">${selectedPadKey}</code>
               </div>
+              ${isCutLabelV1 ? `<div data-cut-label-slot-chips="1" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">
+                ${(baseModel.zonesMode ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'center_cap'] : ['scene_1', 'scene_2', 'scene_3', 'scene_4', 'center_cap']).map(ck => `<button type="button" class="mlrs-btn ${selectedPadKey === ck ? 'active-tab' : ''}" data-jump-pad="${ck}" style="padding:3px 7px;font-size:10.5px;font-weight:700">${ck === 'center_cap' ? '🎯 Cap Ø34' : ck.replace('_', ' ').toUpperCase()}</button>`).join('')}
+              </div>` : ''}
               <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.85fr;gap:4px;background:var(--mlrs-muted);padding:4px;border-radius:9px;margin-bottom:10px;border:1px solid var(--mlrs-border)">
                 <button type="button" class="mlrs-btn ${rightSlotTab === 'label' ? 'active-tab' : ''}" data-right-tab="label" style="justify-content:center;padding:6px 4px;font-size:11.5px;font-weight:700">\u{1F3F7}\uFE0F Label &amp; Icon</button>
                 <button type="button" class="mlrs-btn ${rightSlotTab === 'behaviour' ? 'active-tab' : ''}" data-right-tab="behaviour" style="justify-content:center;padding:6px 4px;font-size:11.5px;font-weight:700">\u{1F39A}\uFE0F Touch &amp; Split</button>
@@ -7578,11 +7642,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         const maxZCust = Math.max(1, Math.min(8, Number(baseModel.zones || 1)));
         const isMultiZCust = maxZCust >= 2;
         const custSharedMode = String(draft.sharedSurfaceMode || (isMultiZCust ? 'pinned_stencil' : 'hybrid_zones')).toLowerCase();
-        const slotListW23 = isK0sCust
-          ? (custSharedMode === 'pinned_stencil'
-              ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_push_1x', 'rotary_turn_pushed', 'rotary_hold']
-              : [`zone_${k0sCustZone}`, `z${k0sCustZone}_rotary_turn_free`, `z${k0sCustZone}_rotary_push_1x`, `z${k0sCustZone}_rotary_turn_pushed`, `z${k0sCustZone}_rotary_hold`])
-          : countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
+        const slotListW23 = isCutLabelV1
+          ? (baseModel.zonesMode
+              ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'center_cap']
+              : ['scene_1', 'scene_2', 'scene_3', 'scene_4', 'center_cap'])
+          : (isK0sCust
+            ? (custSharedMode === 'pinned_stencil'
+                ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'rotary_turn_free', 'rotary_push_1x', 'rotary_turn_pushed', 'rotary_hold']
+                : [`zone_${k0sCustZone}`, `z${k0sCustZone}_rotary_turn_free`, `z${k0sCustZone}_rotary_push_1x`, `z${k0sCustZone}_rotary_turn_pushed`, `z${k0sCustZone}_rotary_hold`])
+            : countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys);
         const curSlotIdxW23 = Math.max(0, slotListW23.indexOf(selectedPadKey));
         const mappedCountW23 = slotListW23.filter(k => draft.pads && draft.pads[k] && (draft.pads[k].label || (draft.pads[k].icon && draft.pads[k].icon !== 'none'))).length;
         const applySplitChange = (surfKey, nVal) => {
@@ -8299,6 +8367,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               <button type="button" class="w23-pill ${themeSubTab === 'themes' ? 'active' : ''}" data-w23-tsub="themes">🎨 ${zhNow ? '主题 (12)' : 'Themes (12)'}</button>
               <button type="button" class="w23-pill ${themeSubTab === 'ai' ? 'active' : ''}" data-w23-tsub="ai">🪄 ${zhNow ? 'AI 与上传' : 'AI & Upload'}</button>
               <button type="button" class="w23-pill ${themeSubTab === 'style' ? 'active' : ''}" data-w23-tsub="style">🔤 ${zhNow ? '标题与风格' : 'Title & Style'}</button>
+              ${isCutLabelV1 ? `<button type="button" class="w23-pill ${luminousPreview ? 'active' : ''}" id="w49bCutGlowToggleBtn">🌙 ${zhNow ? (luminousPreview ? '日光预览' : '夜光预览') : (luminousPreview ? 'Daylight' : 'Night Glow')}</button>` : ''}
             </div>
             ${themeSubTab === 'themes' ? `
               <div class="w23-slot-strip" style="margin-bottom:6px;">
@@ -8350,6 +8419,13 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
             `}
           </div>`;
           deckEl.querySelectorAll('[data-w23-tsub]').forEach(b => { b.onclick = () => { themeSubTab = b.getAttribute('data-w23-tsub'); renderModal(); }; });
+          const cGlowB = deckEl.querySelector('#w49bCutGlowToggleBtn');
+          if (cGlowB) cGlowB.onclick = () => {
+            luminousPreview = !luminousPreview;
+            userNightPref = luminousPreview;
+            draft.luminous = Object.assign({ enabled: true, border: true, header: true, slots: true, color: 'green', intensity: 1.0 }, draft.luminous || {}, { enabled: true });
+            renderModal();
+          };
           deckEl.querySelectorAll('[data-w23-tcat]').forEach(b => { b.onclick = () => { themeCategoryFilter = b.getAttribute('data-w23-tcat'); renderModal(); }; });
           const ssChk = deckEl.querySelector('#w23SafeShieldChk');
           if (ssChk) ssChk.onchange = (e) => { draft.bgSafeShield = e.target.checked; scheduleWipAutoSave(); refreshStageOnly(); };
@@ -8512,10 +8588,15 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           const avoidHint5 = /^B8|^B4|^B3|^B1|^B0/i.test(baseModel.id) ? 'avoid B6/C6/C9/C10 SPI' : 'verify 2.4 GHz RF version';
           deckEl.innerHTML = `<div data-w23-pane="order" data-step4-fulfilment="1">
             <div data-w23-review-summary="1" style="margin-bottom:8px;">
+              ${isCutLabelV1 ? `
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">1. ${zhNow ? '裙边与顶盖标签' : 'Skirt & Cap Labels'}</div><div style="font-size:10.5px;opacity:0.76;">${baseModel.id} · 86×86 mm (Ø42) + Ø34 mm · ${mappedCountW23}/${slotListW23.length}</div></div><button type="button" class="w23-pill" data-w23-jump-step="controls">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">2. ${zhNow ? '样式与夜光' : 'Style & Glow'}</div><div style="font-size:10.5px;opacity:0.76;">${(zhNow ? curThemeName.nameZh : curThemeName.name) || draft.theme} · ${activeGlCount}/5 ${zhNow ? '图层' : 'layers'}</div></div><button type="button" class="w23-pill" data-w23-jump-step="theme">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              ` : `
               <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">1. ${zhNow ? '滑条与圆环分区' : 'Slider & Wheel Zones'}</div><div style="font-size:10.5px;opacity:0.76;">${baseModel.id} · ${dims.width_mm}×${dims.height_mm} mm</div></div><button type="button" class="w23-pill" data-w23-jump-step="zones">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
               <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">2. ${zhNow ? '按键与图标映射' : 'Mapped Controls & Labels'}</div><div style="font-size:10.5px;opacity:0.76;">${mappedCountW23} / ${slotListW23.length} ${zhNow ? '已配置' : 'mapped'}</div></div><button type="button" class="w23-pill" data-w23-jump-step="controls">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
               <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">3. ${zhNow ? '主题与材质外观' : 'Theme & Finish'}</div><div style="font-size:10.5px;opacity:0.76;">${(zhNow ? curThemeName.nameZh : curThemeName.name) || draft.theme}</div></div><button type="button" class="w23-pill" data-w23-jump-step="theme">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
               <div class="w23-rev-row"><div><div style="font-size:11.5px;font-weight:800;">4. ${zhNow ? '夜光图层掩膜' : 'Night-Glow Mask'}</div><div style="font-size:10.5px;opacity:0.76;">${activeGlCount}/5 ${zhNow ? '图层' : 'layers'} · ${spotlightCount} ${zhNow ? '聚光' : 'spotlight'}</div></div><button type="button" class="w23-pill" data-w23-jump-step="glow">✎ ${zhNow ? '调整' : 'Adjust'}</button></div>
+              `}
             </div>
             ${(onLaunch3dFocused || (conciergeScope && conciergeScope.isReadyFor3d)) ? `<div style="margin-bottom:8px;">
               <button type="button" class="w22-btn ok-pri" id="mlrsStep5Launch3dBtn" data-w25-launch-3d="1" style="width:100%;min-height:44px;font-size:12.5px;">🏡 ${zhNow ? `保存并在聚焦 3D 空间测试我的 ${baseModel.id} →` : `Save & Test My ${baseModel.id} in Focused 3D Space →`}</button>
@@ -8524,6 +8605,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
               <button type="button" class="w23-pill active" id="mlrsStep5SaveVerBtn">🗂️ ${zhNow ? '另存为新版本' : 'Save as Version'}</button>
               <button type="button" class="w23-pill" id="mlrsStep5QrBtn">📱 ${zhNow ? '手机二维码' : 'Phone QR'}</button>
               <button type="button" class="w23-pill" id="mlrsStep4PaperPrintBtn">🖨️ ${zhNow ? '1:1 纸张试贴' : '1:1 Paper Print'}</button>
+              <button type="button" class="w23-pill" id="mlrsStep5DlSvgBtn">⬇️ ${zhNow ? '1:1 SVG' : '1:1 SVG'}</button>
             </div>
             ${(() => {
               const lanHostM = (window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196';
@@ -8619,7 +8701,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       };
       const mobOrdBtn = backdrop.querySelector('#mlrsMobOrderBtn');
       if (mobOrdBtn) mobOrdBtn.onclick = () => {
-        const orderSteps = ['zones', 'controls', 'theme', 'glow', 'order'];
+        const orderSteps = isCutLabelV1 ? ['controls', 'theme', 'order'] : ['zones', 'controls', 'theme', 'glow', 'order'];
         const curI = orderSteps.indexOf(mobStep);
         if (mobStep === 'order') { const dep = backdrop.querySelector('#mlrsDeployBtn'); if (dep) dep.click(); }
         else {
@@ -8651,6 +8733,8 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (peel50Btn) peel50Btn.onclick = () => { applyEditorPeel(editorPeelPct >= 45 ? 0 : 50); renderModal(); };
       const paperPrintBtn = backdrop.querySelector('#mlrsStep4PaperPrintBtn');
       if (paperPrintBtn) paperPrintBtn.onclick = () => { const pb = backdrop.querySelector('#mlrsPrintBtn'); if (pb) pb.click(); };
+      const step5DlSvgBtn = backdrop.querySelector('#mlrsStep5DlSvgBtn');
+      if (step5DlSvgBtn) step5DlSvgBtn.onclick = () => { const db = backdrop.querySelector('#mlrsDlSvgBtn'); if (db) db.click(); };
       const reqOrdBtn = backdrop.querySelector('#mlrsRequestOrderBtn');
       if (reqOrdBtn) reqOrdBtn.onclick = () => {
         const basePod = buildPodOrderPayload(remoteName, hexId, model, draft, tz, activeZone);
@@ -11903,7 +11987,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const id = String((m && m.id) || '').toUpperCase();
     const ff = w24ModelFormFactor(m);
     const z = Math.max(1, Number((m && m.zones) || 1));
-    const dims = (m && m.dimensionsMm) ? `${m.dimensionsMm} mm` : `${dimsObj.width_mm}×${dimsObj.height_mm} mm`;
+    const dims = (m && m.dimensionsMm) ? `${String(m.dimensionsMm).replace(/\s*mm\s*$/i, '')} mm` : `${dimsObj.width_mm}×${dimsObj.height_mm} mm`;
     const mount = ff === 'wall'
       ? (zh ? '86型磁吸玻璃墙座' : 'Magnetic Wall Bracket')
       : (ff === 'wall_rotary' ? (zh ? '磁吸圆盘壁挂底座' : 'Magnetic Wall Dock')
@@ -12056,9 +12140,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const entry = list[curIdx] || list[0];
       const mod = entry.mod || (Cat && Cat.MODELS && Cat.MODELS.find(x => x.id === entry.id)) || { id: entry.id, name: entry.id, zones: 1 };
       const mId = String(mod.id || entry.id).toUpperCase();
-      const stTier = (Cat && typeof Cat.getStencilSupportTier === 'function') ? Cat.getStencilSupportTier(mId) : (mod.stencilSupport || (mod.stencilCapable ? 'full' : 'none'));
-      const canStencil = stTier !== 'none';
-      if (!canStencil && viewMode === 'stencil') viewMode = 'bare';
+      const stCapQl = (Cat && typeof Cat.getStencilCapability === 'function')
+        ? Cat.getStencilCapability(mId)
+        : { tier: 'non_stencil', v1Enabled: false, workflowPath: 'ootb_locked' };
+      const canStencil = Boolean(Cat && typeof Cat.isStencilEditable === 'function' ? Cat.isStencilEditable(mId) : false);
+      const isCutLabelQl = stCapQl.workflowPath === 'cut_label_stencil';
+      if (!canStencil) { viewMode = 'bare'; glowOn = false; }
       const specs = w29ModelSpecs(mod, zh);
       const anatList = w29GetHardwareAnatomyCallouts(mod, zh);
       if (activeAnatIdx >= anatList.length) activeAnatIdx = 0;
@@ -12074,11 +12161,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             luminousPreview: glowOn
           });
         } else {
-          const isRot = /^(K0|K1|K2S|K2S-B|K3P)$/i.test(mId);
-          stageSvg = Cat.renderModelSvg(mod, Object.assign(
-            { size: 'large', uid: `w29ql_b_${mId.replace(/[^a-z0-9]/gi, '_')}`, luminousPreview: false },
-            isRot ? { facia: { enabled: true, theme: mod.finish === 'black' ? 'matte_black' : 'pure_white', rotaryKit: 'both', rotaryMode: 'dimmer', panelTitle: mId } } : {}
-          ));
+          stageSvg = Cat.renderModelSvg(mod, {
+            size: 'large', uid: `w29ql_b_${mId.replace(/[^a-z0-9]/gi, '_')}`, luminousPreview: false
+          });
         }
       } catch (_) {
         stageSvg = w24SafeModelSvg(mod, { size: 'large' });
@@ -12100,11 +12185,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       } else {
         fitBullets.push(zh ? '可随时在配置器中绑定任意灯光、窗帘、风扇、空调与智能场景。' : 'Ready to bind lights, blinds, fans, AC units, and smart scenes anytime.');
       }
-      const stNote = stTier === 'full'
+      const stNote = stCapQl.workflowPath === 'full_stencil'
         ? (zh ? '贴膜与夜光：推荐（可定制专属图标与夜光标签）' : 'Stencil & Night-Glow: Recommended — full custom icon & glow overlay')
-        : (stTier === 'partial'
-          ? (zh ? '贴膜与夜光：可选（极简外框裙边 / 顶盖贴纸）' : 'Stencil & Night-Glow: Optional minimalist skirt / cap decal')
-          : (zh ? '贴膜与夜光：原生即用（出厂物理按键无需贴膜）' : 'Stencil & Night-Glow: Works Out-of-the-Box (no stencil needed)'));
+        : (isCutLabelQl
+          ? (zh ? '模切贴纸：支持外框裙边 (86×86mm) 与顶盖圆贴 (Ø34mm)' : 'Cut-Label Ready: 86×86mm outer skirt (Ø42mm punch-out) + Ø34mm center cap sticker')
+          : (zh ? '原装面板 · 免贴膜即用（出厂物理按键无需贴膜）' : 'Ready Out-of-Box · No Stencil Needed (factory hardware)'));
       fitBullets.push(stNote);
 
       const isChooseContinue = typeof qlOpts.onChooseAndContinue === 'function';
@@ -12124,7 +12209,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         <div class="w29-ql-body">
           <div class="w29-ql-stage-toggles">
             <button type="button" class="w24-filter-pill ${viewMode === 'bare' ? 'active' : ''}" data-w29-ql-view="bare">👋 ${zh ? '原生外观' : 'Bare Remote'}</button>
-            ${canStencil ? `<button type="button" class="w24-filter-pill ${viewMode === 'stencil' ? 'active' : ''}" data-w29-ql-view="stencil">✨ ${zh ? '定制贴膜预览' : 'Custom Stencil Preview'}</button>` : ''}
+            ${canStencil ? `<button type="button" class="w24-filter-pill ${viewMode === 'stencil' ? 'active' : ''}" data-w29-ql-view="stencil">${isCutLabelQl ? (zh ? '✂️ 模切贴纸预览' : '✂️ Cut-Label Preview') : (zh ? '✨ 定制贴膜预览' : '✨ Custom Stencil Preview')}</button>` : `<span data-w49b-ootb-badge="1" style="display:inline-flex;align-items:center;padding:4px 9px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(16,185,129,0.12);color:#065f46;border:1px solid rgba(16,185,129,0.38);">🎛️ ${zh ? '原装面板 · 免贴膜即用' : 'Ready Out-of-Box · No Stencil Needed'}</span>`}
             ${(canStencil && viewMode === 'stencil') ? `<button type="button" class="w24-filter-pill ${glowOn ? 'active' : ''}" data-w29-ql-glow="1">🌙 ${zh ? '夜光' : 'Glow'}</button>` : ''}
           </div>
           <div class="w29-ql-stage ${(viewMode === 'stencil' && glowOn) ? 'is-night' : ''}" data-w29-ql-stage="1">${stageSvg}</div>
@@ -12385,7 +12470,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (/-B$/i.test(up) && rawModels.some(x => x && String(x.id).toUpperCase() === up.replace(/-B$/i, ''))) return;
 
       const ff = w24ModelFormFactor(m);
-      const stTier = (Cat && typeof Cat.getStencilSupportTier === 'function') ? Cat.getStencilSupportTier(m.id) : (m.stencilSupport || (m.stencilCapable ? 'full' : 'none'));
+      const stCapC = (Cat && typeof Cat.getStencilCapability === 'function')
+        ? Cat.getStencilCapability(m.id)
+        : { tier: 'non_stencil', v1Enabled: false, workflowPath: 'ootb_locked' };
+      const stEditable = Boolean(Cat && typeof Cat.isStencilEditable === 'function' ? Cat.isStencilEditable(m.id) : false);
+      const stTier = stCapC.workflowPath === 'full_stencil' ? 'full' : (stCapC.workflowPath === 'cut_label_stencil' ? 'partial' : 'none');
       const zones = Number(m.zones || 1);
       const isMultiSlider = /^(B8|B4|B3|FUT089|FUT089S|FUT092|FUT100|U3|M4|T4)$/i.test(up);
       const hasSingleSlider = /^(B0|B1|B2|B5|C1|C3|C4|C5|C8|K0|K0S|K1|K3|K5|K6|S1-W|S2-W|S2W\+|FUT087|FUT088|FUT094|Y1|Y2|Y3)$/i.test(up);
@@ -12474,6 +12563,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         formLbl,
         formLblZh,
         stencilSupport: stTier,
+        stencilCapability: stCapC,
+        stencilEditable: stEditable,
+        workflowPath: stCapC.workflowPath,
         score,
         why: reasons.slice(0, 2).join(' · ') || `${zones}-zone ${formLbl}`,
         whyZh: reasonsZh.slice(0, 2).join(' · ') || `${zones}区 ${formLblZh}`
@@ -12500,7 +12592,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     const active = topMatches.find(m => m.id === seedModel) || topMatches[0];
-    const stOk = active && active.stencilSupport !== 'none';
+    const stOk = Boolean(active && (active.stencilEditable !== undefined ? active.stencilEditable : active.stencilSupport !== 'none'));
     const isRecommended = !isQrOnly && stOk && (hasNonLightDevices || darkRoom || (scope === 'whole_home' && selectedCount >= 3));
     const verdict = isRecommended ? 'recommended' : 'optional_native_fit';
     let verdictReason, verdictReasonZh;
@@ -13829,18 +13921,35 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 <a href="${w22BuildStoreUrl(activeRec.id, 'AU', 'aliexpress')}" target="_blank" rel="noreferrer" style="color:#0369a1;font-weight:800;">AliExpress ↗</a>
               </span>
             </div>` : ''}
-            ${isNativeFit ? `<div style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="w22-btn sub-cta" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
-              <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
-              ${activeRec.stencilSupport !== 'none' && usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
-            </div>` : `<div style="display:flex;flex-direction:column;gap:6px;">
-              <button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1">🎨 ${zh ? `设计 ${activeRec.id} 定制贴膜与夜光 →` : `Design Custom ${activeRec.id} Stencil & Glow →`}</button>
-              <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
-              <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
-            </div>`}
+            ${(() => {
+              const actWfPath = activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'));
+              if (actWfPath === 'ootb_locked') {
+                return `<div data-w49b-path="ootb_locked" style="display:flex;flex-direction:column;gap:6px;">
+                  <div data-w49b-ootb-badge="1" style="padding:5px 9px;border-radius:9px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.36);font-size:11px;font-weight:800;color:#065f46;text-align:center;">🎛️ ${zh ? '原装面板 · 免贴膜即用' : 'Ready Out-of-Box · No Stencil Needed'}</div>
+                  <button type="button" class="w22-btn sub-cta" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+                  <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
+                </div>`;
+              }
+              if (actWfPath === 'cut_label_stencil') {
+                return `<div data-w49b-path="cut_label_stencil" style="display:flex;flex-direction:column;gap:6px;">
+                  <button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1" data-w49b-path="cut_label_stencil">✂️ ${zh ? `设计 ${activeRec.id} 模切裙边与顶盖贴纸 →` : `Design Cut-Label Stencil →`}</button>
+                  <button type="button" class="w22-btn sub-cta" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+                </div>`;
+              }
+              return isNativeFit ? `<div data-w49b-path="full_stencil" style="display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="w22-btn sub-cta" id="w24FastCompleteBtn" data-w24-fast-complete="1" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+                <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
+                ${usageMode !== 'qr_only' ? `<button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1" data-w49b-path="full_stencil">🎨 ${zh ? `自定义我的 ${activeRec.id} 标签与夜光 →` : `Customize My ${activeRec.id} Labels & Glow →`}</button>` : ''}
+              </div>` : `<div data-w49b-path="full_stencil" style="display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="w22-btn sub-cta" id="w22LaunchBtn" data-concierge-launch="1" data-w49b-path="full_stencil">🎨 ${zh ? `设计 ${activeRec.id} 定制贴膜与夜光 →` : `Design Custom ${activeRec.id} Stencil & Glow →`}</button>
+                <button type="button" class="w22-btn sub-cta" id="w22LaunchTryOutBtn" data-concierge-launch-tryout="1">⚡ ${zh ? '自动分配默认配置并直接确认 →' : 'Auto-Map Defaults & Skip to Confirm →'}</button>
+                <div style="font-size:10.5px;opacity:.75;text-align:center;line-height:1.3;margin-top:-2px;">${zh ? '自动填充各分区与旋钮，立即生成手机二维码遥控' : 'Auto-fills zones & knob so you can grab your QR remote right away'}</div>
+              </div>`;
+            })()}
           </div>
         </div>`;
-        const ftrGoesToSurfaces = isNativeFit || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+        const actWfFtr = activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'));
+        const ftrGoesToSurfaces = actWfFtr === 'ootb_locked' || isNativeFit || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
         footerHtml = `<div class="w22-ftr-row" style="gap:8px;">
           <button type="button" class="w22-btn" id="w24BackBtn">← ${zh ? '返回' : 'Back'}</button>
           <button type="button" class="w22-btn pri" id="w29FooterPrimaryBtn" data-w29-footer-primary="1" style="flex:1;min-width:0;max-width:260px;">${ftrGoesToSurfaces ? (zh ? `🎛️ 配置 ${activeRec.id} 操控表面 →` : `🎛️ Configure ${activeRec.id} Surfaces →`) : (zh ? `🎨 配置 ${activeRec.id} →` : `🎨 Setup ${activeRec.id} →`)}</button>
@@ -14284,7 +14393,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>` : `<div style="display:flex;flex-direction:column;gap:5px;">
             ${surfKeys.map((sk, idx) => renderSurfRowHtml(sk, idx)).join('')}
           </div>`);
-        bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" style="display:flex;flex-direction:column;gap:8px;">
+        bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" data-w49b-workflow-path="${activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'))}" style="display:flex;flex-direction:column;gap:8px;">
           ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
             <span><strong>${w47bEsc(promotedRemote.hex)} · ${w47bEsc(activeRec.id)}</strong> · ${w47bEsc(promotedRemote.protocol || 'fut089')}</span>
             <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
@@ -14324,7 +14433,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           facia: (vr && vr.facia) || (opts._w30SurfacePads ? { enabled: true, sharedSurfaceMode: opts._w431SharedSurfaceMode || '', pads: opts._w30SurfacePads } : null)
         });
         const confRows = mlrsSummarizeRemoteControls(sumEntry, activeRec.mod, zh);
-        bodyHtml = `<div data-w24-ready-screen="1" data-w33-confirm-setup="1" style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">
+        bodyHtml = `<div data-w24-ready-screen="1" data-w33-confirm-setup="1" data-w49b-workflow-path="${activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'))}" style="display:flex;flex-direction:column;gap:10px;padding:4px 0;">
           <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(16,185,129,.12);border:1.5px solid rgba(16,185,129,.42);">
             <div style="width:40px;height:40px;flex-shrink:0;border-radius:999px;background:rgba(16,185,129,.18);display:flex;align-items:center;justify-content:center;font-size:20px;">✅</div>
             <div style="min-width:0;flex:1;">
@@ -14682,10 +14791,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               chosenModelId = selId;
               userPickedModel = true;
               const recNow = matchRes.allCompatible.find(x => x.id === selId) || activeRec;
-              const stNow = recNow && recNow.stencilSupport !== 'none';
-              const recIsNative = !((usageMode !== 'qr_only') && stNow && (picked.some(d => d.kind !== 'light') || darkRoom || (scope === 'whole_home' && (picked.length + pickedScenes.length) >= 3)));
+              const wfNow = (recNow && recNow.workflowPath) || 'ootb_locked';
+              const stNow = wfNow !== 'ootb_locked';
+              const recIsNative = wfNow === 'ootb_locked' || !((usageMode !== 'qr_only') && stNow && (picked.some(d => d.kind !== 'light') || darkRoom || (scope === 'whole_home' && (picked.length + pickedScenes.length) >= 3)));
               const topCodes = matchRes.topMatches.slice(0, 4).map(r => r.id);
-              if (recIsNative) {
+              if (wfNow === 'ootb_locked') {
+                visited.add('SURFACES');
+                step = 'SURFACES';
+                render();
+              } else if (recIsNative) {
                 savedTryOutResult = createAndSaveRemote(recNow, picked, chosenFinish, topCodes, usageMode === 'qr_only' || hardwareIntent === 'try_virtual', pickedScenes);
                 step = 'READY';
                 render();
@@ -14778,7 +14892,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
       const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
-      const ftrToSurfNow = (matchRes.verdict === 'optional_native_fit') || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
+      const actWfFtrClick = activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'));
+      const ftrToSurfNow = actWfFtrClick === 'ootb_locked' || (matchRes.verdict === 'optional_native_fit') || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
       if (w29FtrPri) w29FtrPri.onclick = ftrToSurfNow ? () => { visited.add('SURFACES'); step = 'SURFACES'; render(); } : launchDesigner;
       const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
       if (w30SurfBack) w30SurfBack.onclick = () => { userPickedModel = true; step = 3; render(); };
@@ -20796,9 +20911,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const rawVm = String((r && (r.visual_model || r.model)) || "FUT089");
     const mId = rawVm.replace(/^CUST_/, "");
     const baseMod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === rawVm) || Cat.MODELS.find((m) => m.id === mId) || Cat.MODELS.find((m) => m.id === (r && r.base_model)))) || { id: mId, zones: Number((r && r.num_zones) || 4) };
-    const _tierObj = (r && r.facia && r.facia.stencilSupport) ? Object.assign({}, baseMod, { facia: r.facia }) : baseMod;
-    const stencilTier = (Cat && Cat.getStencilSupportTier) ? Cat.getStencilSupportTier(_tierObj) : ((Cat && Cat.isStencilCapable && Cat.isStencilCapable(baseMod)) ? "full" : "none");
-    const canStencil = stencilTier === "full" || stencilTier === "partial";
+    const _stCapBkt = (Cat && typeof Cat.getStencilCapability === 'function') ? Cat.getStencilCapability(baseMod) : { tier: 'non_stencil', workflowPath: 'ootb_locked', v1Enabled: false };
+    const stencilTier = _stCapBkt.workflowPath === 'full_stencil' ? 'full' : (_stCapBkt.workflowPath === 'cut_label_stencil' ? 'partial' : 'none');
+    const canStencil = Boolean(Cat && typeof Cat.isStencilEditable === 'function' ? Cat.isStencilEditable(baseMod) : false);
     const faciaObj = (r && r.facia && typeof r.facia === "object") ? r.facia : null;
     const faciaPads = (faciaObj && faciaObj.pads && typeof faciaObj.pads === "object") ? faciaObj.pads : {};
     const smartBindCount = Object.values(faciaPads).filter((p) => p && p.smartBind).length;
@@ -21051,9 +21166,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const mod = (Cat && Cat.MODELS && (Cat.MODELS.find((m) => m.id === vm) || Cat.MODELS.find((m) => m.id === (curRem && curRem.base_model)) || Cat.MODELS[0])) || { id: "FUT089", name: "FUT089", zones: 8 };
       const padBindsCount = curRem ? Object.values((curRem.facia && curRem.facia.pads) || {}).filter((p) => p && p.smartBind).length : 0;
       const totalMapped = cls.rules.length + padBindsCount;
-      const _tierObj = (curRem && curRem.facia && curRem.facia.stencilSupport) ? Object.assign({}, mod, { facia: curRem.facia }) : mod;
-      const stencilTier = (Cat && Cat.getStencilSupportTier) ? Cat.getStencilSupportTier(_tierObj) : ((Cat && Cat.isStencilCapable && Cat.isStencilCapable(mod)) ? "full" : "none");
-      const canStencil = stencilTier === "full" || stencilTier === "partial";
+      const _stCapWb = (Cat && typeof Cat.getStencilCapability === 'function') ? Cat.getStencilCapability(mod) : { tier: 'non_stencil', workflowPath: 'ootb_locked', v1Enabled: false };
+      const stencilTier = _stCapWb.workflowPath === 'full_stencil' ? 'full' : (_stCapWb.workflowPath === 'cut_label_stencil' ? 'partial' : 'none');
+      const canStencil = Boolean(Cat && typeof Cat.isStencilEditable === 'function' ? Cat.isStencilEditable(mod) : false);
 
       if (cls.isLockedMaster) { st.readOnly = true; st.activeTab = 1; }
       else if (!canStencil && st.activeTab > 2) { st.activeTab = 2; }
@@ -21922,7 +22037,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   (cls.isLockedMaster
                     ? '<span class="shwb-kbadge role-zone_master" style="font-size:10px">' + esc(tr("\uD83D\uDD12 Master Locked")) + "</span>"
                     : (canStencil
-                      ? '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" data-stencil-tier="' + stencilTier + '" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(stencilTier === "partial" ? (isZhWb ? "🎨 编辑局部贴膜" : "🎨 Edit Partial Stencil") : tr("\uD83C\uDFA8 Edit Stencil")) + "</button>"
+                      ? '<button type="button" class="shwb-btn primary-role" id="wbStageStencilBtn" data-stencil-tier="' + stencilTier + '" style="padding:4px 9px!important;font-size:10.5px!important">' + esc(stencilTier === "partial" ? (isZhWb ? "✂️ 编辑模切贴纸" : "✂️ Edit Cut-Label") : tr("\uD83C\uDFA8 Edit Stencil")) + "</button>"
                       : "")) +
                   '<button type="button" class="shwb-btn" id="wbStageQrBtn" style="padding:4px 7px!important;font-size:10.5px!important">QR</button>' +
                 "</div></div>" +

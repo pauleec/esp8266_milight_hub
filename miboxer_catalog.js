@@ -1721,7 +1721,15 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     const up = _normalizeModelKey(m.id);
     let baseUp = up;
     if (m.isCustom || up.startsWith('CUST_')) {
-      baseUp = _normalizeModelKey(m.baseModel || m.base_model || m.base || '');
+      let candBase = m.baseModel || m.base_model || m.base || '';
+      if (!candBase && up.startsWith('CUST_')) {
+        const cm = /^CUST_([A-Z0-9]+)_/i.exec(up);
+        if (cm) candBase = cm[1];
+      }
+      if (!candBase && typeof resolveBaseHardwareId === 'function') {
+        candBase = resolveBaseHardwareId(m);
+      }
+      baseUp = _normalizeModelKey(candBase);
     }
     const checkId = (STENCIL_TIER_FULL_PANEL.has(up) || STENCIL_TIER_CUT_LABEL_V1_ENABLED.has(up) || STENCIL_TIER_CUT_LABEL_V1_HELD.has(up))
       ? up : baseUp;
@@ -1826,11 +1834,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   }
 
   function isStencilCapable(modelOrId) {
-    return getStencilSupportTier(modelOrId) !== 'none';
+    return isStencilEditable(modelOrId);
   }
 
   function isCapacitiveFlatPanel(modelOrId) {
-    return isStencilCapable(modelOrId);
+    return isStencilEditable(modelOrId);
   }
 
 
@@ -1874,6 +1882,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     if (layout === 'm4') return { width_mm: 142, height_mm: 86, glass_w_mm: 136, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 8.5, led_y_pct: 11, mount: 'Italian 503/504 Landscape Glass Panel', form_factor: 'Italian 503/504 Landscape Glass Panel' };
     if (layout === 'b_strip' || layout === 'b0' || layout === 'b5') return { width_mm: 86, height_mm: 86, glass_w_mm: 81, glass_h_mm: 81, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 8.0, mount: '86x86mm Square Glass Wall Panel', form_factor: '86x86mm Square Glass Wall Panel' };
     if (layout === 'k0') return { width_mm: 86, height_mm: 86, glass_w_mm: 82, glass_h_mm: 82, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 10.0, mount: '86x86mm Square Magnetic Rotary + 4-Scene Panel', form_factor: '86x86mm Square Magnetic Rotary + 4-Scene Panel' };
+    if (layout === 'y_desk') return { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 8.5, mount: '86x86mm Square Magnetic Glass Wall Panel', form_factor: '86x86mm Square Glass Wall Panel' };
+    if (layout === 'push3') return { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 8.5, mount: '86x86mm Square 3-Gang Glass Wall Switch', form_factor: '86x86mm Square 3-Gang Wall Panel' };
     if (layout === 'k2') return m.plate
       ? { width_mm: 86, height_mm: 86, glass_w_mm: 80, glass_h_mm: 80, corner_mm: 4.0, led_x_pct: 50, led_y_pct: 10.0, mount: '86x86mm Square Magnetic Wall Cradle', form_factor: '86x86x19.5mm Square Cradle 5-Button CCT' }
       : { width_mm: 60, height_mm: 60, glass_w_mm: 56, glass_h_mm: 56, corner_mm: 30.0, shape: 'round', led_x_pct: 50, led_y_pct: 14.0, mount: 'Ø60mm Round Magnetic 5-Button Puck', form_factor: 'Ø60x15mm Round Magnetic Puck' };
@@ -4473,10 +4483,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           <g data-rotary-track="pushed">
             <path d="M 64.6 135.4 A 50 50 0 1 1 135.4 135.4" fill="none" stroke="url(#${uidR}_cct)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="7 4" opacity="0.94"/>
           </g>
-          <text x="100" y="31.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.6" font-weight="800" fill="${skirtInk}">FREE TURN · PUSH &amp; TURN</text>
+          ${m.layout === 'k0' ? '' : `<text x="100" y="31.5" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="4.6" font-weight="800" fill="${skirtInk}">FREE TURN · PUSH &amp; TURN</text>`}
         </g>`;
         let scaleSvg = dualArcSvg;
-        if (rMode === 'dimmer') {
+        if (rMode === 'dimmer' && m.layout !== 'k0') {
           scaleSvg += `<g pointer-events="none" data-rotary-scale="dimmer"${glowAttrR}><text x="58" y="153" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.8" font-weight="800" fill="${skirtSub}">MIN</text><text x="142" y="153" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.8" font-weight="800" fill="${skirtInk}">MAX</text></g>`;
         } else if (rMode === 'compass') {
           scaleSvg += `<g pointer-events="none" data-rotary-scale="compass"${glowAttrR}>
@@ -4487,9 +4497,38 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           scaleSvg += `<g pointer-events="none" data-rotary-scale="clutch"${glowAttrR}></g>`;
         }
 
-        // Wave 30: Non-button Compass Gesture Callouts (NO fake corner button boxes, NO mid-word truncation!)
+        // Wave 30 / 49B: Corner Pad Labels for K0/K0S vs Compass Gesture Callouts for other rotaries
         let cornerSvg = '';
-        if (skirtPrinted) {
+        if (skirtPrinted && m.layout === 'k0') {
+          const k0Corners = isZoneK0
+            ? [
+                { key: 'zone_1', def: 'Zone 1', bx: 12, by: 12 },
+                { key: 'zone_2', def: 'Zone 2', bx: 126, by: 12 },
+                { key: 'zone_3', def: 'Zone 3', bx: 12, by: 156 },
+                { key: 'zone_4', def: 'Zone 4', bx: 126, by: 156 }
+              ]
+            : [
+                { key: 'scene_1', def: 'Scene 1', bx: 12, by: 12 },
+                { key: 'scene_2', def: 'Scene 2', bx: 126, by: 12 },
+                { key: 'scene_3', def: 'Scene 3', bx: 12, by: 156 },
+                { key: 'scene_4', def: 'Scene 4', bx: 126, by: 156 }
+              ];
+          cornerSvg = `<g data-k0-skirt-corners="1"${glowAttrR}>` + k0Corners.map((kc) => {
+            const pc = pads[kc.key] || {};
+            const lbl = mlrsSmartShortLabel(pc.label || kc.def, 10);
+            const isSelK = selKey === kc.key;
+            const icObj = pc.icon && pc.icon !== 'none' && FACIA_ICONS[pc.icon] ? FACIA_ICONS[pc.icon] : null;
+            const icoSvg = (icObj && icObj.svg)
+              ? `<g transform="translate(${(kc.bx + 23.5).toFixed(1)},${(kc.by + 2.5).toFixed(1)}) scale(0.58)" color="${darkPreview ? LUM_CORE : skirtInk}">${icObj.svg}</g>`
+              : '';
+            const strokeC = isSelK ? col.accent : (darkPreview ? LUM_INK : skirtSub);
+            return `<g class="mbx-hit" data-pad-key="${kc.key}" data-act="${isZoneK0 ? 'zone' : 'scene'}" style="cursor:pointer">
+              <rect x="${kc.bx}" y="${kc.by}" width="62" height="32" rx="6.5" fill="${darkPreview ? 'rgba(15,23,42,0.5)' : 'rgba(255,255,255,0.08)'}" stroke="${strokeC}" stroke-width="${isSelK ? '1.8' : '0.85'}" opacity="${isSelK ? '1' : '0.78'}"/>
+              ${icoSvg}
+              <text x="${kc.bx + 31}" y="${kc.by + (icoSvg ? 25.5 : 19)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.9" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(lbl)}</text>
+            </g>`;
+          }).join('') + `</g>`;
+        } else if (skirtPrinted) {
           const gFree = mlrsSmartShortLabel((pads.rotary_turn_free && pads.rotary_turn_free.label) || (pads.rot_turn && pads.rot_turn.label) || 'Dim', 10);
           const gPush = mlrsSmartShortLabel((pads.rotary_turn_pushed && pads.rotary_turn_pushed.label) || 'CCT', 10);
           const g1x = mlrsSmartShortLabel((pads.rotary_push_1x && pads.rotary_push_1x.label) || (pads.rot_push_1x && pads.rot_push_1x.label) || 'Toggle', 10);
@@ -4520,11 +4559,15 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             const ka = (ki * 10) * Math.PI / 180;
             knurl += `<line x1="${(cxR + Math.cos(ka) * 41.2).toFixed(1)}" y1="${(cyR + Math.sin(ka) * 41.2).toFixed(1)}" x2="${(cxR + Math.cos(ka) * 44.5).toFixed(1)}" y2="${(cyR + Math.sin(ka) * 44.5).toFixed(1)}" stroke="${isDarkBody ? '#475569' : '#64748b'}" stroke-width="1.3" opacity="0.65"/>`;
           }
-          const capCfg = pads.rotary_push_1x || pads.rot_knob_cap || {};
+          const capCfg = pads.center_cap || pads.rotary_push_1x || pads.rot_knob_cap || {};
           const capLabel = mlrsSmartShortLabel(capCfg.label || (isZoneK0 ? 'DIM / CCT' : '⏻'), 10);
-          const capSub = capCfg.sublabel ? String(capCfg.sublabel).slice(0, 12) : '○↻ · ⬇↻';
-          const capSel = selKey === 'rotary_push_1x' || selKey === 'rot_push_1x';
-          centerSvg = `<g data-rotary-knob-puck="1" data-rotary-knob="cap" class="mbx-hit" data-pad-key="rotary_push_1x" data-act="on" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease,filter 0.14s ease;">
+          const capSub = capCfg.sublabel ? String(capCfg.sublabel).slice(0, 12) : (m.layout === 'k0' ? 'Ø34 CAP' : '○↻ · ⬇↻');
+          const capSel = selKey === 'center_cap' || selKey === 'rotary_push_1x' || selKey === 'rot_push_1x';
+          const capIconObj = capCfg.icon && capCfg.icon !== 'none' && FACIA_ICONS[capCfg.icon] ? FACIA_ICONS[capCfg.icon] : null;
+          const capIconSvg = (capIconObj && capIconObj.svg && m.layout === 'k0')
+            ? `<g transform="translate(${cxR - 9},${cyR - 20}) scale(0.75)" color="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${capIconObj.svg}</g>`
+            : '';
+          centerSvg = `<g data-rotary-knob-puck="1" data-rotary-knob="cap" class="mbx-hit" data-pad-key="${m.layout === 'k0' ? 'center_cap' : 'rotary_push_1x'}" data-act="on" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease,filter 0.14s ease;">
             <circle cx="${cxR + 1.5}" cy="${cyR + 3.2}" r="45.5" fill="rgba(0,0,0,0.28)" pointer-events="none"/>
             <circle data-rotary-pushed-collar="1" cx="${cxR}" cy="${cyR}" r="47.5" fill="none" stroke="#38bdf8" stroke-width="2.4" opacity="0.0" pointer-events="none"/>
             <circle cx="${cxR}" cy="${cyR}" r="45" fill="url(#${uidR}_puck)" stroke="${darkPreview ? (isSlotLum(capCfg) ? LUM_INK : '#334155') : (capSel ? col.accent : '#0f172a')}" stroke-width="${capSel ? 2.2 : 1.6}"/>
@@ -4535,8 +4578,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               <line x1="${cxR}" y1="${cyR - 25.5}" x2="${cxR}" y2="${cyR - 17}" stroke="${darkPreview ? LUM_INK : '#38bdf8'}" stroke-width="2" stroke-linecap="round"/>
             </g>
             ${capPrinted
-              ? `<text x="${cxR}" y="${cyR + 2}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${capLabel.length > 5 ? 8.2 : 12}" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(capLabel)}</text>
-                 <text x="${cxR}" y="${cyR + 14}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.3" font-weight="800" letter-spacing="0.4" fill="${darkPreview ? LUM_INK : skirtSub}" pointer-events="none">${escXml(capSub)}</text>`
+              ? `${capIconSvg}<text x="${cxR}" y="${cyR + (capIconSvg ? 10 : 2)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${capLabel.length > 5 ? 8.2 : 12}" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(capLabel)}</text>
+                 <text x="${cxR}" y="${cyR + (capIconSvg ? 20 : 14)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="5.3" font-weight="800" letter-spacing="0.4" fill="${darkPreview ? LUM_INK : skirtSub}" pointer-events="none">${escXml(capSub)}</text>`
               : `<text x="${cxR}" y="${cyR + 5}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${isDarkBody ? '#94a3b8' : '#475569'}" pointer-events="none">⏻</text>`}
           </g>`;
         }
