@@ -36,14 +36,14 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:3, stencilCapable:true, stencilSupport:'full', name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass (+ 3 Scenes)',   layout:'u_panel', kind:'u1'},
     {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, stencilCapable:true, stencilSupport:'full', name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
     {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'],  zones:4, dimensionsMm:'86×86×11', stencilCapable:false, stencilSupport:'none', name:'K4 4-Gang Dimmer',         sub:'4 Vertical Piano Push Paddles (CR2032)',   layout:'k4'},
-    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, stencilSupport:'full', name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
-    {id:'ESR2',  base:'ESR2',  finish:'white', cat:'panel', proto:'cct',     zones:2, dimensionsMm:'86×86', stencilCapable:false, stencilSupport:'none', name:'ESR2 2-Gang Smart Switch', sub:'2-Gang PIR Presence Switch Panel', layout:'esr2'},
+    {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'], zones:2, dimensionsMm:'86×86', deviceRole:'remote_transmitter', stencilCapable:false, stencilSupport:'none', name:'ESR2T 2-Gang Wireless Panel', sub:'2-Gang AC Wireless Switch Remote (6× Pair)', layout:'esr2t'},
+    {id:'ESR2',  base:'ESR2',  finish:'white', cat:'panel', proto:'cct',    zones:2, dimensionsMm:'86×86', deviceRole:'receiver_switch', stencilCapable:false, stencilSupport:'none', name:'ESR2 2-Gang Smart Relay Switch', sub:'230V AC Smart Relay Receiver Switch (Pair via Lights/Switches)', layout:'esr2'},
     {id:'PUSH3',   base:'PUSH3',   finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'], zones:1, dimensionsMm:'86×86×14.5', stencilCapable:true, stencilSupport:'full', name:'PUSH3 1-Gang Dimmer',   sub:'1-Gang Push Paddle (CR2032 · 6× Link)',  layout:'push3'},
     {id:'PUSH3-2', base:'PUSH3-2', finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'], zones:2, dimensionsMm:'86×86×14.5', stencilCapable:false, stencilSupport:'none', name:'PUSH3-2 2-Gang Dimmer', sub:'2-Gang Push Paddles (CR2032 · 6× Link)', layout:'push3_2'},
-    {id:'PUSH1',   base:'PUSH1',   finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH1 AC Push Module',     sub:'AC 100–240V RGB+CCT 3-Input Module', layout:'push_mod', ac:true, ch:1},
-    {id:'PUSH1-3', base:'PUSH1-3', finish:'white', cat:'panel', proto:'fut020',  zones:3, stencilCapable:false, stencilSupport:'none', name:'PUSH1-3 AC 3-Zone Module', sub:'AC 100–240V 3-Zone Push Module',     layout:'push_mod', ac:true, ch:3},
-    {id:'PUSH2',   base:'PUSH2',   finish:'white', cat:'panel', proto:'rgb_cct', zones:1, stencilCapable:false, stencilSupport:'none', name:'PUSH2 CR2032 Push Module', sub:'Battery RGB+CCT 3-Input Module',     layout:'push_mod', ac:false, ch:1},
-    {id:'PUSH2-3', base:'PUSH2-3', finish:'white', cat:'panel', proto:'fut020',  zones:3, stencilCapable:false, stencilSupport:'none', name:'PUSH2-3 CR2032 3-Zone',    sub:'Battery 3-Zone Push Module',         layout:'push_mod', ac:false, ch:3},
+    {id:'PUSH1',   base:'PUSH1',   finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:1, inWallModule:true, deviceRole:'remote_transmitter', dimensionsMm:'49×49×25mm', stencilCapable:false, stencilSupport:'none', name:'PUSH1 AC Push Module',     sub:'AC 100–240V · 49×49×25mm · S1 Bri · S2 CCT · S3 Color', layout:'push_mod', ac:true, ch:1},
+    {id:'PUSH1-3', base:'PUSH1-3', finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'],  zones:3, inWallModule:true, deviceRole:'remote_transmitter', dimensionsMm:'49×49×25mm', stencilCapable:false, stencilSupport:'none', name:'PUSH1-3 AC 3-Zone Module', sub:'AC 100–240V · 49×49×25mm · Z1 · Z2 · Z3 ON/OFF+Bri', layout:'push_mod', ac:true, ch:3},
+    {id:'PUSH2',   base:'PUSH2',   finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:1, inWallModule:true, deviceRole:'remote_transmitter', dimensionsMm:'39×31×11mm', stencilCapable:false, stencilSupport:'none', name:'PUSH2 CR2032 Push Module', sub:'CR2032 3V · 39×31×11mm · S1 Bri · S2 CCT · S3 Color', layout:'push_mod', ac:false, ch:1},
+    {id:'PUSH2-3', base:'PUSH2-3', finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'],  zones:3, inWallModule:true, deviceRole:'remote_transmitter', dimensionsMm:'39×31×11mm', stencilCapable:false, stencilSupport:'none', name:'PUSH2-3 CR2032 3-Zone',    sub:'CR2032 3V · 39×31×11mm · Z1 · Z2 · Z3 ON/OFF+Bri', layout:'push_mod', ac:false, ch:3},
 
     // ================= 2. 2.4G RGB+CCT REMOTES =================
     {id:'FUT100',   base:'FUT100',   finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['fut100'],  zones:100, stencilCapable:false, name:'FUT100 100-Zone LCD',   sub:'LCD + 3 Sliders + Dual-Bank', layout:'fut100'},
@@ -59,8 +59,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   stencilCapable:false, name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
     {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:4,   stencilCapable:false, name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
     {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
-    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, stencilSupport:'none', rotaryWheel:true, noRingSliceStencil:true, dimensionsMm:'Ø69×23mm', name:'K6 RGB+CCT LED Knob Remote', sub:'Ø69mm Rotary Ring · 3-Digit LED + Rainbow Ring', layout:'k6', kind:'k6', mount:'puck', w:69, h:69},
-    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, virtualOnly:true, layout:'k6', kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
+    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, stencilSupport:'none', rotaryWheel:true, noRingSliceStencil:true, dimensionsMm:'Ø69×23mm', name:'K6 RGB+CCT LED Knob Remote', sub:'Ø69mm Silver Rotary Ring · 12h Orange LED', layout:'k6', kind:'k6', mount:'puck', w:69, h:69},
     {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:3,   stencilCapable:true, stencilSupport:'full', name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
     {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-W Rainbow Touch-Ring', sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
     {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',    sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
@@ -76,12 +75,12 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
     {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
     {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:true},
-    {id:'C1',       base:'C1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], companionHexXor:0x0080, zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars (Dual-Proto S1)', layout:'c1'},
-    {id:'C2',       base:'C2',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut020'], dimensionsMm:'37×138mm', zones:4, stencilCapable:false, stencilSupport:'none', name:'C2 4-Zone Timer Remote',  sub:'Smart Switch/Plug · 5-Diamond 0.5h–8h Timer', layout:'c2'},
-    {id:'C12',      base:'C12',      finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
-    {id:'C3',       base:'C3',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
-    {id:'C3P',      base:'C3P',      finish:'white', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
-    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, masterMapsToZone1:true, stencilCapable:false, stencilSupport:'none', rotaryWheel:true, dimensionsMm:'Ø69×23mm', name:'K5 CCT LED Knob Remote',  sub:'Ø69mm Rotary Ring · 4-Scene/4-Zone + 3-Digit LED', layout:'k5', kind:'k5', mount:'puck', w:69, h:69},
+    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], companionHexXor:0x0080, zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars (Dual-Proto S1)', layout:'c1'},
+    {id:'C2',       base:'C2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], dimensionsMm:'37×138mm', zones:4, stencilCapable:false, stencilSupport:'none', name:'C2 4-Zone Timer Remote',  sub:'Smart Switch/Plug · 5-Diamond 0.5h–8h Timer', layout:'c2'},
+    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
+    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
+    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
+    {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, masterMapsToZone1:true, stencilCapable:false, stencilSupport:'none', rotaryWheel:true, dimensionsMm:'Ø69×23mm', name:'K5 CCT LED Knob Remote',  sub:'Ø69mm Silver Rotary Ring · 4-Scene/4-Zone + 12h Orange LED', layout:'k5', kind:'k5', mount:'puck', w:69, h:69},
     {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S 4-Zone CCT Rotating Remote',   sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
     {id:'K0S-B',    base:'K0S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S-B 4-Zone CCT Rotating Remote (Black)', sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
     {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], zones:1, zoneMode:'1z_multi_scene', sceneCount:4, rfCertified:true, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['scene_1','scene_2','scene_3','scene_4','bezel_collar'],regions:['4 Corner Scene Quadrants (1*..4*)','Wall-Dock Outer Bezel Collar']}, name:'K0 Rotating Scene Remote (CCT)', sub:'4-Scene Corners (1*..4*) + Dual-Channel Dim/CCT Knob (fut089)', layout:'k0', zonesMode:false},
@@ -595,40 +594,34 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       </svg>`;
     }
 
-    if(m.layout === 'esr2t'){
-      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="8" y="8" width="194" height="194" rx="8" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        ${topSpec(16, 10, 178, p)}
-        <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
-          <rect x="46" y="50" width="118" height="42" rx="16" fill="${p.key}" stroke="#0ea5e9" stroke-width="4.2"/>
-          <text x="105" y="75" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700">ON / OFF</text>
-        </g>
-        <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
-          <rect x="46" y="110" width="118" height="42" rx="16" fill="${p.key}" stroke="#0ea5e9" stroke-width="4.2"/>
-          <text x="105" y="135" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700">ON / OFF</text>
-        </g>
-        <text x="105" y="182" text-anchor="middle" fill="${p.mut}" font-size="9" font-weight="800">MiBOXER®</text>
-      </svg>`;
-    }
-
-    if(m.layout === 'esr2'){
-      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
+    if(m.layout === 'esr2t' || m.layout === 'esr2'){
+      const isRelay = m.layout === 'esr2' || m.deviceRole === 'receiver_switch';
+      const ledCol = '#38bdf8';
+      const ledGlow = '#0ea5e9';
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}" data-esr2-piano="1" data-device-role="${isRelay ? 'receiver_switch' : 'remote_transmitter'}">
         <rect x="6" y="6" width="198" height="198" rx="9" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
         ${topSpec(16, 8, 178, p)}
-        <circle cx="105" cy="24" r="6" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.5"/>
-        <circle cx="105" cy="24" r="2.2" fill="#0ea5e9"/>
-        <text x="105" y="39" text-anchor="middle" fill="${p.mut}" font-size="6.5" font-weight="700">PIR SENSOR</text>
+        <g data-esr2-presence-sensor="1" pointer-events="none">
+          <circle cx="105" cy="19" r="4.6" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.2"/>
+          <circle cx="105" cy="19" r="2.0" fill="${p.b ? '#0b1018' : '#1e293b'}"/>
+        </g>
         <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
-          <rect x="20" y="48" width="82" height="128" rx="6" fill="${p.key}" stroke="${az===1?'#0284c7':p.keyStr}" stroke-width="${az===1?'2':'1.6'}"/>
-          <circle cx="61" cy="112" r="14" fill="none" stroke="#0ea5e9" stroke-width="2.6"/>
-          <text x="61" y="116" text-anchor="middle" fill="${p.txt}" font-size="9.5" font-weight="800">1</text>
+          <rect x="16" y="32" width="87" height="158" rx="5" fill="${az===1 ? (p.b ? '#0c4a6e' : '#e0f2fe') : p.key}" stroke="${az===1 ? '#0284c7' : p.keyStr}" stroke-width="${az===1 ? '2' : '1.6'}"/>
+          <line x1="22" y1="39" x2="97" y2="39" stroke="${p.spec}" stroke-width="1" opacity="0.65" pointer-events="none"/>
+          <line x1="22" y1="181" x2="97" y2="181" stroke="${p.keyStr}" stroke-width="1.1" opacity="0.55" pointer-events="none"/>
+          <rect data-esr2-led-bar="1" x="44" y="108" width="31" height="3.4" rx="1.7" fill="${ledGlow}" stroke="${ledCol}" stroke-width="0.5" pointer-events="none"/>
+          <text x="59.5" y="166" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800" pointer-events="none">1</text>
         </g>
         <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
-          <rect x="108" y="48" width="82" height="128" rx="6" fill="${p.key}" stroke="${az===2?'#0284c7':p.keyStr}" stroke-width="${az===2?'2':'1.6'}"/>
-          <circle cx="149" cy="112" r="14" fill="none" stroke="#0ea5e9" stroke-width="2.6"/>
-          <text x="149" y="116" text-anchor="middle" fill="${p.txt}" font-size="9.5" font-weight="800">2</text>
+          <rect x="107" y="32" width="87" height="158" rx="5" fill="${az===2 ? (p.b ? '#0c4a6e' : '#e0f2fe') : p.key}" stroke="${az===2 ? '#0284c7' : p.keyStr}" stroke-width="${az===2 ? '2' : '1.6'}"/>
+          <line x1="113" y1="39" x2="188" y2="39" stroke="${p.spec}" stroke-width="1" opacity="0.65" pointer-events="none"/>
+          <line x1="113" y1="181" x2="188" y2="181" stroke="${p.keyStr}" stroke-width="1.1" opacity="0.55" pointer-events="none"/>
+          <rect data-esr2-led-bar="2" x="135" y="108" width="31" height="3.4" rx="1.7" fill="${ledGlow}" stroke="${ledCol}" stroke-width="0.5" pointer-events="none"/>
+          <text x="150.5" y="166" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800" pointer-events="none">2</text>
         </g>
-        <text x="105" y="192" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
+        <line x1="105" y1="32" x2="105" y2="190" stroke="${p.keyStr}" stroke-width="1.8" pointer-events="none"/>
+        ${isRelay ? `<rect x="70" y="191.5" width="70" height="10" rx="4" fill="#0e7490" opacity="0.9"/><text x="105" y="198.8" text-anchor="middle" fill="#f0f9ff" font-size="5.6" font-weight="800" pointer-events="none">230V AC RELAY</text>` : ''}
+        <text x="105" y="178" text-anchor="middle" fill="${p.mut}" stroke="${p.key}" stroke-width="3" paint-order="stroke" font-size="7.6" font-weight="800" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
 
@@ -693,17 +686,57 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     if(m.layout === 'push_mod'){
       const ch = m.ch || 1;
-      const labels = ch === 3 ? ['Z1','Z2','Z3'] : ['S1 Bri','S2 CCT','S3 RGB'];
+      const isAc = Boolean(m.ac);
       const keys = ch === 3 ? ['zone_1','zone_2','zone_3'] : ['input_s1','input_s2','input_s3'];
-      const btns = labels.map((lb, i) => keyBox(26 + i*54, 118, 48, 30, lb, keys[i], p, {fs:7.2, padKey:keys[i]})).join('');
-      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="18" y="34" width="174" height="142" rx="18" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <text x="105" y="60" text-anchor="middle" fill="${p.txt}" font-size="11" font-weight="900">${m.id}</text>
-        <text x="105" y="76" text-anchor="middle" fill="${p.mut}" font-size="8" font-weight="700">${m.ac ? 'AC 100–240V' : 'CR2032 3V'} · 2.4GHz Push Module</text>
-        <rect x="34" y="88" width="142" height="18" rx="4" fill="#0e7490" opacity="0.16" stroke="#0e7490" stroke-width="1.2"/>
-        <text x="105" y="100" text-anchor="middle" fill="${p.b?'#7dd3fc':'#0c4a6e'}" font-size="7.2" font-weight="800">${ch === 3 ? '3-Zone Independent Push Inputs' : 'ON/OFF · Dim · CCT · RGB Push Inputs'}</text>
-        ${btns}
-        <text x="105" y="164" text-anchor="middle" fill="${p.mut}" font-size="7.5" font-weight="700">${ch === 3 ? '6× Link · 5× Unlink' : 'SET 3× Link · 5× Unlink'}</text>
+      const labels = ch === 3 ? ['Z1','Z2','Z3'] : (isAc ? ['S1 Bri','S2 CCT','S3 Col'] : ['S1 Bri','S2 CCT','S3 Col']);
+      const subRow = ch === 3 ? 'S1=Z1 · S2=Z2 · S3=Z3 (ON/OFF+Bri)' : (isAc ? 'S1=ON/OFF+Bri · S2=CCT · S3=Color' : 'S1=Bri · S2=CCT · S3=Color');
+      if (isAc) {
+        const leads = [
+          { x: 54, c: '#92400e', l: 'L' },
+          { x: 79, c: '#2563eb', l: 'N' },
+          { x: 105, c: '#ea580c', l: 'S1' },
+          { x: 131, c: '#d97706', l: 'S2' },
+          { x: 156, c: '#0d9488', l: 'S3' }
+        ].map(w => `<line x1="${w.x}" y1="16" x2="${w.x}" y2="44" stroke="${w.c}" stroke-width="3.6" stroke-linecap="round"/><circle cx="${w.x}" cy="16" r="2.6" fill="#cbd5e1" stroke="${w.c}" stroke-width="1"/><text x="${w.x}" y="9.5" text-anchor="middle" fill="${w.c}" font-size="6.8" font-weight="900">${w.l}</text>`).join('');
+        const btns = labels.map((lb, i) => keyBox(40 + i*44, 120, 41, 24, lb, keys[i], p, {fs:6.6, padKey:keys[i], rx:5})).join('');
+        return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}" data-push-module="ac" data-dims-mm="49x49x25">
+          ${leads}
+          <rect x="30" y="44" width="150" height="128" rx="16" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+          ${topSpec(46, 46, 118, p)}
+          <text x="105" y="67" text-anchor="middle" fill="${p.txt}" font-size="11.5" font-weight="900">${m.id}</text>
+          <text x="105" y="80" text-anchor="middle" fill="${p.mut}" font-size="6.9" font-weight="700">AC 100–240V · 49×49×25mm</text>
+          <rect x="42" y="88" width="126" height="22" rx="6" fill="#0e7490" opacity="0.14" stroke="#0e7490" stroke-width="1.1"/>
+          <text x="105" y="102" text-anchor="middle" fill="${p.b?'#7dd3fc':'#0c4a6e'}" font-size="6.1" font-weight="800">${subRow}</text>
+          ${btns}
+          <g class="mbx-hit" data-pad-key="set_btn" data-act="set_btn" data-label="SET (3× Pair · 5× Unpair)" style="cursor:pointer">
+            <rect x="52" y="150" width="106" height="15" rx="7.5" fill="#0e7490" stroke="#38bdf8" stroke-width="1"/>
+            <text x="105" y="160.2" text-anchor="middle" fill="#f0f9ff" font-size="6.3" font-weight="800">SET · 3× Pair · 5× Unpair</text>
+          </g>
+          <text x="105" y="189" text-anchor="middle" fill="${p.mut}" font-size="7" font-weight="700">IN-WALL AC TRANSMITTER</text>
+        </svg>`;
+      }
+      const bLeads = [
+        { x: 69, c: '#475569', l: 'COM' },
+        { x: 93, c: '#ea580c', l: 'S1' },
+        { x: 117, c: '#d97706', l: 'S2' },
+        { x: 141, c: '#0d9488', l: 'S3' }
+      ].map(w => `<line x1="${w.x}" y1="34" x2="${w.x}" y2="62" stroke="${w.c}" stroke-width="2.6" stroke-linecap="round"/><circle cx="${w.x}" cy="34" r="2.2" fill="#e2e8f0" stroke="${w.c}" stroke-width="0.9"/><text x="${w.x}" y="27.5" text-anchor="middle" fill="${w.c}" font-size="6.2" font-weight="900">${w.l}</text>`).join('');
+      const bBtns = labels.map((lb, i) => keyBox(55 + i*34, 114, 31, 18, lb, keys[i], p, {fs:5.4, padKey:keys[i], rx:4})).join('');
+      return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}" data-push-module="battery" data-dims-mm="39x31x11">
+        ${bLeads}
+        <rect x="46" y="62" width="118" height="92" rx="13" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.1"/>
+        ${topSpec(58, 64, 94, p)}
+        <circle cx="147" cy="77" r="7.5" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
+        <text x="147" y="79" text-anchor="middle" fill="#0f172a" font-size="4.2" font-weight="900">3V</text>
+        <text x="97" y="81" text-anchor="middle" fill="${p.txt}" font-size="10.2" font-weight="900">${m.id}</text>
+        <text x="105" y="93" text-anchor="middle" fill="${p.mut}" font-size="6.1" font-weight="700">CR2032 3V · 39×31×11mm</text>
+        <text x="105" y="106" text-anchor="middle" fill="${p.b?'#7dd3fc':'#0c4a6e'}" font-size="5.5" font-weight="800">${subRow}</text>
+        ${bBtns}
+        <g class="mbx-hit" data-pad-key="set_btn" data-act="set_btn" data-label="SET (3× Pair · 5× Unpair)" style="cursor:pointer">
+          <rect x="61" y="135.5" width="88" height="13.5" rx="6.75" fill="#0e7490" stroke="#38bdf8" stroke-width="0.9"/>
+          <text x="105" y="144.6" text-anchor="middle" fill="#f0f9ff" font-size="5.5" font-weight="800">SET · 3× Pair · 5× Unpair</text>
+        </g>
+        <text x="105" y="175" text-anchor="middle" fill="${p.mut}" font-size="6.8" font-weight="700">MINI BATTERY TRANSMITTER</text>
       </svg>`;
     }
 
@@ -1335,53 +1368,15 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     if(m.layout === 'k6' || m.layout === 'k5' || m.layout === 'k_display'){
       const isK6 = m.layout === 'k6' || m.kind === 'k6';
       const uRing = `${String(m.id||'k').replace(/[^a-zA-Z0-9]/g,'')}_${Math.random().toString(36).slice(2,6)}`;
-      // Knurled outer rotating aluminum ring (48 machined grip ticks around Ø69mm bezel)
+      // Thin metallic silver-grey turnable outer ring (#b8c2d1 <-> #7c879b) with 48 subtle knurl ticks
       let knurl = '';
       for (let i = 0; i < 48; i++) {
         const a = (i * 7.5 - 90) * Math.PI / 180;
-        knurl += `<line x1="${(100 + 86.5 * Math.cos(a)).toFixed(1)}" y1="${(100 + 86.5 * Math.sin(a)).toFixed(1)}" x2="${(100 + 93.5 * Math.cos(a)).toFixed(1)}" y2="${(100 + 93.5 * Math.sin(a)).toFixed(1)}" stroke="${i % 2 === 0 ? '#475569' : '#0f172a'}" stroke-width="1.35" opacity="0.72" pointer-events="none"/>`;
-      }
-      // K6 PDF-exact calibrated rainbow degree ring (0=Red 12h, 30=Orange 1h, 90=Yellow-Green 3h, 160=Teal 5h, 210=Blue 7h, 270=Violet 9h, 330=Magenta 11h)
-      let k6ArcSvg = '';
-      if (isK6) {
-        const stops = [
-          [0,   [239, 68, 68]],
-          [30,  [249, 115, 22]],
-          [60,  [250, 204, 21]],
-          [90,  [132, 204, 22]],
-          [130, [34, 197, 94]],
-          [160, [6, 182, 212]],
-          [210, [37, 99, 235]],
-          [270, [139, 92, 246]],
-          [330, [219, 39, 119]],
-          [360, [239, 68, 68]]
-        ];
-        const sampleK6 = (deg) => {
-          for (let i = 0; i < stops.length - 1; i++) {
-            const [d0, c0] = stops[i], [d1, c1] = stops[i + 1];
-            if (deg >= d0 && deg <= d1) {
-              const t = (deg - d0) / Math.max(0.001, d1 - d0);
-              return `rgb(${Math.round(c0[0]+(c1[0]-c0[0])*t)},${Math.round(c0[1]+(c1[1]-c0[1])*t)},${Math.round(c0[2]+(c1[2]-c0[2])*t)})`;
-            }
-          }
-          return 'rgb(239,68,68)';
-        };
-        const r = 79, segs = 120, step = 360 / segs;
-        k6ArcSvg = '<g pointer-events="none">';
-        for (let i = 0; i < segs; i++) {
-          const a0 = (i * step - 90) * Math.PI / 180;
-          const a1 = ((i + 1.15) * step - 90) * Math.PI / 180;
-          k6ArcSvg += `<path d="M ${(100 + r*Math.cos(a0)).toFixed(2)} ${(100 + r*Math.sin(a0)).toFixed(2)} A ${r} ${r} 0 0 1 ${(100 + r*Math.cos(a1)).toFixed(2)} ${(100 + r*Math.sin(a1)).toFixed(2)}" fill="none" stroke="${sampleK6(i * step)}" stroke-width="4.2"/>`;
-        }
-        [0, 30, 90, 160, 210, 270, 330].forEach(deg => {
-          const a = (deg - 90) * Math.PI / 180;
-          k6ArcSvg += `<text x="${(100 + 71.5*Math.cos(a)).toFixed(1)}" y="${(100 + 71.5*Math.sin(a) + 2).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="5.6" font-weight="700" font-family="ui-monospace,monospace">${deg}</text>`;
-        });
-        k6ArcSvg += '</g>';
+        knurl += `<line x1="${(100 + 87.8 * Math.cos(a)).toFixed(1)}" y1="${(100 + 87.8 * Math.sin(a)).toFixed(1)}" x2="${(100 + 94.6 * Math.cos(a)).toFixed(1)}" y2="${(100 + 94.6 * Math.sin(a)).toFixed(1)}" stroke="${i % 2 === 0 ? '#e2e8f0' : '#475569'}" stroke-width="1.05" opacity="${i % 2 === 0 ? '0.62' : '0.45'}" pointer-events="none"/>`;
       }
       const uBracketBtn = (num) => `<g pointer-events="none">
-        <text x="0" y="1" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700">${num}</text>
-        <path d="M -6.5 2.5 L -6.5 5.5 L 6.5 5.5 L 6.5 2.5" fill="none" stroke="#e2e8f0" stroke-width="1.25" stroke-linejoin="round"/>
+        <text x="0" y="1" text-anchor="middle" fill="#f1f5f9" font-size="9.2" font-weight="700">${num}</text>
+        <path d="M -6.2 2.4 L -6.2 5.2 L 6.2 5.2 L 6.2 2.4" fill="none" stroke="#e2e8f0" stroke-width="1.2" stroke-linejoin="round"/>
       </g>`;
       const sunIcon = `<g pointer-events="none" stroke="#f1f5f9" stroke-width="1.25" stroke-linecap="round">
         <circle cx="0" cy="0" r="3.4" fill="none"/>
@@ -1403,12 +1398,12 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         <circle cx="0" cy="0" r="5.6" fill="none" stroke="#f1f5f9" stroke-width="1.25"/>
         <path d="M 0 -5.6 A 5.6 5.6 0 0 0 0 5.6 Z" fill="#f1f5f9"/>
       </g>`;
-      const modeIcon = `<text x="0" y="4" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700" pointer-events="none">M</text>`;
-      const pwrIcon = `<g pointer-events="none" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" fill="none">
-        <path d="M -6.2 -5.0 A 8.8 8.8 0 1 0 6.2 -5.0"/>
-        <line x1="0" y1="-9.2" x2="0" y2="-1.2"/>
+      const modeIcon = `<text x="0" y="4" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700" pointer-events="none">M</text>`;
+      const pwrIcon = `<g pointer-events="none" stroke="#f8fafc" stroke-width="1.9" stroke-linecap="round" fill="none">
+        <path d="M -6.4 -5.1 A 9 9 0 1 0 6.4 -5.1"/>
+        <line x1="0" y1="-9.4" x2="0" y2="-1.2"/>
       </g>`;
-      const btn = (key, act, label, title, cx, cy, inner, r = 13.5, extra = '') => `
+      const btn = (key, act, label, title, cx, cy, inner, r = 13, extra = '') => `
         <g class="mbx-hit" data-pad-key="${key}" data-act="${act}" data-label="${label}" ${extra} transform="translate(${cx},${cy})" style="cursor:pointer">
           <title>${title}</title>
           <circle cx="0" cy="0" r="${r}" fill="rgba(255,255,255,0.06)" stroke="#8b9bb4" stroke-width="1.2"/>
@@ -1416,69 +1411,62 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         </g>`;
       const faceButtons = isK6
         ? [
-            btn('btn_power', 'on', 'Power (⏻)', 'Short: ON/OFF · 6× after power-on: Link · Hold(OFF): Night Light', 100, 152, pwrIcon, 12.2),
-            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 66, 54, sunIcon, 11.2),
-            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 134, 54, cctIcon, 11.2),
-            btn('rgb_mode_rotate', 'hue', 'RGB Hue Mode (🎨)', 'Short press, then rotate ring for RGB Hue (0–359°)', 46, 100, paletteIcon, 11.5),
-            btn('sat_mode_rotate', 'saturation', 'Saturation Mode (◐)', 'Short press, then rotate ring for Saturation (0.00–1.00)', 154, 100, satIcon, 11.5),
-            btn('dynamic_mode', 'mode', 'Dynamic Mode (M)', 'Short press to cycle 9 dynamic modes', 66, 145, modeIcon, 11.2),
-            btn('scene_1', 'scene', 'Scene 1 (1␣)', 'Short press: Recall Scene 1 · Long press 3s: Save Scene 1', 134, 145, uBracketBtn('1'), 11.2, 'data-scene="1"')
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: ON/OFF · 6× after power-on: Link · Hold(OFF): Night Light', 100, 108, pwrIcon, 16.5),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate silver ring for Brightness (0–100%)', 56, 78, sunIcon, 12.2),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate silver ring for CCT (18–100 ×100K)', 144, 78, cctIcon, 12.2),
+            btn('rgb_mode_rotate', 'hue', 'RGB Hue Mode (🎨)', 'Short press, then rotate silver ring for RGB Hue (0–359° wrap)', 48, 118, paletteIcon, 12.2),
+            btn('sat_mode_rotate', 'saturation', 'Saturation Mode (◐)', 'Short press, then rotate silver ring for Col Sat (0–100%)', 152, 118, satIcon, 12.2),
+            btn('dynamic_mode', 'mode', 'Dynamic Mode (M)', 'Short press to cycle 9 dynamic modes', 72, 154, modeIcon, 12.0),
+            btn('scene_1', 'scene', 'Scene 1 (1␣)', 'Short press: Recall Scene 1 · Long press 3s: Save Scene 1', 128, 154, uBracketBtn('1'), 12.0, 'data-scene="1"')
           ].join('')
         : [
-            btn('btn_power', 'on', 'Power (⏻)', 'Short: All ON/OFF · 6× after power-on: Link', 100, 152, pwrIcon, 12.2),
-            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate ring for Brightness (1–100%)', 66, 54, sunIcon, 11.2),
-            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate ring for CCT (2700K–6500K)', 134, 54, cctIcon, 11.2),
-            btn('zone_1', 'zone', 'Scene 1 / Zone 1 (1␣)', 'SCE: Recall/3s Save Scene 1 · ZON: Zone 1 ON/OFF (1+4 3s = SCE, 2+3 3s = ZON)', 46, 100, uBracketBtn('1'), 11.5, 'data-zone="1"'),
-            btn('zone_4', 'zone', 'Scene 4 / Zone 4 (4␣)', 'SCE: Recall/3s Save Scene 4 · ZON: Zone 4 ON/OFF', 154, 100, uBracketBtn('4'), 11.5, 'data-zone="4"'),
-            btn('zone_2', 'zone', 'Scene 2 / Zone 2 (2␣)', 'SCE: Recall/3s Save Scene 2 · ZON: Zone 2 ON/OFF', 66, 145, uBracketBtn('2'), 11.2, 'data-zone="2"'),
-            btn('zone_3', 'zone', 'Scene 3 / Zone 3 (3␣)', 'SCE: Recall/3s Save Scene 3 · ZON: Zone 3 ON/OFF', 134, 145, uBracketBtn('3'), 11.2, 'data-zone="3"')
+            btn('btn_power', 'on', 'Power (⏻)', 'Short: All ON/OFF · 6× after power-on: Link', 100, 108, pwrIcon, 16.5),
+            btn('bri_mode_rotate', 'brightness', 'Brightness Mode (☀)', 'Short press, then rotate silver ring for Brightness (0–100%)', 56, 78, sunIcon, 12.2),
+            btn('cct_mode_rotate', 'kelvin', 'CCT Mode (CCT)', 'Short press, then rotate silver ring for CCT (18–100 ×100K)', 144, 78, cctIcon, 12.2),
+            btn('zone_1', 'zone', 'Scene 1 / Zone 1 (1␣)', 'SCE: Recall/3s Save Scene 1 · ZON: Zone 1 ON/OFF (1+4 3s = SCE, 2+3 3s = ZON)', 48, 118, uBracketBtn('1'), 12.2, 'data-zone="1"'),
+            btn('zone_4', 'zone', 'Scene 4 / Zone 4 (4␣)', 'SCE: Recall/3s Save Scene 4 · ZON: Zone 4 ON/OFF', 152, 118, uBracketBtn('4'), 12.2, 'data-zone="4"'),
+            btn('zone_2', 'zone', 'Scene 2 / Zone 2 (2␣)', 'SCE: Recall/3s Save Scene 2 · ZON: Zone 2 ON/OFF', 72, 154, uBracketBtn('2'), 12.0, 'data-zone="2"'),
+            btn('zone_3', 'zone', 'Scene 3 / Zone 3 (3␣)', 'SCE: Recall/3s Save Scene 3 · ZON: Zone 3 ON/OFF', 128, 154, uBracketBtn('3'), 12.0, 'data-zone="3"')
           ].join('');
-      const kModes = isK6 ? ['BRI', 'CCT', 'RGB', 'SAT'] : ['BRI', 'CCT'];
+      const kModes = isK6 ? ['BRI', 'CCT', 'HUE', 'SAT'] : ['BRI', 'CCT'];
       const kModeHtml = kModes.map((mk, idx) => {
-        const mx = isK6 ? (80.5 + idx * 13) : (89 + idx * 22);
-        const isDef = (isK6 && mk === 'RGB') || (!isK6 && mk === 'BRI');
-        return `<text data-k6-mode="${mk}" x="${mx}" y="119" text-anchor="middle" fill="${isDef ? '#38bdf8' : '#475569'}" font-family="ui-monospace,Consolas,monospace" font-size="4.9" font-weight="800">${mk}</text>`;
+        const mx = isK6 ? (80.5 + idx * 13) : (90 + idx * 20);
+        const isDef = mk === 'BRI';
+        return `<text data-k6-mode="${mk}" x="${mx}" y="53.6" text-anchor="middle" fill="${isDef ? '#ff8c1a' : '#475569'}" font-family="ui-monospace,Consolas,monospace" font-size="4.4" font-weight="800">${mk}</text>`;
       }).join('');
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k6-dial="${isK6 ? 'k6' : 'k5'}">
         <defs>
-          <radialGradient id="dial_${uRing}" cx="45%" cy="38%" r="65%">
-            <stop offset="0%" stop-color="#272c35"/>
-            <stop offset="65%" stop-color="#171a20"/>
-            <stop offset="100%" stop-color="#0f1115"/>
-          </radialGradient>
-          <radialGradient id="kscr_${uRing}" cx="42%" cy="32%" r="70%">
-            <stop offset="0%" stop-color="#111827"/>
-            <stop offset="100%" stop-color="#030712"/>
+          <linearGradient id="ksil_${uRing}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#b8c2d1"/>
+            <stop offset="50%" stop-color="#94a3b8"/>
+            <stop offset="100%" stop-color="#7c879b"/>
+          </linearGradient>
+          <radialGradient id="dial_${uRing}" cx="45%" cy="35%" r="68%">
+            <stop offset="0%" stop-color="#242933"/>
+            <stop offset="68%" stop-color="#181d27"/>
+            <stop offset="100%" stop-color="#10141c"/>
           </radialGradient>
         </defs>
-        <circle cx="100" cy="100" r="95" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <g data-k6-outer-ring="1" data-rotary-ring="outer" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Aluminum Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
-          <title>Outer Rotating Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / RGB Hue / Sat' : ''})</title>
-          <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="10"/>
+        <g data-k6-outer-ring="1" data-rotary-ring="outer" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Metallic Silver Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
+          <title>Outer Silver Rotary Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / Hue 0–359° / Col Sat' : ''})</title>
+          <circle cx="100" cy="100" r="91.5" fill="none" stroke="url(#ksil_${uRing})" stroke-width="7.8"/>
+          <circle cx="100" cy="100" r="95.4" fill="none" stroke="#7c879b" stroke-width="1" pointer-events="none"/>
+          <circle cx="100" cy="100" r="87.6" fill="none" stroke="#b8c2d1" stroke-width="0.9" opacity="0.85" pointer-events="none"/>
           ${knurl}
-          <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#64748b" stroke-width="1.4" pointer-events="none"/>
-          ${k6ArcSvg}
-          ${!isK6 ? `<circle cx="100" cy="100" r="78.5" fill="none" stroke="#334155" stroke-width="1" stroke-dasharray="2 3" opacity="0.55" pointer-events="none"/>` : ''}
-          <rect x="98.6" y="6.8" width="2.8" height="6.2" rx="1.2" fill="#e0f2fe" opacity="0.9" pointer-events="none"/>
-          <circle data-rotary-pointer="1" cx="100" cy="17" r="2.6" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/>
+          <rect data-rotary-pointer="1" x="98.6" y="5.6" width="2.8" height="6.2" rx="1.2" fill="#ff8c1a" stroke="#7c2d12" stroke-width="0.5" pointer-events="none"/>
         </g>
         <g data-rotary-face="stationary" style="transform:rotate(0deg);transform-origin:100px 100px;">
-        <circle cx="100" cy="100" r="65" fill="url(#dial_${uRing})" stroke="#262c38" stroke-width="1" pointer-events="none"/>
-        <g data-k6-digital-screen="1" pointer-events="none" style="transition:opacity 0.28s ease;">
-          <circle data-k6-halo="1" cx="100" cy="100" r="34.5" fill="none" stroke="${isK6 ? '#38bdf8' : '#fb923c'}" stroke-width="2.4" opacity="0.88"/>
-          <circle cx="100" cy="100" r="32.5" fill="url(#kscr_${uRing})" stroke="#1f2937" stroke-width="1"/>
-          <g data-k6-zones="1">
-            <text data-k6-z="1" x="85" y="84" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z1</text>
-            <text data-k6-z="2" x="95" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z2</text>
-            <text data-k6-z="3" x="105" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z3</text>
-            <text data-k6-z="4" x="115" y="84" text-anchor="middle" fill="#475569" font-family="ui-monospace,Consolas,monospace" font-size="4.8" font-weight="800">Z4</text>
+          <circle cx="100" cy="100" r="84" fill="url(#dial_${uRing})" stroke="#475569" stroke-width="1.2" pointer-events="none"/>
+          <g data-k6-digital-screen="1" pointer-events="none" style="transition:opacity 0.24s ease;">
+            <rect data-k6-halo="1" x="70" y="25" width="60" height="31" rx="6" fill="#090c12" stroke="#ff8c1a" stroke-width="0.85" opacity="0.96"/>
+            <g data-led-screen="1" style="transition:opacity 0.22s ease;">
+              <text data-k6-digits="1" x="100" y="43.5" text-anchor="middle" fill="#ff8c1a" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="14.2" font-weight="800" letter-spacing="0.35" style="font-variant-numeric:tabular-nums;">100%</text>
+              <text data-k6-unit="1" x="126.5" y="43" text-anchor="end" fill="#ff8c1a" font-family="ui-monospace,Consolas,monospace" font-size="4.4" font-weight="800"></text>
+            </g>
+            <g data-k6-modes="1" style="transition:opacity 0.22s ease;">${kModeHtml}</g>
           </g>
-          <g data-led-screen="1">
-            <text data-k6-digits="1" x="100" y="106" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="16" font-weight="800" letter-spacing="0.4" style="font-variant-numeric:tabular-nums;">${isK6 ? '359' : '100%'}</text>
-          </g>
-          <g data-k6-modes="1">${kModeHtml}</g>
-        </g>
-        ${faceButtons}
+          ${faceButtons}
+          <text x="100" y="176" text-anchor="middle" fill="#94a3b8" font-size="6.4" font-weight="800" pointer-events="none">MiBOXER® ${isK6 ? 'K6' : 'K5'}</text>
         </g>
       </svg>`;
     }
@@ -1518,7 +1506,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         return `
         <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer">
           <title>${pd.title}</title>
-          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.18)' : p.key}" fill-opacity="${isActiveQ ? '1' : (p.b ? '0.45' : '0.8')}" stroke="${isActiveQ ? '#38bdf8' : p.keyStr}" stroke-width="${isActiveQ ? '2.2' : '1.4'}" pointer-events="all"/>
+          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.18)' : 'transparent'}" stroke="${isActiveQ ? '#38bdf8' : 'none'}" stroke-width="${isActiveQ ? '2.2' : '0'}" pointer-events="all"/>
           ${isZone ? `<circle cx="${pd.z % 2 === 1 ? pd.x + 11 : pd.x + 76}" cy="${pd.z <= 2 ? pd.y + 11 : pd.y + 76}" r="3" fill="${isActiveQ ? '#38bdf8' : p.mut}" pointer-events="none"/>` : ''}
           <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="${isActiveQ ? (p.b?'#e0f2fe':'#0369a1') : p.txt}" font-size="${isZone ? 8.2 : 10.5}" font-weight="800" pointer-events="none">${pd.lbl}</text>
           ${badgeSvg}
@@ -1540,12 +1528,13 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         const a = (i * 15) * Math.PI / 180;
         k0Knurl += `<line x1="${(100 + 44 * Math.cos(a)).toFixed(1)}" y1="${(100 + 44 * Math.sin(a)).toFixed(1)}" x2="${(100 + 48 * Math.cos(a)).toFixed(1)}" y2="${(100 + 48 * Math.sin(a)).toFixed(1)}" stroke="${p.keyStr}" stroke-width="1.2" opacity="0.7" pointer-events="none"/>`;
       }
-      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}">
+      return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}" data-k0-rocker-geometry="unsplit_top_bottom">
         <rect x="8" y="8" width="184" height="184" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
         ${topSpec(18, 10, 164, p)}
-        <rect x="12" y="12" width="176" height="176" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.2"/>
-        <line x1="12" y1="100" x2="188" y2="100" stroke="${p.keyStr}" stroke-width="1.8"/>
-        <line x1="100" y1="12" x2="100" y2="188" stroke="${p.keyStr}" stroke-width="1.8"/>
+        <rect data-k0-rocker="top" x="12" y="12" width="176" height="86" rx="8" fill="${p.key}" fill-opacity="${p.b ? '0.45' : '0.82'}" stroke="${p.keyStr}" stroke-width="1.4"/>
+        <rect data-k0-rocker="bottom" x="12" y="102" width="176" height="86" rx="8" fill="${p.key}" fill-opacity="${p.b ? '0.45' : '0.82'}" stroke="${p.keyStr}" stroke-width="1.4"/>
+        <line data-k0-seam="9h" x1="12" y1="100" x2="54" y2="100" stroke="${p.keyStr}" stroke-width="1.8"/>
+        <line data-k0-seam="3h" x1="146" y1="100" x2="188" y2="100" stroke="${p.keyStr}" stroke-width="1.8"/>
         ${padSvg}
         ${k0Knurl}
         <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="knob_center" data-label="Center Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.12s ease-out;">
@@ -1703,18 +1692,19 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     'S1W': 'S1-W',
     'S1-W+': 'S1W+',
     'S2W': 'S2-W',
-    'S2-W+': 'S2W+'
+    'S2-W+': 'S2W+',
+    'VR6': 'K6'
   };
 
   const STENCIL_TIER_FULL_PANEL = new Set([
     'U1', 'U2', 'U3',
     'B0', 'B0-B', 'B1', 'B1-B', 'B2', 'B2-B', 'B3', 'B3-B', 'B4', 'B4-B', 'B5', 'B5-B', 'B8', 'B8-B',
     'T1', 'T1-B', 'T2', 'T2-B', 'T3', 'T3-B', 'T4', 'T4-B',
-    'Y1', 'Y2', 'Y3', 'PUSH3', 'M4', 'ESR2T'
+    'Y1', 'Y2', 'Y3', 'PUSH3', 'M4'
   ]);
 
   const STENCIL_TIER_CUT_LABEL_V1_ENABLED = new Set([
-    'K0', 'K0S', 'K0-B', 'K0S-B'
+    'K0', 'K0S', 'K0-B', 'K0S-B', 'K0-W', 'K0S-W'
   ]);
 
   const STENCIL_TIER_CUT_LABEL_V1_HELD = new Set([
@@ -1727,8 +1717,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   const CUT_LABEL_ZONES_BY_ID = {
     'K0':      [{ id: 'outer_skirt', zones: ['scene_1', 'scene_2', 'scene_3', 'scene_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
     'K0-B':    [{ id: 'outer_skirt', zones: ['scene_1', 'scene_2', 'scene_3', 'scene_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
+    'K0-W':    [{ id: 'outer_skirt', zones: ['scene_1', 'scene_2', 'scene_3', 'scene_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
     'K0S':     [{ id: 'outer_skirt', zones: ['zone_1', 'zone_2', 'zone_3', 'zone_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
     'K0S-B':   [{ id: 'outer_skirt', zones: ['zone_1', 'zone_2', 'zone_3', 'zone_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
+    'K0S-W':   [{ id: 'outer_skirt', zones: ['zone_1', 'zone_2', 'zone_3', 'zone_4'], cutoutHoleMm: 42 }, { id: 'center_cap', shape: 'circle', diameterMm: 34 }],
     'K1':      [{ id: 'bezel_collar', cutoutHoleMm: 46 }],
     'K2':      [{ id: 'outer_skirt', cutoutHoleMm: 26 }],
     'K2-B':    [{ id: 'outer_skirt', cutoutHoleMm: 26 }],
@@ -1851,11 +1843,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   // === WAVE49A_3TIER_STENCIL_TAXONOMY_END ===
 
   const CAPACITIVE_LAYOUTS = new Set([
-    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'k4', 'esr2t', 'y_desk', 'push3'
+    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'k4', 'y_desk', 'push3'
   ]);
 
   const SINGLE_STICK_ON_LAYOUTS = new Set([
-    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'esr2t', 'y_desk', 'push3'
+    'b8', 'b_strip', 'b0', 'b5', 'u_panel', 'm4', 'y_desk', 'push3'
   ]);
 
   function getStencilFitMode(modelOrId) {
@@ -5993,11 +5985,38 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   var MIBOXER_ROTARY_PROFILES = {
     detentsPerRev: 24,
     tempModeTimeoutMs: 3000,
-    screenSleepMs: 5000,
-    k6DisplayFormats: { bri: '1..100', cct: '27..65', rgb: '0..359', sat: '0.00..1.00', mode: 'P01..P09', speed: 'S-1..S-9', scene: 'SC1..SC4' },
+    screenSleepMs: 3000,
+    k6DisplayFormats: { bri: '0..100%', cct: '18..100 (×100K)', rgb: '0..359', sat: '0..100%', mode: 'P01..P09', speed: 'S-1..S-9', scene: 'S-1..S-4' },
+    k6HueCalibration: [
+      { deg: 0,   label: 'Red',                hex: '#ef4444' },
+      { deg: 30,  label: 'Orange',             hex: '#f97316' },
+      { deg: 90,  label: 'Yellow/Light Green', hex: '#a3e635' },
+      { deg: 150, label: 'Green',              hex: '#22c55e' },
+      { deg: 210, label: 'Blue',               hex: '#3b82f6' },
+      { deg: 270, label: 'Dark Blue',          hex: '#1d4ed8' },
+      { deg: 330, label: 'Purple',             hex: '#a855f7' }
+    ],
+    k6HueToColor: function (deg) {
+      var d = ((Number(deg) || 0) % 360 + 360) % 360;
+      var stops = [
+        [0, [239,68,68]], [30, [249,115,22]], [90, [163,230,53]], [150, [34,197,94]],
+        [210, [59,130,246]], [270, [29,78,216]], [330, [168,85,247]], [360, [239,68,68]]
+      ];
+      for (var i = 0; i < stops.length - 1; i++) {
+        var a = stops[i], b = stops[i + 1];
+        if (d >= a[0] && d <= b[0]) {
+          var t = (d - a[0]) / Math.max(0.001, b[0] - a[0]);
+          var r = Math.round(a[1][0] + (b[1][0] - a[1][0]) * t);
+          var g = Math.round(a[1][1] + (b[1][1] - a[1][1]) * t);
+          var bl = Math.round(a[1][2] + (b[1][2] - a[1][2]) * t);
+          return '#' + [r, g, bl].map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+        }
+      }
+      return '#ef4444';
+    },
     models: {
-      K6:     { t: 'outer', m: ['brightness','cct','hue','saturation','mode'], temp: 'none',          night: true,  wrap: true,  sleep: 5000 },
-      K5:     { t: 'outer', m: ['brightness','cct'],                           temp: 'none',          night: true,  wrap: false, sleep: 5000 },
+      K6:     { t: 'outer', m: ['brightness','cct','hue','saturation','mode'], temp: 'none',          night: true,  wrap: true,  sleep: 3000 },
+      K5:     { t: 'outer', m: ['brightness','cct'],                           temp: 'none',          night: true,  wrap: false, sleep: 3000 },
       K0S:    { t: 'cap',   m: ['brightness','cct'],                           temp: 'short_press',   night: true,  wrap: false },
       K0:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false },
       K1:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false },
@@ -6162,7 +6181,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       colorOrWhiteMode: isU3 ? 'white' : (isFut095_096 ? 'color' : 'white'),
       brightness: 100,
       kelvin: 4000,
-      hue: 359,
+      minKelvin: Number(cfg.minKelvin || 1800),
+      maxKelvin: Number(cfg.maxKelvin || 10000),
+      hue: 0,
       saturation: 100,
       scene: 0,
       dynamicMode: 1,
@@ -6172,7 +6193,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       dialAngleDeg: 0,
       countdownSec: 0,
       ledColor: isC4 ? '#22c55e' : (isC3 ? '#0ea5e9' : null),
-      ledText: isK6 ? '359' : (isK5 ? '100%' : null),
+      ledText: isK6OrK5 ? '100%' : null,
       lastHint: '',
       tempMode: null,
       nonSequentialZones: isPush3 ? (mc === 'PUSH3' ? [2] : [1, 3]) : null
@@ -6187,19 +6208,33 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     function clearSleep() { if (sleepTimer !== null) { clrT(sleepTimer); sleepTimer = null; } }
     function applySleepDom(sleeping) {
       if (!svgEl || !svgEl.querySelector) return;
-      if (sleeping) svgEl.setAttribute('data-k6-screen-sleeping', '1');
-      else svgEl.removeAttribute('data-k6-screen-sleeping');
-      var scrG = svgEl.querySelector('[data-k6-digital-screen="1"]');
-      if (scrG) scrG.style.opacity = sleeping ? '0.18' : '1';
+      if (sleeping) {
+        svgEl.setAttribute('data-k6-screen-sleeping', '1');
+        svgEl.setAttribute('data-k6-screen-blank', '1');
+      } else {
+        svgEl.removeAttribute('data-k6-screen-sleeping');
+        svgEl.removeAttribute('data-k6-screen-blank');
+      }
+      var ledG = svgEl.querySelector('[data-led-screen="1"]');
+      if (ledG) ledG.style.opacity = sleeping ? '0' : '1';
+      var unitEl = svgEl.querySelector('[data-k6-unit="1"]');
+      if (unitEl) unitEl.style.opacity = sleeping ? '0' : '1';
+      var modesG = svgEl.querySelector('[data-k6-modes="1"]');
+      if (modesG) modesG.style.opacity = sleeping ? '0' : '1';
     }
     function scheduleScreenSleep() {
       if (!isK6OrK5 || (!svgEl && !cfg.enableScreenSleep)) return;
       clearSleep();
-      var ms = Number(cfg.screenSleepMs || MIBOXER_ROTARY_PROFILES.screenSleepMs || 5000);
+      var ms = Number(cfg.screenSleepMs || MIBOXER_ROTARY_PROFILES.screenSleepMs || 3000);
       sleepTimer = setT(function () {
         sleepTimer = null;
         state.screenSleeping = true;
+        state.ringMode = 'brightness';
+        state.scene = 0;
+        state.tempMode = null;
+        state.ledText = '';
         applySleepDom(true);
+        syncDom();
         onStateChange(snapshot());
       }, ms);
     }
@@ -6207,6 +6242,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       if (!isK6OrK5) return;
       if (state.screenSleeping) {
         state.screenSleeping = false;
+        state.ledText = formatKDisplay();
         applySleepDom(false);
       }
       scheduleScreenSleep();
@@ -6252,12 +6288,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     }
 
     function formatKDisplay() {
+      if (state.screenSleeping) return '';
       if (state.scene >= 1 && state.scene <= 4) return 'S-' + state.scene;
-      if (state.ringMode === 'cct') return String(Math.round((state.kelvin || 4000) / 100));
-      if (state.ringMode === 'hue') return String(Math.round(((state.hue || 0) % 360 + 360) % 360));
-      if (state.ringMode === 'saturation') return (Math.max(0, Math.min(100, Number(state.saturation) || 0)) / 100).toFixed(2);
+      if (state.ringMode === 'cct') return String(Math.round((Number(state.kelvin) || 4000) / 100));
+      if (state.ringMode === 'hue') return String(Math.round((((Number(state.hue) || 0) % 360) + 360) % 360));
+      if (state.ringMode === 'saturation') return Math.round(Math.max(0, Math.min(100, Number(state.saturation)))) + '%';
       if (state.ringMode === 'mode') return state.lastHint && /^S-/.test(state.lastHint) ? state.lastHint : ('P' + String(Math.max(1, Math.min(9, state.dynamicMode || 1))).padStart(2, '0'));
-      return Math.round(Math.max(1, Math.min(100, Number(state.brightness) || 100))) + '%';
+      var briVal = Number.isFinite(Number(state.brightness)) ? Number(state.brightness) : 100;
+      return Math.round(Math.max(0, Math.min(100, briVal))) + '%';
     }
 
     function syncDom() {
@@ -6273,8 +6311,22 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       }
       if (isK5 || isK6) {
         state.ledText = formatKDisplay();
-        var scr = svgEl.querySelector('[data-led-screen="1"] text');
-        if (scr) scr.textContent = state.ledText;
+        var scr = svgEl.querySelector('[data-k6-digits="1"]') || svgEl.querySelector('[data-led-screen="1"] text');
+        var unitEl = svgEl.querySelector('[data-k6-unit="1"]');
+        var uTxtNow = state.screenSleeping ? '' : (state.ringMode === 'cct' ? '×100K' : (state.ringMode === 'hue' ? '°' : (state.ringMode === 'saturation' ? 'SAT' : '')));
+        if (scr) {
+          scr.textContent = state.ledText;
+          scr.setAttribute('fill', '#ff8c1a');
+          scr.setAttribute('x', uTxtNow ? '92' : '100');
+        }
+        if (unitEl) {
+          unitEl.textContent = uTxtNow;
+          unitEl.setAttribute('fill', '#ff8c1a');
+        }
+        var activeMk = state.ringMode === 'cct' ? 'CCT' : (state.ringMode === 'hue' ? 'HUE' : (state.ringMode === 'saturation' ? 'SAT' : 'BRI'));
+        svgEl.querySelectorAll('[data-k6-mode]').forEach(function (me) {
+          me.setAttribute('fill', (!state.screenSleeping && me.getAttribute('data-k6-mode') === activeMk) ? '#ff8c1a' : '#475569');
+        });
         applySleepDom(state.screenSleeping);
       }
       var pill = svgEl.parentElement && svgEl.parentElement.querySelector ? svgEl.parentElement.querySelector('[data-vsm-mode-pill="1"]') : null;
@@ -6611,26 +6663,29 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           var kDir = Number(value) < 0 ? -1 : 1;
           state.scene = 0; state.isOn = true;
           if (state.ringMode === 'hue' && isK6) {
-            state.hue = ((state.hue + kDir * 15) % 360 + 360) % 360;
+            var hStep = Number.isFinite(Number(opts2.stepDeg)) ? Number(opts2.stepDeg) : 15;
+            state.hue = (((Number(state.hue) || 0) + kDir * hStep) % 360 + 360) % 360;
             state.lastHint = String(state.hue);
             cue(kDir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { hueDeg: state.hue });
             if (svgEl) mlrsSyncK6DigitalDisplay(svgEl, { mode: 'rgb', hue: state.hue, ringDeg: state.dialAngleDeg, zone: state.activeZone });
-            return finishEmit({ emitRf: true, action: 'hue', value: state.hue, groupId: z, ringMode: 'hue', ledText: String(state.hue) });
+            return finishEmit({ emitRf: true, action: 'hue', value: state.hue, color: MIBOXER_ROTARY_PROFILES.k6HueToColor(state.hue), groupId: z, ringMode: 'hue', ledText: String(state.hue) });
           }
           if (state.ringMode === 'cct') {
             var pK = state.kelvin;
-            state.kelvin = Math.max(2700, Math.min(6500, state.kelvin + kDir * 200));
+            var kMin = Number.isFinite(state.minKelvin) ? state.minKelvin : 1800;
+            var kMax = Number.isFinite(state.maxKelvin) ? state.maxKelvin : 10000;
+            state.kelvin = Math.max(kMin, Math.min(kMax, (Number(state.kelvin) || 4000) + kDir * 200));
             var kkLbl = String(Math.round(state.kelvin / 100));
             state.lastHint = kkLbl;
-            cue(kDir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { valuePct: Math.round((state.kelvin - 2700) / 38) });
-            if (state.kelvin === pK || state.kelvin === 2700 || state.kelvin === 6500) cue('slider_rail_limit');
-            if (svgEl) mlrsSyncK6DigitalDisplay(svgEl, { mode: 'cct', kelvin: state.kelvin, ringDeg: state.dialAngleDeg, zone: state.activeZone });
-            return finishEmit({ emitRf: true, action: 'kelvin', value: Math.round((state.kelvin - 2700) / 38), kelvin: state.kelvin, groupId: z, ringMode: 'cct', ledText: kkLbl });
+            cue(kDir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { valuePct: Math.round(((state.kelvin - kMin) / Math.max(100, kMax - kMin)) * 100) });
+            if (state.kelvin === pK || state.kelvin === kMin || state.kelvin === kMax) cue('slider_rail_limit');
+            if (svgEl) mlrsSyncK6DigitalDisplay(svgEl, { mode: 'cct', kelvin: state.kelvin, minKelvin: kMin, maxKelvin: kMax, ringDeg: state.dialAngleDeg, zone: state.activeZone });
+            return finishEmit({ emitRf: true, action: 'kelvin', value: Math.round(((state.kelvin - kMin) / Math.max(100, kMax - kMin)) * 100), kelvin: state.kelvin, groupId: z, ringMode: 'cct', ledText: kkLbl });
           }
           if (state.ringMode === 'saturation' && isK6) {
             var pS = state.saturation;
-            state.saturation = Math.max(0, Math.min(100, state.saturation + kDir * 5));
-            var satStr = (state.saturation / 100).toFixed(2);
+            state.saturation = Math.max(0, Math.min(100, (Number.isFinite(Number(state.saturation)) ? Number(state.saturation) : 100) + kDir * 5));
+            var satStr = state.saturation + '%';
             state.lastHint = satStr;
             cue(kDir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { valuePct: state.saturation });
             if (state.saturation === pS || state.saturation === 0 || state.saturation === 100) cue('slider_rail_limit');
@@ -6648,10 +6703,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             return finishEmit({ emitRf: true, action: kDir > 0 ? 'mode_speed_up' : 'mode_speed_down', value: state.dynamicSpeed, groupId: z, ringMode: 'mode', ledText: spStr });
           }
           var pB = state.brightness;
-          state.brightness = Math.max(1, Math.min(100, state.brightness + kDir * 5));
+          state.brightness = Math.max(0, Math.min(100, (Number.isFinite(Number(state.brightness)) ? Number(state.brightness) : 100) + kDir * 5));
           state.lastHint = state.brightness + '%';
           cue(kDir > 0 ? 'dial_free_cw' : 'dial_free_ccw', { valuePct: state.brightness });
-          if (state.brightness === pB || state.brightness === 1 || state.brightness === 100) cue('slider_rail_limit');
+          if (state.brightness === pB || state.brightness === 0 || state.brightness === 100) cue('slider_rail_limit');
           if (svgEl) mlrsSyncK6DigitalDisplay(svgEl, { mode: 'bri', value: state.brightness, ringDeg: state.dialAngleDeg, zone: state.activeZone });
           return finishEmit({ emitRf: true, action: 'brightness', value: state.brightness, groupId: z, ringMode: 'brightness', ledText: state.brightness + '%' });
         }
@@ -6965,93 +7020,112 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   function mlrsSyncK6DigitalDisplay(svgEl, patch) {
     if (!svgEl || !patch) return null;
     const scr = svgEl.querySelector('[data-k6-digital-screen="1"]');
+    const ledG = svgEl.querySelector('[data-led-screen="1"]');
     const ledTxt = svgEl.querySelector('[data-k6-digits="1"]') || svgEl.querySelector('[data-led-screen="1"] text');
+    const unitEl = svgEl.querySelector('[data-k6-unit="1"]');
     if (!ledTxt) return null;
     const modeRaw = String(patch.mode || (patch.on === false ? 'off' : 'bri')).toLowerCase();
     const isOff = patch.on === false || modeRaw === 'off';
-    const valNum = Number(patch.value ?? patch.bri ?? 85);
+    const valNum = Number(patch.value ?? patch.bri ?? 100);
     let txt = '100%';
-    let haloCol = '#38bdf8';
+    let unitTxt = '';
+    let haloCol = '#ff8c1a';
     let activeMode = 'BRI';
     if (isOff) {
       txt = 'OFF';
-      haloCol = '#334155';
+      haloCol = '#475569';
       activeMode = 'BRI';
     } else if (modeRaw === 'cct' || modeRaw === 'kelvin') {
-      const k = Number(patch.kelvin ?? (valNum > 200 ? valNum : (2700 + (Math.max(0, Math.min(100, valNum)) / 100) * 3800)));
-      const kk = Math.max(27, Math.min(65, Math.round(k / 100)));
-      txt = `${kk}K`;
-      const t = (kk - 27) / 38;
-      const r = Math.round(245 + (56 - 245) * t);
-      const g = Math.round(158 + (189 - 158) * t);
-      const b = Math.round(11 + (248 - 11) * t);
-      haloCol = `rgb(${r},${g},${b})`;
+      const kMin = Number(patch.minKelvin || 1800);
+      const kMax = Number(patch.maxKelvin || 10000);
+      const k = Number(patch.kelvin ?? (valNum > 200 ? valNum : (2600 + (Math.max(0, Math.min(100, valNum)) / 100) * 3400)));
+      const kk = Math.max(Math.round(kMin / 100), Math.min(Math.round(kMax / 100), Math.round(k / 100)));
+      txt = `${kk}`;
+      unitTxt = '×100K';
+      haloCol = '#ff8c1a';
       activeMode = 'CCT';
     } else if (modeRaw === 'rgb' || modeRaw === 'hue') {
       const h = Math.round(((Number(patch.hue ?? valNum ?? 0) % 360) + 360) % 360);
       txt = `${h}`;
-      haloCol = `hsl(${h},92%,56%)`;
-      activeMode = 'RGB';
+      unitTxt = '°';
+      haloCol = MIBOXER_ROTARY_PROFILES.k6HueToColor(h);
+      activeMode = 'HUE';
     } else if (modeRaw === 'sat' || modeRaw === 'saturation') {
-      const s = Math.max(0, Math.min(100, Number(patch.sat ?? valNum ?? 100)));
-      txt = (s / 100).toFixed(2);
-      haloCol = '#a5f3fc';
+      const s = Math.max(0, Math.min(100, Math.round(Number(patch.sat ?? valNum ?? 100))));
+      txt = `${s}%`;
+      unitTxt = 'SAT';
+      haloCol = '#ff8c1a';
       activeMode = 'SAT';
     } else if (modeRaw === 'dynamic' || modeRaw === 'mode') {
       const mN = Math.max(1, Math.min(9, Math.round(Number(valNum || 1))));
       txt = `P${String(mN).padStart(2, '0')}`;
-      haloCol = '#38bdf8';
-      activeMode = 'RGB';
+      haloCol = '#ff8c1a';
+      activeMode = 'HUE';
     } else if (modeRaw === 'speed') {
       const spN = Math.max(1, Math.min(9, Math.round(Number(valNum || 1))));
       txt = `S-${spN}`;
-      haloCol = '#38bdf8';
-      activeMode = 'RGB';
+      haloCol = '#ff8c1a';
+      activeMode = 'HUE';
     } else if (modeRaw === 'blind' || modeRaw === 'cover') {
       const p = Math.max(0, Math.min(100, Math.round(valNum)));
-      txt = p >= 100 ? '100%' : `b${String(p).padStart(2, '0')}%`;
-      haloCol = '#38bdf8';
+      txt = p >= 100 ? '100%' : `${p}%`;
+      unitTxt = 'BLD';
+      haloCol = '#ff8c1a';
       activeMode = 'BRI';
     } else if (modeRaw === 'ac' || modeRaw === 'climate') {
       const tc = Math.max(16, Math.min(30, Number(valNum || 22)));
-      txt = `${tc.toFixed(1).replace(/\.0$/, '.0')}°`;
-      haloCol = tc <= 21 ? '#38bdf8' : (tc >= 25 ? '#f59e0b' : '#7dd3fc');
+      txt = `${tc.toFixed(1).replace(/\.0$/, '')}°`;
+      haloCol = '#ff8c1a';
       activeMode = 'CCT';
     } else if (modeRaw === 'fan') {
       const sp = Math.max(1, Math.min(4, Math.round(valNum > 4 ? Math.ceil(valNum / 25) : valNum)));
       txt = `SP${sp}`;
-      haloCol = '#22d3ee';
+      haloCol = '#ff8c1a';
       activeMode = 'BRI';
     } else if (modeRaw === 'scene') {
       const scN = Math.max(1, Math.min(4, Math.round(valNum || 1)));
-      txt = `SC${scN}`;
-      haloCol = '#38bdf8';
+      txt = `S-${scN}`;
+      haloCol = '#ff8c1a';
       activeMode = 'BRI';
     } else {
-      const p = Math.max(0, Math.min(100, Math.round(valNum)));
-      txt = p >= 100 ? '100%' : `${String(p).padStart(3, '0')}%`;
-      haloCol = '#38bdf8';
+      const p = Math.max(0, Math.min(100, Math.round(Number.isFinite(valNum) ? valNum : 100)));
+      txt = `${p}%`;
+      haloCol = '#ff8c1a';
       activeMode = 'BRI';
     }
-    ledTxt.textContent = txt;
-    ledTxt.setAttribute('fill', isOff ? '#64748b' : '#f8fafc');
+    const isSleep = Boolean(patch.sleep);
+    ledTxt.textContent = isSleep ? '' : txt;
+    ledTxt.setAttribute('fill', '#ff8c1a');
+    ledTxt.setAttribute('x', (!isSleep && unitTxt) ? '92' : '100');
+    if (unitEl) {
+      unitEl.textContent = isSleep ? '' : unitTxt;
+      unitEl.setAttribute('fill', '#ff8c1a');
+      unitEl.style.opacity = isSleep ? '0' : '1';
+    }
     const halo = svgEl.querySelector('[data-k6-halo="1"]');
-    if (halo) halo.setAttribute('stroke', haloCol);
+    if (halo) halo.setAttribute('stroke', isOff ? '#334155' : haloCol);
     if (scr) {
       scr.querySelectorAll('[data-k6-mode]').forEach(el => {
-        el.setAttribute('fill', el.getAttribute('data-k6-mode') === activeMode ? (isOff ? '#64748b' : haloCol) : '#475569');
+        el.setAttribute('fill', (!isSleep && el.getAttribute('data-k6-mode') === activeMode) ? (isOff ? '#64748b' : '#ff8c1a') : '#475569');
       });
       if (patch.zone !== undefined && patch.zone !== null) {
         const zN = Math.max(1, Math.min(4, Number(patch.zone) || 1));
         scr.querySelectorAll('[data-k6-z]').forEach(el => {
-          el.setAttribute('fill', Number(el.getAttribute('data-k6-z')) === zN ? '#38bdf8' : '#475569');
+          el.setAttribute('fill', Number(el.getAttribute('data-k6-z')) === zN ? '#ff8c1a' : '#475569');
         });
       }
     }
     if (patch.sleep !== undefined && scr) {
-      if (patch.sleep) svgEl.setAttribute('data-k6-screen-sleeping', '1');
-      else svgEl.removeAttribute('data-k6-screen-sleeping');
-      scr.style.opacity = patch.sleep ? '0.18' : '1';
+      if (patch.sleep) {
+        svgEl.setAttribute('data-k6-screen-sleeping', '1');
+        svgEl.setAttribute('data-k6-screen-blank', '1');
+      } else {
+        svgEl.removeAttribute('data-k6-screen-sleeping');
+        svgEl.removeAttribute('data-k6-screen-blank');
+      }
+      if (ledG) ledG.style.opacity = patch.sleep ? '0' : '1';
+      const modesG = scr.querySelector('[data-k6-modes="1"]');
+      if (modesG) modesG.style.opacity = patch.sleep ? '0' : '1';
     }
     if (patch.ringDeg !== undefined && patch.ringDeg !== null) {
       const ringEl = svgEl.querySelector('[data-rotary-ring="outer"], [data-k6-outer-ring="1"]');
@@ -7059,7 +7133,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       const faceEl = svgEl.querySelector('[data-rotary-face="stationary"]');
       if (faceEl) faceEl.style.transform = 'rotate(0deg)';
     }
-    return { text: txt, mode: activeMode, haloColor: haloCol };
+    return { text: txt, unit: unitTxt, mode: activeMode, haloColor: haloCol };
   }
 
   // === Wave 37: Shared Two-State Smart Scene Toggle & Snapshot/Restore Engine ===

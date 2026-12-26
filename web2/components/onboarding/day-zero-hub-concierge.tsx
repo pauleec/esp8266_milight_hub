@@ -48,9 +48,9 @@ interface ParsedRfFrame {
 const STANDALONE_STORAGE_KEY = "mlrs_day_zero_standalone_v1";
 const SPI_EXCLUDED_MODELS = new Set(["B6", "C6", "C9", "C10", "VR6"]);
 const BULB_CYCLE_ORDER = ["rgb_cct", "fut089", "cct", "rgbw", "fut020"] as const;
-const BLACK_DEFAULT_BASES = new Set(["K0", "K0S", "K3", "K3S", "K3P", "K5", "K6", "C4", "C5", "C8", "Y1", "Y2", "Y3"]);
+const BLACK_DEFAULT_BASES = new Set(["K0", "K0S", "K3", "K3S", "K3P", "K5", "K6", "C1", "C2", "C3", "C3P", "C4", "C5", "C8", "C12", "Y1", "Y2", "Y3"]);
 
-type RemoteShapeFilter = "all" | "rotary" | "panel" | "handheld";
+type RemoteShapeFilter = "all" | "rotary" | "panel" | "inwall" | "handheld";
 
 interface GroupedRemoteModel {
   baseKey: string;
@@ -65,13 +65,19 @@ interface GroupedRemoteModel {
 
 function getRemoteShape(id: string): Exclude<RemoteShapeFilter, "all"> {
   const up = (id || "").toUpperCase().replace(/-[BW]$/, "");
+  if (/^PUSH[12](-3)?$/.test(up)) return "inwall";
   if (/^(K[012356]|S[12]|FUT087)/.test(up)) return "rotary";
-  if (/^(B[0-8]|T[1-4]|U[1-3]|M4|K4|ESR2|PUSH)/.test(up)) return "panel";
+  if (/^(B[0-8]|T[1-4]|U[1-3]|M4|K4|ESR2|PUSH3)/.test(up)) return "panel";
   return "handheld";
 }
 
 function humanRemoteSubtitle(baseKey: string, zones: number, isZh: boolean): string {
   const up = (baseKey || "").toUpperCase();
+  if (up === "PUSH1") return isZh ? "AC 暗装模块 (S1/S2/S3)" : "AC In-Wall Puck (49mm)";
+  if (up === "PUSH1-3") return isZh ? "AC 三区暗装模块 (Z1–Z3)" : "AC 3-Zone Puck (49mm)";
+  if (up === "PUSH2") return isZh ? "电池迷你暗装 (CR2032)" : "Mini Battery Puck (39mm)";
+  if (up === "PUSH2-3") return isZh ? "电池三区暗装 (Z1–Z3)" : "Mini 3-Zone Puck (39mm)";
+  if (up === "ESR2T") return isZh ? "双路无线开关面板 (6×配对)" : "2-Gang Wireless Panel";
   if (up === "FUT100") return isZh ? "100区 LCD 屏手持遥控" : "100-Zone LCD Handheld";
   if (up === "FUT089S") return isZh ? "6区场景手持遥控" : "6-Zone Scene Handheld";
   if (up === "K0") return isZh ? "单区 4 场景墙面旋钮" : "4-Scene Wall Rotary";
@@ -122,6 +128,11 @@ const PICKABLE_REMOTE_MODELS = [
   { id: "B0", proto: "fut089", zones: 1 },
   { id: "S2-W", proto: "fut089", zones: 1 },
   { id: "S2W+", proto: "fut089", zones: 4 },
+  { id: "ESR2T", proto: "fut089", zones: 2 },
+  { id: "PUSH1", proto: "fut089", zones: 1 },
+  { id: "PUSH1-3", proto: "fut089", zones: 3 },
+  { id: "PUSH2", proto: "fut089", zones: 1 },
+  { id: "PUSH2-3", proto: "fut089", zones: 3 },
 ] as const;
 
 const BULB_PROTOS = [
@@ -492,10 +503,10 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const allGroupedModels = useMemo<GroupedRemoteModel[]>(() => {
     const raw: Array<{ id: string; proto: string; zones: number; finish?: string }> = [];
     const seenRaw = new Set<string>();
-    const addRaw = (id: string, proto: string, zones: number, finish?: string) => {
+    const addRaw = (id: string, proto: string, zones: number, finish?: string, virtualOnly?: boolean, deviceRole?: string) => {
       const clean = String(id || "").trim();
       const up = clean.toUpperCase();
-      if (!clean || /^CUST_/i.test(up) || SPI_EXCLUDED_MODELS.has(up) || seenRaw.has(up)) return;
+      if (!clean || /^CUST_/i.test(up) || SPI_EXCLUDED_MODELS.has(up) || virtualOnly || deviceRole === "receiver_switch" || seenRaw.has(up)) return;
       seenRaw.add(up);
       raw.push({ id: clean, proto: String(proto || "fut089").toLowerCase(), zones: Number(zones || 4), finish });
     };
@@ -503,7 +514,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     const catModels: any[] = typeof window !== "undefined" && Array.isArray((window as any).MiBoxerCatalog?.MODELS)
       ? (window as any).MiBoxerCatalog.MODELS
       : [];
-    for (const cm of catModels) addRaw(cm?.id, cm?.proto, cm?.zones, cm?.finish);
+    for (const cm of catModels) addRaw(cm?.id, cm?.proto, cm?.zones, cm?.finish, cm?.virtualOnly, cm?.deviceRole);
 
     const groups = new Map<string, GroupedRemoteModel>();
     for (const m of raw) {
@@ -1143,6 +1154,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                     ["all", "All", "全部"],
                     ["rotary", "🔄 Rotary", "🔄 旋钮"],
                     ["panel", "⬜ Wall Panels", "⬜ 墙面面板"],
+                    ["inwall", "🔌 In-Wall / Push", "🔌 暗装开关"],
                     ["handheld", "📱 Handhelds", "📱 手持"],
                   ] as const).map(([sk, en, zh]) => (
                     <button
@@ -1251,6 +1263,28 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* Tailored Bilingual Pairing Helper for In-Wall Push Modules & ESR2T */}
+              {/^PUSH[12](-3)?$/.test(selectedBaseKey) && (
+                <div data-push-pairing-helper="1" className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-3 text-xs leading-relaxed text-slate-900 dark:text-slate-100">
+                  <div className="font-extrabold text-cyan-900 dark:text-cyan-200 mb-0.5">
+                    🔌 {isZh ? "暗装按压模块配对指引 (SET 3×)" : "In-Wall Push Module Pairing (SET 3×)"}
+                  </div>
+                  <div>
+                    {isZh
+                      ? <>按下模块背面的 <b>SET</b> 键 <b>3 次</b>（或点按外接开关 <b>S1</b>）即可与网关配对（<b>SET 5 次</b> 解绑），随后选择“仅控制网关灯光”、“智能家居控制台”或“混合模式”。</>
+                      : <>Press the module&apos;s rear <b>SET</b> button <b>3×</b> (or tap wired switch <b>S1</b>) to link with the Hub (<b>5×</b> <b>SET</b> to unpair) — then choose Hub Light Relay, Smart Home Studio, or Hybrid.</>}
+                  </div>
+                </div>
+              )}
+              {selectedBaseKey === "ESR2T" && (
+                <div data-esr2t-pairing-helper="1" className="rounded-xl border border-cyan-500/30 bg-cyan-500/[0.08] p-2.5 text-xs leading-relaxed text-slate-900 dark:text-slate-100">
+                  <strong className="text-cyan-900 dark:text-cyan-200">{isZh ? "ESR2T 双路无线面板：" : "ESR2T 2-Gang Wireless Panel: "}</strong>
+                  {isZh
+                    ? <>网关监听状态下，连续按压按键 <b>6 次</b> 完成配对（非贴膜直用面板）。</>
+                    : <>Press a paddle <b>6×</b> while the Hub is listening to pair this non-stencil 2-gang wireless transmitter.</>}
                 </div>
               )}
 

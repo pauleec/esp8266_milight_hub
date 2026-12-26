@@ -3057,7 +3057,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     });
   };
 
-  const filteredWizardModels = catalogModels.filter((m) => (wizCat === "all" ? true : m.cat === wizCat));
+  const filteredWizardModels = catalogModels.filter((m: any) => !m.virtualOnly && m.deviceRole !== "receiver_switch" && (wizCat === "all" ? true : m.cat === wizCat));
   const curSurf = editTouch[activeSurfaceTab];
   const curTz = currentRemote ? normalizeTouchZones(currentRemote.touch_zones) : null;
   const activeZoneBit = activeZone < 16 ? 1 << activeZone : 0x8000;
@@ -6156,9 +6156,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   catalogModels[0];
                 const rFacia = lookupRemoteFacia(rem);
                 const fitSvg = (raw: string) =>
-                  String(raw || "")
-                    .replace(/\swidth="[^"]*"/, ' style="max-height:218px;max-width:100%;width:auto;height:auto;display:block"')
-                    .replace(/\sheight="[^"]*"/, "");
+                  String(raw || "").replace(/<svg\b([^>]*)>/i, (_all, attrs) => {
+                    const cleaned = String(attrs || "").replace(/\s(?:width|height)="[^"]*"/gi, "");
+                    return `<svg${cleaned} style="max-height:218px;max-width:100%;width:auto;height:auto;display:block">`;
+                  });
 
                 const cardSvg =
                   mod && Cat
@@ -8750,7 +8751,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         };
 
         // 1. Deduplicate Real Mi-Light Parent Hardware for the Lower Carousel
-        const rawHardwareOnly = catalogModels.filter((m: any) => !m.isCustom && !String(m.id || "").startsWith("CUST_"));
+        const rawHardwareOnly = catalogModels.filter((m: any) => !m.isCustom && !m.virtualOnly && m.deviceRole !== "receiver_switch" && !String(m.id || "").startsWith("CUST_"));
         const familyMap = new Map<string, { primary: any; whiteMod: any | null; blackMod: any | null }>();
 
         for (const m of rawHardwareOnly) {
@@ -9266,6 +9267,15 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     )}
                   </div>
 
+                  {/^PUSH[12](-3)?$/i.test(activeParent?.canonId || wModel) && (
+                    <div data-push-pairing-helper="1" className="w-full rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] leading-snug text-slate-900 dark:text-slate-100">
+                      <strong>🔌 {isZh ? "暗装按压模块配对：" : "In-Wall Push Pairing: "}</strong>
+                      {isZh
+                        ? "短按模块背面 SET 键 3×（或外接开关 S1）配对网关（SET 5× 解绑），再选择网关灯光、智能家居或混合模式。"
+                        : "Press the module's rear SET button 3× (or tap wired switch S1) to link with the Hub (5× SET to unpair) — then choose Hub Light Relay, Smart Home Studio, or Hybrid."}
+                    </div>
+                  )}
+
                   {activeParent?.isCap && (
                     <div className="inline-flex rounded-xl border bg-background p-0.5 gap-0.5 text-[11px]">
                       {(
@@ -9522,8 +9532,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     const thumbMod = isCenter && /-B$/i.test(wModel) && fam.blackMod ? fam.blackMod : (fam.whiteMod || fam.rep);
                     const hwSvg = Cat
                       ? Cat.renderModelSvg(thumbMod, { size: "thumb", uid: `low_car_${thumbMod.id}` })
-                          .replace(/\swidth="[^"]*"/, "")
-                          .replace(/\sheight="[^"]*"/, "")
+                          .replace(/<svg\b([^>]*)>/i, (_all, attrs) => `<svg${String(attrs || "").replace(/\s(?:width|height)="[^"]*"/gi, "")}>`)
                       : "";
 
                     return (
