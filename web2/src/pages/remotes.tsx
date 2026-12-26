@@ -986,6 +986,29 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     return () => window.removeEventListener("hashchange", onHash);
   }, [embeddedOverview]);
   const [remoteLifecycleTab, setRemoteLifecycleTab] = useState<'lighting' | 'wip' | 'samples'>('lighting');
+  const [highlightedHex, setHighlightedHex] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
+    return (new URLSearchParams(hq).get("highlight") || "").toUpperCase();
+  });
+  useEffect(() => {
+    const syncHl = () => {
+      const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
+      const hl = (new URLSearchParams(hq).get("highlight") || "").toUpperCase();
+      if (hl) setHighlightedHex(hl);
+    };
+    window.addEventListener("hashchange", syncHl);
+    return () => window.removeEventListener("hashchange", syncHl);
+  }, []);
+  useEffect(() => {
+    if (!highlightedHex) return;
+    const tScroll = window.setTimeout(() => {
+      const el = document.querySelector(`[data-remote-hex="${highlightedHex}"]`) as HTMLElement | null;
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 250);
+    const tClear = window.setTimeout(() => setHighlightedHex(""), 4500);
+    return () => { window.clearTimeout(tScroll); window.clearTimeout(tClear); };
+  }, [highlightedHex, remotes.length]);
   const [dashHydrated, setDashHydrated] = useState<boolean>(false);
   const _dashI18nCtx: any = useI18n();
   const isZh = (() => {
@@ -4682,8 +4705,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               return (
                 <div
                   key={r.device_id}
+                  data-remote-hex={String(r.hex_id || "").toUpperCase()}
+                  data-remote-highlighted={highlightedHex && highlightedHex === String(r.hex_id || "").toUpperCase() ? "1" : undefined}
                   className={`relative min-h-[246px] h-auto rounded-xl overflow-hidden shadow-xs transition-shadow ${
-                    isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
+                    highlightedHex && highlightedHex === String(r.hex_id || "").toUpperCase()
+                      ? "ring-4 ring-cyan-500 shadow-lg"
+                      : isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
                   }`}
                 >
                   {/* Pinned Top-Right Controls: Peel + Surface-Aware QR + Plain-English View */}
@@ -4925,8 +4952,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             return (
               <div
                 key={r.device_id}
+                data-remote-hex={String(r.hex_id || "").toUpperCase()}
+                data-remote-highlighted={highlightedHex && highlightedHex === String(r.hex_id || "").toUpperCase() ? "1" : undefined}
                 className={`min-h-[246px] h-auto rounded-xl border-2 p-2.5 transition-all flex flex-col justify-between gap-2 shadow-xs overflow-hidden ${role.cardBg} ${
-                  isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
+                  highlightedHex && highlightedHex === String(r.hex_id || "").toUpperCase()
+                    ? "ring-4 ring-cyan-500 shadow-lg"
+                    : isFresh ? (act?.isRf ? "ring-2 ring-green-500 shadow-md" : "ring-2 ring-amber-500 shadow-md") : ""
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">

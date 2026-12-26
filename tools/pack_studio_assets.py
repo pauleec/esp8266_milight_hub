@@ -74,6 +74,124 @@ def collapse_svg_template_ws(text: str) -> str:
     return re.sub(r">\s{2,}<", "><", text)
 
 
+def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker: str, field_re: str) -> tuple[str, int]:
+    """Inside [start_marker, end_marker), drop balanced {...}, array entries matching field_re."""
+    s_idx = text.find(start_marker)
+    if s_idx < 0:
+        return text, 0
+    e_idx = text.find(end_marker, s_idx + len(start_marker))
+    if e_idx < 0:
+        return text, 0
+    body = text[s_idx:e_idx]
+    pat = re.compile(field_re)
+    removed = 0
+    while True:
+        m = pat.search(body)
+        if not m:
+            break
+        # Walk backwards to opening '{' of this object literal at brace depth 0 relative to match
+        pos = m.start()
+        depth = 0
+        obj_start = -1
+        while pos >= 0:
+            ch = body[pos]
+            if ch == "}":
+                depth += 1
+            elif ch == "{":
+                if depth == 0:
+                    obj_start = pos
+                    break
+                depth -= 1
+            pos -= 1
+        if obj_start < 0:
+            break
+        # Walk forwards to matching '}' respecting strings/comments
+        depth = 0
+        in_str = None
+        esc = False
+        i = obj_start
+        obj_end = -1
+        while i < len(body):
+            ch = body[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_str:
+                    in_str = None
+            else:
+                if ch in ("'", '"', "`"):
+                    in_str = ch
+                elif ch == "/" and i + 1 < len(body) and body[i + 1] == "/":
+                    nl = body.find("\n", i + 2)
+                    i = len(body) if nl < 0 else nl
+                    continue
+                elif ch == "/" and i + 1 < len(body) and body[i + 1] == "*":
+                    ec = body.find("*/", i + 2)
+                    i = len(body) if ec < 0 else ec + 1
+                    continue
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        obj_end = i + 1
+                        break
+            i += 1
+        if obj_end < 0:
+            break
+        # Also consume trailing comma + whitespace (or leading comma if last item)
+        after = obj_end
+        while after < len(body) and body[after] in " \t\r\n":
+            after += 1
+        if after < len(body) and body[after] == ",":
+            obj_end = after + 1
+        else:
+            before = obj_start - 1
+            while before >= 0 and body[before] in " \t\r\n":
+                before -= 1
+            if before >= 0 and body[before] == ",":
+                obj_start = before
+        body = body[:obj_start] + body[obj_end:]
+        removed += 1
+    return text[:s_idx] + body + text[e_idx:], removed
+
+
+def minify_css_in_function(text: str, fn_header: str) -> str:
+    idx = text.find(fn_header)
+    if idx < 0:
+        return text
+    b_start = text.find("`", idx)
+    if b_start < 0:
+        return text
+    b_end = text.find("`", b_start + 1)
+    if b_end < 0 or (b_end - b_start) > 60000:
+        return text
+    css = text[b_start + 1:b_end]
+    css = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    css = re.sub(r"\s+", " ", css)
+    css = re.sub(r"\s*([{}:;,>+~])\s*", r"\1", css)
+    css = css.replace(";}", "}")
+    return text[:b_start + 1] + css.strip() + text[b_end:]
+
+
+def strip_svg_noise(text: str) -> str:
+    text = re.sub(r"<title>[^<]{0,120}</title>", "", text)
+    text = re.sub(r"<!--(?![\[\]])[^-]{0,200}-->", "", text)
+    text = re.sub(r">\s+<", "><", text)
+    return text
+
+
+def collapse_template_html_ws(text: str) -> str:
+    """Safely collapse redundant whitespace inside HTML/SVG/CSS template literals (run AFTER esbuild removes JS comments)."""
+    text = re.sub(r">\s+<", "><", text)
+    text = re.sub(r"\n[ \t]*", " ", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r";[ \t]+(?=[a-z\-]+:)", ";", text)
+    return text
+
+
 def verify_js_syntax(js_bytes: bytes, label: str) -> None:
     node_bin = shutil.which("node")
     if not node_bin:
@@ -94,11 +212,14 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
     text = raw.decode("utf-8")
 
     if strip_certified_profiles:
-        # Keep compact CERTIFIED_HARDWARE_PHYSICS & CERTIFIED_OPCODE_RULES, strip excluded SPI dead dict entries
-        p_start = text.find("var CERTIFIED_REMOTE_PROFILES = {")
+        # Keep compact header stubs, strip CERTIFIED_HARDWARE_PHYSICS & CERTIFIED_REMOTE_PROFILES on ESP32 (0 refs in web2/remote_studio)
+        p_start = text.find("var CERTIFIED_HARDWARE_PHYSICS = {")
+        if p_start < 0:
+            p_start = text.find("var CERTIFIED_REMOTE_PROFILES = {")
         p_end = text.find("var CERTIFIED_OPCODE_RULES = [")
         if p_start >= 0 and p_end > p_start:
-            text = text[:p_start] + "var CERTIFIED_REMOTE_PROFILES = {};\n  " + text[p_end:]
+            text = text[:p_start] + "var CERTIFIED_HARDWARE_PHYSICS = {};\n  var CERTIFIED_REMOTE_PROFILES = {};\n  " + text[p_end:]
+            print(f"[pack_studio_assets] Cleared CERTIFIED_HARDWARE_PHYSICS + CERTIFIED_REMOTE_PROFILES ({p_end - p_start} B)")
         # Clear EXCLUDED_SPI_MODELS entries in embedded ESP32 flash copy (SPI models are out-of-scope)
         text = re.sub(
             r"const EXCLUDED_SPI_MODELS = \{[\s\S]*?\n  \};",
@@ -154,11 +275,44 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         # Remove unused CATS declaration & duplicate CJK temp-mode hints on ESP32 flash copy
         # (HA/HB/QR Twins retain full bilingual hints; ESP32 web2 keeps compact EN/icon HUD under +4.5 KB gz)
         text = text.replace("var CATS = [];", "")
+        # Clear CERTIFIED_OPCODE_RULES on ESP32 (C++ decoders handle RF opcodes directly)
+        op_s = text.find("var CERTIFIED_OPCODE_RULES = [")
+        if op_s >= 0:
+            op_e = text.find("];", op_s)
+            if op_e > op_s:
+                text = text[:op_s] + "var CERTIFIED_OPCODE_RULES = [];" + text[op_e + 2:]
+                print(f"[pack_studio_assets] Cleared CERTIFIED_OPCODE_RULES ({op_e + 2 - op_s} B -> 32 B)")
+        # Stub HA/HB-only catalog helpers (verified 0 refs in web2/; keeps buildDynamicFaciaArtwork & Wave 52 live mirror)
+        cat_stubs = [
+            ("function createSmartSceneToggleEngine(", "function createSmartSceneToggleEngine(){return {getState:function(){return {};},toggle:function(){return {};}};}"),
+            ("function buildSceneInactiveActions(", "function buildSceneInactiveActions(){return [];}"),
+            ("function formatSceneOffLabel(", "function formatSceneOffLabel(){return '';}"),
+            ("function stepContinuousRotaryBinding(", "function stepContinuousRotaryBinding(c){return c;}"),
+            ("function applyContinuousSurfaceValue(", "function applyContinuousSurfaceValue(c){return c;}"),
+            ("function compileMultiZoneGroupAcceptMap(", "function compileMultiZoneGroupAcceptMap(){return {};}"),
+            ("function resolveMultiZoneSharedPad(", "function resolveMultiZoneSharedPad(){return null;}"),
+            ("function rankSniffCandidates(", "function rankSniffCandidates(){return [];}"),
+            ("function renderDynamicStencilThemeSvg(", "function renderDynamicStencilThemeSvg(){return '';}"),
+        ]
+        for hdr, stb in cat_stubs:
+            text, ok = replace_js_function_with_stub(text, hdr, stb)
+            if ok:
+                print(f"[pack_studio_assets] Catalog stubbed {hdr.split('(')[0]}")
+        # Strip tier: 'smarthome' preset entries inside getSamplePresetsForModel (ESP32 Hub only uses lighting presets)
+        text, sh_removed = strip_object_literals_with_pattern(
+            text,
+            "function getSamplePresetsForModel(",
+            "\n  function resolveBaseModel(",
+            r"tier:\s*['\"]smarthome['\"]",
+        )
+        if sh_removed:
+            print(f"[pack_studio_assets] Stripped {sh_removed} smarthome presets from getSamplePresetsForModel")
         text = text.replace("'🎡 色温滚轮模式'", "'🎡 CCT Wheel'")
         text = text.replace("'↩ 默认亮度模式'", "'↩ Brightness'")
         text = text.replace("'🎡 色温触控环模式'", "'🎡 CCT Ring'")
         text = text.replace("'🎨 彩光滑条模式'", "'🎨 RGB Slider'")
         text = text.replace("'🎡 色温滑条模式'", "'🎡 CCT Slider'")
+        text = strip_svg_noise(text)
         text = collapse_svg_template_ws(text)
 
     if strip_ha_hb_workbench:
@@ -234,6 +388,19 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             text = text[:w26_s] + w26_stub + text[w26_e + len("/* === WAVE26_SMART_SCENES_END === */"):]
             print(f"[pack_studio_assets] Stripped WAVE26_SMART_SCENES ({w26_e - w26_s} B -> {len(w26_stub)} B)")
 
+        # Slice openStencilVersionsSheet .. w23DownloadSafeZoneGuidePng cleanly (avoids nested template-literal brace issues)
+        vs_s = text.find("function openStencilVersionsSheet(")
+        vs_e = text.find("const W23_ICON_CATS = [", vs_s) if vs_s >= 0 else -1
+        if vs_s >= 0 and vs_e > vs_s:
+            vs_stub = (
+                "function openStencilVersionsSheet(){return null;}\n"
+                "  function w23ValidateBgUpload(){return {kb:0,effDpi:300,imgW:800,imgH:800,checks:[]};}\n"
+                "  function w23AutoFitBgUpload(d){return Promise.resolve({dataUrl:d||'',w:0,h:0});}\n"
+                "  function w23DownloadSafeZoneGuidePng(){return false;}\n  "
+            )
+            text = text[:vs_s] + vs_stub + text[vs_e:]
+            print(f"[pack_studio_assets] Stripped openStencilVersionsSheet + w23Bg helpers ({vs_e - vs_s} B -> {len(vs_stub)} B)")
+
         # Strip redundant HA/HB-only functions with safe stubs
         stubs = [
             ("function mlrsResolveBuiltInSampleEntry(", "function mlrsResolveBuiltInSampleEntry(){return null;}"),
@@ -247,11 +414,18 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function openGuidedRemoteConcierge(", "function openGuidedRemoteConcierge(){return null;}"),
             ("function openGuidedAddRemoteFork(", "function openGuidedAddRemoteFork(){return null;}"),
             ("function openStencilDecisionConcierge(", "function openStencilDecisionConcierge(){return null;}"),
+            ("function mlrsSummarizeRemoteControls(", "function mlrsSummarizeRemoteControls(){return {total:0,summary:'',items:[]};}"),
+            ("function mountPublishedWebRemoteView(", "function mountPublishedWebRemoteView(){return null;}"),
+            ("function mlrsBuildMobileQrSvg(", "function mlrsBuildMobileQrSvg(){return '';}"),
+            ("function submitPostDownloadForm(", "function submitPostDownloadForm(){return false;}"),
         ]
         for hdr, stb in stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
             if ok:
                 print(f"[pack_studio_assets] Stubbed {hdr.split('(')[0]}")
+
+        # Minify CSS inside injectStudioStyles on ESP32 copy
+        text = minify_css_in_function(text, "function injectStudioStyles(")
 
         # Slice openDeviceRecommenderWizard up to mountWorkflowLauncher (nested template literals!)
         rw_s = text.find("function openDeviceRecommenderWizard(")
@@ -330,6 +504,13 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         if res.returncode == 0 and out_tmp.exists() and out_tmp.stat().st_size > 0:
             minified = out_tmp.read_bytes()
             out_tmp.unlink(missing_ok=True)
+            # Collapse leftover HTML/SVG/CSS whitespace inside backtick template literals (esbuild already removed JS comments)
+            def _compact_tpl(m):
+                return m.group(0) if m.group(0).startswith(('"', "'")) else re.sub(r"[ \t]{2,}", " ", re.sub(r">\s+<", "><", m.group(0).replace("\n", " ")))
+            if strip_ha_hb_workbench or strip_certified_profiles:
+                min_txt = minified.decode("utf-8")
+                min_txt = re.sub(r"`(?:\\.|[^`\\])*`", lambda m: re.sub(r";[ \t]+(?=[a-z\-]+:)", ";", re.sub(r"[ \t]{2,}", " ", re.sub(r">\s+<", "><", m.group(0).replace("\r\n", "\n").replace("\n", " ")))), min_txt)
+                minified = min_txt.encode("utf-8")
             verify_js_syntax(minified, src_path.name + " (minified)")
             if len(minified) < len(work_bytes):
                 return minified

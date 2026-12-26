@@ -257,6 +257,26 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   const [fallbackGateways, setFallbackGateways] = React.useState<GatewayItem[]>([]);
   const [studioMeta, setStudioMeta] = React.useState<any>({});
   const [selectedHex, setSelectedHex] = React.useState<string>("");
+  const [highlightedHex, setHighlightedHex] = React.useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
+    return (new URLSearchParams(hq).get("highlight") || "").toUpperCase();
+  });
+  React.useEffect(() => {
+    const syncHl = () => {
+      const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
+      const hl = (new URLSearchParams(hq).get("highlight") || "").toUpperCase();
+      if (hl) { setHighlightedHex(hl); setSelectedHex(hl); }
+    };
+    window.addEventListener("hashchange", syncHl);
+    return () => window.removeEventListener("hashchange", syncHl);
+  }, []);
+  React.useEffect(() => {
+    if (!highlightedHex) return;
+    setSelectedHex(highlightedHex);
+    const t = window.setTimeout(() => setHighlightedHex(""), 4500);
+    return () => window.clearTimeout(t);
+  }, [highlightedHex]);
   const [search, setSearch] = React.useState<string>("");
   const [lifecycleTab, setLifecycleTab] = React.useState<"lighting" | "wip" | "samples">("lighting");
 
@@ -372,7 +392,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   }, [bucketRemotes, search]);
 
   const activeRemote = React.useMemo(
-    () => bucketRemotes.find(r => r.hex_id === selectedHex) || filtered[0] || bucketRemotes[0] || remotes[0] || null,
+    () => bucketRemotes.find(r => r.hex_id.toUpperCase() === selectedHex.toUpperCase()) || filtered[0] || bucketRemotes[0] || remotes[0] || null,
     [bucketRemotes, remotes, filtered, selectedHex]
   );
 
@@ -704,7 +724,13 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
           {activeRemote ? (
             <>
               {/* ROW 3 (<=74px combined): Selected Remote Identity + Actions + Inline Routing */}
-              <div className={`p-1.5 sm:p-2 rounded-xl border space-y-1.5 ${crystalBar}`}>
+              <div
+                data-remote-hex={String(activeRemote.hex_id || "").toUpperCase()}
+                data-remote-highlighted={highlightedHex && highlightedHex === String(activeRemote.hex_id || "").toUpperCase() ? "1" : undefined}
+                className={`p-1.5 sm:p-2 rounded-xl border space-y-1.5 ${crystalBar} ${
+                  highlightedHex && highlightedHex === String(activeRemote.hex_id || "").toUpperCase() ? "ring-4 ring-cyan-500 shadow-lg" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between gap-1.5 min-h-[32px]">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <div className={`w-7 h-8 rounded-md flex items-center justify-center shrink-0 p-0.5 border ${

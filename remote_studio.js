@@ -12902,21 +12902,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       lastProcessedSeq = seqNum;
       const pr = String(d.rt || ev.remote_type || ev.protocol || d.device_type || detectedProto || 'fut089').toLowerCase();
       const gz = Math.max(1, Number(d.gi !== undefined ? d.gi : (ev.group_id !== undefined ? ev.group_id : (ev.group !== undefined ? ev.group : 1))));
-      const u = (ev.u && typeof ev.u === 'object') ? ev.u : ev;
-      const cmd = u.state ? String(u.state).toUpperCase() : (u.command ? String(u.command) : (ev.action ? String(ev.action).toUpperCase() : (u.level !== undefined ? ('LVL ' + u.level) : 'RF')));
+      const CatSn = root.MiBoxerCatalog;
+      const humanCmd = (CatSn && typeof CatSn.describeRfPacketHuman === 'function')
+        ? CatSn.describeRfPacketHuman(ev, zh ? 'zh-CN' : 'en')
+        : (zh ? `分区 ${gz} 信号响应` : `Zone ${gz} Signal`);
       detectedHex = hx;
       detectedProto = pr;
       observedMaxZone = Math.max(observedMaxZone, gz);
-      lastCmd = cmd;
+      lastCmd = humanCmd;
       if (!modelTouched) {
         const nar = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone, false).narrowed;
         if (nar[0]) selectedModel = String(nar[0].id).toUpperCase();
       }
-      if (!customName) customName = `${selectedModel || 'Remote'} ${detectedHex}`;
-      return true;
+      if (!customName) customName = `${selectedModel || 'Remote'} Remote`;
+      return ev;
     };
 
-    const renderSniff = () => {
+    const renderSniff = (lastPacketForMirror) => {
       if (closed) return;
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
       const keepFocusId = (activeEl && (activeEl.id === 'w47bSniffHexInp' || activeEl.id === 'w47bSniffNameInp')) ? activeEl.id : '';
@@ -12924,8 +12926,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const { narrowed, allNonSpi } = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone || 1, showAll);
       if (!selectedModel && narrowed[0]) selectedModel = String(narrowed[0].id).toUpperCase();
       const heardTxt = detectedHex
-        ? `Heard ${detectedHex} · ${detectedProto} · Zone ${observedMaxZone || 1}${lastCmd ? ' · ' + lastCmd : ''}`
+        ? (zh ? `实时信号已感应：${lastCmd || '按键响应'} — 点击匹配外观` : `Live Signal: ${lastCmd || 'Button Pressed'} — tap your matching remote`)
         : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
+      const mirrorSvgHtml = selectedModel ? w47bRenderBareThumbSvg(selectedModel, `w52_sn_mir_${selectedModel}`) : '';
       const shellsHtml = narrowed.map(m => {
         const up = String(m.id).toUpperCase();
         const isSel = up === selectedModel;
@@ -12946,21 +12949,35 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         <div class="w22-body" style="display:flex;flex-direction:column;gap:10px;">
           <div class="w47b-tele ${detectedHex ? 'heard' : ''}" data-w47b-sniff-telemetry="1">
             <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${w47bEsc(heardTxt)}</span>
-            <span style="font-size:10px;opacity:.85;flex-shrink:0;">LIVE RF</span>
+            <span style="font-size:10px;opacity:.85;flex-shrink:0;" ${detectedHex ? 'data-w52-sniff-verified="1"' : ''}>${detectedHex ? (zh ? '已验证' : 'VERIFIED') : 'LIVE RF'}</span>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
-              <span>Hex ID</span>
-              <input type="text" id="w47bSniffHexInp" value="${w47bEsc(detectedHex)}" placeholder="0xE4D1" style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.5);font-family:monospace;font-size:16px;box-sizing:border-box;"/>
-            </label>
-            <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
-              <span>${zh ? '遥控器名称' : 'Remote Name'}</span>
-              <input type="text" id="w47bSniffNameInp" value="${w47bEsc(customName)}" placeholder="${zh ? '客厅面板' : 'Living Room Panel'}" style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.5);font-size:16px;box-sizing:border-box;"/>
-            </label>
-          </div>
+          ${mirrorSvgHtml ? `<div data-w52-sniff-mirror="1" style="display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;border:1px solid rgba(14,165,233,.28);background:rgba(14,165,233,.06);">
+            <div style="width:76px;height:86px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(15,23,42,.08);padding:4px;">${mirrorSvgHtml}</div>
+            <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
+              <div style="font-size:12.5px;font-weight:900;">${w47bEsc(selectedModel)}</div>
+              <div style="font-size:11px;opacity:.82;">${detectedHex ? (zh ? `实时响应已确认：${lastCmd}` : `Live Response Verified: ${lastCmd}`) : (zh ? '按压实体按键可实时同步亮起预览' : 'Press buttons on your remote to watch it light up live')}</div>
+            </div>
+          </div>` : ''}
+          <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
+            <span>${zh ? '遥控器名称' : 'Remote Name'}</span>
+            <input type="text" id="w47bSniffNameInp" value="${w47bEsc(customName)}" placeholder="${zh ? '客厅面板' : 'Living Room Panel'}" style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.5);font-size:16px;box-sizing:border-box;"/>
+          </label>
+          <details data-w52-sniff-adv="1" style="border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:6px 10px;font-size:11px;">
+            <summary style="cursor:pointer;font-weight:800;opacity:.85;">${zh ? '高级射频信息' : 'Advanced RF Info'}</summary>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:700;">
+                <span>Hex ID</span>
+                <input type="text" id="w47bSniffHexInp" value="${w47bEsc(detectedHex)}" placeholder="0xE4D1" style="min-height:38px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.5);font-family:monospace;font-size:14px;box-sizing:border-box;"/>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:700;">
+                <span>${zh ? '协议' : 'Protocol'}</span>
+                <input type="text" value="${w47bEsc(detectedProto)}" readonly style="min-height:38px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);font-family:monospace;font-size:14px;opacity:.8;box-sizing:border-box;"/>
+              </label>
+            </div>
+          </details>
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <strong style="font-size:12px;">${showAll ? (zh ? `全部兼容型号 (${allNonSpi.length})` : `All Compatible Models (${allNonSpi.length})`) : (zh ? `自动匹配外观 (${detectedProto} · ${observedMaxZone || 1}区+)` : `Auto-Matched Shells (${detectedProto} · ${observedMaxZone || 1}Z+)`)}</strong>
+              <strong style="font-size:12px;">${showAll ? (zh ? `全部兼容型号 (${allNonSpi.length})` : `All Compatible Models (${allNonSpi.length})`) : (zh ? `自动匹配外观 (${observedMaxZone || 1}区+)` : `Auto-Matched Shells (${observedMaxZone || 1}Z+)`)}</strong>
               <button type="button" class="w24-filter-pill" data-w47b-sniff-show-all="1">${showAll ? (zh ? '仅看匹配' : 'Show Matched Only') : (zh ? '显示全部型号' : 'Show All Models')}</button>
             </div>
             <div class="w47b-sniff-grid" data-w47b-sniff-shells="1">${shellsHtml}</div>
@@ -13049,6 +13066,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
         }
       }
+      if (lastPacketForMirror) {
+        const mirSvg = dlg.querySelector('[data-w52-sniff-mirror="1"] svg');
+        const CatSn2 = root.MiBoxerCatalog;
+        if (mirSvg && CatSn2 && typeof CatSn2.applyLiveRfPacketToSvg === 'function') {
+          try { CatSn2.applyLiveRfPacketToSvg(mirSvg, lastPacketForMirror, { lang: zh ? 'zh-CN' : 'en', holdMs: 1600 }); } catch (_) {}
+        }
+      }
     };
 
     const pollOnce = async () => {
@@ -13058,11 +13082,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const data = typeof mock === 'function' ? mock() : mock;
         const ev = data && data.last_seen ? data.last_seen : data;
         if (Array.isArray(ev)) {
-          let changed = false;
-          ev.forEach(item => { if (applyPacket(item)) changed = true; });
-          if (changed) renderSniff();
-        } else if (applyPacket(ev)) {
-          renderSniff();
+          let lastPkt = null;
+          ev.forEach(item => { const r = applyPacket(item); if (r) lastPkt = r; });
+          if (lastPkt) renderSniff(lastPkt);
+        } else {
+          const r = applyPacket(ev);
+          if (r) renderSniff(r);
         }
         return;
       }
@@ -13073,8 +13098,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
           res = await window.homebridge.request('/plumbing-doctor', { op: 'sniff' }).catch(() => null);
         }
-        if (res && res.last_seen && applyPacket(res.last_seen)) renderSniff();
+        if (res && res.last_seen) {
+          const r = applyPacket(res.last_seen);
+          if (r) renderSniff(r);
+        }
       } catch (_) {}
+    };
+
+    const onCustomSniffRf = (ev) => {
+      if (closed || !ev || !ev.detail) return;
+      const r = applyPacket(ev.detail);
+      if (r) renderSniff(r);
+    };
+    if (typeof window !== 'undefined') window.addEventListener('mlrs-live-rf', onCustomSniffRf);
+    const origCleanupSniff = cleanup;
+    bd.onclick = () => {
+      if (typeof window !== 'undefined') window.removeEventListener('mlrs-live-rf', onCustomSniffRf);
+      origCleanupSniff();
     };
 
     renderSniff();
@@ -13724,7 +13764,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
         bodyHtml = `<div data-concierge-step="2" style="display:flex;flex-direction:column;gap:9px;">
           ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
-            <span><strong>${w47bEsc(promotedRemote.hex)} · ${w47bEsc(activeRec.id)}</strong> · ${w47bEsc(promotedRemote.protocol || 'fut089')} — ${zh ? '已锁定实体外壳，选完设备直达按键配置' : 'Physical shell locked — jump straight to button setup'}</span>
+            <span title="${w47bEsc(promotedRemote.hex)} · ${w47bEsc(promotedRemote.protocol || 'fut089')}"><strong>${w47bEsc(promotedRemote.name || activeRec.id)}</strong> · ${zh ? '已锁定实体外壳，选完设备直达按键配置' : 'Physical shell locked — jump straight to button setup'}</span>
             <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
           </div>` : ''}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
@@ -14180,6 +14220,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           return nm.length > 26 ? nm.slice(0, 25) + '…' : nm;
         };
         const devOptHtml = (arr, curVal) => arr.map(d => `<option value="${escOpt(`dev:${d.id}`)}" ${curVal === `dev:${d.id}` ? 'selected' : ''}>${escOpt(d.emoji || '⚡')} ${escOpt(devDispName(d))}</option>`).join('');
+        const isHubLightDev = (d) => {
+          if (!d) return false;
+          if (d.isMiboxer || d.isMilight || d.source === 'miboxer_hub' || d.hubLight) return true;
+          const k = String(d.kind || d.domain || '').toLowerCase();
+          const idL = String(d.id || d.entity_id || '').toLowerCase();
+          const nmL = String(d.name || '').toLowerCase();
+          return k === 'light' || /^(milight|miboxer|fut\d+)/i.test(idL) || /\b(milight|miboxer|hub light)\b/i.test(nmL);
+        };
         const buildSurfaceTargetOptionsHtml = (sk, curVal) => {
           const isCont = isContSurfKey(sk);
           const isPush = isPushSurfKey(sk);
@@ -14187,22 +14235,27 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (isPush) {
             parts.push(`<optgroup label="${escOpt(zh ? '🎛️ 中央旋钮模式' : '🎛️ Center Knob Mode')}"><option value="__shift_3s__" ${curVal === '__shift_3s__' ? 'selected' : ''}>${escOpt(zh ? '🔄 切换旋钮至按下旋转目标 (3秒)' : '🔄 Shift Knob to Push-Turn Target (3s)')}</option></optgroup>`);
           }
+          const combinedDevs = [];
+          const seenOptDev = new Set();
+          priorityDevs.concat(moreSpaceDevs).forEach(d => {
+            if (!d || seenOptDev.has(d.id)) return;
+            seenOptDev.add(d.id);
+            if (!isCont || isContinuousDev(d)) combinedDevs.push(d);
+          });
+          const hubLightDevs = combinedDevs.filter(isHubLightDev);
+          const smartHomeDevs = combinedDevs.filter(d => !isHubLightDev(d));
           if (isCont) {
-            const priCont = priorityDevs.filter(isContinuousDev);
-            const moreCont = moreSpaceDevs.filter(isContinuousDev);
-            if (priCont.length) parts.push(`<optgroup label="${escOpt(zh ? '★ 已选设备 (0–100%)' : '★ Your Selected Devices (0–100%)')}">${devOptHtml(priCont, curVal)}</optgroup>`);
-            if (moreCont.length) parts.push(`<optgroup label="${escOpt(zh ? '本空间更多设备 (0–100%)' : 'More Devices in This Space (0–100%)')}">${devOptHtml(moreCont, curVal)}</optgroup>`);
+            if (hubLightDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '💡 Mi-Boxer 网关灯光 (0–100%)' : '💡 Mi-Boxer Hub Lights (0–100%)')}">${devOptHtml(hubLightDevs, curVal)}</optgroup>`);
+            if (smartHomeDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 智能家居设备 (0–100%)' : '🏠 Smart Home Devices (0–100%)')}">${devOptHtml(smartHomeDevs, curVal)}</optgroup>`);
             if (curVal && String(curVal).startsWith('scene:')) {
               const curSc = sceneOptPairs.find(([v]) => v === curVal);
               if (curSc) parts.push(`<optgroup label="${escOpt(zh ? '已绑定场景' : 'Current Scene')}"><option value="${escOpt(curSc[0])}" selected>${escOpt(curSc[1])}</option></optgroup>`);
             }
           } else {
-            if (selScenePairs.length) {
-              parts.push(`<optgroup label="${escOpt(zh ? '★ 已选智能场景' : '★ Selected Smart Scenes')}">${selScenePairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}</optgroup>`);
-            }
-            parts.push(`<optgroup label="${escOpt(zh ? '🎬 智能场景' : '🎬 Smart Scenes')}">${otherScenePairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}<option value="__new_scene__">${escOpt(zh ? '➕ 新建或编辑智能场景…' : '➕ Build or Edit a Smart Scene…')}</option></optgroup>`);
-            if (priorityDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '★ 已选设备' : '★ Your Selected Devices')}">${devOptHtml(priorityDevs, curVal)}</optgroup>`);
-            if (moreSpaceDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 本空间更多设备' : '🏠 More Devices in This Space')}">${devOptHtml(moreSpaceDevs, curVal)}</optgroup>`);
+            if (hubLightDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '💡 Mi-Boxer 网关灯光' : '💡 Mi-Boxer Hub Lights')}">${devOptHtml(hubLightDevs, curVal)}</optgroup>`);
+            if (smartHomeDevs.length) parts.push(`<optgroup label="${escOpt(zh ? '🏠 智能家居设备' : '🏠 Smart Home Devices')}">${devOptHtml(smartHomeDevs, curVal)}</optgroup>`);
+            const allScPairs = selScenePairs.concat(otherScenePairs);
+            parts.push(`<optgroup label="${escOpt(zh ? '🎬 智能场景' : '🎬 Smart Scenes')}">${allScPairs.map(([v, l]) => `<option value="${escOpt(v)}" ${curVal === v ? 'selected' : ''}>${escOpt(l)}</option>`).join('')}<option value="__new_scene__">${escOpt(zh ? '➕ 新建或编辑智能场景…' : '➕ Build or Edit a Smart Scene…')}</option></optgroup>`);
           }
           return parts.join('');
         };
@@ -14398,7 +14451,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>`);
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" data-w49b-workflow-path="${activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'))}" style="display:flex;flex-direction:column;gap:8px;">
           ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
-            <span><strong>${w47bEsc(promotedRemote.hex)} · ${w47bEsc(activeRec.id)}</strong> · ${w47bEsc(promotedRemote.protocol || 'fut089')}</span>
+            <span title="${w47bEsc(promotedRemote.hex)} · ${w47bEsc(promotedRemote.protocol || 'fut089')}"><strong>${w47bEsc(promotedRemote.name || activeRec.id)}</strong> · ${zh ? '已关联网关遥控器' : 'Hub Remote Linked'}</span>
             <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
           </div>` : ''}
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);box-sizing:border-box;">
@@ -15233,6 +15286,91 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             const svInit = liveHost.querySelector('svg');
             if (svInit) mlrsHighlightSurfaceOnSvg(svInit, opts._w34ActiveSurfKey);
           } catch (_) {}
+          // Wave 52: Live Physical-to-Virtual RF Mirror on 4. Surfaces (#w34SurfLiveStage)
+          const applyW52SurfRf = (pkt) => {
+            if (!liveHost.isConnected) return;
+            const sv = liveHost.querySelector('svg');
+            const CatW52 = root.MiBoxerCatalog;
+            if (!sv || !CatW52 || typeof CatW52.applyLiveRfPacketToSvg !== 'function') return;
+            const res = CatW52.applyLiveRfPacketToSvg(sv, pkt, { lang: zh ? 'zh-CN' : 'en', holdMs: 1500 });
+            let pill = liveHost.parentElement ? liveHost.parentElement.querySelector('[data-w52-surf-live-pill="1"]') : null;
+            if (!pill && liveHost.parentElement) {
+              pill = document.createElement('div');
+              pill.setAttribute('data-w52-surf-live-pill', '1');
+              pill.style.cssText = 'margin-top:4px;padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:800;background:rgba(16,185,129,.16);color:#065f46;border:1px solid rgba(16,185,129,.42);text-align:center;';
+              liveHost.parentElement.appendChild(pill);
+            }
+            if (pill && res && res.humanText) {
+              pill.textContent = (zh ? '实时: ' : 'Live: ') + res.humanText;
+            }
+            const focusKey = (res && res.zone > 0 && dlg.querySelector(`[data-w30-mat-row="zone_${res.zone}"]`))
+              ? `zone_${res.zone}`
+              : (res && res.targetKey && dlg.querySelector(`[data-w30-mat-row="${res.targetKey}"]`) ? res.targetKey : '');
+            if (focusKey) {
+              if (isK0sSurfLive && focusKey.startsWith('zone_')) {
+                const znHit = Number(focusKey.slice(5));
+                opts._w43ActiveK0sZone = znHit;
+                syncK0sQuadrantInPlace(sv, znHit);
+                syncK0sKnobBadgeInPlace(sv, znHit);
+              }
+              updateRowFocusInPlace(focusKey, false);
+            }
+          };
+          if (typeof window !== 'undefined') {
+            if (window.__mlrsW52SurfRfListener) {
+              try { window.removeEventListener('mlrs-live-rf', window.__mlrsW52SurfRfListener); } catch (_) {}
+            }
+            window.__mlrsW52SurfRfListener = (ev) => {
+              if (!liveHost.isConnected) {
+                try { window.removeEventListener('mlrs-live-rf', window.__mlrsW52SurfRfListener); } catch (_) {}
+                return;
+              }
+              if (ev && ev.detail) applyW52SurfRf(ev.detail);
+            };
+            window.addEventListener('mlrs-live-rf', window.__mlrsW52SurfRfListener);
+            if (window.__mlrsW52SurfPollTimer) {
+              clearInterval(window.__mlrsW52SurfPollTimer);
+              window.__mlrsW52SurfPollTimer = null;
+            }
+            const linkedHexW52 = (promotedRemote && promotedRemote.hex) ? w47bNormHex(promotedRemote.hex) : '';
+            if (linkedHexW52 || window.__MLRS_W52_RF_MOCK) {
+              let lastSeqW52 = -1;
+              window.__mlrsW52SurfPollTimer = setInterval(async () => {
+                if (!liveHost.isConnected) {
+                  clearInterval(window.__mlrsW52SurfPollTimer);
+                  window.__mlrsW52SurfPollTimer = null;
+                  return;
+                }
+                if (window.__MLRS_W52_RF_MOCK) {
+                  const mp = typeof window.__MLRS_W52_RF_MOCK === 'function' ? window.__MLRS_W52_RF_MOCK() : window.__MLRS_W52_RF_MOCK;
+                  if (mp && (typeof mp.seq !== 'number' || mp.seq > lastSeqW52)) {
+                    if (typeof mp.seq === 'number') lastSeqW52 = mp.seq;
+                    applyW52SurfRf(mp);
+                  }
+                  return;
+                }
+                try {
+                  const platW = opts.platform || 'ha';
+                  let r = null;
+                  if (platW === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+                    r = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'sniff' }).catch(() => null);
+                  } else if (platW === 'hb' && window.homebridge && typeof window.homebridge.request === 'function') {
+                    r = await window.homebridge.request('/plumbing-doctor', { op: 'sniff' }).catch(() => null);
+                  }
+                  const ev = r && r.last_seen;
+                  if (ev && typeof ev.seq === 'number' && ev.seq > lastSeqW52) {
+                    const firstTick = lastSeqW52 < 0;
+                    lastSeqW52 = ev.seq;
+                    if (!firstTick) {
+                      const d0 = (ev.d && typeof ev.d === 'object') ? ev.d : ev;
+                      const hx0 = w47bNormHex(d0.hex_id || d0.hex || d0.di || ev.hex_id || ev.device_id);
+                      if (!linkedHexW52 || hx0 === linkedHexW52) applyW52SurfRf(ev);
+                    }
+                  }
+                } catch (_) {}
+              }, 550);
+            }
+          }
         }
         dlg.querySelectorAll('[data-mz-mode]').forEach(mb => {
           mb.onclick = () => {
