@@ -80,7 +80,6 @@ const BackupsSection: React.FC = () => {
   const [busy, setBusy] = React.useState(false);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    console.log(event.target.files);
     const file = event.target.files?.[0];
     setBackupFile(file || null);
   };
@@ -259,8 +258,6 @@ const FirmwareSection: React.FC<{
     );
   }, [latestVersionInfo, variant]);
 
-  console.log(variant, latestVersionInfo);
-
   return (
     <div className="space-y-4">
       <Alert variant="destructive">
@@ -412,6 +409,12 @@ const SystemInfoSection: React.FC<{
 export const SystemSettings: React.FC<NavChildProps<"system">> = () => {
   const { about, isLoadingAbout } = useSettings();
 
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash.includes("ota=1")) {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-open-safe-ota")), 120);
+    }
+  }, []);
+
   return (
     <FieldSections>
       <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/[0.07] dark:bg-cyan-400/[0.08] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -428,6 +431,16 @@ export const SystemSettings: React.FC<NavChildProps<"system">> = () => {
         <SystemInfoSection systemInfo={about} isLoading={isLoadingAbout} />
       </FieldSection>
       <FieldSection title="🔧 Firmware" fields={[]}>
+        <div className="mb-3">
+          <Button
+            type="button"
+            data-system-open-ota-wizard="1"
+            onClick={() => window.dispatchEvent(new CustomEvent("mlrs-open-safe-ota"))}
+            className="min-h-[44px] bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+          >
+            ✨ Launch Safe Firmware Update (OTA)
+          </Button>
+        </div>
         <FirmwareSection
           currentVersion={about?.version ?? null}
           variant={about?.variant ?? null}

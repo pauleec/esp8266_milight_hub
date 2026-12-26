@@ -79,11 +79,17 @@ export function PacketMessageDisplay() {
   const [valStepIdx, setValStepIdx] = useState<number>(0);
   const [valPassed, setValPassed] = useState<Record<string, { hex: string; proto: string; gi: number; cmd: string; ts: number }>>({});
   const [remotesMap, setRemotesMap] = useState<Record<number, string>>({});
+  const [remotesById, setRemotesById] = useState<Record<number, any>>({});
+  const [hubSettings, setHubSettings] = useState<any>(null);
+  const [viewMode, setViewMode] = useState<"doctor" | "raw">(() =>
+    typeof window !== "undefined" && window.location.hash.includes("raw=1") ? "raw" : "doctor"
+  );
+  const doctorSvgRef = useRef<HTMLDivElement | null>(null);
 
   const [catalogReady, setCatalogReady] = useState<boolean>(() => typeof window !== "undefined" && Boolean((window as any).MiBoxerCatalog?.renderModelSvg));
 
   useEffect(() => {
-    if (!validatorOpen || catalogReady || typeof document === "undefined") return;
+    if ((!validatorOpen && viewMode !== "doctor") || catalogReady || typeof document === "undefined") return;
     const w = window as any;
     if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); return; }
     let s = document.querySelector('script[src*="miboxer_catalog.js"], script[src*="miboxer-catalog.js"]') as HTMLScriptElement | null;
@@ -97,7 +103,7 @@ export function PacketMessageDisplay() {
       const iv = setInterval(() => { if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); clearInterval(iv); } }, 150);
       return () => clearInterval(iv);
     }
-  }, [validatorOpen, catalogReady]);
+  }, [validatorOpen, viewMode, catalogReady]);
 
   const LAB_CHECKLIST = useMemo(() => {
     const isMulti = !/^(B0|FUT088|K6|K1|S2-W|S1-W|FUT087)$/i.test(valModel);
@@ -187,11 +193,20 @@ export function PacketMessageDisplay() {
       .then((d) => {
         const list = Array.isArray(d?.remotes) ? d.remotes : Array.isArray(d) ? d : [];
         const m: Record<number, string> = {};
+        const byId: Record<number, any> = {};
         for (const r of list) {
-          if (r?.device_id) m[Number(r.device_id)] = String(r.name || "");
+          if (r?.device_id) {
+            m[Number(r.device_id)] = String(r.name || "");
+            byId[Number(r.device_id)] = r;
+          }
         }
         setRemotesMap(m);
+        setRemotesById(byId);
       })
+      .catch(() => {});
+    fetch("/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => { if (s) setHubSettings(s); })
       .catch(() => {});
   };
 
@@ -380,9 +395,197 @@ export function PacketMessageDisplay() {
   };
 
   const r2 = radioDiag?.radio2;
+  const latestFrame = capturedFrames.length > 0 ? capturedFrames[capturedFrames.length - 1] : null;
+  const latestDi = latestFrame?.msg?.d?.di ? Number(latestFrame.msg.d.di) : 0;
+  const latestGi = Number(latestFrame?.msg?.d?.gi ?? 0);
+  const latestRem = latestDi ? remotesById[latestDi] || null : null;
+  const latestAlias = latestDi ? aliasLookup[`${latestDi}:${latestGi}`] || "" : "";
+  const latestBridge = Array.isArray(hubSettings?.zone_bridges)
+    ? hubSettings.zone_bridges.find((b: any) => Number(b?.src_device_id) === latestDi && Number(b?.src_group_id) === latestGi)
+    : null;
+  const mqttOk = Boolean(hubSettings?.mqtt_server && String(hubSettings.mqtt_server).trim().length > 0);
+  const doctorModelId = String(latestRem?.visual_model || latestRem?.base_model || (latestFrame?.msg?.d?.rt === "cct" ? "K2" : "FUT089"));
+  const doctorHumanDesc = useMemo(() => {
+    if (!latestFrame) return "";
+    const cat = typeof window !== "undefined" ? (window as any).MiBoxerCatalog : null;
+    if (cat?.describeRfPacketHuman) {
+      try { return String(cat.describeRfPacketHuman(latestFrame.msg, lang) || ""); } catch {}
+    }
+    return summarizeUpdate(latestFrame.msg?.u);
+  }, [latestFrame, lang, catalogReady]);
+
+  useEffect(() => {
+    if (viewMode !== "doctor" || !catalogReady || !doctorSvgRef.current) return;
+    const cat = (window as any).MiBoxerCatalog;
+    if (!cat?.renderModelSvg) return;
+    const rawSvg = cat.renderModelSvg(doctorModelId, { size: "thumb", uid: "rfdoc" });
+    if (typeof rawSvg === "string") {
+      doctorSvgRef.current.innerHTML = rawSvg.replace(/<svg\b([^>]*)>/i, (_m: string, attrs: string) =>
+        `<svg${attrs.replace(/\s(width|height)="[^"]*"/gi, "")} class="max-h-[108px] w-auto">`
+      );
+      if (latestFrame && cat.applyLiveRfPacketToSvg) {
+        try {
+          const svgEl = doctorSvgRef.current.querySelector("svg");
+          if (svgEl) cat.applyLiveRfPacketToSvg(svgEl, latestFrame.msg, { lang });
+        } catch {}
+      }
+    }
+  }, [viewMode, catalogReady, doctorModelId, latestFrame, lang]);
+
+  const doctorBlinkTest = async () => {
+    if (!latestDi) return;
+    const rt = String(latestFrame?.msg?.d?.rt || latestRem?.remote_type || "fut089");
+    const url = `/gateways/${formatHex4(latestDi)}/${rt}/${latestGi}`;
+    try {
+      await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: "ON" }) });
+      setTimeout(() => {
+        fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: "OFF" }) }).catch(() => {});
+      }, 450);
+    } catch {}
+  };
+
+  if (viewMode === "doctor") {
+    return (
+      <div data-rf-doctor-panel="1" className="space-y-3">
+        <div className={`rounded-2xl p-3.5 space-y-3 ${CRYSTAL_DOCK_BAR_CLS}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-cyan-700 text-white">
+                {isZh ? "🩺 遥控器与射频诊断医生" : "🩺 Remote & RF Doctor"}
+              </span>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${wsConnected ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-amber-500/15 text-amber-800 dark:text-amber-200"}`}>
+                <span className={`w-2 h-2 rounded-full ${wsConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                {wsConnected ? (isZh ? "实时监听中" : "Listening Live") : (isZh ? "重连中..." : "Reconnecting...")}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-rf-toggle-raw="1"
+              onClick={() => setViewMode("raw")}
+              className="min-h-[44px] px-3 rounded-xl border border-cyan-500/35 bg-white/90 dark:bg-slate-800 text-xs font-extrabold cursor-pointer"
+            >
+              {isZh ? "原始抓包表 →" : "Raw Packet Table →"}
+            </button>
+          </div>
+
+          <div className={`rounded-2xl border p-3 text-xs font-bold flex items-center gap-2.5 ${latestFrame ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100" : "border-cyan-500/35 bg-cyan-500/10 text-cyan-950 dark:text-cyan-100"}`}>
+            <span className={`h-3 w-3 rounded-full shrink-0 ${latestFrame ? "bg-emerald-500" : "bg-cyan-500 animate-pulse"}`} />
+            <div className="min-w-0">
+              {latestFrame
+                ? `${isZh ? "最近捕获" : "Last Signal"}: ${doctorHumanDesc || summarizeUpdate(latestFrame.msg?.u)} (${isZh ? "分区" : "Zone"} ${latestGi})`
+                : (isZh ? "请按一下手中任意遥控器的按键，系统将自动完成 3 项检查" : "Press any button on your remote now to run all 3 live checks")}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+            <div data-doctor-check="radio" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold">{isZh ? "① 双射频信号与 CRC" : "① Dual-Radio & CRC"}</span>
+                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${r2?.dual_rx_active ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                  {r2?.dual_rx_active ? "ACTIVE" : "SINGLE"}
+                </span>
+              </div>
+              <div className="font-mono text-[11px] space-y-0.5 text-slate-600 dark:text-slate-300">
+                <div>{isZh ? "已解码包" : "Decoded RX"}: {r2?.decoded_rx ?? radioDiag?.pan211?.rx_count ?? capturedFrames.length}</div>
+                <div>CRC Fail: {r2?.crc_fail ?? 0}</div>
+                <div>{isZh ? "可用内存" : "Free Heap"}: {radioDiag?.free_heap ?? "—"}</div>
+                <div>{isZh ? "帧间隔" : "Latency"}: {latestFrame ? `${latestFrame.deltaMs} ms` : "—"}</div>
+              </div>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={refreshDiagnostics} className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-slate-700 font-bold cursor-pointer">
+                  {isZh ? "刷新" : "Refresh"}
+                </button>
+                <a href="#/settings?tab=radio" className="min-h-[40px] flex-1 rounded-xl border border-cyan-500/35 bg-cyan-500/10 flex items-center justify-center font-bold">
+                  {isZh ? "信道" : "RF Channel"}
+                </a>
+              </div>
+            </div>
+
+            <div data-doctor-check="model" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold">{isZh ? "② 遥控型号与实时镜像" : "② Registered Model"}</span>
+                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${latestRem ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                  {latestRem ? (isZh ? "已注册" : "REGISTERED") : latestFrame ? (isZh ? "未注册" : "NEW") : (isZh ? "待机" : "WAITING")}
+                </span>
+              </div>
+              <div ref={doctorSvgRef} className="h-[112px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden p-1">
+                {!catalogReady && <span className="text-[11px] font-mono text-slate-500">{doctorModelId}</span>}
+              </div>
+              {latestRem ? (
+                <div className="space-y-1.5">
+                  <div className="font-bold truncate">{latestRem.name || doctorModelId} · {String(latestRem.purpose || "hub_lights")}</div>
+                  <a href="#/remotes?day2=remap" className="min-h-[40px] w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 flex items-center justify-center font-extrabold">
+                    {isZh ? "重映射分区" : "Re-Map Zones"}
+                  </a>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-doctor-fix-register="1"
+                  onClick={() => {
+                    try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                    window.location.hash = "#/dashboard?guide=1";
+                    setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "add-remote" })), 160);
+                  }}
+                  className="min-h-[40px] w-full rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-extrabold cursor-pointer"
+                >
+                  {isZh ? "注册此遥控器 →" : "Register This Remote →"}
+                </button>
+              )}
+            </div>
+
+            <div data-doctor-check="target" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold">{isZh ? "③ 目标灯具与桥接状态" : "③ Target & Bridge"}</span>
+                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${latestAlias || latestBridge || mqttOk ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                  {latestAlias || latestBridge ? (isZh ? "已绑定" : "MAPPED") : mqttOk ? "BRIDGE OK" : (isZh ? "未绑定" : "UNMAPPED")}
+                </span>
+              </div>
+              <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 min-h-[60px]">
+                <div>{isZh ? "灯光别名" : "Light Zone"}: <b className="text-slate-900 dark:text-slate-100">{latestAlias || (latestBridge ? "Zone Bridge" : "—")}</b></div>
+                <div>{isZh ? "HA/HB 桥接" : "HA/HB Bridge"}: <b className="text-slate-900 dark:text-slate-100">{mqttOk ? (isZh ? "已连接配置" : "Configured") : (isZh ? "未配置" : "Not configured")}</b></div>
+                <div>{isZh ? "Studio 就绪" : "Studio Ready"}: <b className="text-slate-900 dark:text-slate-100">{latestRem?.studio_ready ? "YES" : "NO"}</b></div>
+              </div>
+              {latestAlias || latestBridge ? (
+                <button type="button" onClick={doctorBlinkTest} className="min-h-[40px] w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">
+                  {isZh ? "闪烁测试目标灯具" : "Test Blink Target Light"}
+                </button>
+              ) : (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.hash = "#/dashboard";
+                      setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: { action: "add-zone", recipe: "bulb" } })), 160);
+                    }}
+                    className="min-h-[40px] w-full rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-extrabold cursor-pointer"
+                  >
+                    {isZh ? "配对灯具到此分区" : "Pair Bulb to Zone"}
+                  </button>
+                  <a href="#/settings?tab=mqtt&guided=1" className="min-h-[40px] w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 flex items-center justify-center font-bold">
+                    {isZh ? "连接智能家居桥接" : "Connect Smart Home Bridge"}
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          data-rf-toggle-doctor="1"
+          onClick={() => setViewMode("doctor")}
+          className="min-h-[44px] px-3 rounded-xl border border-cyan-500/40 bg-white dark:bg-slate-900 text-xs font-extrabold cursor-pointer"
+        >
+          {isZh ? "← 返回射频诊断医生" : "← Back to Guided RF Doctor"}
+        </button>
+      </div>
       {/* Top Diagnostic Telemetry + Toolbar */}
       <div className={`rounded-2xl p-3 space-y-2.5 ${CRYSTAL_DOCK_BAR_CLS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">

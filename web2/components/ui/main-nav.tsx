@@ -9,6 +9,9 @@ import { useSettings } from "@/lib/settings";
 import { CRYSTAL_DOCK_BAR_CLS } from "@/lib/house-org-sync";
 import { ResetDayZeroModal } from "@/components/onboarding/reset-day-zero-modal";
 import { BackupMigrateModal } from "@/components/onboarding/backup-migrate-modal";
+import { SafeOtaModal } from "@/components/onboarding/safe-ota-modal";
+import { HubIdentitySecurityModal } from "@/components/onboarding/hub-identity-security-modal";
+import { Fut100BankModal } from "@/components/remotes/fut100-bank-modal";
 
 function ThemeSwitcher() {
   const { theme, toggleTheme } = useSettings();
@@ -41,6 +44,10 @@ export function MainNav({
   const [guideQ, setGuideQ] = useState<string>("");
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
   const [backupModalOpen, setBackupModalOpen] = useState<boolean>(false);
+  const [otaModalOpen, setOtaModalOpen] = useState<boolean>(false);
+  const [identityModalOpen, setIdentityModalOpen] = useState<boolean>(false);
+  const [fut100ModalOpen, setFut100ModalOpen] = useState<boolean>(false);
+  const [fut100Hex, setFut100Hex] = useState<string | null>(null);
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
   });
@@ -62,13 +69,36 @@ export function MainNav({
       setGuideOpen(false);
       setBackupModalOpen(true);
     };
+    const openOta = () => {
+      setToolsOpen(false);
+      setGuideOpen(false);
+      setOtaModalOpen(true);
+    };
+    const openIdentity = () => {
+      setToolsOpen(false);
+      setGuideOpen(false);
+      setIdentityModalOpen(true);
+    };
+    const openFut100 = (ev: Event) => {
+      setToolsOpen(false);
+      setGuideOpen(false);
+      const det = (ev as CustomEvent)?.detail;
+      setFut100Hex(det?.hexId ? String(det.hexId) : null);
+      setFut100ModalOpen(true);
+    };
     window.addEventListener("hashchange", sync);
     window.addEventListener("mlrs-open-reset-day-zero", openReset);
     window.addEventListener("mlrs-open-backup-migrate", openBackup);
+    window.addEventListener("mlrs-open-safe-ota", openOta);
+    window.addEventListener("mlrs-open-hub-identity", openIdentity);
+    window.addEventListener("mlrs-open-fut100-banks", openFut100 as EventListener);
     return () => {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("mlrs-open-reset-day-zero", openReset);
       window.removeEventListener("mlrs-open-backup-migrate", openBackup);
+      window.removeEventListener("mlrs-open-safe-ota", openOta);
+      window.removeEventListener("mlrs-open-hub-identity", openIdentity);
+      window.removeEventListener("mlrs-open-fut100-banks", openFut100 as EventListener);
     };
   }, []);
 
@@ -121,17 +151,22 @@ export function MainNav({
     { cat: "lights", icon: "🎚️", en: "Pair AC Triac Dimmer (TRI-C1)", zh: "配对可控硅调光器 (TRI-C1)", kw: "tri-c1 triac dimmer", run: () => fireHubAction({ action: "add-zone", recipe: "tri_c1" }) },
     { cat: "lights", icon: "🪄", en: "Adopt Light From Existing Remote", zh: "从已有遥控器接管灯具", kw: "adopt zero power cycle existing", run: () => fireHubAction({ action: "add-zone", recipe: "adopt" }) },
     { cat: "lights", icon: "🔗", en: "Unlink / Move Light (5×)", zh: "解绑或迁移灯具 (5×)", kw: "unlink unpair move 5x", run: () => fireHubAction({ action: "add-zone", recipe: "unlink" }) },
+    { cat: "lights", icon: "🔢", en: "FUT100 Multi-Zone Bank (01–99) Mapper", zh: "FUT100 多分区组 (01–99) 映射", kw: "fut100 100 zone bank high strip", run: () => { setGuideOpen(false); setFut100Hex(null); setFut100ModalOpen(true); } },
+    { cat: "lights", icon: "🌈", en: "SPI Pixel Remotes (B6/C6/C9/C10) Guide", zh: "SPI 幻彩遥控器说明 (B6/C6/C9/C10)", kw: "spi b6 c6 c9 c10 pixel addressable", run: () => { setGuideOpen(false); try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {} window.location.hash = "#/dashboard?guide=1&spi=1"; window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: { action: "add-remote", spi: true } })), 180); } },
     { cat: "remotes", icon: "📡", en: "Pair New Remote / In-Wall Switch", zh: "配对新遥控器或暗装开关", kw: "remote pair push esr2t k0s b8", run: () => fireHubAction("add-remote") },
     { cat: "remotes", icon: "🗺️", en: "Re-Map Saved Remote Zones", zh: "重新映射已保存遥控分区", kw: "remap zone edit remote", run: () => fireHubAction({ action: "open-day2-remote", tab: "remap" }) },
     { cat: "remotes", icon: "🔀", en: "Switch Remote Purpose", zh: "切换遥控器用途模式", kw: "purpose hybrid studio lighting", run: () => fireHubAction({ action: "open-day2-remote", tab: "purpose" }) },
+    { cat: "remotes", icon: "🔒", en: "Child-Lock & Tap Gestures", zh: "童锁与双击手势设置", kw: "child lock gesture double triple tap", run: () => fireHubAction({ action: "open-day2-remote", tab: "controls" }) },
     { cat: "remotes", icon: "🛡️", en: "Fail-Safe Wall Switch Guide", zh: "离线直控墙面开关方案", kw: "failsafe shadow wall switch", run: () => fireHubAction({ action: "open-day2-remote", tab: "failsafe" }) },
     { cat: "remotes", icon: "🔁", en: "Replace Physical Remote", zh: "替换或升级实体遥控器", kw: "replace swap broken upgrade hex", run: () => fireHubAction({ action: "replace-remote" }) },
-    { cat: "remotes", icon: "🩺", en: "Live RF Signal Doctor", zh: "实时射频诊断", kw: "doctor sniffer rf diagnostic", run: () => { setGuideOpen(false); window.location.hash = "#/sniffer"; } },
+    { cat: "remotes", icon: "🩺", en: "Remote & RF Doctor", zh: "遥控器与射频诊断医生", kw: "doctor sniffer rf diagnostic", run: () => { setGuideOpen(false); window.location.hash = "#/sniffer"; } },
     { cat: "bridge", icon: "🔗", en: "Connect HA / Homebridge Bridge", zh: "连接 HA / Homebridge 智能桥接", kw: "mqtt home assistant homebridge bridge", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=mqtt&guided=1"; } },
     { cat: "bridge", icon: "🚀", en: "Promote Remotes to Studio", zh: "推送遥控器至 Studio", kw: "promote studio ready remotes", run: () => { setGuideOpen(false); window.location.hash = "#/remotes"; } },
     { cat: "bridge", icon: "✨", en: "Create Multi-Light Zone Group", zh: "创建多灯分区群组", kw: "group zone multi scene", run: () => fireHubAction("add-group") },
     { cat: "care", icon: "📶", en: "Dual-Radio & RF Diagnostics", zh: "双射频与诊断信息", kw: "radio rf pan211 nrf24 diagnostics", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=rf"; } },
     { cat: "care", icon: "💾", en: "Backup, Restore & Migrate Hub", zh: "备份、恢复与跨硬件迁移", kw: "backup restore migrate pan211 nrf24", run: () => { setGuideOpen(false); setBackupModalOpen(true); } },
+    { cat: "care", icon: "⬆️", en: "Safe Firmware Update (OTA)", zh: "安全固件更新 (OTA)", kw: "ota firmware update upgrade bin", run: () => { setGuideOpen(false); setOtaModalOpen(true); } },
+    { cat: "care", icon: "🏷️", en: "Rename Hub & Admin Security", zh: "主机命名与安全密码", kw: "hostname rename password security static ip wifi", run: () => { setGuideOpen(false); setIdentityModalOpen(true); } },
     { cat: "care", icon: "🔄", en: "Reset to Day Zero", zh: "恢复新机初始状态", kw: "reset day zero wipe", run: () => { setGuideOpen(false); setResetModalOpen(true); } },
     { cat: "care", icon: "ℹ️", en: "About & Firmware Version", zh: "关于与固件版本", kw: "about firmware version heap", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=about"; } },
   ];
@@ -555,6 +590,9 @@ export function MainNav({
       </div>
       <ResetDayZeroModal open={resetModalOpen} onClose={() => setResetModalOpen(false)} />
       <BackupMigrateModal open={backupModalOpen} onClose={() => setBackupModalOpen(false)} />
+      <SafeOtaModal open={otaModalOpen} onClose={() => setOtaModalOpen(false)} />
+      <HubIdentitySecurityModal open={identityModalOpen} onClose={() => setIdentityModalOpen(false)} />
+      <Fut100BankModal open={fut100ModalOpen} onClose={() => setFut100ModalOpen(false)} initialHex={fut100Hex} />
     </>
   );
 }

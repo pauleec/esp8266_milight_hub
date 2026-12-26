@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useWebSocketContext } from "@/lib/websocket";
 
-export type Day2RemoteTab = "remap" | "purpose" | "failsafe";
+export type Day2RemoteTab = "remap" | "purpose" | "failsafe" | "controls";
 export type RemotePurposeMode = "hub_lights" | "hybrid" | "smart_home";
 
 export interface Day2RemoteRecord {
@@ -77,6 +77,14 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const [purpose, setPurpose] = useState<RemotePurposeMode>("hub_lights");
   const [routingMode, setRoutingMode] = useState<string>("shadow");
+  const [childLockOn, setChildLockOn] = useState<boolean>(false);
+  const [childLockTimeout, setChildLockTimeout] = useState<number>(300);
+  const [childLockSeq, setChildLockSeq] = useState<string>("on_off_on");
+  const [gestShort, setGestShort] = useState<boolean>(true);
+  const [gestLong, setGestLong] = useState<boolean>(true);
+  const [gestDouble, setGestDouble] = useState<boolean>(false);
+  const [gestTriple, setGestTriple] = useState<boolean>(false);
+  const [gestWindowMs, setGestWindowMs] = useState<number>(360);
   const [lastZonePressed, setLastZonePressed] = useState<number | null>(null);
   const [shadowConfirmed, setShadowConfirmed] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
@@ -89,6 +97,16 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
     const p = String(remote.purpose || (remote.studio_ready ? "hybrid" : "hub_lights"));
     setPurpose(p === "smart_home" || p === "hybrid" ? p : "hub_lights");
     setRoutingMode(String(remote.routing_mode || "shadow"));
+    const cl = remote.child_lock && typeof remote.child_lock === "object" ? remote.child_lock : {};
+    setChildLockOn(Boolean(cl.enabled));
+    setChildLockTimeout(Number(cl.timeout_sec) || 300);
+    setChildLockSeq(String(cl.sequence || "on_off_on"));
+    const gs = remote.gestures && typeof remote.gestures === "object" ? remote.gestures : {};
+    setGestShort(gs.short !== false);
+    setGestLong(gs.long !== false);
+    setGestDouble(Boolean(gs.double));
+    setGestTriple(Boolean(gs.triple));
+    setGestWindowMs(Number(gs.window_ms) || 360);
     setLastZonePressed(null);
     setShadowConfirmed(false);
     setStatusMsg("");
@@ -168,11 +186,12 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5" role="tablist">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist">
           {([
-            ["remap", isZh ? "分区映射" : "Re-Map Zones"],
+            ["remap", isZh ? "分区映射" : "Re-Map"],
             ["purpose", isZh ? "用途模式" : "Purpose"],
             ["failsafe", isZh ? "离线直控" : "Fail-Safe"],
+            ["controls", isZh ? "童锁与手势" : "Lock & Gestures"],
           ] as const).map(([k, lbl]) => (
             <button
               key={k}
@@ -340,6 +359,118 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
               }`}
             >
               {isZh ? "步骤 3：保持影子镜像模式（防重复发射）" : "Step 3: Keep Shadow Mode (Prevent RF Echo)"}
+            </button>
+          </div>
+        )}
+
+        {tab === "controls" && (
+          <div data-day2-controls-panel="1" className="space-y-2.5 text-xs">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+              <label className="flex items-center justify-between gap-2 min-h-[44px] cursor-pointer">
+                <span className="font-extrabold">{isZh ? "启用儿童误触锁" : "Enable Child Lock"}</span>
+                <input
+                  type="checkbox"
+                  data-child-lock-toggle="1"
+                  checked={childLockOn}
+                  onChange={(e) => setChildLockOn(e.target.checked)}
+                  className="h-5 w-5"
+                />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    {isZh ? "自动上锁等待" : "Idle Auto-Lock"}
+                  </span>
+                  <select
+                    data-child-lock-timeout="1"
+                    value={childLockTimeout}
+                    onChange={(e) => setChildLockTimeout(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-base sm:text-xs font-bold"
+                  >
+                    <option value={60}>{isZh ? "1 分钟" : "1 min"}</option>
+                    <option value={300}>{isZh ? "5 分钟" : "5 min"}</option>
+                    <option value={900}>{isZh ? "15 分钟" : "15 min"}</option>
+                    <option value={1800}>{isZh ? "30 分钟" : "30 min"}</option>
+                    <option value={3600}>{isZh ? "1 小时" : "1 hour"}</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    {isZh ? "解锁按键顺序" : "Unlock Sequence"}
+                  </span>
+                  <select
+                    data-child-lock-seq="1"
+                    value={childLockSeq}
+                    onChange={(e) => setChildLockSeq(e.target.value)}
+                    className="w-full min-h-[44px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-base sm:text-xs font-bold"
+                  >
+                    <option value="on_off_on">{isZh ? "开 → 关 → 开" : "ON → OFF → ON"}</option>
+                    <option value="hold_z1">{isZh ? "长按分区 1" : "Hold Zone 1"}</option>
+                    <option value="z1_z2_z3">{isZh ? "分区 1 → 2 → 3" : "Zone 1 → 2 → 3"}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+              <div className="font-extrabold">{isZh ? "按键手势检测" : "Tap Gestures"}</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([
+                  ["short", isZh ? "单击" : "Single Tap", gestShort, setGestShort, undefined],
+                  ["long", isZh ? "长按" : "Long Hold", gestLong, setGestLong, undefined],
+                  ["double", isZh ? "双击" : "Double Tap", gestDouble, setGestDouble, "1"],
+                  ["triple", isZh ? "三击" : "Triple Tap", gestTriple, setGestTriple, undefined],
+                ] as const).map(([id, lbl, val, setter, dt]) => (
+                  <label key={id} className="flex items-center justify-between gap-2 min-h-[44px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <span className="font-bold">{lbl}</span>
+                    <input
+                      type="checkbox"
+                      data-gesture-double-toggle={dt}
+                      checked={val}
+                      onChange={(e) => setter(e.target.checked)}
+                      className="h-4 w-4"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 pt-1">
+                {([
+                  [240, isZh ? "快 (240ms)" : "Fast 240ms"],
+                  [360, isZh ? "标准 (360ms)" : "Normal 360ms"],
+                  [520, isZh ? "宽松 (520ms)" : "Relaxed 520ms"],
+                ] as const).map(([ms, lbl]) => (
+                  <button
+                    key={ms}
+                    type="button"
+                    onClick={() => setGestWindowMs(ms)}
+                    className={`min-h-[40px] rounded-xl border text-[11px] font-bold cursor-pointer ${
+                      gestWindowMs === ms
+                        ? "bg-cyan-700 text-white border-cyan-700"
+                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-save-controls-btn="1"
+              disabled={busy}
+              onClick={() =>
+                persistPatch(
+                  {
+                    child_lock: { enabled: childLockOn, timeout_sec: childLockTimeout, sequence: childLockSeq },
+                    gestures: { short: gestShort, long: gestLong, double: gestDouble, triple: gestTriple, window_ms: gestWindowMs },
+                  },
+                  isZh ? "童锁与手势设置已保存" : "Child-lock & gesture settings saved"
+                )
+              }
+              className="w-full min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+            >
+              {isZh ? "保存童锁与手势" : "Save Lock & Gestures"}
             </button>
           </div>
         )}

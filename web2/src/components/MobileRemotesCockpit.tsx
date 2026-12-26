@@ -291,7 +291,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
       const detail = e?.detail;
       const act = typeof detail === "string" ? detail : String(detail?.action || "");
       if (act === "open-day2-remote") {
-        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe") ? detail.tab : "remap";
+        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe" || detail?.tab === "controls") ? detail.tab : "remap";
         setDay2Tab(nextTab);
         if (detail?.hexId) setSelectedHex(String(detail.hexId).toUpperCase());
         setDay2Open(true);
@@ -299,7 +299,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
     };
     window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
     if (window.location.hash.includes("day2=")) {
-      const m = /day2=(remap|purpose|failsafe)/i.exec(window.location.hash);
+      const m = /day2=(remap|purpose|failsafe|controls)/i.exec(window.location.hash);
       if (m) { setDay2Tab(m[1].toLowerCase() as Day2RemoteTab); setDay2Open(true); }
     }
     return () => window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);

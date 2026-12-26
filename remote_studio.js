@@ -13929,6 +13929,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           <details class="w24-browse-all" data-w24-browse-all="1" ${browseOpen ? 'open' : ''}>
             <summary>${zh ? `浏览全部兼容型号 (${matchRes.allCompatible.length}) ▾` : `Browse All Compatible Remotes (${matchRes.allCompatible.length}) ▾`}</summary>
             <input type="search" id="w24BrowseSearchInp" placeholder="${zh ? '搜索型号如 FUT092 / K1 / C3…' : 'Search model e.g. FUT092 / K1 / C3…'}" value="${browseSearch}" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.4);margin:5px 0 6px;font-size:16px;"/>
+            ${/\b(spi|pixel|b6|c6|c9|c10|ws281\d?|addressable)\b|幻彩|像素/i.test(String(browseSearch || '')) ? `<div data-spi-edu-card="1" style="margin:4px 0 8px;padding:10px 12px;border-radius:12px;border:1px solid rgba(245,158,11,.55);background:rgba(254,243,199,.85);color:#78350f;font-size:12px;line-height:1.45;"><strong>${zh ? '标准 2.4 GHz PWM 射频主机不支持 SPI 幻彩像素遥控器（B6、C6、C9、C10）。' : 'SPI pixel remotes are not supported on standard 2.4 GHz PWM Hub zones (B6, C6, C9, C10).'}</strong><div style="margin-top:4px;font-size:11px;">${zh ? '请选用 PWM 灯带控制器（FUT035S–039S / WL5），或使用 B8/K0S 联动 Home Assistant WLED。' : 'Use a compatible PWM strip controller (FUT035S–039S / WL5), or pair a B8/K0S remote to control WLED in Home Assistant.'}</div></div>` : ''}
             <div class="w24-filter-wrap" data-w29-ff-filters="1" style="margin-bottom:5px;">
               ${[
                 ['all', zh ? `全部 (${ffCounts.all})` : `All (${ffCounts.all})`],
@@ -29156,8 +29157,11 @@ span > button {
       { cat: 'lights', icon: '🔌', en: 'Pair 230V AC Switch (ESR2)', zh: '配对 230V 双路开关 (ESR2)', descEn: 'ON/OFF relay tile for Ch 1 & Ch 2 via SET button.', descZh: '通过 SET 键配对双路继电器并显示开关卡片。', kw: 'esr2 relay switch 230v ac', act: 'pair_esr2' },
       { cat: 'lights', icon: '🎚️', en: 'Pair AC Triac Dimmer (TRI-C1)', zh: '配对可控硅调光器 (TRI-C1)', descEn: 'Brightness-only phase-cut dimmer with 10%→90% test.', descZh: '纯亮度前沿/后沿调光器并含 10%→90% 测试。', kw: 'tri-c1 triac dimmer phase cut', act: 'pair_tri_c1' },
       { cat: 'lights', icon: '🪄', en: 'Adopt Light From Existing Remote', zh: '从已有遥控器接管灯具', descEn: 'Zero power-cycling: press Zone ON, blink test & save.', descZh: '免断电：按现有遥控分区开，闪烁验证后保存。', kw: 'adopt existing remote zero power cycle', act: 'adopt_light' },
+      { cat: 'lights', icon: '🔢', en: 'FUT100 Multi-Zone Bank (01–99) Mapper', zh: 'FUT100 多分区组 (01–99) 映射', descEn: 'Map numbered banks cleanly on your Hub without raw hex math.', descZh: '按编号组映射百区灯具，无需计算十六进制。', kw: 'fut100 100 zone bank high strip', act: 'fut100_banks' },
+      { cat: 'lights', icon: '🌈', en: 'SPI Pixel Remotes (B6/C6/C9/C10) Guide', zh: 'SPI 幻彩遥控器说明 (B6/C6/C9/C10)', descEn: 'Why SPI pixel remotes differ from 2.4 GHz PWM Hub zones.', descZh: '了解 SPI 幻彩像素遥控器与 2.4 GHz PWM 分区的区别。', kw: 'spi b6 c6 c9 c10 pixel addressable', act: 'spi_guide' },
       { cat: 'remotes', icon: '🎛️', en: 'Pair or Promote a Remote', zh: '配对或导入遥控器', descEn: 'Sniff live 2.4 GHz or promote ready remotes from RF Hub.', descZh: '实时监听 2.4 GHz 或从射频主机一键导入遥控。', kw: 'remote sniff pair promote hub', act: 'guided_setup' },
       { cat: 'remotes', icon: '🔁', en: 'Replace Physical Remote', zh: '替换或升级实体遥控器', descEn: 'Atomic hex swap carrying over zones, scenes & stencils.', descZh: '原子替换射频 ID，完整保留分区、场景与贴膜。', kw: 'replace swap broken upgrade hex', act: 'replace_remote' },
+      { cat: 'remotes', icon: '🔒', en: 'Child-Lock & Tap Gestures', zh: '童锁与双击手势设置', descEn: 'Configure idle auto-lock, unlock sequence & double/triple taps.', descZh: '配置空闲自动锁、解锁序列与双击/三击手势。', kw: 'child lock gesture double triple tap', act: 'child_lock' },
       { cat: 'remotes', icon: '🧩', en: 'Design Custom Stencil & QR', zh: '设计定制贴膜与手机 QR', descEn: 'Map controls, customize labels, preview night glow & QR.', descZh: '编排按键、定制文字图标、夜光预览及二维码。', kw: 'stencil facia label qr print', act: 'guided_setup' },
       { cat: 'remotes', icon: '🛡️', en: 'Fail-Safe Wall Switch Guide', zh: '离线直控墙面开关方案', descEn: 'Direct-to-bulb control with real-time Hub Shadow tracking.', descZh: '直连灯具离线可用，主机同步镜像状态。', kw: 'failsafe shadow wall switch offline', act: 'failsafe_wall' },
       { cat: 'bridge', icon: '🔗', en: 'Connect RF Hub Bridge (MQTT / LAN)', zh: '连接射频主机桥接 (MQTT / LAN)', descEn: 'Open zero-jargon broker & discovery wizard on your Hub.', descZh: '打开射频主机零门槛 MQTT 与发现向导。', kw: 'mqtt bridge connect ha homebridge', act: 'hub_bridge' },
@@ -29165,6 +29169,8 @@ span > button {
       { cat: 'bridge', icon: '🏡', en: 'Open 3D Smart Home Twin', zh: '打开 3D 智能家居孪生', descEn: 'Preview lighting & wall panels inside the 3D space.', descZh: '在 3D 空间内交互体验灯光与面板。', kw: '3d home twin space preview', act: 'open_3d' },
       { cat: 'bridge', icon: '🚀', en: 'Promote Remotes from RF Hub', zh: '从射频主机导入遥控器', descEn: 'Import saved Hub remotes directly into this Studio.', descZh: '直接导入射频主机已保存的遥控器。', kw: 'hub import promote sync', act: 'hub_inbox' },
       { cat: 'care', icon: '💾', en: 'Backup, Restore & Migrate RF Hub', zh: '备份、恢复与迁移射频主机', descEn: 'Full v2 backup with remotes & safe radio pin protection.', descZh: '含遥控器完整 v2 备份与射频引脚保护迁移。', kw: 'backup restore migrate pan211 nrf24', act: 'hub_backup' },
+      { cat: 'care', icon: '⬆️', en: 'Safe Firmware Update (OTA)', zh: '安全固件更新 (OTA)', descEn: 'Backup first, verify ESP32 header & confirm post-reboot parity.', descZh: '先备份、校验镜像头并验证升级后数据一致。', kw: 'ota firmware update upgrade bin', act: 'ota_update' },
+      { cat: 'care', icon: '🏷️', en: 'Rename Hub & Admin Security', zh: '主机命名与安全密码', descEn: 'Set .local hostname, admin password & optional static IP.', descZh: '设置 .local 域名、管理员密码与可选静态 IP。', kw: 'hostname rename password security static ip wifi', act: 'hub_identity' },
       { cat: 'care', icon: '🩺', en: 'Remote Doctor & Signal X-Ray', zh: '遥控诊断与信号检查', descEn: 'Verify button-to-device wiring & RF frame decoding.', descZh: '排查按键绑定关系与射频报文。', kw: 'doctor diagnose rf sniffer xray', act: 'doctor' },
       { cat: 'care', icon: '🔄', en: 'Reset Studio to Day Zero', zh: '恢复工作台初始状态', descEn: 'Clear demo edits and start a fresh guided setup.', descZh: '清空示例修改并重新开始引导配置。', kw: 'reset day zero wipe', act: 'reset_day_zero' },
     ];
@@ -29178,6 +29184,7 @@ span > button {
     const dispatch = (act) => {
       close();
       const S = globalScope.MiLightRemoteStudio || {};
+      if (act === 'spi_guide' && typeof openSpiPixelEducationModal === 'function') return openSpiPixelEducationModal({ isZh });
       if (act === 'replace_remote' && typeof S.openReplacePhysicalRemoteModal === 'function') return S.openReplacePhysicalRemoteModal(o);
       if (act === 'hub_bridge') {
         const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
@@ -29187,6 +29194,21 @@ span > button {
       if (act === 'hub_backup') {
         const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
         globalScope.open(`${base}/#/settings?tab=system`, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'ota_update') {
+        const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
+        globalScope.open(`${base}/#/settings?tab=system&ota=1`, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'hub_identity') {
+        const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
+        globalScope.open(`${base}/#/settings?tab=network`, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'fut100_banks' || act === 'child_lock') {
+        const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
+        globalScope.open(`${base}/#/remotes${act === 'child_lock' ? '?day2=controls' : ''}`, '_blank', 'noopener');
         return;
       }
       if (typeof o.onAction === 'function') { o.onAction(act); return; }
@@ -29538,6 +29560,34 @@ span > button {
     }
     return bd;
   }
+  function openSpiPixelEducationModal(opts) {
+    const o = opts || {};
+    const prev = document.getElementById('mlrsSpiEduBd');
+    if (prev) prev.remove();
+    const isZh = Boolean(o.isZh);
+    const bd = document.createElement('div');
+    bd.id = 'mlrsSpiEduBd';
+    bd.style.cssText = 'position:fixed;inset:0;z-index:2147483642;background:rgba(15,23,42,0.55);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;';
+    bd.innerHTML = `<div data-spi-edu-card="1" role="dialog" aria-modal="true" style="width:min(480px,100%);border-radius:20px;background:#fff;color:#0f172a;border:1px solid rgba(245,158,11,.5);box-shadow:0 24px 60px rgba(15,23,42,.3);padding:18px;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
+        <strong style="font-size:16px;">${isZh ? 'SPI 幻彩像素遥控器说明' : 'SPI Pixel Remotes Guide'}</strong>
+        <button type="button" id="mlrsSpiEduClose" style="min-height:40px;min-width:40px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer;font-weight:700;">✕</button>
+      </div>
+      <div style="padding:12px;border-radius:14px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:13px;font-weight:700;line-height:1.45;margin-bottom:10px;">
+        ${isZh ? '标准 2.4 GHz PWM 射频主机不支持 SPI 幻彩像素遥控器（B6、C6、C9、C10）。' : 'SPI pixel remotes are not supported on standard 2.4 GHz PWM Hub zones (B6, C6, C9, C10).'}
+      </div>
+      <p style="font-size:12.5px;color:#334155;line-height:1.5;margin:0 0 12px;">
+        ${isZh ? 'SPI 幻彩灯带采用逐点寻址数据线 IC（如 WS2812），与 2.4 GHz PWM 恒压调光分区协议不同。建议使用兼容的 PWM 灯带控制器（FUT035S–039S / WL5），或在 Home Assistant 中用 B8/K0S 遥控联动 WLED。' : 'Addressable SPI pixel strips use serial pixel IC protocols rather than 2.4 GHz PWM dimming zones. Choose a compatible PWM LED strip controller (FUT035S–039S / WL5), or pair a B8/K0S remote to control WLED through Home Assistant.'}
+      </p>
+      <button type="button" id="mlrsSpiEduDone" style="width:100%;min-height:44px;border-radius:12px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">${isZh ? '知道了' : 'Got It'}</button>
+    </div>`;
+    const close = () => { try { bd.remove(); } catch (_) {} };
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+    bd.querySelector('#mlrsSpiEduClose').onclick = close;
+    bd.querySelector('#mlrsSpiEduDone').onclick = close;
+    document.body.appendChild(bd);
+    return bd;
+  }
   /* === ESP32_SKIP_END === */
 
   function attachExport() {
@@ -29546,6 +29596,7 @@ span > button {
       globalScope.MiLightRemoteStudio.openStudioDayZeroResetModal = openStudioDayZeroResetModal;
       if (typeof openGuidedActionsDrawer === 'function') globalScope.MiLightRemoteStudio.openGuidedActionsDrawer = openGuidedActionsDrawer;
       if (typeof openReplacePhysicalRemoteModal === 'function') globalScope.MiLightRemoteStudio.openReplacePhysicalRemoteModal = openReplacePhysicalRemoteModal;
+      if (typeof openSpiPixelEducationModal === 'function') globalScope.MiLightRemoteStudio.openSpiPixelEducationModal = openSpiPixelEducationModal;
     } else {
       setTimeout(attachExport, 40);
     }

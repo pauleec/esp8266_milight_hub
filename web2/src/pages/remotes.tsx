@@ -4123,7 +4123,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         setReplaceModalOpen(true);
       }
       else if (act === "open-day2-remote") {
-        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe") ? detail.tab : "remap";
+        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe" || detail?.tab === "controls") ? detail.tab : "remap";
         setDay2Tab(nextTab);
         const match = detail?.hexId
           ? remotes.find((x: any) => String(x.hex_id || "").toUpperCase() === String(detail.hexId).toUpperCase())

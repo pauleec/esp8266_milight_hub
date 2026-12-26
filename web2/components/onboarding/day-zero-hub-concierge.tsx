@@ -316,6 +316,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const [browseAllModels, setBrowseAllModels] = useState(false);
   const [shapeFilter, setShapeFilter] = useState<RemoteShapeFilter>("all");
   const [modelSearch, setModelSearch] = useState("");
+  const [spiInfoOpen, setSpiInfoOpen] = useState(() => typeof window !== "undefined" && window.location.hash.includes("spi=1"));
   const [remName, setRemName] = useState("");
   const [remPurpose, setRemPurpose] = useState<RemotePurpose>("hub_lights");
   const [remHubLightRef, setRemHubLightRef] = useState("");
@@ -571,6 +572,29 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       });
     }
   };
+
+  useEffect(() => {
+    const syncSpi = () => {
+      if (typeof window !== "undefined" && window.location.hash.includes("spi=1")) {
+        openPath("remote");
+        setSpiInfoOpen(true);
+      }
+    };
+    const onCmd = (ev: Event) => {
+      const d = (ev as CustomEvent)?.detail;
+      if (d?.action === "add-remote" && d?.spi) {
+        openPath("remote");
+        setSpiInfoOpen(true);
+      }
+    };
+    syncSpi();
+    window.addEventListener("hashchange", syncSpi);
+    window.addEventListener("mlrs-hub-cmd", onCmd);
+    return () => {
+      window.removeEventListener("hashchange", syncSpi);
+      window.removeEventListener("mlrs-hub-cmd", onCmd);
+    };
+  }, []);
 
   const handleSaveHost = async () => {
     const clean = hostDraft.trim();
@@ -1382,7 +1406,53 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                         placeholder={isZh ? "搜索型号 (K0S, C4, FUT100...)" : "Search model (K0S, C4, FUT100...)"}
                         className="h-8 text-xs flex-1 min-w-[150px] bg-white/90 dark:bg-slate-950/70"
                       />
+                      <button
+                        type="button"
+                        data-spi-info-toggle="1"
+                        onClick={() => setSpiInfoOpen((v) => !v)}
+                        className={`min-h-[32px] px-2.5 rounded-full text-[11px] font-bold border cursor-pointer whitespace-nowrap ${
+                          spiInfoOpen
+                            ? "bg-amber-600 text-white border-amber-600"
+                            : "bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-400/60"
+                        }`}
+                      >
+                        {isZh ? "SPI (B6/C6/C9/C10)?" : "SPI (B6/C6/C9/C10)?"}
+                      </button>
                     </div>
+
+                    {(spiInfoOpen || /\b(spi|pixel|b6|c6|c9|c10|ws281\d?|addressable)\b|幻彩|像素/i.test(modelSearch)) && (
+                      <div
+                        data-spi-edu-card="1"
+                        className="rounded-xl border border-amber-500/45 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs space-y-2"
+                      >
+                        <div className="font-extrabold text-amber-950 dark:text-amber-100">
+                          {isZh
+                            ? "标准 2.4 GHz PWM 射频主机不支持 SPI 幻彩像素遥控器（B6、C6、C9、C10）。"
+                            : "SPI pixel remotes are not supported on standard 2.4 GHz PWM Hub zones (B6, C6, C9, C10)."}
+                        </div>
+                        <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                          {isZh
+                            ? "SPI 幻彩灯带使用逐点地址数据线 IC（如 WS2812），与标准 2.4 GHz PWM 恒压调光分区协议不同。您可以改用兼容的 PWM 灯带控制器，或通过 B8/K0S 联动 Home Assistant WLED。"
+                            : "Addressable SPI pixel strips use serial pixel IC protocols rather than 2.4 GHz PWM dimming zones. Use a compatible PWM LED strip controller, or pair a B8/K0S remote to control WLED via Home Assistant."}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openPath("light")}
+                            className="min-h-[38px] px-3 rounded-lg bg-cyan-700 hover:bg-cyan-800 text-white text-[11px] font-extrabold cursor-pointer"
+                          >
+                            {isZh ? "配对 PWM 灯带 (FUT035S–039S / WL5)" : "Pair PWM Strip (FUT035S–039S / WL5)"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setSpiInfoOpen(false); setModelSearch("B8"); }}
+                            className="min-h-[38px] px-3 rounded-lg border border-amber-500/50 bg-white dark:bg-slate-900 text-[11px] font-bold cursor-pointer"
+                          >
+                            {isZh ? "查看 B8 / K0S 替代方案" : "View B8 / K0S Alternative"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     <div data-auto-narrow-models="1" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
                       {displayedModels.map((g) => {
@@ -1647,6 +1717,16 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                   {/* Option A Expanded: Inline Zone 1..N Mapper */}
                   {assignChoice === "hub_lights" && (
                     <div data-zone-mapper="1" className="rounded-xl border border-cyan-500/30 bg-white/75 dark:bg-slate-950/50 p-3 space-y-2.5">
+                      {selectedGroup?.baseKey === "FUT100" && (
+                        <button
+                          type="button"
+                          data-open-fut100-banks="1"
+                          onClick={() => window.dispatchEvent(new CustomEvent("mlrs-open-fut100-banks", { detail: { hexId: savedRemInfo.hex } }))}
+                          className="w-full min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          {isZh ? "打开 FUT100 多分区组 (01–99) 映射器" : "Open FUT100 Multi-Zone Bank (01–99) Mapper"}
+                        </button>
+                      )}
                       <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                         {isZh ? `分区 1–${savedRemInfo.zones} 灯光映射` : `Zone 1–${savedRemInfo.zones} Light Mapping`}
                       </div>
