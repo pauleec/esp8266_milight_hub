@@ -938,6 +938,10 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
         onSaved={(updated) => {
           setRemotes((prev) => prev.map((x) => (x.device_id === updated.device_id ? { ...x, ...updated } : x)));
         }}
+        onReplace={(target) => {
+          setDay2Open(false);
+          window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: { action: "replace-remote", hexId: target?.hex_id } }));
+        }}
       />
     </div>
   );

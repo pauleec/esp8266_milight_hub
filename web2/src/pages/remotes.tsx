@@ -1,5 +1,6 @@
 import { MobileRemotesCockpit } from "../components/MobileRemotesCockpit";
 import { Day2GuidedRemoteSheet, Day2RemoteTab } from "@/components/remotes/day2-guided-remote-sheet";
+import { ReplaceRemoteModal } from "@/components/remotes/replace-remote-modal";
 import { useI18n } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { useWebSocketContext } from "@/lib/websocket";
@@ -1131,6 +1132,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
   const [editingAreaStyleId, setEditingAreaStyleId] = useState<string | null>(null);
   const [day2Target, setDay2Target] = useState<any | null>(null);
   const [day2Tab, setDay2Tab] = useState<Day2RemoteTab>("remap");
+  const [replaceModalOpen, setReplaceModalOpen] = useState(false);
+  const [replaceOldTarget, setReplaceOldTarget] = useState<any | null>(null);
   const { lightStates, dispatch: dispatchLightState } = useLightState();
   const [sharedStacksMap, setSharedStacksMap] = useState<Record<string, SharedFixtureStackItem[]>>(() => readLocalZoneStacks());
   const [fixturePickerTarget, setFixturePickerTarget] = useState<{ devId: number; zone: number; rType: string; title: string } | null>(null);
@@ -4112,6 +4115,13 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       const detail = e?.detail;
       const act = typeof detail === "string" ? detail : String(detail?.action || "");
       if (act === "add-remote") tourActionsRef.current?.openConfigurator?.("add");
+      else if (act === "replace-remote") {
+        const match = detail?.hexId
+          ? remotes.find((x: any) => String(x.hex_id || "").toUpperCase() === String(detail.hexId).toUpperCase())
+          : null;
+        setReplaceOldTarget(match || null);
+        setReplaceModalOpen(true);
+      }
       else if (act === "open-day2-remote") {
         const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe") ? detail.tab : "remap";
         setDay2Tab(nextTab);
@@ -4132,6 +4142,9 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     };
     window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
     window.addEventListener("mlrs-hub-area", onArea as EventListener);
+    if (typeof window !== "undefined" && window.location.hash.includes("replace=1")) {
+      setReplaceModalOpen(true);
+    }
     return () => {
       window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
       window.removeEventListener("mlrs-hub-area", onArea as EventListener);
@@ -4163,6 +4176,18 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               setRemoteViewMode("studio");
               setForceDesktopWorkbench(true);
             }
+          }}
+        />
+        <ReplaceRemoteModal
+          open={replaceModalOpen}
+          onClose={() => setReplaceModalOpen(false)}
+          remotes={remotes.filter((x: any) => !isVirtualShowcaseRemote(x))}
+          initialOldRemote={replaceOldTarget}
+          isZh={isZh}
+          onReplaced={() => {
+            fetch("/api/remotes").then((r) => r.json()).then((d) => {
+              if (Array.isArray(d)) setRemotes(d);
+            }).catch(() => {});
           }}
         />
       </div>
@@ -9928,6 +9953,23 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         onSaved={(updated) => {
           setRemotes((prev) => prev.map((x) => (x.device_id === updated.device_id ? { ...x, ...updated } : x)));
           setDay2Target(updated);
+        }}
+        onReplace={(rem) => {
+          setDay2Target(null);
+          setReplaceOldTarget(rem);
+          setReplaceModalOpen(true);
+        }}
+      />
+      <ReplaceRemoteModal
+        open={replaceModalOpen}
+        onClose={() => setReplaceModalOpen(false)}
+        remotes={remotes.filter((x: any) => !isVirtualShowcaseRemote(x))}
+        initialOldRemote={replaceOldTarget}
+        isZh={isZh}
+        onReplaced={() => {
+          fetch("/api/remotes").then((r) => r.json()).then((d) => {
+            if (Array.isArray(d)) setRemotes(d);
+          }).catch(() => {});
         }}
       />
     </div>

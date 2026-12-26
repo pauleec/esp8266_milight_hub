@@ -520,3 +520,19 @@ std::map<String, GroupAlias>::const_iterator Settings::findAliasById(size_t id) 
 
   return groupIdAliases.end();
 }
+
+void Settings::copyHardwarePinsFrom(const Settings& src) {
+  this->radioInterfaceType = src.radioInterfaceType;
+  this->cePin = src.cePin;
+  this->csnPin = src.csnPin;
+  this->resetPin = src.resetPin;
+  this->ledPin = src.ledPin;
+  this->wifiStaticIP = src.wifiStaticIP;
+  this->wifiStaticIPNetmask = src.wifiStaticIPNetmask;
+  this->wifiStaticIPGateway = src.wifiStaticIPGateway;
+  this->wifiMode = src.wifiMode;
+  this->hostname = src.hostname;
+  this->rf24ListenChannel = src.rf24ListenChannel;
+  this->rf24Channels = src.rf24Channels;
+  this->rf24PowerLevel = src.rf24PowerLevel;
+}

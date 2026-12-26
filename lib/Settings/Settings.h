@@ -223,6 +223,7 @@ public:
 
   void save();
   void serialize(Print& stream, const bool prettyPrint = false) const;
+  void copyHardwarePinsFrom(const Settings& src);
   void updateDeviceIds(JsonArray arr);
   void updateGatewayConfigs(JsonArray arr);
   void updateZoneBridges(JsonArray arr);

@@ -434,6 +434,16 @@ export const SystemSettings: React.FC<NavChildProps<"system">> = () => {
         />
       </FieldSection>
       <FieldSection title="💾 Backups" fields={[]}>
+        <div className="mb-3">
+          <Button
+            type="button"
+            data-system-open-backup-wizard="1"
+            onClick={() => window.dispatchEvent(new CustomEvent("mlrs-open-backup-migrate"))}
+            className="min-h-[44px] bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer"
+          >
+            ✨ Launch Guided Backup &amp; Migration Wizard
+          </Button>
+        </div>
         <BackupsSection />
       </FieldSection>
       <FieldSection title="🔄 Reboot" fields={["auto_restart_period"]}>

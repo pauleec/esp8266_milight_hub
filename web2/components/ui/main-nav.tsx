@@ -8,6 +8,7 @@ import { Settings, Sun, Moon, Lightbulb, Sliders, Radio, Palette, Wrench, Plus, 
 import { useSettings } from "@/lib/settings";
 import { CRYSTAL_DOCK_BAR_CLS } from "@/lib/house-org-sync";
 import { ResetDayZeroModal } from "@/components/onboarding/reset-day-zero-modal";
+import { BackupMigrateModal } from "@/components/onboarding/backup-migrate-modal";
 
 function ThemeSwitcher() {
   const { theme, toggleTheme } = useSettings();
@@ -39,6 +40,7 @@ export function MainNav({
   const [guideCat, setGuideCat] = useState<"all" | "lights" | "remotes" | "bridge" | "care">("all");
   const [guideQ, setGuideQ] = useState<string>("");
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
+  const [backupModalOpen, setBackupModalOpen] = useState<boolean>(false);
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
   });
@@ -55,11 +57,18 @@ export function MainNav({
       setToolsOpen(false);
       setResetModalOpen(true);
     };
+    const openBackup = () => {
+      setToolsOpen(false);
+      setGuideOpen(false);
+      setBackupModalOpen(true);
+    };
     window.addEventListener("hashchange", sync);
     window.addEventListener("mlrs-open-reset-day-zero", openReset);
+    window.addEventListener("mlrs-open-backup-migrate", openBackup);
     return () => {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("mlrs-open-reset-day-zero", openReset);
+      window.removeEventListener("mlrs-open-backup-migrate", openBackup);
     };
   }, []);
 
@@ -80,10 +89,12 @@ export function MainNav({
     setGuideOpen(false);
     const key = typeof act === "string" ? act : act.action;
     const needsDash = ["add-zone", "add-group", "manage-areas", "setup-link", "catalog", "sync-hb", "refresh-all"].includes(key);
-    const needsRem = key === "open-day2-remote";
+    const needsRem = key === "open-day2-remote" || key === "replace-remote";
     if (needsRem && !hash.startsWith("#/remotes")) {
-      const tab = typeof act === "object" && act.tab ? `?day2=${encodeURIComponent(String(act.tab))}` : "";
-      window.location.hash = `#/remotes${tab}`;
+      const qStr = key === "replace-remote"
+        ? "?replace=1"
+        : (typeof act === "object" && act.tab ? `?day2=${encodeURIComponent(String(act.tab))}` : "");
+      window.location.hash = `#/remotes${qStr}`;
       setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: act })), 180);
       return;
     }
@@ -114,12 +125,13 @@ export function MainNav({
     { cat: "remotes", icon: "🗺️", en: "Re-Map Saved Remote Zones", zh: "重新映射已保存遥控分区", kw: "remap zone edit remote", run: () => fireHubAction({ action: "open-day2-remote", tab: "remap" }) },
     { cat: "remotes", icon: "🔀", en: "Switch Remote Purpose", zh: "切换遥控器用途模式", kw: "purpose hybrid studio lighting", run: () => fireHubAction({ action: "open-day2-remote", tab: "purpose" }) },
     { cat: "remotes", icon: "🛡️", en: "Fail-Safe Wall Switch Guide", zh: "离线直控墙面开关方案", kw: "failsafe shadow wall switch", run: () => fireHubAction({ action: "open-day2-remote", tab: "failsafe" }) },
+    { cat: "remotes", icon: "🔁", en: "Replace Physical Remote", zh: "替换或升级实体遥控器", kw: "replace swap broken upgrade hex", run: () => fireHubAction({ action: "replace-remote" }) },
     { cat: "remotes", icon: "🩺", en: "Live RF Signal Doctor", zh: "实时射频诊断", kw: "doctor sniffer rf diagnostic", run: () => { setGuideOpen(false); window.location.hash = "#/sniffer"; } },
-    { cat: "bridge", icon: "🔗", en: "Connect HA / Homebridge MQTT", zh: "连接 HA / Homebridge MQTT", kw: "mqtt home assistant homebridge bridge", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=mqtt"; } },
+    { cat: "bridge", icon: "🔗", en: "Connect HA / Homebridge Bridge", zh: "连接 HA / Homebridge 智能桥接", kw: "mqtt home assistant homebridge bridge", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=mqtt&guided=1"; } },
     { cat: "bridge", icon: "🚀", en: "Promote Remotes to Studio", zh: "推送遥控器至 Studio", kw: "promote studio ready remotes", run: () => { setGuideOpen(false); window.location.hash = "#/remotes"; } },
     { cat: "bridge", icon: "✨", en: "Create Multi-Light Zone Group", zh: "创建多灯分区群组", kw: "group zone multi scene", run: () => fireHubAction("add-group") },
     { cat: "care", icon: "📶", en: "Dual-Radio & RF Diagnostics", zh: "双射频与诊断信息", kw: "radio rf pan211 nrf24 diagnostics", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=rf"; } },
-    { cat: "care", icon: "💾", en: "Backup / Restore Settings", zh: "备份与恢复配置", kw: "backup restore system", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=system"; } },
+    { cat: "care", icon: "💾", en: "Backup, Restore & Migrate Hub", zh: "备份、恢复与跨硬件迁移", kw: "backup restore migrate pan211 nrf24", run: () => { setGuideOpen(false); setBackupModalOpen(true); } },
     { cat: "care", icon: "🔄", en: "Reset to Day Zero", zh: "恢复新机初始状态", kw: "reset day zero wipe", run: () => { setGuideOpen(false); setResetModalOpen(true); } },
     { cat: "care", icon: "ℹ️", en: "About & Firmware Version", zh: "关于与固件版本", kw: "about firmware version heap", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=about"; } },
   ];
@@ -198,7 +210,7 @@ export function MainNav({
           </nav>
 
           {/* 3. RIGHT: Color Guide (md+) + Tools ▾ + Theme + Language */}
-          <div className="flex items-center gap-1.5 shrink-0 overflow-visible">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 overflow-visible">
             <button
               type="button"
               data-guide-trigger="1"
@@ -206,7 +218,7 @@ export function MainNav({
               title={isZh ? "打开引导操作与图例" : "Open Guided Actions & Legend"}
               aria-label={isZh ? "引导操作" : "Guide"}
               className={cn(
-                "inline-flex min-h-[44px] md:min-h-[34px] md:h-[34px] px-2.5 sm:px-3 rounded-full text-xs font-bold border items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0",
+                "inline-flex min-h-[44px] md:min-h-[34px] md:h-[34px] px-2 sm:px-3 rounded-full text-xs font-bold border items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0",
                 guideOpen
                   ? "bg-cyan-700 text-white border-cyan-700"
                   : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-700 dark:text-slate-100 hover:border-cyan-500"
@@ -238,7 +250,7 @@ export function MainNav({
                 }}
                 style={{ touchAction: "manipulation" }}
                 className={cn(
-                  "min-h-[44px] md:min-h-[34px] md:h-[34px] px-2.5 min-[371px]:px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap shadow-xs shrink-0",
+                  "min-h-[44px] md:min-h-[34px] md:h-[34px] px-2 min-[400px]:px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap shadow-xs shrink-0",
                   toolsOpen
                     ? "bg-cyan-800 text-white border-cyan-800"
                     : "bg-white/85 dark:bg-slate-900/80 border-white/85 dark:border-cyan-400/35 text-cyan-900 dark:text-cyan-100 hover:border-cyan-500"
@@ -542,6 +554,7 @@ export function MainNav({
         </div>
       </div>
       <ResetDayZeroModal open={resetModalOpen} onClose={() => setResetModalOpen(false)} />
+      <BackupMigrateModal open={backupModalOpen} onClose={() => setBackupModalOpen(false)} />
     </>
   );
 }

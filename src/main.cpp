@@ -326,7 +326,9 @@ static void drainSuperSniffFrames() {
 #endif // ENABLE_RF_LAB_SNIFFER
 #endif
 static volatile bool g_pendingApplySettings = false;
+static uint32_t g_pendingApplyAtMs = 0;
 static String g_lastAppliedHwSig = "";
+static String g_lastMdnsHost = "";
 
 static String computeHwSettingsSig(Settings& s) {
   String sig;
@@ -1517,7 +1519,13 @@ void applySettings() {
     ledStatus->continuous(settings.ledModeOperating);
   }
 
+#ifdef ESP32
+  if (!WiFi.isConnected()) {
+    WiFi.hostname(settings.hostname);
+  }
+#else
   WiFi.hostname(settings.hostname);
+#endif
 #ifdef ESP8266
   WiFiPhyMode_t wifiPhyMode;
   switch (settings.wifiMode) {
@@ -1802,6 +1810,7 @@ void setupMdns() {
     Serial.println(F("Error setting up MDNS responder"));
     return;
   }
+  g_lastMdnsHost = mdnsHost;
   String espIdStr = String(getESPId());
   MDNS.addService("http", "tcp", 80);
   MDNS.addService("milight-hub", "tcp", 80);
@@ -1841,6 +1850,7 @@ void postConnectSetup() {
     String nextSig = computeHwSettingsSig(settings);
     if (nextSig != g_lastAppliedHwSig) {
       g_lastAppliedHwSig = nextSig;
+      g_pendingApplyAtMs = millis() + 300UL;
       g_pendingApplySettings = true;
     }
   });
@@ -2107,10 +2117,13 @@ void loop() {
     }
 #endif
 
-  if (g_pendingApplySettings) {
+  if (g_pendingApplySettings && (int32_t)(millis() - g_pendingApplyAtMs) >= 0) {
     g_pendingApplySettings = false;
     applySettings();
-    setupMdns();
+    String curHost = settings.hostname.length() > 0 ? settings.hostname : "milight-hub";
+    if (curHost != g_lastMdnsHost) {
+      setupMdns();
+    }
   }
     if (mqttClient) {
       mqttClient->handleClient();

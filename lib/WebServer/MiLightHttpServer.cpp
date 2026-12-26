@@ -121,6 +121,16 @@ void MiLightHttpServer::begin() {
     .on(HTTP_POST, std::bind(&MiLightHttpServer::handleDeleteRemote, this, _1));
 
   server
+    .buildHandler("/api/remotes/replace")
+    .on(HTTP_POST, std::bind(&MiLightHttpServer::handleReplaceRemote, this, _1))
+    .onSimple(HTTP_OPTIONS, [this](const UrlTokenBindings*) {
+      server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.sendHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+      server.send(204, "text/plain", "");
+    });
+
+  server
     .buildHandler("/api/remotes/last_seen")
     .on(HTTP_GET, std::bind(&MiLightHttpServer::handleLastSeenRemote, this, _1));
 
@@ -185,6 +195,22 @@ void MiLightHttpServer::begin() {
         HTTP_POST,
         std::bind(&MiLightHttpServer::handleRestoreBackup, this, _1),
         std::bind(&MiLightHttpServer::handleUpdateFile, this, BACKUP_FILE));
+
+  server.on("/api/backup/export", HTTP_OPTIONS, [this]() {
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    server.send(204, "text/plain", "");
+  });
+  server.on("/api/backup/export", HTTP_GET, std::bind(&MiLightHttpServer::handleBackupExportJson, this));
+
+  server.on("/api/backup/restore", HTTP_OPTIONS, [this]() {
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    server.send(204, "text/plain", "");
+  });
+  server.on("/api/backup/restore", HTTP_POST, std::bind(&MiLightHttpServer::handleBackupRestoreJson, this));
 
   server
     .buildHandler("/remote_configs")
@@ -1134,28 +1160,38 @@ void MiLightHttpServer::handleCreateTransition(RequestContext& request) {
 
 void MiLightHttpServer::handleListAliases(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store");
   server.sendHeader("Connection", "close");
   uint8_t page = request.server.hasArg("page") ? request.server.arg("page").toInt() : 1;
 
   // at least 1 per page
-  uint8_t perPage = request.server.hasArg("page_size") ? request.server.arg("page_size").toInt() : DEFAULT_PAGE_SIZE;
+  uint8_t perPage = request.server.hasArg("page_size")
+    ? request.server.arg("page_size").toInt()
+    : (request.server.hasArg("num_per_page") ? request.server.arg("num_per_page").toInt() : DEFAULT_PAGE_SIZE);
   perPage = perPage > 0 ? perPage : 1;
 
   uint8_t numPages = settings.groupIdAliases.empty() ? 1 : ceil(settings.groupIdAliases.size() / (float) perPage);
 
+  // Buffer JSON in RAM and send via server.send() instead of RichHttpServer's
+  // unbuffered byte-by-byte serializeJson(response.json, WiFiClient).
+  DynamicJsonDocument doc(4096);
+  String out;
+  out.reserve(1024);
+
   // check bounds
   if (page < 1 || page > numPages) {
-    request.response.setCode(404);
-    request.response.json[F("error")] = F("Page out of bounds");
-    request.response.json[F("page")] = page;
-    request.response.json[F("num_pages")] = numPages;
+    doc[F("error")] = F("Page out of bounds");
+    doc[F("page")] = page;
+    doc[F("num_pages")] = numPages;
+    serializeJson(doc, out);
+    server.send(404, APPLICATION_JSON, out);
     return;
-  } 
+  }
 
-  JsonArray aliases = request.response.json.to<JsonObject>().createNestedArray(F("aliases"));
-  request.response.json[F("page")] = page;
-  request.response.json[F("count")] = settings.groupIdAliases.size();
-  request.response.json[F("num_pages")] = numPages;
+  JsonArray aliases = doc.to<JsonObject>().createNestedArray(F("aliases"));
+  doc[F("page")] = page;
+  doc[F("count")] = settings.groupIdAliases.size();
+  doc[F("num_pages")] = numPages;
 
   // Skip iterator to start of page
   auto it = settings.groupIdAliases.begin();
@@ -1170,8 +1206,10 @@ void MiLightHttpServer::handleListAliases(RequestContext& request) {
     alias[F("device_id")] = bulbId.deviceId;
     alias[F("group_id")] = bulbId.groupId;
     alias[F("device_type")] = MiLightRemoteTypeHelpers::remoteTypeToString(bulbId.deviceType);
-
   }
+
+  serializeJson(doc, out);
+  server.send(200, APPLICATION_JSON, out);
 }
 
 void MiLightHttpServer::handleCreateAlias(RequestContext& request) {
@@ -1316,15 +1354,59 @@ void MiLightHttpServer::saveSettings() {
   }
 }
 
+extern void reloadStudioPlumbRules();
 void MiLightHttpServer::handleRestoreBackup(RequestContext &request) {
+  bool preservePins = true;
+  if (server.hasArg("preserve_hardware_pins")) {
+    String pp = server.arg("preserve_hardware_pins");
+    pp.toLowerCase();
+    if (pp == "0" || pp == "false" || pp == "no") {
+      preservePins = false;
+    }
+  }
   File backupFile = ProjectFS.open(BACKUP_FILE, "r");
-  auto status = BackupManager::restoreBackup(settings, backupFile);
+  if (!backupFile) {
+    request.response.setCode(400);
+    request.response.json[F("success")] = false;
+    request.response.json[F("error")] = F("Backup upload missing");
+    return;
+  }
+#ifdef ESP32
+  esp_task_wdt_reset();
+  extern volatile bool g_pauseCore0Radio;
+  extern volatile bool g_core0RadioPausedAck;
+  g_pauseCore0Radio = true;
+  {
+    uint32_t w0 = millis();
+    while (!g_core0RadioPausedAck && (millis() - w0 < 150UL)) {
+      vTaskDelay(1);
+    }
+  }
+#endif
+  auto status = BackupManager::restoreBackup(settings, backupFile, preservePins);
+  backupFile.close();
+  ProjectFS.remove(BACKUP_FILE);
+  if (status == BackupManager::RestoreStatus::OK) {
+    RemoteRegistry::instance().load();
+    reloadStudioPlumbRules();
+  }
+#ifdef ESP32
+  g_pauseCore0Radio = false;
+#endif
 
   if (status == BackupManager::RestoreStatus::OK) {
+    if (this->settingsSavedHandler) {
+      this->settingsSavedHandler();
+    }
     request.response.json[F("success")] = true;
     request.response.json[F("message")] = F("Backup restored successfully");
+    request.response.json[F("preserve_hardware_pins")] = preservePins;
+    request.response.json[F("radio_interface_type")] = Settings::typeToString(settings.radioInterfaceType);
+    request.response.json[F("lights")] = settings.groupIdAliases.size();
+    request.response.json[F("remotes")] = RemoteRegistry::instance().remotes.size();
   } else {
     request.response.setCode(400);
+    request.response.json[F("success")] = false;
     request.response.json[F("error")] = static_cast<uint8_t>(status);
   }
 }
@@ -1617,6 +1699,478 @@ void MiLightHttpServer::handleDeleteRemote(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
+}
+
+static String readSmallSpiffsJson(const char* path, const char* fallbackJson) {
+  if (!ProjectFS.exists(path)) return String(fallbackJson);
+  File f = ProjectFS.open(path, "r");
+  if (!f || f.size() == 0) {
+    if (f) f.close();
+    return String(fallbackJson);
+  }
+  String s = f.readString();
+  f.close();
+  s.trim();
+  return s.length() >= 2 ? s : String(fallbackJson);
+}
+
+static bool writeSmallSpiffsJson(const char* path, JsonVariantConst val) {
+  File f = ProjectFS.open(path, "w");
+  if (!f) return false;
+  size_t w = serializeJson(val, f);
+  f.flush();
+  f.close();
+  return w >= 2;
+}
+
+static void streamSpiffsJsonChunked(WebServer& srv, const char* path, const char* fallbackJson) {
+  if (!ProjectFS.exists(path)) {
+    srv.sendContent(fallbackJson);
+    return;
+  }
+  File f = ProjectFS.open(path, "r");
+  if (!f || f.size() < 2) {
+    if (f) f.close();
+    srv.sendContent(fallbackJson);
+    return;
+  }
+  char buf[513];
+  size_t total = 0;
+  while (f.available()) {
+    size_t n = f.readBytes(buf, 512);
+    if (n == 0) break;
+    buf[n] = '\0';
+    srv.sendContent(buf);
+    total += n;
+#ifdef ESP32
+    esp_task_wdt_reset();
+#endif
+  }
+  f.close();
+  if (total < 2) {
+    srv.sendContent(fallbackJson);
+  }
+}
+
+void MiLightHttpServer::handleBackupExportJson() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.sendHeader("Content-Disposition", "attachment; filename=\"miboxer-hub-backup-v2.json\"");
+  server.sendHeader("Connection", "close");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, APPLICATION_JSON, "");
+
+  {
+    String hdr;
+    hdr.reserve(256);
+    hdr += "{\"backup_version\":2,\"firmware\":\"";
+    hdr += QUOTE(FIRMWARE_NAME);
+    hdr += "\",\"variant\":\"";
+    hdr += QUOTE(FIRMWARE_VARIANT);
+    hdr += "\",\"source_radio\":\"";
+    hdr += Settings::typeToString(settings.radioInterfaceType);
+    hdr += "\",\"counts\":{\"lights\":";
+    hdr += String(settings.groupIdAliases.size());
+    hdr += ",\"remotes\":";
+    hdr += String(RemoteRegistry::instance().remotes.size());
+    hdr += ",\"zone_bridges\":";
+    hdr += String(settings.zoneBridges.size());
+    hdr += ",\"has_mqtt\":";
+    hdr += (settings._mqttServer.length() > 0 ? "true" : "false");
+    hdr += "},\"settings\":";
+    server.sendContent(hdr);
+  }
+
+  {
+    String settingsStr;
+    settingsStr.reserve(2560);
+    struct StringPrint : public Print {
+      String& s;
+      explicit StringPrint(String& o) : s(o) {}
+      size_t write(uint8_t c) override { s += static_cast<char>(c); return 1; }
+      size_t write(const uint8_t* buffer, size_t size) override {
+        for (size_t i = 0; i < size; i++) s += static_cast<char>(buffer[i]);
+        return size;
+      }
+    } sp(settingsStr);
+    settings.serialize(sp);
+    server.sendContent(settingsStr);
+  }
+
+  server.sendContent(",\"aliases\":");
+  {
+    DynamicJsonDocument aDoc(8192);
+    JsonArray aArr = aDoc.to<JsonArray>();
+    for (const auto& kv : settings.groupIdAliases) {
+      JsonObject o = aArr.createNestedObject();
+      o["alias"] = kv.first;
+      o["id"] = kv.second.id;
+      o["device_id"] = kv.second.bulbId.deviceId;
+      o["group_id"] = kv.second.bulbId.groupId;
+      o["device_type"] = MiLightRemoteTypeHelpers::remoteTypeToString(kv.second.bulbId.deviceType);
+    }
+    String aliasesStr;
+    aliasesStr.reserve(1024);
+    serializeJson(aArr, aliasesStr);
+    server.sendContent(aliasesStr);
+  }
+
+  server.sendContent(",\"group_states\":");
+  if (this->stateStore != nullptr) {
+    DynamicJsonDocument stDoc(8192);
+    JsonArray stArr = stDoc.to<JsonArray>();
+    for (const auto& kv : settings.groupIdAliases) {
+      GroupState* gs = this->stateStore->get(kv.second.bulbId);
+      if (gs == nullptr) continue;
+      JsonObject o = stArr.createNestedObject();
+      o["device_id"] = kv.second.bulbId.deviceId;
+      o["group_id"] = kv.second.bulbId.groupId;
+      o["device_type"] = MiLightRemoteTypeHelpers::remoteTypeToString(kv.second.bulbId.deviceType);
+      JsonObject stObj = o.createNestedObject("state");
+      gs->applyState(stObj, kv.second.bulbId, NORMALIZED_GROUP_STATE_FIELDS);
+    }
+    String statesStr;
+    statesStr.reserve(1024);
+    serializeJson(stArr, statesStr);
+    server.sendContent(statesStr);
+  } else {
+    server.sendContent("[]");
+  }
+
+  server.sendContent(",\"remotes\":");
+  if (ProjectFS.exists("/remotes.json")) {
+    streamSpiffsJsonChunked(server, "/remotes.json", "[]");
+  } else {
+    server.sendContent("[");
+    const auto& rems = RemoteRegistry::instance().remotes;
+    for (size_t i = 0; i < rems.size(); i++) {
+      if (i > 0) server.sendContent(",");
+      DynamicJsonDocument itemDoc(4096);
+      JsonObject obj = itemDoc.to<JsonObject>();
+      RemoteRegistry::writeRemoteToJson(rems[i], obj, false);
+      String rStr;
+      serializeJson(obj, rStr);
+      server.sendContent(rStr);
+    }
+    server.sendContent("]");
+  }
+
+  server.sendContent(",\"studio_meta\":");
+  streamSpiffsJsonChunked(server, STUDIO_META_FILE, "{}");
+
+  server.sendContent(",\"custom_models\":");
+  streamSpiffsJsonChunked(server, CUSTOM_MODELS_FILE, "[]");
+
+  server.sendContent("}");
+  server.sendContent("");
+}
+
+void MiLightHttpServer::handleBackupRestoreJson() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.sendHeader("Connection", "close");
+
+  String rawBody = server.arg("plain");
+  if (rawBody.length() < 2) {
+    server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Empty backup payload\"}");
+    return;
+  }
+
+  bool preservePins = true;
+  bool disableMqtt = false;
+  bool hasRemotes = false;
+  bool remotesEmpty = false;
+  bool parseOk = false;
+  bool missingSettings = false;
+  String parseErrStr = "";
+  size_t docCapUsed = 0;
+  size_t maxBlkSnap = 0;
+
+  {
+#ifdef ESP32
+    maxBlkSnap = ESP.getMaxAllocHeap();
+    size_t docCap = 24576;
+    if (maxBlkSnap > 8192 && docCap > maxBlkSnap - 4096) {
+      docCap = maxBlkSnap - 4096;
+    }
+    docCapUsed = docCap;
+    DynamicJsonDocument doc(docCap);
+#else
+    docCapUsed = 8192;
+    DynamicJsonDocument doc(8192);
+#endif
+    DeserializationError err = deserializeJson(doc, const_cast<char*>(rawBody.c_str()), rawBody.length());
+    if (err) {
+      parseErrStr = String(err.c_str());
+    }
+    if (!err && doc.is<JsonObject>()) {
+      JsonObject root = doc.as<JsonObject>();
+      JsonObject payload = (root.containsKey("backup") && root["backup"].is<JsonObject>())
+        ? root["backup"].as<JsonObject>()
+        : root;
+
+      if (!payload.containsKey("settings") || !payload["settings"].is<JsonObject>()) {
+        missingSettings = true;
+      } else {
+        parseOk = true;
+        preservePins = root.containsKey("preserve_hardware_pins")
+          ? root["preserve_hardware_pins"].as<bool>()
+          : (payload.containsKey("preserve_hardware_pins") ? payload["preserve_hardware_pins"].as<bool>() : true);
+        disableMqtt = root.containsKey("disable_mqtt") ? root["disable_mqtt"].as<bool>() : false;
+
+#ifdef ESP32
+        esp_task_wdt_reset();
+        extern volatile bool g_pauseCore0Radio;
+        extern volatile bool g_core0RadioPausedAck;
+        g_pauseCore0Radio = true;
+        {
+          uint32_t w0 = millis();
+          while (!g_core0RadioPausedAck && (millis() - w0 < 150UL)) {
+            vTaskDelay(1);
+          }
+        }
+#endif
+
+        Settings hwSnap = settings;
+        settings = Settings();
+        settings.patch(payload["settings"].as<JsonObject>());
+        if (preservePins) {
+          settings.copyHardwarePinsFrom(hwSnap);
+        }
+        if (disableMqtt) {
+          settings._mqttServer = "";
+        }
+
+        if (payload.containsKey("aliases") && payload["aliases"].is<JsonArray>()) {
+          settings.groupIdAliases.clear();
+          settings.deletedGroupIdAliases.clear();
+          size_t maxId = 0;
+          for (JsonObject a : payload["aliases"].as<JsonArray>()) {
+            const char* aliasName = a["alias"] | "";
+            if (!aliasName || !aliasName[0]) continue;
+            size_t id = a["id"] | (maxId + 1);
+            if (id > maxId) maxId = id;
+            uint16_t devId = a["device_id"] | 0;
+            uint8_t grpId = a["group_id"] | 0;
+            const char* dt = a["device_type"] | "fut089";
+            MiLightRemoteType rt = MiLightRemoteTypeHelpers::remoteTypeFromString(dt);
+            settings.groupIdAliases[String(aliasName)] = GroupAlias(id, aliasName, BulbId(devId, grpId, rt));
+          }
+          settings.groupIdAliasNextId = maxId + 1;
+        }
+
+        if (this->stateStore != nullptr && payload.containsKey("group_states") && payload["group_states"].is<JsonArray>()) {
+          for (JsonObject gsObj : payload["group_states"].as<JsonArray>()) {
+            uint16_t devId = gsObj["device_id"] | 0;
+            uint8_t grpId = gsObj["group_id"] | 0;
+            const char* dt = gsObj["device_type"] | "fut089";
+            if (devId == 0 || grpId == 0 || !gsObj["state"].is<JsonObject>()) continue;
+            BulbId bid(devId, grpId, MiLightRemoteTypeHelpers::remoteTypeFromString(dt));
+            GroupState* cur = this->stateStore->get(bid);
+            if (cur != nullptr) {
+              GroupState copy = *cur;
+              copy.patch(gsObj["state"].as<JsonObject>());
+              this->stateStore->set(bid, copy);
+            }
+          }
+        }
+
+        if (payload.containsKey("remotes") && payload["remotes"].is<JsonArray>()) {
+          hasRemotes = true;
+          JsonArray rArr = payload["remotes"].as<JsonArray>();
+          remotesEmpty = (rArr.size() == 0);
+          if (!remotesEmpty) {
+            RemoteRegistry::instance().remotes.clear();
+            for (JsonObject rObj : rArr) {
+              RegisteredRemote item;
+              RemoteRegistry::parseRemoteFromJson(rObj, item);
+              if (item.deviceId != 0) {
+                RemoteRegistry::instance().remotes.push_back(item);
+              }
+            }
+          }
+        }
+
+        if (payload.containsKey("studio_meta") && payload["studio_meta"].is<JsonObject>()) {
+          writeSmallSpiffsJson(STUDIO_META_FILE, payload["studio_meta"]);
+        }
+        if (payload.containsKey("custom_models") && payload["custom_models"].is<JsonArray>()) {
+          writeSmallSpiffsJson(CUSTOM_MODELS_FILE, payload["custom_models"]);
+        }
+      }
+    }
+  } // Free DynamicJsonDocument BEFORE releasing rawBody and calling settings.save / RemoteRegistry::save!
+  rawBody = "";
+
+  if (!parseOk) {
+    if (missingSettings) {
+      server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Missing settings object in backup\"}");
+    } else {
+      String errJson = "{\"success\":false,\"error\":\"Invalid JSON backup (";
+      errJson += parseErrStr;
+      errJson += ", cap=";
+      errJson += String((unsigned)docCapUsed);
+      errJson += ", maxBlk=";
+      errJson += String((unsigned)maxBlkSnap);
+      errJson += ", heap=";
+      errJson += String((unsigned)ESP.getFreeHeap());
+      errJson += ")\"}";
+      server.send(400, APPLICATION_JSON, errJson);
+    }
+    return;
+  }
+
+  settings.save();
+  if (hasRemotes) {
+    if (remotesEmpty) {
+      RemoteRegistry::instance().clearAll(true);
+    } else {
+      RemoteRegistry::instance().save();
+    }
+  }
+  reloadStudioPlumbRules();
+
+#ifdef ESP32
+  extern volatile bool g_pauseCore0Radio;
+  g_pauseCore0Radio = false;
+  esp_task_wdt_reset();
+#endif
+
+  if (this->settingsSavedHandler) {
+    this->settingsSavedHandler();
+  }
+
+  String resp;
+  resp.reserve(256);
+  resp += "{\"success\":true,\"preserve_hardware_pins\":";
+  resp += (preservePins ? "true" : "false");
+  resp += ",\"disable_mqtt\":";
+  resp += (disableMqtt ? "true" : "false");
+  resp += ",\"radio_interface_type\":\"";
+  resp += Settings::typeToString(settings.radioInterfaceType);
+  resp += "\",\"lights\":";
+  resp += String(settings.groupIdAliases.size());
+  resp += ",\"remotes\":";
+  resp += String(RemoteRegistry::instance().remotes.size());
+  resp += ",\"zone_bridges\":";
+  resp += String(settings.zoneBridges.size());
+  resp += ",\"mqtt_configured\":";
+  resp += (settings._mqttServer.length() > 0 ? "true" : "false");
+  resp += "}";
+  server.send(200, APPLICATION_JSON, resp);
+}
+
+void MiLightHttpServer::handleReplaceRemote(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
+
+  JsonObject body = request.getJsonBody().as<JsonObject>();
+  uint16_t oldDevId = body["old_device_id"] | 0;
+  if (oldDevId == 0) {
+    const char* ohx = body["old_hex_id"] | "";
+    if (ohx && ohx[0]) oldDevId = (uint16_t)strtoul(ohx, nullptr, 0);
+  }
+  uint16_t newDevId = body["new_device_id"] | 0;
+  if (newDevId == 0) {
+    const char* nhx = body["new_hex_id"] | "";
+    if (nhx && nhx[0]) newDevId = (uint16_t)strtoul(nhx, nullptr, 0);
+  }
+
+  if (oldDevId == 0 || newDevId == 0) {
+    server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"old_device_id and new_device_id required\"}");
+    return;
+  }
+
+  const RegisteredRemote* oldRem = RemoteRegistry::instance().find(oldDevId);
+  if (oldRem == nullptr) {
+    server.send(404, APPLICATION_JSON, "{\"success\":false,\"error\":\"Old remote not found\"}");
+    return;
+  }
+
+  const bool keepStencil = body.containsKey("keep_stencil") ? body["keep_stencil"].as<bool>() : true;
+  const bool retireOld = body.containsKey("retire_old") ? body["retire_old"].as<bool>() : true;
+
+  RegisteredRemote nextItem = *oldRem;
+  nextItem.deviceId = newDevId;
+  const char* newRt = body["new_remote_type"] | "";
+  if (newRt && newRt[0]) nextItem.remoteType = String(newRt);
+  const char* newVm = body["new_visual_model"] | "";
+  if (newVm && newVm[0]) nextItem.visualModel = String(newVm);
+  const char* newNm = body["new_name"] | "";
+  if (newNm && newNm[0]) nextItem.name = String(newNm);
+  if (body.containsKey("new_num_zones") && body["new_num_zones"].as<int>() > 0) {
+    nextItem.numZones = (uint8_t)constrain(body["new_num_zones"].as<int>(), 1, 16);
+  }
+
+  RemoteRegistry::instance().upsert(nextItem);
+
+  size_t migratedBridges = 0;
+  MiLightRemoteType nextSrcType = MiLightRemoteTypeHelpers::remoteTypeFromString(nextItem.remoteType);
+  for (auto& b : settings.zoneBridges) {
+    if (b.sourceDeviceId == oldDevId) {
+      b.sourceDeviceId = newDevId;
+      if (newRt && newRt[0] && nextSrcType != REMOTE_TYPE_UNKNOWN) {
+        b.sourceType = nextSrcType;
+      }
+      migratedBridges++;
+    }
+  }
+  if (migratedBridges > 0) {
+    saveSettings();
+  }
+
+  String oldHex = normalizeHexKey(oldDevId);
+  String newHex = normalizeHexKey(newDevId);
+  bool migratedMeta = false;
+  {
+    DynamicJsonDocument metaDoc(16384);
+    loadStudioMetaDoc(metaDoc);
+    JsonObject metaRoot = metaDoc.as<JsonObject>();
+    if (metaRoot.containsKey(oldHex) && oldHex != newHex) {
+      JsonObject dst = metaRoot.createNestedObject(newHex);
+      for (JsonPair kv : metaRoot[oldHex].as<JsonObject>()) {
+        if (!keepStencil && strcmp(kv.key().c_str(), "facia") == 0) continue;
+        dst[kv.key()] = kv.value();
+      }
+      if (retireOld) {
+        metaRoot.remove(oldHex);
+      }
+      migratedMeta = true;
+    } else if (!keepStencil && metaRoot.containsKey(newHex)) {
+      metaRoot[newHex].as<JsonObject>().remove("facia");
+      migratedMeta = true;
+    }
+    for (JsonPair kv : metaRoot) {
+      if (!kv.value().is<JsonObject>()) continue;
+      JsonObject entry = kv.value().as<JsonObject>();
+      uint16_t lid = entry["linked_device_id"] | 0;
+      if (lid == oldDevId) {
+        entry["linked_device_id"] = newDevId;
+        entry["linked_hex_id"] = newHex;
+        migratedMeta = true;
+      }
+    }
+    if (migratedMeta) {
+      saveStudioMetaDoc(metaDoc);
+    }
+  }
+
+  if (retireOld && oldDevId != newDevId) {
+    RemoteRegistry::instance().remove(oldDevId);
+  }
+
+  DynamicJsonDocument outDoc(2048);
+  outDoc["success"] = true;
+  outDoc["old_hex"] = oldHex;
+  outDoc["new_hex"] = newHex;
+  outDoc["migrated_bridges"] = migratedBridges;
+  outDoc["migrated_meta"] = migratedMeta;
+  outDoc["retired_old"] = (retireOld && oldDevId != newDevId);
+  JsonObject remObj = outDoc.createNestedObject("remote");
+  RemoteRegistry::writeRemoteToJson(nextItem, remObj);
+  String outStr;
+  serializeJson(outDoc, outStr);
+  server.send(200, APPLICATION_JSON, outStr);
 }
 
 void MiLightHttpServer::handleStudioMetaGet(RequestContext& request) {

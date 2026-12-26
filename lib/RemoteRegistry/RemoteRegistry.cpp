@@ -352,9 +352,22 @@ void RemoteRegistry::load() {
       if (f) f.close();
       return false;
     }
+#ifdef ESP32
+    String raw = f.readString();
+    f.close();
+    if (raw.length() < 2) return false;
+    size_t maxBlk = ESP.getMaxAllocHeap();
+    size_t cap = 20480;
+    if (maxBlk > 8192 && cap > maxBlk - 4096) {
+      cap = maxBlk - 4096;
+    }
+    DynamicJsonDocument doc(cap);
+    DeserializationError err = deserializeJson(doc, const_cast<char*>(raw.c_str()), raw.length());
+#else
     DynamicJsonDocument doc(REMOTES_JSON_DOC_CAP);
     DeserializationError err = deserializeJson(doc, f);
     f.close();
+#endif
     if (err || !doc.is<JsonArray>()) return false;
     remotes.clear();
     for (JsonObject obj : doc.as<JsonArray>()) {
@@ -391,20 +404,40 @@ void RemoteRegistry::load() {
 }
 
 void RemoteRegistry::save() {
-  DynamicJsonDocument doc(REMOTES_JSON_DOC_CAP);
-  JsonArray arr = doc.to<JsonArray>();
-  serializeRemotes(arr);
-
-  // Never clobber working flash storage if ArduinoJson pool overflowed!
-  if (doc.overflowed()) {
-    return;
-  }
-
   File tmp = ProjectFS.open("/remotes.tmp", "w");
   if (!tmp) return;
-  size_t written = serializeJson(doc, tmp);
+
+  size_t written = tmp.print("[");
+  bool ok = (written == 1);
+  for (size_t i = 0; ok && i < remotes.size(); i++) {
+    if (i > 0) {
+      size_t cw = tmp.print(",");
+      if (cw != 1) { ok = false; break; }
+      written += cw;
+    }
+    DynamicJsonDocument itemDoc(4096);
+    JsonObject obj = itemDoc.to<JsonObject>();
+    writeRemoteToJson(remotes[i], obj, false);
+    if (itemDoc.overflowed()) {
+      ok = false;
+      break;
+    }
+    size_t iw = serializeJson(obj, tmp);
+    if (iw < 2) {
+      ok = false;
+      break;
+    }
+    written += iw;
+  }
+  if (ok) {
+    size_t ew = tmp.print("]");
+    if (ew != 1) ok = false;
+    else written += ew;
+  }
+  tmp.flush();
   tmp.close();
-  if (written < 2) {
+
+  if (!ok || written < 2) {
     ProjectFS.remove("/remotes.tmp");
     return;
   }

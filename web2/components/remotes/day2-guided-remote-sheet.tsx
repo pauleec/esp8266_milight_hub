@@ -36,6 +36,7 @@ export interface Day2GuidedRemoteSheetProps {
   initialTab?: Day2RemoteTab;
   isZh: boolean;
   onSaved?: (updated: Day2RemoteRecord) => void;
+  onReplace?: (target: Day2RemoteRecord) => void;
 }
 
 function parseRfPacket(msg: any): { deviceId: number; groupId: number } | null {
@@ -69,6 +70,7 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
   initialTab = "remap",
   isZh,
   onSaved,
+  onReplace,
 }) => {
   const { lastMessage, wsConnected } = useWebSocketContext();
   const [tab, setTab] = useState<Day2RemoteTab>(initialTab);
@@ -356,6 +358,16 @@ export const Day2GuidedRemoteSheet: React.FC<Day2GuidedRemoteSheetProps> = ({
             {remote.hex_id} · {String(remote.remote_type || "").toUpperCase()} · {remote.visual_model}
           </div>
         </details>
+        {onReplace && (
+          <button
+            type="button"
+            data-day2-replace-btn="1"
+            onClick={() => onReplace(remote)}
+            className="w-full min-h-[44px] rounded-xl border border-cyan-500/45 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-900 dark:text-cyan-100 text-xs font-extrabold cursor-pointer"
+          >
+            {isZh ? "🔁 替换或升级此实体遥控器" : "🔁 Replace Physical Remote"}
+          </button>
+        )}
       </div>
     </div>
   );

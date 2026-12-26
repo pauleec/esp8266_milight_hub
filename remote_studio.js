@@ -29157,11 +29157,14 @@ span > button {
       { cat: 'lights', icon: '🎚️', en: 'Pair AC Triac Dimmer (TRI-C1)', zh: '配对可控硅调光器 (TRI-C1)', descEn: 'Brightness-only phase-cut dimmer with 10%→90% test.', descZh: '纯亮度前沿/后沿调光器并含 10%→90% 测试。', kw: 'tri-c1 triac dimmer phase cut', act: 'pair_tri_c1' },
       { cat: 'lights', icon: '🪄', en: 'Adopt Light From Existing Remote', zh: '从已有遥控器接管灯具', descEn: 'Zero power-cycling: press Zone ON, blink test & save.', descZh: '免断电：按现有遥控分区开，闪烁验证后保存。', kw: 'adopt existing remote zero power cycle', act: 'adopt_light' },
       { cat: 'remotes', icon: '🎛️', en: 'Pair or Promote a Remote', zh: '配对或导入遥控器', descEn: 'Sniff live 2.4 GHz or promote ready remotes from RF Hub.', descZh: '实时监听 2.4 GHz 或从射频主机一键导入遥控。', kw: 'remote sniff pair promote hub', act: 'guided_setup' },
+      { cat: 'remotes', icon: '🔁', en: 'Replace Physical Remote', zh: '替换或升级实体遥控器', descEn: 'Atomic hex swap carrying over zones, scenes & stencils.', descZh: '原子替换射频 ID，完整保留分区、场景与贴膜。', kw: 'replace swap broken upgrade hex', act: 'replace_remote' },
       { cat: 'remotes', icon: '🧩', en: 'Design Custom Stencil & QR', zh: '设计定制贴膜与手机 QR', descEn: 'Map controls, customize labels, preview night glow & QR.', descZh: '编排按键、定制文字图标、夜光预览及二维码。', kw: 'stencil facia label qr print', act: 'guided_setup' },
       { cat: 'remotes', icon: '🛡️', en: 'Fail-Safe Wall Switch Guide', zh: '离线直控墙面开关方案', descEn: 'Direct-to-bulb control with real-time Hub Shadow tracking.', descZh: '直连灯具离线可用，主机同步镜像状态。', kw: 'failsafe shadow wall switch offline', act: 'failsafe_wall' },
+      { cat: 'bridge', icon: '🔗', en: 'Connect RF Hub Bridge (MQTT / LAN)', zh: '连接射频主机桥接 (MQTT / LAN)', descEn: 'Open zero-jargon broker & discovery wizard on your Hub.', descZh: '打开射频主机零门槛 MQTT 与发现向导。', kw: 'mqtt bridge connect ha homebridge', act: 'hub_bridge' },
       { cat: 'bridge', icon: '🎬', en: 'Build or Edit a Smart Scene', zh: '创建或编辑智能场景', descEn: 'One button runs multiple lights, blinds & appliances.', descZh: '一键联动多盏灯具、窗帘与家电。', kw: 'scene compose routine multi device', act: 'smart_scenes' },
       { cat: 'bridge', icon: '🏡', en: 'Open 3D Smart Home Twin', zh: '打开 3D 智能家居孪生', descEn: 'Preview lighting & wall panels inside the 3D space.', descZh: '在 3D 空间内交互体验灯光与面板。', kw: '3d home twin space preview', act: 'open_3d' },
       { cat: 'bridge', icon: '🚀', en: 'Promote Remotes from RF Hub', zh: '从射频主机导入遥控器', descEn: 'Import saved Hub remotes directly into this Studio.', descZh: '直接导入射频主机已保存的遥控器。', kw: 'hub import promote sync', act: 'hub_inbox' },
+      { cat: 'care', icon: '💾', en: 'Backup, Restore & Migrate RF Hub', zh: '备份、恢复与迁移射频主机', descEn: 'Full v2 backup with remotes & safe radio pin protection.', descZh: '含遥控器完整 v2 备份与射频引脚保护迁移。', kw: 'backup restore migrate pan211 nrf24', act: 'hub_backup' },
       { cat: 'care', icon: '🩺', en: 'Remote Doctor & Signal X-Ray', zh: '遥控诊断与信号检查', descEn: 'Verify button-to-device wiring & RF frame decoding.', descZh: '排查按键绑定关系与射频报文。', kw: 'doctor diagnose rf sniffer xray', act: 'doctor' },
       { cat: 'care', icon: '🔄', en: 'Reset Studio to Day Zero', zh: '恢复工作台初始状态', descEn: 'Clear demo edits and start a fresh guided setup.', descZh: '清空示例修改并重新开始引导配置。', kw: 'reset day zero wipe', act: 'reset_day_zero' },
     ];
@@ -29174,8 +29177,19 @@ span > button {
     const close = () => { try { bd.remove(); } catch (_) {} };
     const dispatch = (act) => {
       close();
-      if (typeof o.onAction === 'function') { o.onAction(act); return; }
       const S = globalScope.MiLightRemoteStudio || {};
+      if (act === 'replace_remote' && typeof S.openReplacePhysicalRemoteModal === 'function') return S.openReplacePhysicalRemoteModal(o);
+      if (act === 'hub_bridge') {
+        const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
+        globalScope.open(`${base}/#/settings?tab=mqtt&guided=1`, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'hub_backup') {
+        const base = String(o.hubUrl || globalScope.MLRS_HUB_URL || 'http://192.168.7.121').replace(/\/+$/, '');
+        globalScope.open(`${base}/#/settings?tab=system`, '_blank', 'noopener');
+        return;
+      }
+      if (typeof o.onAction === 'function') { o.onAction(act); return; }
       if (act === 'guided_setup' && typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(o);
       if (act === 'smart_scenes' && typeof S.openGuidedSceneComposer === 'function') return S.openGuidedSceneComposer(o);
       if (act === 'reset_day_zero' && typeof S.openStudioDayZeroResetModal === 'function') return S.openStudioDayZeroResetModal(o);
@@ -29238,6 +29252,292 @@ span > button {
     render();
     return bd;
   }
+  function openReplacePhysicalRemoteModal(opts) {
+    const o = opts || {};
+    const prev = document.getElementById('mlrsReplaceRemoteModalBd');
+    if (prev) prev.remove();
+    const isZh = (() => {
+      if (typeof o.isZh === 'boolean') return o.isZh;
+      try {
+        const l = String(localStorage.getItem('mlrs_ui_lang_v1') || localStorage.getItem('mlrs_lang') || document.documentElement.lang || '').toLowerCase();
+        return l.startsWith('zh');
+      } catch (_) { return false; }
+    })();
+    const t = (en, zh) => (isZh ? zh : en);
+    const normHex = (v) => {
+      const s = String(v || '').trim().replace(/^0x/i, '').toUpperCase();
+      return /^[0-9A-F]{1,4}$/.test(s) ? ('0x' + s.padStart(4, '0')) : '';
+    };
+    const isHb = Boolean(globalScope.homebridge && typeof globalScope.homebridge.request === 'function');
+    const hubProxyGet = async (subpath) => {
+      const p = String(subpath || '').replace(/^\/+/, '');
+      if (isHb) {
+        const res = await globalScope.homebridge.request('/hub-proxy', { path: '/' + p, method: 'GET' });
+        if (res && typeof res.data === 'string') { try { return JSON.parse(res.data); } catch (_) { return null; } }
+        return res;
+      }
+      const url = (typeof o.proxyBase === 'string' ? o.proxyBase : '/api/milight_remote_studio/hub_proxy/') + p;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    };
+    const hubProxyPost = async (subpath, body) => {
+      const p = String(subpath || '').replace(/^\/+/, '');
+      if (isHb) {
+        const res = await globalScope.homebridge.request('/hub-proxy', { path: '/' + p, method: 'POST', body });
+        if (res && typeof res.data === 'string') { try { return JSON.parse(res.data); } catch (_) { return res; } }
+        return res;
+      }
+      const url = (typeof o.proxyBase === 'string' ? o.proxyBase : '/api/milight_remote_studio/hub_proxy/') + p;
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      return j;
+    };
+    const migrateLocalStorageHex = (oldHex, newHex) => {
+      const keys = ['mlrs_surface_bindings_v1', 'mlrs_guided_remotes_v1', 'mlrs_smart_scenes_v1', 'mlrs_virtual_tryout_remotes_v1'];
+      let touched = 0;
+      const oldLo = oldHex.toLowerCase();
+      keys.forEach((k) => {
+        try {
+          const raw = localStorage.getItem(k);
+          if (!raw) return;
+          if (raw.toLowerCase().includes(oldLo)) {
+            const re = new RegExp(oldHex.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            localStorage.setItem(k, raw.replace(re, newHex));
+            touched++;
+          }
+        } catch (_) {}
+      });
+      return touched;
+    };
+    const shells = [
+      { id: 'K0S', proto: 'fut089', label: 'K0S (4-Zone Rotary)' },
+      { id: 'K0', proto: 'fut089', label: 'K0 (4-Zone Puck)' },
+      { id: 'FUT089', proto: 'fut089', label: 'FUT089 (8-Zone)' },
+      { id: 'B8', proto: 'fut089', label: 'B8 (8-Zone Wall)' },
+      { id: 'B4', proto: 'fut089', label: 'B4 (4-Zone Wall)' },
+      { id: 'FUT092', proto: 'fut089', label: 'FUT092 (4-Zone)' },
+      { id: 'FUT096', proto: 'rgbw', label: 'FUT096 (4-Zone RGBW)' },
+      { id: 'K2', proto: 'cct', label: 'K2 (CCT Ring)' },
+    ];
+
+    let step = 1;
+    let remotesList = Array.isArray(o.remotes) ? o.remotes.slice() : [];
+    let loading = remotesList.length === 0;
+    let oldRem = null;
+    let newHex = '';
+    let newProto = 'fut089';
+    let newModel = 'K0S';
+    let manualHex = '';
+    let keepStencil = true;
+    let retireOld = true;
+    let liveMsg = '';
+    let errMsg = '';
+    let doneRes = null;
+    let lastSeq = 0;
+    let pollTimer = null;
+
+    const bd = document.createElement('div');
+    bd.id = 'mlrsReplaceRemoteModalBd';
+    bd.setAttribute('data-studio-replace-modal', '1');
+    bd.style.cssText = 'position:fixed;inset:0;z-index:2147483642;background:rgba(15,23,42,0.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:16px 12px;overflow-y:auto;box-sizing:border-box;';
+    const close = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      try { bd.remove(); } catch (_) {}
+    };
+    const startPoll = () => {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        if (step !== 2 || !oldRem) return;
+        try {
+          const ev = await hubProxyGet('api/remotes/last_seen');
+          if (!ev || !ev.seq || ev.seq === lastSeq) return;
+          lastSeq = ev.seq;
+          const hx = normHex(ev.hex_id || ev.hex || ev.device_id);
+          const oldHx = normHex(oldRem.hex_id || oldRem.hex || oldRem.device_id);
+          if (!hx || hx === oldHx) return;
+          newHex = hx;
+          newProto = String(ev.remote_type || newProto).toLowerCase();
+          liveMsg = t(`Detected ${hx} (${newProto.toUpperCase()})`, `已捕获新遥控 ${hx}（${newProto.toUpperCase()}）`);
+          render();
+        } catch (_) {}
+      }, 1200);
+    };
+    const render = () => {
+      const cat = globalScope.MiBoxerCatalog || {};
+      const svgHtml = (step === 2 && typeof cat.renderModelSvg === 'function')
+        ? cat.renderModelSvg(newModel, { width: 120, height: 140 })
+        : '';
+      bd.innerHTML = `<div role="dialog" aria-modal="true" style="width:min(580px,100%);border-radius:20px;background:rgba(255,255,255,0.97);color:#0f172a;border:1px solid rgba(14,165,233,0.32);box-shadow:0 24px 64px rgba(15,23,42,0.3);padding:16px;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <div>
+            <div style="font-size:17px;font-weight:900;">🔁 ${t('Replace Physical Remote', '替换或升级实体遥控器')}</div>
+            <div style="font-size:12px;color:#475569;">${t('Atomic RF ID swap keeping zone bridges, scenes, and stencil layouts.', '原子替换射频 ID，完整保留桥接、场景与贴膜布局。')}</div>
+          </div>
+          <button type="button" id="mlrsRepClose" style="min-height:44px;min-width:44px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:18px;font-weight:700;cursor:pointer;">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;font-size:11.5px;font-weight:800;">
+          ${[[1, t('1. Pick Old', '1. 选择旧遥控')], [2, t('2. Press New', '2. 按新遥控')], [3, t('3. Migrate', '3. 原子迁移')]].map(([n, lbl]) =>
+            `<div style="min-height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;border:1px solid ${step === n ? '#0284c7' : step > n ? '#10b981' : '#cbd5e1'};background:${step === n ? '#0284c7' : step > n ? '#d1fae5' : '#f8fafc'};color:${step === n ? '#fff' : step > n ? '#065f46' : '#475569'};">${lbl}</div>`
+          ).join('')}
+        </div>
+        ${step === 1 ? `
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto;">
+            ${loading ? `<div style="padding:20px;text-align:center;color:#64748b;font-size:13px;">${t('Loading configured remotes...', '正在加载已配置遥控器...')}</div>` :
+              (remotesList.length === 0 ? `<div style="padding:20px;text-align:center;color:#64748b;font-size:13px;">${t('No configured Hub remotes found.', '未找到已配置的射频主机遥控器。')}</div>` :
+                remotesList.map((r, i) => {
+                  const hx = normHex(r.hex_id || r.hex || r.device_id);
+                  const nm = String(r.name || r.visual_model || hx);
+                  const md = String(r.visual_model || r.model_id || 'FUT089');
+                  return `<button type="button" data-studio-replace-old="${hx}" data-idx="${i}" style="min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;">
+                    <span><strong style="display:block;font-size:13px;color:#0f172a;">${nm.replace(/</g, '&lt;')}</strong><span style="font-size:11px;font-family:monospace;color:#475569;">${hx} · ${md}</span></span>
+                    <span style="font-size:12px;font-weight:800;color:#0284c7;">${t('Replace →', '替换 →')}</span>
+                  </button>`;
+                }).join(''))}
+          </div>` : ''}
+        ${step === 2 && oldRem ? `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="padding:10px 12px;border-radius:12px;border:1px solid #bae6fd;background:#f0f9ff;font-size:12.5px;">
+              <strong>${t('Replacing:', '正在替换：')}</strong> ${String(oldRem.name || oldRem.visual_model).replace(/</g, '&lt;')} (<code>${normHex(oldRem.hex_id || oldRem.hex || oldRem.device_id)}</code>)
+              <div style="font-size:11.5px;color:#334155;margin-top:3px;">${t('Press any button on the new physical remote now, or enter its RF ID below.', '现在按下新实体遥控器的任意按键，或在下方手动输入 RF ID。')}</div>
+            </div>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <style>#mlrsRepSvgMirror svg{max-width:100%!important;max-height:100%!important;width:auto!important;height:auto!important;display:block;}</style>
+              <div id="mlrsRepSvgMirror" style="width:128px;height:148px;border-radius:14px;border:1px solid #cbd5e1;background:#f1f5f9;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;overflow:hidden;flex-shrink:0;margin:0 auto;">${svgHtml}</div>
+              <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
+                ${liveMsg ? `<div style="padding:8px;border-radius:10px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-weight:700;">${liveMsg}</div>` : ''}
+                <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+                  <span>${t('New Remote Model', '新遥控型号')}</span>
+                  <select id="mlrsRepModel" data-studio-replace-new-model="1" style="min-height:44px;border-radius:10px;border:1px solid #cbd5e1;padding:0 10px;font-size:14px;background:#fff;color:#0f172a;">
+                    ${shells.map(s => `<option value="${s.id}" ${s.id === newModel ? 'selected' : ''}>${s.label}</option>`).join('')}
+                  </select>
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+                  <span>${t('New Remote RF ID (or live press)', '新遥控 RF ID（支持实时按键捕获）')}</span>
+                  <div style="display:flex;gap:6px;width:100%;min-width:0;">
+                    <input id="mlrsRepHex" data-studio-replace-new-hex="1" value="${(newHex || manualHex).replace(/"/g, '&quot;')}" placeholder="0xCAFE" style="flex:1;min-width:0;width:100%;min-height:44px;border-radius:10px;border:1px solid #cbd5e1;padding:0 10px;font-family:monospace;font-size:15px;box-sizing:border-box;"/>
+                    <button type="button" id="mlrsRepNext3" style="min-height:44px;padding:0 12px;border-radius:10px;border:0;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap;">${t('Next →', '下一步 →')}</button>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>` : ''}
+        ${step === 3 && oldRem ? (!doneRes ? `
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+            <div style="padding:10px 12px;border-radius:12px;border:1px solid #bae6fd;background:#f0f9ff;">
+              <strong>${String(oldRem.name || oldRem.visual_model).replace(/</g, '&lt;')}</strong>: <code>${normHex(oldRem.hex_id || oldRem.hex || oldRem.device_id)}</code> → <code>${newHex}</code> (${newModel})
+            </div>
+            <label style="min-height:44px;display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;">
+              <input type="checkbox" id="mlrsRepKeepStencil" ${keepStencil ? 'checked' : ''} style="width:16px;height:16px;"/>
+              <span>${t('Carry over stencil layout & labels', '保留原贴膜布局与标签')}</span>
+            </label>
+            <label style="min-height:44px;display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;">
+              <input type="checkbox" id="mlrsRepRetireOld" ${retireOld ? 'checked' : ''} style="width:16px;height:16px;"/>
+              <span>${t('Retire old remote entry', '移除旧遥控条目')}</span>
+            </label>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="mlrsRepBack2" style="min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer;">${t('Back', '上一步')}</button>
+              <button type="button" id="mlrsRepApply" style="flex:1;min-height:44px;border-radius:12px;border:0;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;">${t('Swap & Migrate Across Hub + Studio', '在主机与 Studio 中原子替换')}</button>
+            </div>
+          </div>` : `
+          <div data-studio-replace-done="1" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="padding:12px;border-radius:12px;background:#dcfce7;border:1px solid #86efac;color:#14532d;font-size:13px;font-weight:800;">
+              ${t('Replacement complete!', '替换已完成！')} <code>${doneRes.old_hex}</code> → <code>${doneRes.new_hex}</code>
+              <div style="font-size:11.5px;font-weight:600;margin-top:4px;">bridges=${doneRes.migrated_bridges || 0} · studioKeys=${doneRes.studioKeys || 0}</div>
+            </div>
+            <button type="button" id="mlrsRepDoneBtn" style="min-height:44px;border-radius:12px;border:0;background:#047857;color:#fff;font-weight:800;cursor:pointer;">${t('Done', '完成')}</button>
+          </div>`) : ''}
+        ${errMsg ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;font-size:12px;font-weight:700;">${errMsg}</div>` : ''}
+      </div>`;
+      bd.querySelector('#mlrsRepClose').onclick = close;
+      bd.querySelectorAll('[data-studio-replace-old]').forEach(btn => {
+        btn.onclick = () => {
+          oldRem = remotesList[Number(btn.getAttribute('data-idx'))];
+          newModel = String(oldRem.visual_model || oldRem.model_id || 'K0S');
+          newProto = String(oldRem.remote_type || oldRem.protocol || 'fut089');
+          step = 2;
+          startPoll();
+          render();
+        };
+      });
+      const selM = bd.querySelector('#mlrsRepModel');
+      if (selM) selM.onchange = () => {
+        newModel = selM.value;
+        const f = shells.find(s => s.id === newModel);
+        if (f) newProto = f.proto;
+        render();
+      };
+      const next3 = bd.querySelector('#mlrsRepNext3');
+      if (next3) next3.onclick = () => {
+        const inp = bd.querySelector('#mlrsRepHex');
+        const hx = normHex(inp ? inp.value : '');
+        const oldHx = normHex(oldRem.hex_id || oldRem.hex || oldRem.device_id);
+        if (!hx) { errMsg = t('Enter a valid hex ID (e.g. 0xCAFE).', '请输入有效的十六进制 ID（如 0xCAFE）。'); render(); return; }
+        if (hx === oldHx) { errMsg = t('New ID must differ from the old remote.', '新 ID 不能与旧遥控相同。'); render(); return; }
+        errMsg = '';
+        manualHex = hx;
+        newHex = hx;
+        step = 3;
+        render();
+      };
+      const ks = bd.querySelector('#mlrsRepKeepStencil');
+      if (ks) ks.onchange = () => { keepStencil = ks.checked; };
+      const ro = bd.querySelector('#mlrsRepRetireOld');
+      if (ro) ro.onchange = () => { retireOld = ro.checked; };
+      const b2 = bd.querySelector('#mlrsRepBack2');
+      if (b2) b2.onclick = () => { step = 2; render(); };
+      const ap = bd.querySelector('#mlrsRepApply');
+      if (ap) ap.onclick = async () => {
+        ap.disabled = true;
+        errMsg = '';
+        const oldHx = normHex(oldRem.hex_id || oldRem.hex || oldRem.device_id);
+        try {
+          const res = await hubProxyPost('api/remotes/replace', {
+            old_hex_id: oldHx,
+            new_hex_id: newHex,
+            new_remote_type: newProto,
+            new_visual_model: newModel,
+            keep_stencil: keepStencil,
+            retire_old: retireOld,
+          });
+          const studioKeys = migrateLocalStorageHex(oldHx, newHex);
+          if (isHb) {
+            try {
+              const routing = await globalScope.homebridge.request('/routing-get');
+              if (routing && Array.isArray(routing.rules)) {
+                let changed = false;
+                const rules = routing.rules.map(rl => {
+                  if (normHex(rl.remote_hex) === oldHx) { changed = true; return Object.assign({}, rl, { remote_hex: newHex, device_id: parseInt(newHex, 16) }); }
+                  return rl;
+                });
+                if (changed) await globalScope.homebridge.request('/routing-save', Object.assign({}, routing, { rules }));
+              }
+            } catch (_) {}
+          }
+          doneRes = Object.assign({}, res, { old_hex: oldHx, new_hex: newHex, studioKeys });
+          if (typeof o.onComplete === 'function') o.onComplete(doneRes);
+          render();
+        } catch (e) {
+          errMsg = String((e && e.message) || t('Replacement failed.', '替换失败。'));
+          render();
+        }
+      };
+      const doneBtn = bd.querySelector('#mlrsRepDoneBtn');
+      if (doneBtn) doneBtn.onclick = close;
+    };
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+    document.body.appendChild(bd);
+    render();
+    if (loading) {
+      hubProxyGet('api/remotes').then(arr => {
+        remotesList = Array.isArray(arr) ? arr : (Array.isArray(arr && arr.remotes) ? arr.remotes : []);
+        loading = false;
+        render();
+      }).catch(() => { loading = false; render(); });
+    }
+    return bd;
+  }
   /* === ESP32_SKIP_END === */
 
   function attachExport() {
@@ -29245,6 +29545,7 @@ span > button {
       globalScope.MiLightRemoteStudio.mount3dVirtualRemoteDock = mount3dVirtualRemoteDock;
       globalScope.MiLightRemoteStudio.openStudioDayZeroResetModal = openStudioDayZeroResetModal;
       if (typeof openGuidedActionsDrawer === 'function') globalScope.MiLightRemoteStudio.openGuidedActionsDrawer = openGuidedActionsDrawer;
+      if (typeof openReplacePhysicalRemoteModal === 'function') globalScope.MiLightRemoteStudio.openReplacePhysicalRemoteModal = openReplacePhysicalRemoteModal;
     } else {
       setTimeout(attachExport, 40);
     }

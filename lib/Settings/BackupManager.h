@@ -11,6 +11,7 @@ class BackupManager {
 public:
     // last byte stores version
     static const uint8_t SETTINGS_BACKUP_VERSION;
+    static const uint8_t SETTINGS_BACKUP_V1;
     static const uint32_t SETTINGS_MAGIC_HEADER;
 
     enum class RestoreStatus {
@@ -26,7 +27,7 @@ public:
     };
 
     static void createBackup(const Settings& settings, Stream& stream);
-    static RestoreStatus restoreBackup(Settings& settings, Stream& stream);
+    static RestoreStatus restoreBackup(Settings& settings, Stream& stream, bool preserveHardwarePins = true);
 };
 
 
