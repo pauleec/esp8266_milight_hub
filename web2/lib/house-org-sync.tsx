@@ -39,7 +39,7 @@ export function localizeAreaName(area: { id?: string; name: string }, isZh: bool
   return raw;
 }
 
-export type ReceiverLedMode = "rgb_cct" | "rgbw" | "cct" | "rgb" | "dimmer";
+export type ReceiverLedMode = "rgb_cct" | "rgbw" | "cct" | "rgb" | "dimmer" | "switch";
 export type AreaAccentKey = "sky" | "emerald" | "violet" | "amber" | "rose" | "cyan";
 
 export interface HouseAreaDef {
@@ -628,6 +628,12 @@ export function getReceiverLedMeta(mode: ReceiverLedMode | undefined, isZh: bool
         dot: "⚪",
         badgeCls: "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100",
         label: isZh ? "⚪ 白灯 · 单色调光" : "⚪ White · Dimmer (1ch)",
+      };
+    case "switch":
+      return {
+        dot: "🔌",
+        badgeCls: "bg-violet-50 dark:bg-violet-950/70 border-violet-300 dark:border-violet-700 text-violet-900 dark:text-violet-200",
+        label: isZh ? "🔌 230V 交流继电器开关" : "🔌 230V AC Switch (ON/OFF)",
       };
     default:
       return {

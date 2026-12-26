@@ -41,6 +41,55 @@ import {
   ReceiverLedMode,
   localizeAreaName,
 } from "@/lib/house-org-sync";
+import { useWebSocketContext } from "@/lib/websocket";
+
+export type ZoneRecipeId = "bulb" | "strip" | "esr2" | "tri_c1" | "adopt" | "unlink";
+
+const STRIP_CONTROLLER_CARDS: Array<{
+  sku: string;
+  labelEn: string;
+  labelZh: string;
+  proto: z.infer<typeof schemas.RemoteType>;
+  mode: ReceiverLedMode;
+}> = [
+  { sku: "FUT036S", labelEn: "Single Color", labelZh: "单色", proto: "fut020" as any, mode: "dimmer" },
+  { sku: "FUT035S", labelEn: "Dual White CCT", labelZh: "双色温 CCT", proto: "cct" as any, mode: "cct" },
+  { sku: "FUT037S", labelEn: "RGB Color", labelZh: "RGB 三路", proto: "rgb" as any, mode: "rgb" },
+  { sku: "FUT038S", labelEn: "RGBW (4-Ch)", labelZh: "RGBW 四路", proto: "rgbw" as any, mode: "rgbw" },
+  { sku: "FUT039S", labelEn: "RGB+CCT (5-Ch)", labelZh: "RGB+CCT 五路", proto: "rgb_cct" as any, mode: "rgb_cct" },
+  { sku: "WL5", labelEn: "WL5 5-in-1 WiFi+RF", labelZh: "WL5 五合一", proto: "rgb_cct" as any, mode: "rgb_cct" },
+];
+
+const RECIPE_TABS: Array<{ id: ZoneRecipeId; icon: string; en: string; zh: string }> = [
+  { id: "bulb", icon: "💡", en: "Bulb", zh: "球泡/筒灯" },
+  { id: "strip", icon: "〰️", en: "LED Strip", zh: "灯带控制器" },
+  { id: "esr2", icon: "🔌", en: "ESR2 Switch", zh: "ESR2 开关" },
+  { id: "tri_c1", icon: "🎚️", en: "TRI-C1", zh: "TRI-C1 调光" },
+  { id: "adopt", icon: "🪄", en: "Adopt", zh: "接管已有灯" },
+  { id: "unlink", icon: "🔓", en: "Unlink 5×", zh: "解绑 5×" },
+];
+
+function parseAdoptFrame(msg: any): { device_id: number; proto: string; group_id: number } | null {
+  if (!msg || typeof msg !== "object") return null;
+  const d = msg.d && typeof msg.d === "object" ? msg.d : null;
+  const rawId = d?.di ?? msg.device_id ?? msg.deviceId ?? msg.id;
+  const numId = typeof rawId === "number" ? rawId : /^0x/i.test(String(rawId || "")) ? parseInt(String(rawId), 16) : parseInt(String(rawId || ""), 10);
+  if (!numId || !Number.isFinite(numId) || numId <= 0) return null;
+  const proto = String(d?.rt ?? msg.device_type ?? msg.remote_type ?? msg.protocol ?? "fut089").toLowerCase();
+  const rawG = Number(d?.gi ?? msg.group_id ?? msg.group ?? 1);
+  const group_id = Number.isFinite(rawG) ? Math.max(1, Math.min(8, rawG || 1)) : 1;
+  return { device_id: numId & 0xffff, proto, group_id };
+}
+
+async function sendHubGatewayCmd(deviceId: number, proto: string, groupId: number, body: Record<string, any>) {
+  const hex = `0x${(deviceId & 0xffff).toString(16).toUpperCase().padStart(4, "0")}`;
+  const res = await fetch(`/gateways/${hex}/${encodeURIComponent(proto)}/${groupId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res.ok;
+}
 
 type GatewayItem = z.infer<typeof schemas.GatewayListItem>;
 type TrackMode = "bri" | "cct" | "hue" | "sat";
@@ -95,11 +144,20 @@ const LIGHT_TYPE_PROFILES: Array<{
   {
     mode: "dimmer",
     defaultProto: "cct" as any,
-    titleEn: "Single-Color Dimmer / Smart Relay",
-    titleZh: "单色调光 / 智能通断模块",
-    subEn: "Single-channel LED dimmers, TRIAC wall dimmers & smart switches",
-    subZh: "适用于单色灯带调光器、可控硅调光与通断器",
+    titleEn: "Single-Color Dimmer (TRI-C1 / FUT036S)",
+    titleZh: "单色调光器 (TRI-C1 / FUT036S)",
+    subEn: "Single-channel LED dimmers & phase-cut TRIAC wall dimmers (brightness only)",
+    subZh: "适用于单色灯带调光器与可控硅调光（仅亮度滑条）",
     swatchCls: "bg-gradient-to-r from-slate-600 to-amber-200",
+  },
+  {
+    mode: "switch",
+    defaultProto: "fut089" as any,
+    titleEn: "230V AC Relay Switch (ESR2)",
+    titleZh: "230V 交流继电器开关 (ESR2)",
+    subEn: "Clean ON/OFF switch tile — hides brightness, Kelvin & RGB sliders",
+    subZh: "仪表盘仅显示开关按钮，隐藏亮度、色温与彩光滑条",
+    swatchCls: "bg-gradient-to-r from-violet-600 to-indigo-400",
   },
 ];
 
@@ -190,6 +248,7 @@ export function GuidedZoneWizardModal(props: {
   initialLedMode?: ReceiverLedMode;
   initialSku?: string;
   initialQty?: number;
+  initialRecipe?: ZoneRecipeId;
   onSaveZone: (payload: GuidedZoneSavePayload, isEdit: boolean) => Promise<GatewayItem | null>;
   onLaunchPairWizard: (light: GatewayItem) => void;
 }) {
@@ -205,11 +264,14 @@ export function GuidedZoneWizardModal(props: {
     initialLedMode,
     initialSku,
     initialQty,
+    initialRecipe,
     onSaveZone,
     onLaunchPairWizard,
   } = props;
 
+  const { lastMessage, wsConnected } = useWebSocketContext();
   const isEdit = Boolean(editTarget);
+  const [recipe, setRecipe] = useState<ZoneRecipeId>("bulb");
   const [name, setName] = useState("");
   const [areaId, setAreaId] = useState("");
   const [ledMode, setLedMode] = useState<ReceiverLedMode>("rgb_cct");
@@ -228,6 +290,52 @@ export function GuidedZoneWizardModal(props: {
   const [errMsg, setErrMsg] = useState("");
   const [createdLight, setCreatedLight] = useState<GatewayItem | null>(null);
 
+  const [esrChannel, setEsrChannel] = useState<1 | 2>(1);
+  const [testStatus, setTestStatus] = useState("");
+  const [relayOnPreview, setRelayOnPreview] = useState(false);
+  const [adoptStep, setAdoptStep] = useState<1 | 2 | 3>(1);
+  const [adoptedSlot, setAdoptedSlot] = useState<{ device_id: number; proto: string; group_id: number } | null>(null);
+  const [unlinkTargetKey, setUnlinkTargetKey] = useState<string>("");
+
+  const applyRecipeDefaults = (next: ZoneRecipeId) => {
+    setRecipe(next);
+    setTestStatus("");
+    setErrMsg("");
+    if (next === "strip") {
+      setSelectedSku("FUT039S");
+      setProto("rgb_cct" as any);
+      setLedMode("rgb_cct");
+      setManualRf(false);
+      if (!name.trim()) setName(isZh ? "LED 灯带" : "LED Strip");
+    } else if (next === "esr2") {
+      setSelectedSku("ESR2");
+      setProto("fut089" as any);
+      setLedMode("switch");
+      setManualRf(false);
+      setEsrChannel(1);
+      if (!name.trim()) setName(isZh ? "ESR2 开关 Ch1" : "ESR2 Switch Ch1");
+    } else if (next === "tri_c1") {
+      setSelectedSku("TRI-C1");
+      setProto("cct" as any);
+      setLedMode("dimmer");
+      setManualRf(false);
+      if (!name.trim()) setName(isZh ? "TRI-C1 可控硅调光" : "TRI-C1 Dimmer");
+    } else if (next === "adopt") {
+      setAdoptStep(1);
+      setAdoptedSlot(null);
+      setManualRf(true);
+    } else if (next === "unlink") {
+      if (existingLights[0]) {
+        const l0 = existingLights[0];
+        setUnlinkTargetKey(`${l0.device.device_type}:${l0.device.device_id}:${l0.device.group_id}`);
+      }
+    } else {
+      setProto("fut089" as any);
+      setLedMode("rgb_cct");
+      setManualRf(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setErrMsg("");
@@ -235,8 +343,12 @@ export function GuidedZoneWizardModal(props: {
     setCreatedLight(null);
     setCatalogSearch("");
     setShowCatalogPicker(false);
+    setTestStatus("");
+    setAdoptStep(1);
+    setAdoptedSlot(null);
 
     if (editTarget) {
+      setRecipe("bulb");
       setName(editTarget.device.alias || "");
       setAreaId(initialAreaId ?? "");
       setLedMode(initialLedMode || "rgb_cct");
@@ -260,8 +372,26 @@ export function GuidedZoneWizardModal(props: {
       setShowAdvanced(false);
       setDeviceIdText(fmtHex(autoSlot.device_id));
       setGroupId(autoSlot.group_id);
+      if (initialRecipe) {
+        setTimeout(() => applyRecipeDefaults(initialRecipe), 0);
+      } else {
+        setRecipe("bulb");
+      }
     }
-  }, [open, editTarget]);
+  }, [open, editTarget, initialRecipe]);
+
+  // Zero-power-cycle Adopt listener: captures live RF frame from existing physical remote
+  useEffect(() => {
+    if (!open || isEdit || recipe !== "adopt" || adoptStep !== 1) return;
+    const parsed = parseAdoptFrame(lastMessage);
+    if (!parsed) return;
+    setAdoptedSlot(parsed);
+    setDeviceIdText(fmtHex(parsed.device_id));
+    setProto(parsed.proto as any);
+    setGroupId(parsed.group_id);
+    setManualRf(true);
+    setAdoptStep(2);
+  }, [lastMessage, open, isEdit, recipe, adoptStep]);
 
   // Keep auto-allocated RF address updated whenever protocol changes in Auto mode
   useEffect(() => {
@@ -449,7 +579,257 @@ export function GuidedZoneWizardModal(props: {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+            {!isEdit && (
+              <div className="flex flex-wrap gap-1.5" data-recipe-picker="1">
+                {RECIPE_TABS.map((rt) => (
+                  <button
+                    key={rt.id}
+                    type="button"
+                    data-recipe-tab={rt.id}
+                    onClick={() => applyRecipeDefaults(rt.id)}
+                    className={`min-h-[44px] px-3 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      recipe === rt.id
+                        ? "bg-cyan-700 text-white border-cyan-700"
+                        : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    <span>{rt.icon}</span>
+                    <span>{isZh ? rt.zh : rt.en}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!isEdit && recipe === "strip" && (
+              <div className="rounded-xl border border-cyan-500/35 bg-cyan-50/60 dark:bg-cyan-950/25 p-3 space-y-2.5" data-strip-wizard="1">
+                <div className="text-xs font-extrabold text-cyan-950 dark:text-cyan-100">
+                  {isZh ? "选择 LED 灯带控制器型号（自动匹配协议与可用滑条）" : "Pick LED Strip Controller (auto-sets protocol & valid sliders)"}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {STRIP_CONTROLLER_CARDS.map((sc) => (
+                    <button
+                      key={sc.sku}
+                      type="button"
+                      data-strip-model={sc.sku}
+                      onClick={() => {
+                        setSelectedSku(sc.sku);
+                        setProto(sc.proto);
+                        setLedMode(sc.mode);
+                        setName(`${sc.sku} Strip`);
+                      }}
+                      className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-left cursor-pointer transition ${
+                        selectedSku === sc.sku
+                          ? "bg-cyan-700 text-white border-cyan-700"
+                          : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700"
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold">{sc.sku}</div>
+                      <div className="text-[10.5px] opacity-85">{isZh ? sc.labelZh : sc.labelEn} · {String(sc.proto)}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-slate-700 dark:text-slate-300" data-strip-unlink-guide="1">
+                  {isZh
+                    ? "配对提示：断电重新通电 3 秒内点 Link（闪烁 3 次成功）。更换房间或解绑：通电 3 秒内发送 5× Unlink（闪烁 10 次清除）。"
+                    : "Link: power-cycle strip & send Pair within 3s (blinks 3×). Move Room / Unlink: power-cycle & send Unlink 5× within 3s (blinks 10×)."}
+                </div>
+              </div>
+            )}
+
+            {!isEdit && recipe === "esr2" && (
+              <div className="rounded-xl border border-violet-500/35 bg-violet-50/70 dark:bg-violet-950/25 p-3 space-y-2.5" data-esr2-wizard="1">
+                <div className="text-xs font-extrabold text-violet-950 dark:text-violet-100">
+                  {isZh ? "ESR2 230V 双路交流继电器开关（仪表盘仅显示开关卡片）" : "ESR2 2-Gang 230V AC Switch (renders clean ON/OFF tile)"}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([1, 2] as const).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => {
+                        setEsrChannel(ch);
+                        setGroupId(ch);
+                        setLedMode("switch");
+                        setName(isZh ? `ESR2 开关 Ch${ch}` : `ESR2 Switch Ch${ch}`);
+                      }}
+                      className={`min-h-[44px] rounded-xl text-xs font-extrabold border cursor-pointer ${
+                        esrChannel === ch
+                          ? "bg-violet-700 text-white border-violet-700"
+                          : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                      }`}
+                    >
+                      {isZh ? `通道 ${ch} (Ch${ch})` : `Channel ${ch}`}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-slate-700 dark:text-slate-300">
+                  {isZh
+                    ? `1. 按下 ESR2 上的 SET 键直到指示灯闪烁 → 2. 点击配对 Ch${esrChannel} → 3. 点击下方继电器吸合测试。`
+                    : `1. Press SET on ESR2 until LED flashes → 2. Pair Ch${esrChannel} → 3. Run the relay toggle test below.`}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-[44px] text-xs font-extrabold"
+                    onClick={async () => {
+                      const ok = await sendHubGatewayCmd(parsedDevId || 0x1001, String(proto), esrChannel, { command: "pair" });
+                      setTestStatus(ok ? (isZh ? `已发送 Ch${esrChannel} SET 配对信号` : `Sent SET pair pulse for Ch${esrChannel}`) : (isZh ? "发送失败" : "Send failed"));
+                    }}
+                  >
+                    {isZh ? `配对 Ch${esrChannel}` : `Pair Ch${esrChannel}`}
+                  </Button>
+                  <Button
+                    type="button"
+                    data-esr2-relay-test="1"
+                    className="min-h-[44px] bg-violet-700 hover:bg-violet-800 text-white text-xs font-extrabold"
+                    onClick={async () => {
+                      const next = !relayOnPreview;
+                      setRelayOnPreview(next);
+                      const ok = await sendHubGatewayCmd(parsedDevId || 0x1001, String(proto), esrChannel, { state: next ? "ON" : "OFF" });
+                      setTestStatus(ok ? (isZh ? `继电器测试：已发送 ${next ? "ON" : "OFF"}` : `Relay test: sent ${next ? "ON" : "OFF"}`) : (isZh ? "发送失败" : "Send failed"));
+                    }}
+                  >
+                    {relayOnPreview ? (isZh ? "⚡ 继电器测试 (OFF)" : "⚡ Relay Test (OFF)") : (isZh ? "⚡ 继电器测试 (ON)" : "⚡ Relay Test (ON)")}
+                  </Button>
+                </div>
+                {testStatus && <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{testStatus}</div>}
+              </div>
+            )}
+
+            {!isEdit && recipe === "tri_c1" && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-3 space-y-2.5" data-tri-c1-wizard="1">
+                <div className="text-xs font-extrabold text-amber-950 dark:text-amber-100">
+                  {isZh ? "TRI-C1 可控硅交流调光器（纯亮度控制，隐藏色温与彩光）" : "TRI-C1 AC Phase-Cut Triac Dimmer (Brightness-only tile)"}
+                </div>
+                <div className="text-[11px] text-slate-700 dark:text-slate-300">
+                  {isZh
+                    ? "1. 短按 TRI-C1 的 SET 键（指示灯闪烁）→ 2. 点击下方配对 → 3. 运行 10%→90% 平滑调光测试。"
+                    : "1. Press SET on TRI-C1 until LED flashes → 2. Tap Pair → 3. Run the 10% → 90% smooth dim test."}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-[44px] text-xs font-extrabold"
+                    onClick={async () => {
+                      const ok = await sendHubGatewayCmd(parsedDevId || 0x1001, String(proto), groupId, { command: "pair" });
+                      setTestStatus(ok ? (isZh ? "已发送 TRI-C1 配对信号" : "Sent TRI-C1 pair pulse") : (isZh ? "发送失败" : "Send failed"));
+                    }}
+                  >
+                    {isZh ? "发送 SET 配对" : "Send Pair Pulse"}
+                  </Button>
+                  <Button
+                    type="button"
+                    data-tri-c1-dim-test="1"
+                    className="min-h-[44px] bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold"
+                    onClick={async () => {
+                      setTestStatus(isZh ? "调光测试：10%..." : "Dim test: 10%...");
+                      await sendHubGatewayCmd(parsedDevId || 0x1001, String(proto), groupId, { state: "ON", level: 10 });
+                      setTimeout(async () => {
+                        await sendHubGatewayCmd(parsedDevId || 0x1001, String(proto), groupId, { state: "ON", level: 90 });
+                        setTestStatus(isZh ? "已完成 10% → 90% 平滑调光测试" : "Completed 10% → 90% dim test");
+                      }, 500);
+                    }}
+                  >
+                    {isZh ? "🔆 10% → 90% 调光测试" : "🔆 10% → 90% Dim Test"}
+                  </Button>
+                </div>
+                {testStatus && <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{testStatus}</div>}
+              </div>
+            )}
+
+            {!isEdit && recipe === "adopt" && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 space-y-2.5" data-adopt-wizard="1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-emerald-950 dark:text-emerald-100">
+                    {isZh ? "免断电接管已配对灯具（3 步向导）" : "Adopt Light From Existing Remote (Zero Power-Cycling)"}
+                  </div>
+                  <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900 border border-emerald-500/40">
+                    {isZh ? `步骤 ${adoptStep}/3` : `Step ${adoptStep}/3`}
+                  </span>
+                </div>
+                {adoptStep === 1 && (
+                  <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                    <p>{isZh ? "请按一下当前控制这盏灯的实体遥控器「分区开 (ON)」键，主机将自动捕获地址与分区（无需断电重启灯具）。" : "Press Zone ON on the physical remote that already controls this light. The Hub captures the exact RF address + zone automatically with zero power-cycling."}</p>
+                    <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                      {wsConnected ? (isZh ? "● 正在监听 2.4 GHz 射频信号..." : "● Listening live on 2.4 GHz RF...") : (isZh ? "○ 正在连接射频监听流..." : "○ Connecting live RF stream...")}
+                    </div>
+                  </div>
+                )}
+                {adoptStep >= 2 && adoptedSlot && (
+                  <div className="space-y-2">
+                    <div className="rounded-lg bg-white/90 dark:bg-slate-900 border border-emerald-400/40 px-3 py-2 text-xs font-bold">
+                      {isZh
+                        ? `已捕获：${fmtHex(adoptedSlot.device_id)} · ${adoptedSlot.proto.toUpperCase()} · 分区 ${adoptedSlot.group_id}`
+                        : `Captured: ${fmtHex(adoptedSlot.device_id)} · ${adoptedSlot.proto.toUpperCase()} · Zone ${adoptedSlot.group_id}`}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        data-adopt-blink-test="1"
+                        className="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                        onClick={async () => {
+                          setTestStatus(isZh ? "正在闪烁验证..." : "Blinking light...");
+                          await sendHubGatewayCmd(adoptedSlot.device_id, adoptedSlot.proto, adoptedSlot.group_id, { state: "OFF" });
+                          setTimeout(async () => {
+                            await sendHubGatewayCmd(adoptedSlot.device_id, adoptedSlot.proto, adoptedSlot.group_id, { state: "ON" });
+                            setTestStatus(isZh ? "闪烁测试已发送！确认灯具响应后点击下一步命名保存。" : "Blink test sent! If the light blinked, proceed to name & save.");
+                            setAdoptStep(3);
+                          }, 450);
+                        }}
+                      >
+                        {isZh ? "🔆 立即闪烁测试" : "🔆 Blink Test"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] text-xs font-bold"
+                        onClick={() => { setAdoptedSlot(null); setAdoptStep(1); setTestStatus(""); }}
+                      >
+                        {isZh ? "重新监听" : "Listen Again"}
+                      </Button>
+                    </div>
+                    {testStatus && <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{testStatus}</div>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isEdit && recipe === "unlink" && (
+              <div className="rounded-xl border border-rose-500/35 bg-rose-50/70 dark:bg-rose-950/25 p-3 space-y-2.5" data-unlink-wizard="1">
+                <div className="text-xs font-extrabold text-rose-950 dark:text-rose-100">
+                  {isZh ? "解绑 / 迁移灯具（通电 3 秒内连发 5× Unlink）" : "Unlink / Move Light (5× Unpair Within 3s of Power-On)"}
+                </div>
+                <select
+                  value={unlinkTargetKey}
+                  onChange={(e) => setUnlinkTargetKey(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-base font-bold"
+                >
+                  {existingLights.map((l) => {
+                    const k = `${l.device.device_type}:${l.device.device_id}:${l.device.group_id}`;
+                    return <option key={k} value={k}>{l.device.alias} ({l.device.device_type.toUpperCase()} Ch{l.device.group_id})</option>;
+                  })}
+                </select>
+                <Button
+                  type="button"
+                  className="min-h-[44px] bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
+                  onClick={async () => {
+                    const [pt, idS, gS] = unlinkTargetKey.split(":");
+                    if (!pt || !idS || !gS) return;
+                    const ok = await sendHubGatewayCmd(Number(idS), pt, Number(gS), { command: "unpair" });
+                    setTestStatus(ok ? (isZh ? "已发送 5× 解绑信号" : "Sent unpair command") : (isZh ? "发送失败" : "Send failed"));
+                  }}
+                >
+                  {isZh ? "🔓 发送解绑信号 (5×)" : "🔓 Send Unlink Pulse (5×)"}
+                </Button>
+                {testStatus && <div className="text-[11px] font-bold text-rose-800 dark:text-rose-300">{testStatus}</div>}
+              </div>
+            )}
+
             {/* Step 1: Zone Name & Area */}
+            {recipe !== "unlink" && (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2 space-y-1">
                 <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
@@ -461,7 +841,7 @@ export function GuidedZoneWizardModal(props: {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={isZh ? "例如：客厅主灯 / 院子围栏灯带" : "e.g. Alfresco Strip, Dining Pendants"}
-                  className="h-9 text-sm font-semibold"
+                  className="min-h-[44px] h-11 sm:h-9 text-base sm:text-sm font-semibold"
                 />
               </div>
               <div className="space-y-1">
@@ -471,7 +851,7 @@ export function GuidedZoneWizardModal(props: {
                 <select
                   value={areaId}
                   onChange={(e) => setAreaId(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer"
+                  className="w-full min-h-[44px] h-11 sm:h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold cursor-pointer"
                 >
                   <option value="">{isZh ? "未分配群组" : "Unassigned"}</option>
                   {areas.map((ar) => (
@@ -760,6 +1140,8 @@ export function GuidedZoneWizardModal(props: {
                 </div>
               )}
             </div>
+            </>
+            )}
 
             {errMsg && (
               <div className="rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
@@ -768,13 +1150,14 @@ export function GuidedZoneWizardModal(props: {
             )}
 
             <div className="flex items-center justify-end gap-2 pt-1">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-[44px] cursor-pointer">
                 {isZh ? "取消" : "Cancel"}
               </Button>
+              {recipe !== "unlink" && (
               <Button
                 type="submit"
                 disabled={saving}
-                className="bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white font-extrabold gap-1.5 cursor-pointer"
+                className="min-h-[44px] bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white font-extrabold gap-1.5 cursor-pointer"
               >
                 <Check size={14} />
                 {saving
@@ -789,6 +1172,7 @@ export function GuidedZoneWizardModal(props: {
                   ? "创建分区"
                   : "Create Lighting Zone"}
               </Button>
+              )}
             </div>
           </form>
         )}

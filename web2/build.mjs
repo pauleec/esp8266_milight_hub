@@ -9,6 +9,7 @@ await esbuild.build({
   minify: true,
   legalComments: 'none',
   drop: ['debugger'],
+  pure: ['console.log', 'console.debug'],
   target: 'es2020',
   sourcemap: false,
   alias: {

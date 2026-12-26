@@ -17,7 +17,7 @@ function ThemeSwitcher() {
       data-theme-toggle="1"
       onClick={toggleTheme}
       aria-label="Toggle theme"
-      className="h-[34px] w-[34px] shrink-0 rounded-full inline-flex items-center justify-center bg-white/82 dark:bg-slate-900/80 border border-white/85 dark:border-cyan-400/35 shadow-xs text-cyan-900 hover:text-cyan-700 dark:text-cyan-100 dark:hover:text-white transition cursor-pointer"
+      className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] md:h-[34px] md:w-[34px] shrink-0 rounded-full inline-flex items-center justify-center bg-white/82 dark:bg-slate-900/80 border border-white/85 dark:border-cyan-400/35 shadow-xs text-cyan-900 hover:text-cyan-700 dark:text-cyan-100 dark:hover:text-white transition cursor-pointer"
     >
       {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
     </button>
@@ -36,6 +36,8 @@ export function MainNav({
   const toolsBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const [toolsAnchor, setToolsAnchor] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [guideCat, setGuideCat] = useState<"all" | "lights" | "remotes" | "bridge" | "care">("all");
+  const [guideQ, setGuideQ] = useState<string>("");
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
@@ -73,16 +75,60 @@ export function MainNav({
       ? settings.hostname.trim()
       : null;
 
-  const fireHubAction = (act: string) => {
+  const fireHubAction = (act: string | { action: string; [k: string]: any }) => {
     setToolsOpen(false);
-    const needsDash = ["add-zone", "add-group", "manage-areas", "setup-link", "catalog", "sync-hb", "refresh-all"].includes(act);
+    setGuideOpen(false);
+    const key = typeof act === "string" ? act : act.action;
+    const needsDash = ["add-zone", "add-group", "manage-areas", "setup-link", "catalog", "sync-hb", "refresh-all"].includes(key);
+    const needsRem = key === "open-day2-remote";
+    if (needsRem && !hash.startsWith("#/remotes")) {
+      const tab = typeof act === "object" && act.tab ? `?day2=${encodeURIComponent(String(act.tab))}` : "";
+      window.location.hash = `#/remotes${tab}`;
+      setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: act })), 180);
+      return;
+    }
     if (needsDash && !hash.startsWith("#/dashboard")) {
-      window.location.hash = act === "add-group" ? "#/dashboard?tab=groups" : "#/dashboard";
-      setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: act })), 120);
+      window.location.hash = key === "add-group" ? "#/dashboard?tab=groups" : "#/dashboard";
+      setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: act })), 140);
       return;
     }
     window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: act }));
   };
+
+  const guidedCats = [
+    { id: "all" as const, icon: "✨", en: "All", zh: "全部" },
+    { id: "lights" as const, icon: "💡", en: "Lights, Strips & Switches", zh: "灯具、灯带与开关" },
+    { id: "remotes" as const, icon: "🎛️", en: "Remotes & Wall Dimmers", zh: "遥控与墙面调光" },
+    { id: "bridge" as const, icon: "🏠", en: "Smart Bridge & Scenes", zh: "智能桥接与场景" },
+    { id: "care" as const, icon: "🛡️", en: "Hub Care", zh: "主机维护" },
+  ];
+
+  const guidedRecipes = [
+    { cat: "lights", icon: "💡", en: "Pair Bulb or Downlight", zh: "配对球泡或筒灯", kw: "bulb downlight rgb cct", run: () => fireHubAction({ action: "add-zone", recipe: "bulb" }) },
+    { cat: "lights", icon: "〰️", en: "Pair LED Strip Controller", zh: "配对 LED 灯带控制器", kw: "strip fut035 fut036 fut037 fut038 fut039 wl5", run: () => fireHubAction({ action: "add-zone", recipe: "strip" }) },
+    { cat: "lights", icon: "🔌", en: "Pair 230V Switch (ESR2)", zh: "配对 230V 双路开关 (ESR2)", kw: "esr2 relay switch 230v", run: () => fireHubAction({ action: "add-zone", recipe: "esr2" }) },
+    { cat: "lights", icon: "🎚️", en: "Pair AC Triac Dimmer (TRI-C1)", zh: "配对可控硅调光器 (TRI-C1)", kw: "tri-c1 triac dimmer", run: () => fireHubAction({ action: "add-zone", recipe: "tri_c1" }) },
+    { cat: "lights", icon: "🪄", en: "Adopt Light From Existing Remote", zh: "从已有遥控器接管灯具", kw: "adopt zero power cycle existing", run: () => fireHubAction({ action: "add-zone", recipe: "adopt" }) },
+    { cat: "lights", icon: "🔗", en: "Unlink / Move Light (5×)", zh: "解绑或迁移灯具 (5×)", kw: "unlink unpair move 5x", run: () => fireHubAction({ action: "add-zone", recipe: "unlink" }) },
+    { cat: "remotes", icon: "📡", en: "Pair New Remote / In-Wall Switch", zh: "配对新遥控器或暗装开关", kw: "remote pair push esr2t k0s b8", run: () => fireHubAction("add-remote") },
+    { cat: "remotes", icon: "🗺️", en: "Re-Map Saved Remote Zones", zh: "重新映射已保存遥控分区", kw: "remap zone edit remote", run: () => fireHubAction({ action: "open-day2-remote", tab: "remap" }) },
+    { cat: "remotes", icon: "🔀", en: "Switch Remote Purpose", zh: "切换遥控器用途模式", kw: "purpose hybrid studio lighting", run: () => fireHubAction({ action: "open-day2-remote", tab: "purpose" }) },
+    { cat: "remotes", icon: "🛡️", en: "Fail-Safe Wall Switch Guide", zh: "离线直控墙面开关方案", kw: "failsafe shadow wall switch", run: () => fireHubAction({ action: "open-day2-remote", tab: "failsafe" }) },
+    { cat: "remotes", icon: "🩺", en: "Live RF Signal Doctor", zh: "实时射频诊断", kw: "doctor sniffer rf diagnostic", run: () => { setGuideOpen(false); window.location.hash = "#/sniffer"; } },
+    { cat: "bridge", icon: "🔗", en: "Connect HA / Homebridge MQTT", zh: "连接 HA / Homebridge MQTT", kw: "mqtt home assistant homebridge bridge", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=mqtt"; } },
+    { cat: "bridge", icon: "🚀", en: "Promote Remotes to Studio", zh: "推送遥控器至 Studio", kw: "promote studio ready remotes", run: () => { setGuideOpen(false); window.location.hash = "#/remotes"; } },
+    { cat: "bridge", icon: "✨", en: "Create Multi-Light Zone Group", zh: "创建多灯分区群组", kw: "group zone multi scene", run: () => fireHubAction("add-group") },
+    { cat: "care", icon: "📶", en: "Dual-Radio & RF Diagnostics", zh: "双射频与诊断信息", kw: "radio rf pan211 nrf24 diagnostics", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=rf"; } },
+    { cat: "care", icon: "💾", en: "Backup / Restore Settings", zh: "备份与恢复配置", kw: "backup restore system", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=system"; } },
+    { cat: "care", icon: "🔄", en: "Reset to Day Zero", zh: "恢复新机初始状态", kw: "reset day zero wipe", run: () => { setGuideOpen(false); setResetModalOpen(true); } },
+    { cat: "care", icon: "ℹ️", en: "About & Firmware Version", zh: "关于与固件版本", kw: "about firmware version heap", run: () => { setGuideOpen(false); window.location.hash = "#/settings?tab=about"; } },
+  ];
+  const filteredRecipes = guidedRecipes.filter((r) => {
+    if (guideCat !== "all" && r.cat !== guideCat) return false;
+    const q = guideQ.trim().toLowerCase();
+    if (!q) return true;
+    return `${r.en} ${r.zh} ${r.kw}`.toLowerCase().includes(q);
+  });
 
   const pillCls = (active: boolean) =>
     cn(
@@ -155,11 +201,12 @@ export function MainNav({
           <div className="flex items-center gap-1.5 shrink-0 overflow-visible">
             <button
               type="button"
+              data-guide-trigger="1"
               onClick={() => setGuideOpen((v) => !v)}
-              title={isZh ? "查看颜色图例与新机引导" : "Toggle Color Guide & Guided Setup"}
-              aria-label={isZh ? "图例与向导" : "Guide"}
+              title={isZh ? "打开引导操作与图例" : "Open Guided Actions & Legend"}
+              aria-label={isZh ? "引导操作" : "Guide"}
               className={cn(
-                "inline-flex h-[34px] min-h-[34px] px-2 sm:px-3 rounded-full text-xs font-bold border items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0",
+                "inline-flex min-h-[44px] md:min-h-[34px] md:h-[34px] px-2.5 sm:px-3 rounded-full text-xs font-bold border items-center gap-1 sm:gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0",
                 guideOpen
                   ? "bg-cyan-700 text-white border-cyan-700"
                   : "bg-white/90 dark:bg-slate-800 border-cyan-500/30 dark:border-cyan-400/25 text-slate-700 dark:text-slate-100 hover:border-cyan-500"
@@ -191,7 +238,7 @@ export function MainNav({
                 }}
                 style={{ touchAction: "manipulation" }}
                 className={cn(
-                  "h-[34px] min-h-[34px] px-2.5 min-[371px]:px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap shadow-xs shrink-0",
+                  "min-h-[44px] md:min-h-[34px] md:h-[34px] px-2.5 min-[371px]:px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap shadow-xs shrink-0",
                   toolsOpen
                     ? "bg-cyan-800 text-white border-cyan-800"
                     : "bg-white/85 dark:bg-slate-900/80 border-white/85 dark:border-cyan-400/35 text-cyan-900 dark:text-cyan-100 hover:border-cyan-500"
@@ -338,45 +385,111 @@ export function MainNav({
           </div>
         </div>
 
-        {/* Page-Wide Unified Color Guide Drawer (Covers BOTH Bulb Zone Auras AND Remote Card Roles!) */}
+        {/* Evergreen Searchable Guided Actions Recipe Drawer */}
         {guideOpen && (
-          <div className="mt-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-3 shadow-lg text-xs grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <div className="font-extrabold text-slate-800 dark:text-slate-100">
-                💡 {isZh ? "1. 灯具磁贴光晕与模式" : "1. Lighting Zone Tile Auras"}
+          <div
+            data-guided-actions-drawer="1"
+            role="dialog"
+            aria-label={isZh ? "引导操作" : "Guided Actions"}
+            className="mt-1.5 rounded-2xl border border-cyan-500/30 dark:border-cyan-400/25 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-3 shadow-xl text-xs space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
+                  {isZh ? "引导操作" : "Guided Actions"}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {isZh ? "搜索或按分类启动分步向导" : "Search or pick a recipe to launch a step-by-step wizard"}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+              <button
+                type="button"
+                aria-label={isZh ? "关闭引导操作" : "Close Guided Actions"}
+                onClick={() => setGuideOpen(false)}
+                className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <input
+              type="search"
+              data-guided-actions-search="1"
+              value={guideQ}
+              onChange={(e) => setGuideQ(e.target.value)}
+              placeholder={isZh ? "搜索灯带、ESR2、TRI-C1、接管、遥控器..." : "Search strips, ESR2, TRI-C1, adopt, remotes..."}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+            />
+
+            <div className="flex flex-wrap gap-1.5">
+              {guidedCats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-guided-cat={c.id}
+                  onClick={() => setGuideCat(c.id)}
+                  className={cn(
+                    "min-h-[44px] px-3 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 cursor-pointer transition",
+                    guideCat === c.id
+                      ? "bg-cyan-700 text-white border-cyan-700"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
+                  )}
+                >
+                  <span>{c.icon}</span>
+                  <span>{isZh ? c.zh : c.en}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-[44vh] overflow-y-auto">
+              {filteredRecipes.map((r) => (
+                <button
+                  key={r.en}
+                  type="button"
+                  data-guided-recipe={r.en}
+                  onClick={r.run}
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white/90 dark:bg-slate-950/60 hover:border-cyan-500/60 text-left flex items-center gap-2 cursor-pointer transition"
+                >
+                  <span className="text-base shrink-0">{r.icon}</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">{isZh ? r.zh : r.en}</span>
+                </button>
+              ))}
+              {filteredRecipes.length === 0 && (
+                <div className="sm:col-span-2 lg:col-span-3 py-4 text-center text-slate-500">
+                  {isZh ? "没有匹配的向导配方" : "No matching guided recipes"}
+                </div>
+              )}
+            </div>
+
+            <details className="pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <summary className="min-h-[44px] flex items-center cursor-pointer font-extrabold text-slate-700 dark:text-slate-200">
+                {isZh ? "查看颜色与角色图例" : "Show Color & Role Legend"}
+              </summary>
+              <div className="flex flex-wrap gap-2 pb-1 text-[11px] text-slate-600 dark:text-slate-300">
                 <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300/60 text-amber-800 dark:text-amber-200 font-bold">CCT (2700K–6500K)</span>
-                <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-300/60 text-cyan-800 dark:text-cyan-200 font-bold">RGB+Sat Color Aura</span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300/60 text-slate-600 dark:text-slate-300 font-bold">Muted Slate = Powered OFF</span>
+                <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-300/60 text-cyan-800 dark:text-cyan-200 font-bold">RGB+Sat</span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300/60 text-slate-600 dark:text-slate-300 font-bold">{isZh ? "灰色 = 已关" : "Slate = OFF"}</span>
+                <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/50 text-sky-900 dark:text-sky-200 font-bold">{isZh ? "物理遥控" : "Physical RF"}</span>
+                <span className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-400/50 text-teal-900 dark:text-teal-200 font-bold">{isZh ? "虚拟面板" : "Virtual Panel"}</span>
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <div className="font-extrabold text-slate-800 dark:text-slate-100">
-                🎛️ {isZh ? "2. 遥控面板与贴膜卡片角色" : "2. Remote & Stencil Card Roles"}
-              </div>
-              <div className="flex flex-wrap gap-2 text-[11px]">
-                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/50 text-amber-900 dark:text-amber-200 font-bold">★ Zone Master / RF Relay</span>
-                <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/50 text-sky-900 dark:text-sky-200 font-bold">📡 Physical RF Remote</span>
-                <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-400/50 text-blue-900 dark:text-blue-200 font-bold">◈ Printed Hardware Stencil</span>
-                <span className="px-2 py-0.5 rounded-md bg-teal-500/15 border border-teal-400/50 text-teal-900 dark:text-teal-200 font-bold">⚡ Virtual Smart Panel</span>
-              </div>
-            </div>
-            <div className="md:col-span-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            </details>
+
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                {isZh ? "第一次使用这台网关？打开分步引导向导配置射频、遥控器与灯具。" : "First time setting up this hub? Launch the step-by-step setup guide for radio, remote, and lights."}
+                {isZh ? "想重新检查射频、遥控与灯具？" : "Want to revisit the first-run setup checklist?"}
               </span>
               <button
                 type="button"
+                data-reopen-day-zero="1"
                 onClick={() => {
                   setGuideOpen(false);
                   try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
                   window.location.hash = "#/dashboard?guide=1";
                   window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
                 }}
-                className="min-h-[38px] px-3.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
               >
-                {isZh ? "🧭 启动新机引导向导" : "🧭 Launch Guided Hub Setup"}
+                {isZh ? "重新打开初始清单" : "Re-open Day-Zero Checklist"}
               </button>
             </div>
           </div>

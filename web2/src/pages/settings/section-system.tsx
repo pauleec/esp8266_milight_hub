@@ -86,14 +86,14 @@ const BackupsSection: React.FC = () => {
   };
 
   const handleUploadBackup = async () => {
+    if (!backupFile) return;
+
     setBusy(true);
     toast({
       title: "Uploading backup",
       description: "Please wait while your backup is uploaded.",
       variant: "default",
     });
-
-    if (!backupFile) return;
 
     try {
       const response = await api.postBackup({ file: backupFile });

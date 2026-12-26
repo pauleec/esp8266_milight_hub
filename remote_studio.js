@@ -6656,7 +6656,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                   <input type="color" class="mlrs-input" id="mlrsBoundaryColor" style="height:32px;padding:2px" value="${draft.boundaryColor || '#94a3b8'}"/>
                 </div>
               </div>
-              </div><div data-left-pane="artwork" style="${leftPanelTab === 'artwork' ? '' : 'display:none'}"><div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0369a1">
+              </div><div data-left-pane="artwork" style="${leftPanelTab === 'artwork' ? '' : 'display:none'}">${/* === ESP32_SKIP_START === */ `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0369a1">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                   <label style="font-size:12px;font-weight:700;margin:0">🖼️ Custom Background Graphic</label>
                   <div style="display:flex;gap:4px">
@@ -6708,7 +6708,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                     </div>
                   </div>
                 ` : `<div style="font-size:10.5px;color:var(--mlrs-muted-fg);line-height:1.35">Upload any room photo, floorplan, wood/marble texture, or custom artwork and fit your translucent button overlays right onto it.</div>`}
-              </div>
+              </div>` || /* === ESP32_SKIP_END === */ ''}
               </div><div data-left-pane="theme2" style="${leftPanelTab === 'theme' ? '' : 'display:none'}">
               <div class="mlrs-field">
                 <label>Panel Header Title</label>
@@ -6824,8 +6824,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                   const amzUrl = w22BuildStoreUrl(baseModel.id, orderRegion, 'amazon');
                   const aliUrl = w22BuildStoreUrl(baseModel.id, orderRegion, 'aliexpress');
                   const avoidHint = /^B8|^B4|^B3|^B1|^B0/i.test(baseModel.id) ? 'avoid B6/C6/C9/C10 SPI' : 'verify 2.4 GHz RF version';
-                  return `<div class="w22-s4-wrap" data-step4-fulfilment="1">
-                    <div class="w22-s4-card" data-order-conversion-card="1">
+                  const _orderCardHtml = /* === ESP32_SKIP_START === */ `<div class="w22-s4-card" data-order-conversion-card="1">
                       <div style="font-size:13px;font-weight:900;margin-bottom:4px;">📦 Get Precision Die-Cut Stencil Sent to Me</div>
                       <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-bottom:7px;">Laser-cut vinyl matched 1:1 to <b>${baseModel.id}</b> (${dims.width_mm}×${dims.height_mm} mm) with backlit/glow ink.</div>
                       <div style="font-size:10.5px;font-weight:800;">Material</div>
@@ -6861,10 +6860,14 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
                       </div>
                       <div class="w22-s4-ctas">
                         <button type="button" class="mlrs-btn primary" id="mlrsRequestOrderBtn" style="justify-content:center;padding:9px 12px;font-size:12.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#0284c7;color:#fff;">📦 Request Custom Printed Stencil Order</button>
+                      </div>
+                    </div>` || /* === ESP32_SKIP_END === */ '';
+                  return `<div class="w22-s4-wrap" data-step4-fulfilment="1">
+                    ${_orderCardHtml}
+                    <div class="w22-s4-card" data-peel-stick-guide="1">
+                      <div class="w22-s4-ctas" style="margin-bottom:6px;">
                         <button type="button" class="mlrs-btn" id="mlrsStep4PaperPrintBtn" style="justify-content:center;padding:7px 12px;font-size:11.5px;font-weight:800;">🖨️ Free 1:1 mm Paper Test-Fit Print (SVG/PDF)</button>
                       </div>
-                    </div>
-                    <div class="w22-s4-card" data-peel-stick-guide="1">
                       <div style="font-size:12.5px;font-weight:900;margin-bottom:4px;">🪄 Guided Peel-and-Stick &amp; Live RF Button Check</div>
                       <div class="w22-ps-step">
                         <span><b>1.</b></span>
@@ -7689,6 +7692,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           renderModal();
         };
 
+        /* === ESP32_SKIP_START === */
         if (mobStep === 'zones') {
           const hwClass = classifyHardwareAnatomy(baseModel);
           if (stageBox) {
@@ -8679,6 +8683,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           });
           const mHwChk = deckEl.querySelector('#mlrsOrdNeedHwChk');
           if (mHwChk) mHwChk.onchange = (e) => { draft.needsHardwarePurchase = e.target.checked; renderModal(); };
+        }
+        /* === ESP32_SKIP_END === */
+        if (deckEl && !deckEl.innerHTML) {
+          deckEl.innerHTML = '<div style="padding:10px;font-size:12px;opacity:.85;">Rotate to landscape or use desktop for full stencil editor, or tap Print/Save below.</div>';
         }
       }
       const mobCloseSh = backdrop.querySelector('#mlrsMobCloseSheetBtn');
@@ -29122,10 +29130,121 @@ span > button {
     return bd;
   }
 
+  /* === ESP32_SKIP_START === */
+  function openGuidedActionsDrawer(opts) {
+    const o = opts || {};
+    const prev = document.getElementById('mlrsGuidedActionsDrawerBd');
+    if (prev) prev.remove();
+    const isZh = (() => {
+      if (typeof o.isZh === 'boolean') return o.isZh;
+      try {
+        const l = String(localStorage.getItem('mlrs_ui_lang_v1') || localStorage.getItem('mlrs_lang') || document.documentElement.lang || '').toLowerCase();
+        return l.startsWith('zh');
+      } catch (_) { return false; }
+    })();
+    const host = o.host || 'studio';
+    const cats = [
+      { id: 'all', icon: '✨', en: 'All', zh: '全部' },
+      { id: 'lights', icon: '💡', en: 'Lights, Strips & Switches', zh: '灯具、灯带与开关' },
+      { id: 'remotes', icon: '🎛️', en: 'Remotes & Wall Dimmers', zh: '遥控与墙面调光' },
+      { id: 'bridge', icon: '🏠', en: 'Smart Bridge & Scenes', zh: '智能桥接与场景' },
+      { id: 'care', icon: '🛡️', en: 'Hub Care', zh: '主机维护' },
+    ];
+    const recipes = [
+      { cat: 'lights', icon: '💡', en: 'Pair Bulb or Downlight', zh: '配对球泡或筒灯', descEn: 'Power-cycle 3s link wizard with live blink test.', descZh: '通电 3 秒配对向导并实时闪烁验证。', kw: 'bulb downlight rgb cct pair link', act: 'pair_bulb' },
+      { cat: 'lights', icon: '〰️', en: 'Pair LED Strip Controller', zh: '配对 LED 灯带控制器', descEn: 'FUT036S, FUT035S, FUT037S, FUT038S, FUT039S & WL5.', descZh: '支持单色、双色、RGB、RGBW、RGB+CCT 及 WL5。', kw: 'strip led fut035 fut036 fut037 fut038 fut039 wl5', act: 'pair_strip' },
+      { cat: 'lights', icon: '🔌', en: 'Pair 230V AC Switch (ESR2)', zh: '配对 230V 双路开关 (ESR2)', descEn: 'ON/OFF relay tile for Ch 1 & Ch 2 via SET button.', descZh: '通过 SET 键配对双路继电器并显示开关卡片。', kw: 'esr2 relay switch 230v ac', act: 'pair_esr2' },
+      { cat: 'lights', icon: '🎚️', en: 'Pair AC Triac Dimmer (TRI-C1)', zh: '配对可控硅调光器 (TRI-C1)', descEn: 'Brightness-only phase-cut dimmer with 10%→90% test.', descZh: '纯亮度前沿/后沿调光器并含 10%→90% 测试。', kw: 'tri-c1 triac dimmer phase cut', act: 'pair_tri_c1' },
+      { cat: 'lights', icon: '🪄', en: 'Adopt Light From Existing Remote', zh: '从已有遥控器接管灯具', descEn: 'Zero power-cycling: press Zone ON, blink test & save.', descZh: '免断电：按现有遥控分区开，闪烁验证后保存。', kw: 'adopt existing remote zero power cycle', act: 'adopt_light' },
+      { cat: 'remotes', icon: '🎛️', en: 'Pair or Promote a Remote', zh: '配对或导入遥控器', descEn: 'Sniff live 2.4 GHz or promote ready remotes from RF Hub.', descZh: '实时监听 2.4 GHz 或从射频主机一键导入遥控。', kw: 'remote sniff pair promote hub', act: 'guided_setup' },
+      { cat: 'remotes', icon: '🧩', en: 'Design Custom Stencil & QR', zh: '设计定制贴膜与手机 QR', descEn: 'Map controls, customize labels, preview night glow & QR.', descZh: '编排按键、定制文字图标、夜光预览及二维码。', kw: 'stencil facia label qr print', act: 'guided_setup' },
+      { cat: 'remotes', icon: '🛡️', en: 'Fail-Safe Wall Switch Guide', zh: '离线直控墙面开关方案', descEn: 'Direct-to-bulb control with real-time Hub Shadow tracking.', descZh: '直连灯具离线可用，主机同步镜像状态。', kw: 'failsafe shadow wall switch offline', act: 'failsafe_wall' },
+      { cat: 'bridge', icon: '🎬', en: 'Build or Edit a Smart Scene', zh: '创建或编辑智能场景', descEn: 'One button runs multiple lights, blinds & appliances.', descZh: '一键联动多盏灯具、窗帘与家电。', kw: 'scene compose routine multi device', act: 'smart_scenes' },
+      { cat: 'bridge', icon: '🏡', en: 'Open 3D Smart Home Twin', zh: '打开 3D 智能家居孪生', descEn: 'Preview lighting & wall panels inside the 3D space.', descZh: '在 3D 空间内交互体验灯光与面板。', kw: '3d home twin space preview', act: 'open_3d' },
+      { cat: 'bridge', icon: '🚀', en: 'Promote Remotes from RF Hub', zh: '从射频主机导入遥控器', descEn: 'Import saved Hub remotes directly into this Studio.', descZh: '直接导入射频主机已保存的遥控器。', kw: 'hub import promote sync', act: 'hub_inbox' },
+      { cat: 'care', icon: '🩺', en: 'Remote Doctor & Signal X-Ray', zh: '遥控诊断与信号检查', descEn: 'Verify button-to-device wiring & RF frame decoding.', descZh: '排查按键绑定关系与射频报文。', kw: 'doctor diagnose rf sniffer xray', act: 'doctor' },
+      { cat: 'care', icon: '🔄', en: 'Reset Studio to Day Zero', zh: '恢复工作台初始状态', descEn: 'Clear demo edits and start a fresh guided setup.', descZh: '清空示例修改并重新开始引导配置。', kw: 'reset day zero wipe', act: 'reset_day_zero' },
+    ];
+    let activeCat = 'all';
+    let q = '';
+    const bd = document.createElement('div');
+    bd.id = 'mlrsGuidedActionsDrawerBd';
+    bd.setAttribute('data-guided-actions-drawer', '1');
+    bd.style.cssText = 'position:fixed;inset:0;z-index:2147483640;background:rgba(15,23,42,0.52);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:16px 12px;overflow-y:auto;box-sizing:border-box;';
+    const close = () => { try { bd.remove(); } catch (_) {} };
+    const dispatch = (act) => {
+      close();
+      if (typeof o.onAction === 'function') { o.onAction(act); return; }
+      const S = globalScope.MiLightRemoteStudio || {};
+      if (act === 'guided_setup' && typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(o);
+      if (act === 'smart_scenes' && typeof S.openGuidedSceneComposer === 'function') return S.openGuidedSceneComposer(o);
+      if (act === 'reset_day_zero' && typeof S.openStudioDayZeroResetModal === 'function') return S.openStudioDayZeroResetModal(o);
+      if (act === 'doctor' && typeof S.openRemoteDoctorSandbox === 'function') return S.openRemoteDoctorSandbox(o);
+      if (act === 'open_3d' && typeof o.onOpen3d === 'function') return o.onOpen3d();
+      if (typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(o);
+    };
+    const render = () => {
+      const ql = q.trim().toLowerCase();
+      const filtered = recipes.filter(r => {
+        if (activeCat !== 'all' && r.cat !== activeCat) return false;
+        if (!ql) return true;
+        return (r.en + ' ' + r.zh + ' ' + r.descEn + ' ' + r.descZh + ' ' + r.kw).toLowerCase().includes(ql);
+      });
+      bd.innerHTML = `<div role="dialog" aria-modal="true" style="width:min(680px,100%);border-radius:20px;background:rgba(255,255,255,0.96);color:#0f172a;border:1px solid rgba(14,165,233,0.3);box-shadow:0 24px 64px rgba(15,23,42,0.28);padding:16px;font-family:system-ui,-apple-system,sans-serif;box-sizing:border-box;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <div>
+            <div style="font-size:17px;font-weight:900;letter-spacing:-0.02em;">✨ ${isZh ? '引导操作' : 'Guided Actions'}</div>
+            <div style="font-size:12px;color:#475569;">${isZh ? '选择任务向导，一步步完成配对、场景与维护' : 'Pick a recipe to launch a step-by-step wizard'}</div>
+          </div>
+          <button type="button" id="mlrsGaCloseBtn" style="min-height:44px;min-width:44px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:18px;font-weight:700;cursor:pointer;">✕</button>
+        </div>
+        <input type="search" id="mlrsGaSearchInp" data-guided-actions-search="1" value="${q.replace(/"/g, '&quot;')}" placeholder="${isZh ? '搜索灯带、ESR2、TRI-C1、遥控器、场景...' : 'Search strips, ESR2, TRI-C1, remotes, scenes...'}" style="width:100%;min-height:44px;border-radius:12px;border:1px solid #cbd5e1;padding:0 12px;font-size:16px;box-sizing:border-box;margin-bottom:10px;background:#fff;color:#0f172a;"/>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+          ${cats.map(c => `<button type="button" data-guided-cat="${c.id}" style="min-height:44px;padding:0 12px;border-radius:999px;border:1px solid ${activeCat === c.id ? '#0284c7' : '#cbd5e1'};background:${activeCat === c.id ? '#e0f2fe' : '#f8fafc'};color:${activeCat === c.id ? '#0369a1' : '#334155'};font-size:12.5px;font-weight:800;cursor:pointer;">${c.icon} ${isZh ? c.zh : c.en}</button>`).join('')}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;max-height:52vh;overflow-y:auto;padding-bottom:6px;">
+          ${filtered.map(r => `<button type="button" data-ga-act="${r.act}" style="min-height:44px;text-align:left;border-radius:14px;border:1px solid #e2e8f0;background:#fff;padding:10px 12px;cursor:pointer;display:flex;gap:10px;align-items:flex-start;">
+            <span style="font-size:20px;line-height:1.1;">${r.icon}</span>
+            <span style="min-width:0;flex:1;">
+              <span style="display:block;font-size:13px;font-weight:800;color:#0f172a;">${isZh ? r.zh : r.en}</span>
+              <span style="display:block;font-size:11.5px;color:#475569;margin-top:2px;">${isZh ? r.descZh : r.descEn}</span>
+            </span>
+          </button>`).join('') || `<div style="grid-column:1/-1;text-align:center;padding:24px;color:#64748b;font-size:13px;">${isZh ? '未找到匹配的操作向导' : 'No matching guided recipes'}</div>`}
+        </div>
+        <details style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px;">
+          <summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:12.5px;font-weight:800;color:#334155;">${isZh ? '查看颜色与状态图例' : 'Show Color & Status Legend'}</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px;font-size:11.5px;color:#334155;">
+            <span style="padding:4px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-weight:700;">● ${isZh ? '暖白 / 烛光' : 'Warm White'}</span>
+            <span style="padding:4px 8px;border-radius:999px;background:#e0f2fe;color:#075985;font-weight:700;">● ${isZh ? '冷白日光' : 'Cool Daylight'}</span>
+            <span style="padding:4px 8px;border-radius:999px;background:#ede9fe;color:#5b21b6;font-weight:700;">● ${isZh ? '夜灯模式' : 'Night Mode'}</span>
+            <span style="padding:4px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:700;">● ${isZh ? '已在线 / 同步' : 'Online / Synced'}</span>
+          </div>
+        </details>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:10px;border-top:1px solid #e2e8f0;">
+          <span style="font-size:11px;color:#64748b;">${host === 'hub' ? 'MiBoxer RF Hub' : 'Smart Spaces Studio'}</span>
+          <button type="button" id="mlrsGaReopenBtn" data-reopen-day-zero="1" style="min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #0284c7;background:#0284c7;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">${isZh ? '重新打开初始清单' : 'Re-open Day-Zero Checklist'}</button>
+        </div>
+      </div>`;
+      bd.querySelector('#mlrsGaCloseBtn').onclick = close;
+      const si = bd.querySelector('#mlrsGaSearchInp');
+      si.oninput = (e) => { q = e.target.value; render(); const nsi = bd.querySelector('#mlrsGaSearchInp'); if (nsi) { nsi.focus(); nsi.setSelectionRange(q.length, q.length); } };
+      bd.querySelectorAll('[data-guided-cat]').forEach(b => { b.onclick = () => { activeCat = b.getAttribute('data-guided-cat'); render(); }; });
+      bd.querySelectorAll('[data-ga-act]').forEach(b => { b.onclick = () => dispatch(b.getAttribute('data-ga-act')); });
+      const ro = bd.querySelector('#mlrsGaReopenBtn');
+      if (ro) ro.onclick = () => dispatch('guided_setup');
+    };
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+    document.body.appendChild(bd);
+    render();
+    return bd;
+  }
+  /* === ESP32_SKIP_END === */
+
   function attachExport() {
     if (globalScope.MiLightRemoteStudio && typeof globalScope.MiLightRemoteStudio === 'object') {
       globalScope.MiLightRemoteStudio.mount3dVirtualRemoteDock = mount3dVirtualRemoteDock;
       globalScope.MiLightRemoteStudio.openStudioDayZeroResetModal = openStudioDayZeroResetModal;
+      if (typeof openGuidedActionsDrawer === 'function') globalScope.MiLightRemoteStudio.openGuidedActionsDrawer = openGuidedActionsDrawer;
     } else {
       setTimeout(attachExport, 40);
     }

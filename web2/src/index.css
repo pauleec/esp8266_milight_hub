@@ -183,20 +183,24 @@ html.dark .lg-btn, html.theme-evening .lg-btn {
   }
 }
 
-/* Eliminate <34px Touch Warnings Across Mobile & Tablet (0 amber warnings) */
+/* Enforce >=44px Mobile & Tablet Touch Targets (compact tile icons exempt) */
 @media (max-width: 1024px) {
   html body button,
   html body nav button,
   html body a[href],
   html body [role="tab"],
   html body select {
-    min-height: 36px !important;
-    min-width: 36px !important;
-    height: auto !important;
+    min-height: 44px;
+    min-width: 44px;
+    height: auto;
+  }
+  html body .mlrs-hue-live-grid button,
+  html body [data-esp32-zones-grid="1"] button {
+    min-width: 36px;
   }
   html body [data-no-i18n] button {
-    height: 38px !important;
-    min-width: 44px !important;
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 @media (max-width: 767px) {

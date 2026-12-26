@@ -1,4 +1,5 @@
 import { MobileRemotesCockpit } from "../components/MobileRemotesCockpit";
+import { Day2GuidedRemoteSheet, Day2RemoteTab } from "@/components/remotes/day2-guided-remote-sheet";
 import { useI18n } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { useWebSocketContext } from "@/lib/websocket";
@@ -1128,6 +1129,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
   type ReceiverLedMode = "rgb_cct" | "rgbw" | "cct" | "rgb" | "dimmer";
   interface HouseAreaDef { id: string; name: string; icon?: string; accent?: AreaAccentKey; }
   const [editingAreaStyleId, setEditingAreaStyleId] = useState<string | null>(null);
+  const [day2Target, setDay2Target] = useState<any | null>(null);
+  const [day2Tab, setDay2Tab] = useState<Day2RemoteTab>("remap");
   const { lightStates, dispatch: dispatchLightState } = useLightState();
   const [sharedStacksMap, setSharedStacksMap] = useState<Record<string, SharedFixtureStackItem[]>>(() => readLocalZoneStacks());
   const [fixturePickerTarget, setFixturePickerTarget] = useState<{ devId: number; zone: number; rType: string; title: string } | null>(null);
@@ -4106,8 +4109,17 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
   tourActionsRef.current = { sendVirtualTx, openConfigurator, openMacroStudio };
   useEffect(() => {
     const onHubCmd = (e: any) => {
-      const act = String(e?.detail || "");
+      const detail = e?.detail;
+      const act = typeof detail === "string" ? detail : String(detail?.action || "");
       if (act === "add-remote") tourActionsRef.current?.openConfigurator?.("add");
+      else if (act === "open-day2-remote") {
+        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe") ? detail.tab : "remap";
+        setDay2Tab(nextTab);
+        const match = detail?.hexId
+          ? remotes.find((x: any) => String(x.hex_id || "").toUpperCase() === String(detail.hexId).toUpperCase())
+          : (remotes.find((x: any) => !isVirtualShowcaseRemote(x)) || remotes[0]);
+        if (match) setDay2Target(match);
+      }
       else if (act === "remote-doctor") {
         const fn = (window as any).MiLightRemoteStudio?.openRemoteDoctorWizard || (window as any).openRemoteDoctorWizard;
         if (typeof fn === "function") fn();
@@ -4124,7 +4136,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
       window.removeEventListener("mlrs-hub-area", onArea as EventListener);
     };
-  }, [embeddedOverview]);
+  }, [embeddedOverview, remotes]);
 
 
   useEffect(() => {
@@ -4990,6 +5002,17 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                     <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded border bg-background/75">
                       {r.hex_id}
                     </span>
+                    {!isVirtualShowcaseRemote(r) && (
+                      <button
+                        type="button"
+                        data-open-day2-remote={r.hex_id}
+                        onClick={() => { setDay2Tab("remap"); setDay2Target(r); }}
+                        title={isZh ? "编辑与向导配置" : "Configure Remote (Day-2 Guided Sheet)"}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-cyan-500/45 bg-cyan-500/12 hover:bg-cyan-500/22 text-cyan-950 dark:text-cyan-100 cursor-pointer"
+                      >
+                        {isZh ? "配置" : "Configure"}
+                      </button>
+                    )}
                     {!isVirtualShowcaseRemote(r) && (
                       <button
                         type="button"
@@ -9892,6 +9915,21 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           </div>
         );
       })()}
+      <Day2GuidedRemoteSheet
+        open={Boolean(day2Target)}
+        onClose={() => setDay2Target(null)}
+        remote={day2Target}
+        lights={((lightStates?.data || []) as any[]).map((g: any) => ({
+          key: `${g.device.device_type}:${g.device.device_id}:${g.device.group_id}`,
+          label: `${g.device.alias} (${String(g.device.device_type || "").toUpperCase()} Ch${g.device.group_id})`,
+        }))}
+        initialTab={day2Tab}
+        isZh={isZh}
+        onSaved={(updated) => {
+          setRemotes((prev) => prev.map((x) => (x.device_id === updated.device_id ? { ...x, ...updated } : x)));
+          setDay2Target(updated);
+        }}
+      />
     </div>
   );
 }

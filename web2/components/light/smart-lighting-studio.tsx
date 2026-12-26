@@ -723,6 +723,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
   const [catalogAddMode, setCatalogAddMode] = useState<"replace" | "append">("append");
 
   const [addZoneOpen, setAddZoneOpen] = useState(false);
+  const [addZoneRecipe, setAddZoneRecipe] = useState<"bulb" | "strip" | "esr2" | "tri_c1" | "adopt" | "unlink" | undefined>(undefined);
   const [zoneToEdit, setZoneToEdit] = useState<GatewayItem | null>(null);
   const [dayZeroDismissed, setDayZeroDismissed] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_day_zero_dismissed_v1") === "1"; } catch { return false; }
@@ -1512,8 +1513,17 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
     const caps = getEffectiveCaps(targetLight, resolvedStack.map((x) => x.hw));
 
     const zProfInsp = dashHouseOrg.zone_profiles[`${targetLight.device.device_id}:${targetLight.device.group_id}`] || { mode: "rgb_cct", area_id: "" };
+    const isSwitchInsp = zProfInsp.mode === "switch";
     const hasMultiInsp = stackHasMultiModeController(resolvedStack);
-    const effCaps = hasMultiInsp
+    const effCaps = isSwitchInsp
+      ? { brightness: false, color: false, colorTemp: false }
+      : zProfInsp.mode === "dimmer"
+      ? { brightness: true, color: false, colorTemp: false }
+      : zProfInsp.mode === "cct"
+      ? { brightness: true, color: false, colorTemp: true }
+      : zProfInsp.mode === "rgb"
+      ? { brightness: true, color: true, colorTemp: false }
+      : hasMultiInsp
       ? {
           brightness: true,
           color: zProfInsp.mode !== "cct" && zProfInsp.mode !== "dimmer",
@@ -1529,13 +1539,14 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         }
       : {};
 
-    const capKind = effCaps.color && effCaps.colorTemp ? "rgb_cct" : effCaps.color ? "rgbw" : effCaps.colorTemp ? "cct" : "dimmer";
+    const capKind = isSwitchInsp ? "switch" : effCaps.color && effCaps.colorTemp ? "rgb_cct" : effCaps.color ? "rgbw" : effCaps.colorTemp ? "cct" : "dimmer";
     const kToHubPct = (k: number) => Math.max(0, Math.min(100, Math.round(((6500 - k) / (6500 - 2700)) * 100)));
 
     return (
       <div
         style={inspectorStyle}
         data-cap-kind={capKind}
+        data-fixture-mode={zProfInsp.mode || capKind}
         className="lg-sheet max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-xl transition-all duration-200"
       >
         <div style={{ height: "5px", background: aura.isOn ? aura.solidCss : "#94a3b8" }} />
@@ -1617,13 +1628,17 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
               </div>
             ) : (
               <span className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold border ${
-                effCaps.color
+                isSwitchInsp
+                  ? "bg-violet-500/18 text-violet-950 dark:text-violet-100 border-violet-500/40"
+                  : effCaps.color
                   ? "bg-cyan-500/18 text-cyan-950 dark:text-cyan-100 border-cyan-500/40"
                   : effCaps.colorTemp
                   ? "bg-amber-500/20 text-amber-950 dark:text-amber-100 border-amber-500/40"
                   : "bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700"
               }`}>
-                {effCaps.color
+                {isSwitchInsp
+                  ? (isZh ? "🔌 230V 交流开关" : "🔌 230V AC Switch")
+                  : effCaps.color
                   ? (isZh ? "🎨 全彩模式" : "🎨 RGB Color + Sat")
                   : effCaps.colorTemp
                   ? (isZh ? "☀ 双色温白光" : "☀ White CCT")
@@ -1633,6 +1648,25 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
           </div>
 
           <div className="space-y-2.5">
+            {isSwitchInsp ? (
+              <div className="rounded-xl border border-violet-400/40 bg-violet-50/70 dark:bg-violet-950/30 p-3 space-y-2" data-switch-inspector="1">
+                <div className="text-[11px] font-bold text-violet-900 dark:text-violet-200">
+                  {isZh ? "230V 继电器开关仅支持通断控制（已隐藏调光、色温与彩光）。" : "230V AC relay switch supports ON/OFF control only (brightness, Kelvin & RGB hidden)."}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => sendZoneCommand(targetLight, { state: aura.isOn ? "OFF" : "ON" }, { state: aura.isOn ? "OFF" : "ON" })}
+                  className={`w-full min-h-[44px] rounded-xl text-sm font-extrabold border cursor-pointer transition ${
+                    aura.isOn
+                      ? "bg-emerald-600 text-white border-emerald-500"
+                      : "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700"
+                  }`}
+                >
+                  {aura.isOn ? (isZh ? "当前已开启 · 点击关闭" : "Relay ON · Tap to Turn OFF") : (isZh ? "当前已关闭 · 点击开启" : "Relay OFF · Tap to Turn ON")}
+                </button>
+              </div>
+            ) : (
+            <>
             <div className="space-y-1">
               <TactilePillTrack
                 compact
@@ -1674,7 +1708,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     { state: "ON", level: 5, kelvin: 95, color_mode: "color_temp" as any }
                   )
                 }
-                className="min-h-[38px] px-2.5 rounded-xl text-[11px] font-extrabold border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 cursor-pointer transition"
+                className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-xl text-[11px] font-extrabold border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-950 dark:text-cyan-100 cursor-pointer transition"
               >
                 🌙 {isZh ? "夜灯 · 5% 暖光" : "Night · 5% Warm"}
               </button>
@@ -1689,7 +1723,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     { state: "ON", kelvin: kv, level: Math.max(25, aura.level || 85), color_mode: "color_temp" as any }
                   );
                 }}
-                className="min-h-[38px] px-2.5 rounded-xl text-[11px] font-extrabold border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-950 dark:text-amber-100 cursor-pointer transition"
+                className="min-h-[44px] sm:min-h-[38px] px-2.5 rounded-xl text-[11px] font-extrabold border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-950 dark:text-amber-100 cursor-pointer transition"
               >
                 ☀ {isZh ? "还原白光 (W)" : "White (W)"}
               </button>
@@ -1871,6 +1905,8 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   ))}
                 </div>
               </div>
+            )}
+            </>
             )}
           </div>
 
@@ -2589,8 +2625,13 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
     };
     window.addEventListener("hashchange", syncGuideHash);
     const onHubCmd = (e: any) => {
-      const act = String(e?.detail || "");
-      if (act === "add-zone") { setZoneToEdit(null); setAddZoneOpen(true); }
+      const detail = e?.detail;
+      const act = typeof detail === "string" ? detail : String(detail?.action || "");
+      if (act === "add-zone") {
+        setZoneToEdit(null);
+        setAddZoneRecipe(typeof detail === "object" && detail?.recipe ? detail.recipe : "bulb");
+        setAddZoneOpen(true);
+      }
       else if (act === "add-group") { setEditingCustomGroup(null); setCustomGroupModalOpen(true); }
       else if (act === "setup-link") { setDashSetupMode((v) => !v); }
       else if (act === "sync-hb") { setHbSyncModalOpen(true); }
@@ -3332,8 +3373,17 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
 
               const rawCaps = getEffectiveCaps(light, resolvedStack.map((x) => x.hw));
               const zProf = dashHouseOrg.zone_profiles[`${light.device.device_id}:${light.device.group_id}`] || { mode: "rgb_cct", area_id: "" };
+              const isSwitchTile = zProf.mode === "switch";
               const hasMultiCtrl = stackHasMultiModeController(resolvedStack);
-              const caps = hasMultiCtrl
+              const caps = isSwitchTile
+                ? { brightness: false, color: false, colorTemp: false }
+                : zProf.mode === "dimmer"
+                ? { brightness: true, color: false, colorTemp: false }
+                : zProf.mode === "cct"
+                ? { brightness: true, color: false, colorTemp: true }
+                : zProf.mode === "rgb"
+                ? { brightness: true, color: true, colorTemp: false }
+                : hasMultiCtrl
                 ? {
                     brightness: true,
                     color: zProf.mode !== "cct" && zProf.mode !== "dimmer",
@@ -3533,14 +3583,33 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                     </div>
                   </div>
 
-                  {/* Row 2: PC/Tablet Inline 2D Polar Col/Sat Wheel + Sleek Slim Crystal Bri & CCT Sliders */}
+                  {/* Row 2: Switch Tile (ESR2) OR Inline 2D Polar Col/Sat Wheel + Bri & CCT Sliders */}
                   <div
                     className="relative z-10 flex items-center gap-2.5 py-0.5"
                     data-no-card-select="1"
-                    data-cap-kind={caps.color ? (caps.colorTemp ? "rgb_cct" : "rgb") : (caps.colorTemp ? "cct" : "dimmer")}
+                    data-fixture-mode={zProf.mode || (caps.color ? (caps.colorTemp ? "rgb_cct" : "rgb") : (caps.colorTemp ? "cct" : "dimmer"))}
+                    data-cap-kind={isSwitchTile ? "switch" : caps.color ? (caps.colorTemp ? "rgb_cct" : "rgb") : (caps.colorTemp ? "cct" : "dimmer")}
                     data-live-hue={Math.round(aura.hsv.h)}
                     data-live-sat={Math.round(aura.isRgb ? aura.hsv.s : 0)}
                   >
+                    {isSwitchTile ? (
+                      <button
+                        type="button"
+                        data-switch-tile-toggle="1"
+                        onClick={() => sendZoneCommand(light, { state: aura.isOn ? "OFF" : "ON" }, { state: aura.isOn ? "OFF" : "ON" })}
+                        className={`w-full min-h-[44px] px-3 rounded-xl border flex items-center justify-between text-xs font-extrabold cursor-pointer transition ${
+                          aura.isOn
+                            ? "bg-emerald-600/15 border-emerald-500/55 text-emerald-950 dark:text-emerald-200"
+                            : "bg-slate-100/80 dark:bg-slate-800/70 border-slate-300/70 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <span className="whitespace-nowrap truncate">🔌 {isZh ? "开关" : "AC Switch"}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] bg-white/80 dark:bg-slate-900 border border-current/25">
+                          {aura.isOn ? "ON" : "OFF"}
+                        </span>
+                      </button>
+                    ) : (
+                    <>
                     {caps.color && (
                       <div className="hidden sm:block shrink-0">
                         <PolarHueSatCoin
@@ -3595,6 +3664,8 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                         /></div>
                       )}
                     </div>
+                    </>
+                    )}
                   </div>
 
                   {dashSetupMode && (() => {
@@ -4022,13 +4093,14 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
         open={addZoneOpen}
         onOpenChange={(o) => {
           setAddZoneOpen(o);
-          if (!o) setZoneToEdit(null);
+          if (!o) { setZoneToEdit(null); setAddZoneRecipe(undefined); }
         }}
         isZh={isZh}
         editTarget={zoneToEdit}
         existingLights={lights}
         areas={dashHouseOrg.areas}
         defaultAreaId={studioAreaId}
+        initialRecipe={addZoneRecipe}
         initialAreaId={
           zoneToEdit
             ? dashHouseOrg.zone_profiles[`${zoneToEdit.device.device_id}:${zoneToEdit.device.group_id}`]?.area_id || ""

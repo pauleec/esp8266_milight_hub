@@ -74,8 +74,8 @@ def collapse_svg_template_ws(text: str) -> str:
     return re.sub(r">\s{2,}<", "><", text)
 
 
-def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker: str, field_re: str) -> tuple[str, int]:
-    """Inside [start_marker, end_marker), drop balanced {...}, array entries matching field_re."""
+def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker: str, field_re: str, exclude_re: str | None = None) -> tuple[str, int]:
+    """Inside [start_marker, end_marker), drop balanced {...}, array entries matching field_re (skipping exclude_re)."""
     s_idx = text.find(start_marker)
     if s_idx < 0:
         return text, 0
@@ -84,9 +84,11 @@ def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker:
         return text, 0
     body = text[s_idx:e_idx]
     pat = re.compile(field_re)
+    ex_pat = re.compile(exclude_re) if exclude_re else None
     removed = 0
+    search_from = 0
     while True:
-        m = pat.search(body)
+        m = pat.search(body, search_from)
         if not m:
             break
         # Walk backwards to opening '{' of this object literal at brace depth 0 relative to match
@@ -104,7 +106,8 @@ def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker:
                 depth -= 1
             pos -= 1
         if obj_start < 0:
-            break
+            search_from = m.end()
+            continue
         # Walk forwards to matching '}' respecting strings/comments
         depth = 0
         in_str = None
@@ -140,7 +143,11 @@ def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker:
                         break
             i += 1
         if obj_end < 0:
-            break
+            search_from = m.end()
+            continue
+        if ex_pat and ex_pat.search(body[obj_start:obj_end]):
+            search_from = obj_end
+            continue
         # Also consume trailing comma + whitespace (or leading comma if last item)
         after = obj_end
         while after < len(body) and body[after] in " \t\r\n":
@@ -154,6 +161,7 @@ def strip_object_literals_with_pattern(text: str, start_marker: str, end_marker:
             if before >= 0 and body[before] == ",":
                 obj_start = before
         body = body[:obj_start] + body[obj_end:]
+        search_from = obj_start
         removed += 1
     return text[:s_idx] + body + text[e_idx:], removed
 
@@ -282,31 +290,32 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             if op_e > op_s:
                 text = text[:op_s] + "var CERTIFIED_OPCODE_RULES = [];" + text[op_e + 2:]
                 print(f"[pack_studio_assets] Cleared CERTIFIED_OPCODE_RULES ({op_e + 2 - op_s} B -> 32 B)")
-        # Stub HA/HB-only catalog helpers (verified 0 refs in web2/; keeps buildDynamicFaciaArtwork & Wave 52 live mirror)
+        # Stub HA/HB-only catalog helpers (verified 0 refs in web2/; Wave 53 restores the 5 core stencil/rotary/multizone helpers)
         cat_stubs = [
             ("function createSmartSceneToggleEngine(", "function createSmartSceneToggleEngine(){return {getState:function(){return {};},toggle:function(){return {};}};}"),
             ("function buildSceneInactiveActions(", "function buildSceneInactiveActions(){return [];}"),
             ("function formatSceneOffLabel(", "function formatSceneOffLabel(){return '';}"),
-            ("function stepContinuousRotaryBinding(", "function stepContinuousRotaryBinding(c){return c;}"),
-            ("function applyContinuousSurfaceValue(", "function applyContinuousSurfaceValue(c){return c;}"),
-            ("function compileMultiZoneGroupAcceptMap(", "function compileMultiZoneGroupAcceptMap(){return {};}"),
-            ("function resolveMultiZoneSharedPad(", "function resolveMultiZoneSharedPad(){return null;}"),
             ("function rankSniffCandidates(", "function rankSniffCandidates(){return [];}"),
-            ("function renderDynamicStencilThemeSvg(", "function renderDynamicStencilThemeSvg(){return '';}"),
         ]
         for hdr, stb in cat_stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
             if ok:
                 print(f"[pack_studio_assets] Catalog stubbed {hdr.split('(')[0]}")
-        # Strip tier: 'smarthome' preset entries inside getSamplePresetsForModel (ESP32 Hub only uses lighting presets)
+        # Strip non-essential presets from getSamplePresetsForModel on ESP32 (preserve all 3 CUST_ showcase seeds so MODELS.length === 85)
         text, sh_removed = strip_object_literals_with_pattern(
             text,
             "function getSamplePresetsForModel(",
             "\n  function resolveBaseModel(",
-            r"tier:\s*['\"]smarthome['\"]",
+            r"tier:\s*['\"](?:smarthome|lighting)['\"]",
+            exclude_re=r"id:\s*['\"](?:b8_4room_switcher|b8_hybrid_arc_and_bar_sliders|strip_dual_dim_cct_lighting)['\"]",
         )
         if sh_removed:
-            print(f"[pack_studio_assets] Stripped {sh_removed} smarthome presets from getSamplePresetsForModel")
+            print(f"[pack_studio_assets] Stripped {sh_removed} non-core presets from getSamplePresetsForModel")
+        text, _ = replace_js_function_with_stub(
+            text,
+            "function buildAiPromptForLayout(",
+            "function buildAiPromptForLayout(){return '';}",
+        )
         text = text.replace("'🎡 色温滚轮模式'", "'🎡 CCT Wheel'")
         text = text.replace("'↩ 默认亮度模式'", "'↩ Brightness'")
         text = text.replace("'🎡 色温触控环模式'", "'🎡 CCT Ring'")
@@ -316,6 +325,29 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = collapse_svg_template_ws(text)
 
     if strip_ha_hb_workbench:
+        # Deterministic marker stripping for HA/HB-only blocks (canonical remote_studio.js remains 100% intact)
+        skip_re = re.compile(r"/\*\s*===\s*ESP32_SKIP_START\s*===\s*\*/[\s\S]*?/\*\s*===\s*ESP32_SKIP_END\s*===\s*\*/")
+        skip_count = len(skip_re.findall(text))
+        if skip_count:
+            before_skip = len(text)
+            text = skip_re.sub("", text)
+            print(f"[pack_studio_assets] Stripped {skip_count} ESP32_SKIP blocks ({before_skip - len(text)} B)")
+
+        # Slim [MLRS_HUB_PROXY_FETCH_V1] to a same-origin fetch shim on ESP32
+        prx_s = text.find("// [MLRS_HUB_PROXY_FETCH_V1]")
+        prx_e = text.find("// [WAVE20_SHARED_SMART_DEVICE_CURATION_V1]")
+        if prx_s >= 0 and prx_e > prx_s:
+            prx_stub = "window.mlrsHubFetch=function(b,p,i){return fetch((b?String(b).replace(/\\/+$/,''):'')+'/'+String(p||'').replace(/^\\/+/, ''),i);};\n"
+            text = text[:prx_s] + prx_stub + text[prx_e:]
+            print(f"[pack_studio_assets] Slimmed MLRS_HUB_PROXY_FETCH_V1 ({prx_e - prx_s} B -> {len(prx_stub)} B)")
+
+        # Strip duplicate [MLRS_QR_IDLE_SOCKET_GUARD_V1] (web2/src/index.tsx already provides it)
+        ig_s = text.find("// [MLRS_QR_IDLE_SOCKET_GUARD_V1]")
+        ig_e = text.find("/* === MIBOXER_KINETIC_TILES_AND_GESTURE_FX_START === */")
+        if ig_s >= 0 and ig_e > ig_s:
+            text = text[:ig_s] + text[ig_e:]
+            print(f"[pack_studio_assets] Stripped duplicate MLRS_QR_IDLE_SOCKET_GUARD_V1 ({ig_e - ig_s} B)")
+
         k_start = "/* === MIBOXER_KINETIC_TILES_AND_GESTURE_FX_START === */"
         k_end = "/* === MIBOXER_KINETIC_TILES_AND_GESTURE_FX_END === */"
         ks = text.find(k_start)
@@ -418,14 +450,23 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function mountPublishedWebRemoteView(", "function mountPublishedWebRemoteView(){return null;}"),
             ("function mlrsBuildMobileQrSvg(", "function mlrsBuildMobileQrSvg(){return '';}"),
             ("function submitPostDownloadForm(", "function submitPostDownloadForm(){return false;}"),
+            ("function openPublishQrModal(", "function openPublishQrModal(){return null;}"),
+            ("function compressImageFileToDataUrl(", "function compressImageFileToDataUrl(){return Promise.resolve('');}"),
+            ("function applyCollapsibleSidebarCards(", "function applyCollapsibleSidebarCards(){}"),
+            ("function openGuidedActionsDrawer(", "function openGuidedActionsDrawer(){return null;}"),
+            ("function mountShowcaseTour(", "function mountShowcaseTour(){return null;}"),
+            ("function openSampleRemotesBrowser(", "function openSampleRemotesBrowser(){return null;}"),
         ]
         for hdr, stb in stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
             if ok:
                 print(f"[pack_studio_assets] Stubbed {hdr.split('(')[0]}")
 
-        # Minify CSS inside injectStudioStyles on ESP32 copy
+        # Minify CSS inside injectStudioStyles on ESP32 copy and drop HA/HB-only concierge/POD selectors
         text = minify_css_in_function(text, "function injectStudioStyles(")
+        text = re.sub(r"\.w22-s4-(?:hwbox|warn|pills|pill|ctas)[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w22-(?:conc|fork|path|ql)[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w2[456]-?[a-z0-9_-]*\{[^}]*\}", "", text)
 
         # Slice openDeviceRecommenderWizard up to mountWorkflowLauncher (nested template literals!)
         rw_s = text.find("function openDeviceRecommenderWizard(")
@@ -495,6 +536,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             esb,
             str(src_tmp),
             "--minify",
+            "--target=es2020",
+            "--pure:console.log",
+            "--pure:console.debug",
             "--legal-comments=none",
             "--charset=utf8",
             f"--outfile={out_tmp}",

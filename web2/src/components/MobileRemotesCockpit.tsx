@@ -2,6 +2,7 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n";
 import { useLightState } from "@/lib/light-state";
 import { useSettings } from "@/lib/settings";
+import { Day2GuidedRemoteSheet, Day2RemoteTab } from "@/components/remotes/day2-guided-remote-sheet";
 
 interface RemoteItem {
   device_id: number;
@@ -282,6 +283,27 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
 
   const [optimisticOnMap, setOptimisticOnMap] = React.useState<Record<string, boolean>>({});
   const [optimisticBriMap, setOptimisticBriMap] = React.useState<Record<string, number>>({});
+  const [day2Open, setDay2Open] = React.useState<boolean>(false);
+  const [day2Tab, setDay2Tab] = React.useState<Day2RemoteTab>("remap");
+
+  React.useEffect(() => {
+    const onHubCmd = (e: any) => {
+      const detail = e?.detail;
+      const act = typeof detail === "string" ? detail : String(detail?.action || "");
+      if (act === "open-day2-remote") {
+        const nextTab = (detail?.tab === "purpose" || detail?.tab === "failsafe") ? detail.tab : "remap";
+        setDay2Tab(nextTab);
+        if (detail?.hexId) setSelectedHex(String(detail.hexId).toUpperCase());
+        setDay2Open(true);
+      }
+    };
+    window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+    if (window.location.hash.includes("day2=")) {
+      const m = /day2=(remap|purpose|failsafe)/i.exec(window.location.hash);
+      if (m) { setDay2Tab(m[1].toLowerCase() as Day2RemoteTab); setDay2Open(true); }
+    }
+    return () => window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+  }, []);
 
   React.useEffect(() => {
     if (typeof document === "undefined") return;
@@ -750,6 +772,15 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      data-open-day2-remote={activeRemote.hex_id}
+                      title={isZh ? "编辑与向导配置" : "Configure Remote"}
+                      onClick={() => { setDay2Tab("remap"); setDay2Open(true); }}
+                      className={`min-h-[44px] sm:min-h-[28px] px-2 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                    >
+                      ⚙️
+                    </button>
+                    <button
+                      type="button"
                       title="QR Mobile Remote"
                       onClick={() => {
                         const fn = (window as any).MiLightRemoteStudio?.openUniversalRemoteQrModal;
@@ -893,6 +924,21 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
         {" • "}
         {about?.queue_stats?.dropped_packets ?? 0} {L.dropped}
       </div>
+
+      <Day2GuidedRemoteSheet
+        open={day2Open}
+        onClose={() => setDay2Open(false)}
+        remote={activeRemote ? { ...activeRemote } : null}
+        lights={(liveGateways.length > 0 ? liveGateways : fallbackGateways).map((g) => ({
+          key: `${g.device.device_type}:${g.device.device_id}:${g.device.group_id}`,
+          label: `${g.device.alias} (${g.device.device_type.toUpperCase()} Ch${g.device.group_id})`,
+        }))}
+        initialTab={day2Tab}
+        isZh={isZh}
+        onSaved={(updated) => {
+          setRemotes((prev) => prev.map((x) => (x.device_id === updated.device_id ? { ...x, ...updated } : x)));
+        }}
+      />
     </div>
   );
 };
