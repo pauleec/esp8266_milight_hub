@@ -140,6 +140,7 @@ public:
   const RegisteredRemote* find(uint16_t deviceId) const;
   bool upsert(const RegisteredRemote& item);
   bool remove(uint16_t deviceId);
+  void clearAll(bool removeBackup = true);
   static void parseRemoteFromJson(const JsonObject& obj, RegisteredRemote& r);
   static void writeRemoteToJson(const RegisteredRemote& r, JsonObject& obj, bool compactKeys = false);
 

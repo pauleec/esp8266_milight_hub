@@ -439,6 +439,22 @@ export const SystemSettings: React.FC<NavChildProps<"system">> = () => {
       <FieldSection title="🔄 Reboot" fields={["auto_restart_period"]}>
         <ActionSection />
       </FieldSection>
+      <FieldSection title="🧹 Day-Zero Reset" fields={[]}>
+        <div className="space-y-2 text-xs">
+          <p className="text-slate-600 dark:text-slate-300">
+            Clear configured light zones and learned remotes to return to the guided Day-Zero setup screen (keeping Wi-Fi &amp; radio pins), or perform a full factory wipe.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            data-system-reset-day-zero="1"
+            onClick={() => window.dispatchEvent(new CustomEvent("mlrs-open-reset-day-zero"))}
+            className="min-h-[42px] font-bold border-amber-500/45 text-amber-900 dark:text-amber-200 hover:bg-amber-500/10"
+          >
+            🔄 Reset to Day Zero...
+          </Button>
+        </div>
+      </FieldSection>
     </FieldSections>
   );
 };

@@ -2599,10 +2599,21 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
       else if (act === "open-day-zero") { setDayZeroDismissed(false); setDayZeroForceOpen(true); }
       else if (act === "refresh-all") { window.location.reload(); }
     };
+    const onDayZeroResetDone = () => {
+      dispatch({ type: "SET_LIGHTS", lights: [] });
+      try { localStorage.removeItem("mlrs_gateways_cache_v1"); } catch {}
+      setDayZeroDismissed(false);
+      setDayZeroForceOpen(true);
+      api.getGateways().then((rows: any) => {
+        if (Array.isArray(rows)) dispatch({ type: "SET_LIGHTS", lights: rows });
+      }).catch(() => {});
+    };
     window.addEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+    window.addEventListener("mlrs-day-zero-reset-done", onDayZeroResetDone as EventListener);
     return () => {
       window.removeEventListener("hashchange", syncGuideHash);
       window.removeEventListener("mlrs-hub-cmd", onHubCmd as EventListener);
+      window.removeEventListener("mlrs-day-zero-reset-done", onDayZeroResetDone as EventListener);
     };
   }, []);
 

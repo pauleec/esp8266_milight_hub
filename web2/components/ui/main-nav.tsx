@@ -7,6 +7,7 @@ import { Link } from "@/components/ui/link";
 import { Settings, Sun, Moon, Lightbulb, Sliders, Radio, Palette, Wrench, Plus, Layers, RefreshCw, MapPin } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { CRYSTAL_DOCK_BAR_CLS } from "@/lib/house-org-sync";
+import { ResetDayZeroModal } from "@/components/onboarding/reset-day-zero-modal";
 
 function ThemeSwitcher() {
   const { theme, toggleTheme } = useSettings();
@@ -35,6 +36,7 @@ export function MainNav({
   const toolsBtnRef = React.useRef<HTMLButtonElement | null>(null);
   const [toolsAnchor, setToolsAnchor] = useState<{ top: number; right: number }>({ top: 64, right: 16 });
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
   });
@@ -47,9 +49,15 @@ export function MainNav({
 
   useEffect(() => {
     const sync = () => setHash(window.location.hash || "#/dashboard");
+    const openReset = () => {
+      setToolsOpen(false);
+      setResetModalOpen(true);
+    };
     window.addEventListener("hashchange", sync);
+    window.addEventListener("mlrs-open-reset-day-zero", openReset);
     return () => {
       window.removeEventListener("hashchange", sync);
+      window.removeEventListener("mlrs-open-reset-day-zero", openReset);
     };
   }, []);
 
@@ -307,6 +315,18 @@ export function MainNav({
                     <Settings size={13} />
                     <span>{isZh ? "网关硬件与 MQTT 设置" : "Hub Hardware & MQTT Settings"}</span>
                   </a>
+                  <button
+                    type="button"
+                    data-tools-reset-day-zero="1"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      setResetModalOpen(true);
+                    }}
+                    className="w-full text-left min-h-[38px] px-3 py-2 rounded-xl font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-amber-800 dark:text-amber-300"
+                  >
+                    <span>🔄</span>
+                    <span>{isZh ? "恢复新机初始状态..." : "Reset to Day Zero..."}</span>
+                  </button>
                 </div>
                 </div>,
                 document.body
@@ -408,6 +428,7 @@ export function MainNav({
           </a>
         </div>
       </div>
+      <ResetDayZeroModal open={resetModalOpen} onClose={() => setResetModalOpen(false)} />
     </>
   );
 }

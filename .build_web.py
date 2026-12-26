@@ -5,6 +5,7 @@ import os
 import platform
 import subprocess
 import re
+import glob
 import zlib
 
 Import("env")
@@ -75,6 +76,31 @@ def sync_web2_gz_headers():
                 ]))
                 print(f"[.build_web.py] Synced {src_name} ({len(gz)} B gz) -> {dst_hdr}")
 
+def patch_websockets_esp32_timeout():
+    marker = "(WEBSOCKETS_TCP_TIMEOUT + 999) / 1000"
+    pat = re.compile(r"^([ \t]*)(_?client(?:->|\.)tcp->setTimeout\(WEBSOCKETS_TCP_TIMEOUT\);)", re.M)
+    for path in glob.glob(os.path.join(".pio", "libdeps", "*", "WebSockets", "src", "WebSockets*.cpp")):
+        with open(path, "r", encoding="utf-8") as f:
+            src = f.read()
+        if marker in src:
+            continue
+        def _repl(m):
+            indent, stmt = m.group(1), m.group(2)
+            fixed = stmt.replace("WEBSOCKETS_TCP_TIMEOUT", marker)
+            return (
+                f"#if (WEBSOCKETS_NETWORK_TYPE == NETWORK_ESP32)\n"
+                f"{indent}{fixed}\n"
+                f"#else\n"
+                f"{indent}{stmt}\n"
+                f"#endif"
+            )
+        new_src, count = pat.subn(_repl, src)
+        if count > 0:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(new_src)
+            print(f"[.build_web.py] Patched ESP32 WebSockets setTimeout unit (ms->s, {count}x) in {path}")
+
+patch_websockets_esp32_timeout()
 build_web()
 # [FIXED] inline.js already writes hashed static const char *_filename[] + PROGMEM headers into dist/!
 # sync_web2_gz_headers()

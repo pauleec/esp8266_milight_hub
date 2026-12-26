@@ -28616,9 +28616,260 @@ span > button {
     };
   }
 
+  function openStudioDayZeroResetModal(opts) {
+    const o = opts || {};
+    const zh = (() => {
+      if (typeof o.isZh === 'boolean') return o.isZh;
+      try {
+        return String(localStorage.getItem('mlrs_ui_lang_v1') || document.documentElement.lang || 'en').toLowerCase().startsWith('zh');
+      } catch (_) { return false; }
+    })();
+    const existing = document.getElementById('mlrsStudioDayZeroModalBd');
+    if (existing) existing.remove();
+
+    const bd = document.createElement('div');
+    bd.id = 'mlrsStudioDayZeroModalBd';
+    bd.style.cssText = 'position:fixed;inset:0;z-index:2147483610;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(7,19,34,0.58);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-family:"IBM Plex Sans","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;box-sizing:border-box;';
+    const card = document.createElement('div');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('data-studio-day-zero-modal', '1');
+    card.style.cssText = 'box-sizing:border-box;width:100%;max-width:460px;max-height:90dvh;overflow-y:auto;border-radius:22px;border:1px solid rgba(14,116,144,0.34);background:rgba(248,252,255,0.96);color:#0f172a;box-shadow:0 24px 56px -12px rgba(15,23,42,0.42);padding:18px;display:flex;flex-direction:column;gap:12px;';
+    const isDark = (() => {
+      try {
+        return document.documentElement.classList.contains('dark')
+          || document.body.classList.contains('theme-evening')
+          || document.documentElement.dataset.theme === 'dark';
+      } catch (_) { return false; }
+    })();
+    if (isDark) {
+      card.style.background = 'rgba(11,24,44,0.96)';
+      card.style.color = '#f8fafc';
+      card.style.borderColor = 'rgba(96,165,250,0.36)';
+    }
+
+    card.innerHTML = [
+      '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">',
+      '  <div>',
+      `    <div style="font-size:16px;font-weight:800;letter-spacing:-0.01em;">🔄 ${zh ? '恢复工作台至初始状态' : 'Reset Studio to Day Zero'}</div>`,
+      `    <div style="font-size:12px;opacity:0.78;margin-top:3px;">${zh ? '仅清理 Studio 虚拟遥控、贴膜草稿与自定义场景；真实设备与射频网关 100% 不受影响。' : 'Clears Studio-configured remotes, custom stencils, custom scenes, and onboarding flags. Real HA/HB entities & RF Hub stay 100% untouched.'}</div>`,
+      '  </div>',
+      `  <button type="button" id="w49aStuCloseX" aria-label="${zh ? '关闭' : 'Close'}" style="width:36px;height:36px;min-width:36px;border-radius:999px;border:1px solid rgba(148,163,184,0.4);background:${isDark ? '#1e293b' : '#f1f5f9'};color:inherit;font-weight:800;cursor:pointer;">✕</button>`,
+      '</div>',
+      `<div style="border-radius:14px;border:1px solid rgba(14,116,144,0.28);background:${isDark ? 'rgba(14,116,144,0.16)' : 'rgba(224,242,254,0.62)'};padding:11px 12px;font-size:11.5px;line-height:1.45;">`,
+      zh
+        ? '• 清除虚拟试用遥控器、发布记录、贴膜草稿与自定义场景。<br>• 自动重新生成 3D 虚拟家居默认演示场景（Alfresco Evening、Wakey Wakey、Bedtime）。<br>• 保留语言（EN / 简体中文）与主题外观。'
+        : '• Clears virtual try-out remotes, published twins, custom stencil drafts, custom scenes, and tour flags.<br>• Re-seeds default 3D Virtual Home demo scenes (Alfresco Evening, Wakey Wakey, Bedtime).<br>• Preserves language (EN / 简体中文) and theme preference.',
+      '</div>',
+      `<div style="border-radius:14px;border:1px solid rgba(148,163,184,0.3);background:${isDark ? 'rgba(15,23,42,0.72)' : 'rgba(241,245,249,0.75)'};padding:12px;display:flex;flex-direction:column;gap:10px;">`,
+      `  <div style="font-size:11.5px;font-weight:700;">${zh ? '输入 RESET 确认，或长按下方按钮 1.5 秒执行：' : 'Type RESET to confirm, or press and hold the button below for 1.5s:'}</div>`,
+      '  <div style="display:flex;flex-wrap:wrap;gap:8px;">',
+      `    <input type="text" data-studio-reset-input="1" placeholder="RESET" autocapitalize="characters" autocomplete="off" spellcheck="false" style="flex:1 1 140px;min-width:0;min-height:44px;border-radius:12px;border:1px solid rgba(148,163,184,0.5);background:${isDark ? '#0f172a' : '#ffffff'};color:inherit;padding:0 12px;font-size:16px;font-family:'IBM Plex Mono',Consolas,monospace;font-weight:700;letter-spacing:0.08em;box-sizing:border-box;" />`,
+      `    <button type="button" data-studio-reset-submit="1" disabled style="min-height:44px;padding:0 16px;border-radius:12px;border:none;background:#94a3b8;color:#ffffff;font-size:12.5px;font-weight:800;cursor:not-allowed;flex-shrink:0;">${zh ? '确认重置' : 'Confirm Reset'}</button>`,
+      '  </div>',
+      `  <button type="button" data-studio-reset-hold="1" style="position:relative;overflow:hidden;width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(14,116,144,0.42);background:${isDark ? '#1e293b' : '#ffffff'};color:inherit;font-size:12px;font-weight:800;cursor:pointer;touch-action:none;user-select:none;">`,
+      '    <span data-studio-hold-bar="1" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:rgba(14,116,144,0.28);pointer-events:none;"></span>',
+      `    <span data-studio-hold-lbl="1" style="position:relative;z-index:1;">${zh ? '按住 1.5 秒直接重置工作台' : 'Hold 1.5s to Reset Studio'}</span>`,
+      '  </button>',
+      '</div>',
+      '<div id="w49aStuErr" style="display:none;border-radius:10px;border:1px solid rgba(217,119,6,0.45);background:rgba(254,243,199,0.85);color:#92400e;padding:8px 10px;font-size:11.5px;font-weight:700;"></div>'
+    ].join('\n');
+
+    bd.appendChild(card);
+    document.body.appendChild(bd);
+
+    const inp = card.querySelector('[data-studio-reset-input="1"]');
+    const submitBtn = card.querySelector('[data-studio-reset-submit="1"]');
+    const holdBtn = card.querySelector('[data-studio-reset-hold="1"]');
+    const holdBar = card.querySelector('[data-studio-hold-bar="1"]');
+    const holdLbl = card.querySelector('[data-studio-hold-lbl="1"]');
+    const errEl = card.querySelector('#w49aStuErr');
+    const closeBtn = card.querySelector('#w49aStuCloseX');
+
+    let busy = false;
+    let holdIv = null;
+    let holdStart = 0;
+
+    const stopHold = () => {
+      if (holdIv !== null) { clearInterval(holdIv); holdIv = null; }
+      if (holdBar) holdBar.style.width = '0%';
+      if (holdLbl) holdLbl.textContent = zh ? '按住 1.5 秒直接重置工作台' : 'Hold 1.5s to Reset Studio';
+    };
+
+    const closeModal = () => {
+      stopHold();
+      bd.remove();
+    };
+
+    const seedDefault3dDemoScenes = () => {
+      const nowIso = new Date().toISOString();
+      return [
+        {
+          id: 'scn_3d_alfresco_evening',
+          world: '3d',
+          name: 'Alfresco Evening',
+          room: 'patio',
+          inactiveMode: 'restore_prev',
+          isDemoDefault: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          actions: [
+            { targetId: 'virt_pergola_lights', kind: 'light', state: 'ON', brightness: 85, kelvin: 2700, name: 'Pergola Lights' },
+            { targetId: 'virt_patio_blind', kind: 'cover', state: 'OPEN', position: 65, name: 'Patio Blind' }
+          ]
+        },
+        {
+          id: 'scn_3d_wakey_wakey',
+          world: '3d',
+          name: 'Wakey Wakey',
+          room: 'patio',
+          inactiveMode: 'quiet_off',
+          isDemoDefault: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          actions: [
+            { targetId: 'virt_patio_blind', kind: 'cover', state: 'OPEN', position: 100, name: 'Patio Blind' },
+            { targetId: 'virt_pergola_lights', kind: 'light', state: 'ON', brightness: 100, kelvin: 4500, name: 'Pergola Lights' }
+          ]
+        },
+        {
+          id: 'scn_3d_bedtime',
+          world: '3d',
+          name: 'Bedtime',
+          room: 'patio',
+          inactiveMode: 'restore_prev',
+          isDemoDefault: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          actions: [
+            { targetId: 'virt_pergola_lights', kind: 'light', state: 'OFF', brightness: 0, name: 'Pergola Lights' },
+            { targetId: 'virt_patio_blind', kind: 'cover', state: 'CLOSED', position: 0, name: 'Patio Blind' }
+          ]
+        }
+      ];
+    };
+
+    const runReset = async () => {
+      if (busy) return;
+      stopHold();
+      busy = true;
+      if (errEl) errEl.style.display = 'none';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = zh ? '正在重置...' : 'Resetting...';
+      }
+      try {
+        if (o.platform === 'ha' && o.hass) {
+          const hdrs = { 'Content-Type': 'application/json' };
+          if (o.hass.auth && o.hass.auth.data && o.hass.auth.data.access_token) {
+            hdrs.Authorization = 'Bearer ' + o.hass.auth.data.access_token;
+          }
+          const resp = (typeof o.hass.fetchWithAuth === 'function')
+            ? await o.hass.fetchWithAuth('/api/milight_remote_studio/studio_reset', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: 'RESET' })
+              })
+            : await fetch('/api/milight_remote_studio/studio_reset', {
+                method: 'POST',
+                headers: hdrs,
+                body: JSON.stringify({ confirm: 'RESET' })
+              });
+          if (!resp || !resp.ok) {
+            throw new Error((zh ? '后端重置失败 (HTTP ' : 'Backend reset failed (HTTP ') + (resp ? resp.status : 'ERR') + ')');
+          }
+        }
+
+        const exactKeys = [
+          'mlrs_virtual_tryout_remotes_v1',
+          'mlrs_published_remotes_v1',
+          'mlrs_wip_drafts_v1',
+          'mlrs_facia_wip_drafts_v1',
+          'mlrs_stencil_versions_v1',
+          'mlrs_remote_lifecycle_v1',
+          'mlrs_remote_relay_map_v1',
+          'mlrs_smart_scenes_v1',
+          'mlrs_smart_scenes_active_v1'
+        ];
+        const prefixes = ['mlrs_coach_dismiss_', 'mlrs_tour_', 'mlrs_wf_launcher_', 'mlrs_day_zero_'];
+        try {
+          exactKeys.forEach((k) => localStorage.removeItem(k));
+          const toRm = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || '';
+            if (prefixes.some((pf) => k.startsWith(pf))) toRm.push(k);
+          }
+          toRm.forEach((k) => localStorage.removeItem(k));
+          localStorage.setItem('mlrs_smart_scenes_v1', JSON.stringify(seedDefault3dDemoScenes()));
+        } catch (_) {}
+
+        try {
+          window.dispatchEvent(new CustomEvent('mlrs-smart-scenes-changed', { detail: { reset: true } }));
+          window.dispatchEvent(new CustomEvent('mlrs-studio-day-zero-reset', { detail: { platform: o.platform || 'studio', ts: Date.now() } }));
+        } catch (_) {}
+
+        if (typeof o.onComplete === 'function') {
+          try { o.onComplete({ ok: true, seededScenes: 3 }); } catch (_) {}
+        }
+        closeModal();
+        const toast = document.createElement('div');
+        toast.textContent = zh
+          ? '✅ 工作台已恢复至初始状态（已重新生成 3 个默认 3D 场景）'
+          : '✅ Studio reset to Day Zero (3 default 3D scenes seeded)';
+        toast.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483615;background:#0f172a;color:#f8fafc;border:1px solid rgba(56,189,248,0.45);border-radius:999px;padding:10px 16px;font-size:12px;font-weight:700;box-shadow:0 10px 28px rgba(15,23,42,0.38);max-width:92vw;text-align:center;';
+        document.body.appendChild(toast);
+        setTimeout(() => { try { toast.remove(); } catch (_) {} }, 3800);
+      } catch (e) {
+        if (errEl) {
+          errEl.textContent = (e && e.message) || (zh ? '重置失败' : 'Reset failed');
+          errEl.style.display = 'block';
+        }
+        if (submitBtn) {
+          const ok = inp && String(inp.value || '').trim().toUpperCase() === 'RESET';
+          submitBtn.disabled = !ok;
+          submitBtn.textContent = zh ? '确认重置' : 'Confirm Reset';
+        }
+        busy = false;
+      }
+    };
+
+    if (inp && submitBtn) {
+      inp.oninput = () => {
+        const ok = String(inp.value || '').trim().toUpperCase() === 'RESET';
+        submitBtn.disabled = !ok || busy;
+        submitBtn.style.background = ok && !busy ? '#0e7490' : '#94a3b8';
+        submitBtn.style.cursor = ok && !busy ? 'pointer' : 'not-allowed';
+      };
+      submitBtn.onclick = () => { if (!submitBtn.disabled) void runReset(); };
+    }
+    if (holdBtn) {
+      holdBtn.onpointerdown = () => {
+        if (busy) return;
+        stopHold();
+        holdStart = Date.now();
+        holdIv = setInterval(() => {
+          const pct = Math.min(100, Math.round(((Date.now() - holdStart) / 1500) * 100));
+          if (holdBar) holdBar.style.width = pct + '%';
+          if (holdLbl) holdLbl.textContent = zh ? `保持按住… ${pct}%` : `Keep holding… ${pct}%`;
+          if (pct >= 100) {
+            stopHold();
+            void runReset();
+          }
+        }, 35);
+      };
+      holdBtn.onpointerup = stopHold;
+      holdBtn.onpointercancel = stopHold;
+      holdBtn.onpointerleave = stopHold;
+    }
+    if (closeBtn) closeBtn.onclick = () => { if (!busy) closeModal(); };
+    bd.onclick = (e) => { if (e.target === bd && !busy) closeModal(); };
+    return bd;
+  }
+
   function attachExport() {
     if (globalScope.MiLightRemoteStudio && typeof globalScope.MiLightRemoteStudio === 'object') {
       globalScope.MiLightRemoteStudio.mount3dVirtualRemoteDock = mount3dVirtualRemoteDock;
+      globalScope.MiLightRemoteStudio.openStudioDayZeroResetModal = openStudioDayZeroResetModal;
     } else {
       setTimeout(attachExport, 40);
     }

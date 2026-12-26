@@ -5,6 +5,15 @@
 #include <esp_task_wdt.h>
 #include <lwip/sockets.h>
 #include <errno.h>
+volatile const char* g_wdtPhase = "loop_idle";
+volatile uint32_t g_wdtPhaseMs = 0;
+volatile bool g_wdtStallPrinted = false;
+static inline void setHttpWdtPhase(const char* p) {
+  g_wdtPhaseMs = millis();
+  g_wdtStallPrinted = false;
+  __sync_synchronize();
+  g_wdtPhase = p;
+}
 #endif
 #include "RemoteStudioAsset.h"
 #include <FS.h>
@@ -240,6 +249,16 @@ void MiLightHttpServer::begin() {
   });
 
   server
+    .buildHandler("/api/system/day-zero-reset")
+    .on(HTTP_POST, std::bind(&MiLightHttpServer::handleDayZeroReset, this, _1))
+    .onSimple(HTTP_OPTIONS, [this](const UrlTokenBindings*) {
+      server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.sendHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+      server.send(204, "text/plain", "");
+    });
+
+  server
     .buildHandler("/system")
     .on(HTTP_POST, std::bind(&MiLightHttpServer::handleSystemPost, this, _1));
 
@@ -282,6 +301,9 @@ void MiLightHttpServer::begin() {
   wsServer.begin();
   wsServer.enableHeartbeat(15000, 3000, 2);
 
+#ifdef ESP32
+  server.enableDelay(false);
+#endif
   server.begin();
 }
 
@@ -290,11 +312,19 @@ void MiLightHttpServer::onAbout(AboutHandler handler) {
 }
 
 void MiLightHttpServer::handleClient() {
+#ifdef ESP32
+  setHttpWdtPhase("http_srv");
+#endif
   server.handleClient();
 #ifdef ESP32
   esp_task_wdt_reset();
+  setHttpWdtPhase("ws_loop");
 #endif
   wsServer.loop();
+#ifdef ESP32
+  esp_task_wdt_reset();
+  setHttpWdtPhase("loop_idle");
+#endif
 }
 
 WiFiClient MiLightHttpServer::client() {
@@ -389,6 +419,7 @@ void MiLightHttpServer::handleGetRadioConfigs(RequestContext& request) {
 bool MiLightHttpServer::serveFile(const char* file, const char* contentType) {
   if (ProjectFS.exists(file)) {
     File f = ProjectFS.open(file, "r");
+    server.sendHeader("Connection", "close");
     server.streamFile(f, contentType);
     f.close();
     return true;
@@ -420,6 +451,7 @@ void MiLightHttpServer::handleUpdateFile(const char* filename) {
 
 void MiLightHttpServer::handleUpdateSettings(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   JsonObject parsedSettings = request.getJsonBody().as<JsonObject>();
 
   if (! parsedSettings.isNull()) {
@@ -1102,6 +1134,7 @@ void MiLightHttpServer::handleCreateTransition(RequestContext& request) {
 
 void MiLightHttpServer::handleListAliases(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   uint8_t page = request.server.hasArg("page") ? request.server.arg("page").toInt() : 1;
 
   // at least 1 per page
@@ -1142,6 +1175,8 @@ void MiLightHttpServer::handleListAliases(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleCreateAlias(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   JsonObject body = request.getJsonBody().as<JsonObject>();
 
   if (! body.containsKey(F("alias"))
@@ -1339,6 +1374,7 @@ void MiLightHttpServer::handleListGroups() {
   }
   String body;
   serializeJson(arr, body);
+  server.sendHeader("Connection", "close");
   server.send(200, "application/json", body);
   return;
 #else
@@ -1556,6 +1592,7 @@ void MiLightHttpServer::handleUpsertRemote(RequestContext& request) {
   }
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 400, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1578,6 +1615,7 @@ void MiLightHttpServer::handleDeleteRemote(RequestContext& request) {
     }
   }
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1588,6 +1626,7 @@ void MiLightHttpServer::handleStudioMetaGet(RequestContext& request) {
   serializeJson(metaDoc, out);
   request.response.setCode(200);
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -1643,6 +1682,7 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
     if (metaKeyUpdates > 0 && metaKeyUpdates == body.size()) {
       bool okOrg = saveStudioMetaDoc(metaDoc);
       server.sendHeader("Access-Control-Allow-Origin", "*");
+      server.sendHeader("Connection", "close");
       server.send(okOrg ? 200 : 500, APPLICATION_JSON, okOrg ? "{\"success\":true}" : "{\"success\":false}");
       return;
     }
@@ -1674,6 +1714,7 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
         loadCustomModelsDoc(cmCheck);
         if (!areShellsCompatibleServer(cVis, cmCheck, linkId)) {
           server.sendHeader("Access-Control-Allow-Origin", "*");
+          server.sendHeader("Connection", "close");
           server.send(400, APPLICATION_JSON, R"({"success":false,"error":"Incompatible physical remote shell for this custom stencil"})");
           return;
         }
@@ -1703,6 +1744,7 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
   }
   bool ok = saveStudioMetaDoc(metaDoc);
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 500, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1713,6 +1755,7 @@ void MiLightHttpServer::handleCustomModelsGet(RequestContext& request) {
   serializeJson(cmDoc, out);
   request.response.setCode(200);
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -1722,6 +1765,7 @@ void MiLightHttpServer::handleCustomModelsPost(RequestContext& request) {
   String baseModel = String(body["base_model"] | (body["baseModel"] | ""));
   if (id.length() == 0 || baseModel.length() == 0 || !id.startsWith("CUST_")) {
     server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Connection", "close");
     server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Custom model id must start with CUST_ and specify base_model\"}");
     return;
   }
@@ -1755,6 +1799,7 @@ void MiLightHttpServer::handleCustomModelsPost(RequestContext& request) {
 
   bool ok = saveCustomModelsDoc(cmDoc);
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 500, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1763,6 +1808,7 @@ void MiLightHttpServer::handleCustomModelsDelete(RequestContext& request) {
   String id = String(body["id"] | "");
   if (id.length() == 0 || !id.startsWith("CUST_")) {
     server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Connection", "close");
     server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Default factory models are read-only\"}");
     return;
   }
@@ -1800,6 +1846,7 @@ void MiLightHttpServer::handleCustomModelsDelete(RequestContext& request) {
   }
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, removed ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1859,6 +1906,113 @@ void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, "{\"success\":true}");
+}
+
+static void clearGroupStateFiles() {
+#ifdef ESP32
+  std::vector<String> toRemove;
+  File rootDir = ProjectFS.open("/");
+  if (rootDir && rootDir.isDirectory()) {
+    File f = rootDir.openNextFile();
+    while (f) {
+      String nm = String(f.name());
+      if (nm.startsWith("/group_states/") || nm.startsWith("group_states/")) {
+        toRemove.push_back(nm.startsWith("/") ? nm : (String("/") + nm));
+      }
+      f.close();
+      f = rootDir.openNextFile();
+    }
+    rootDir.close();
+  }
+  for (const auto& p : toRemove) {
+    ProjectFS.remove(p.c_str());
+  }
+#else
+  Dir dir = ProjectFS.openDir("group_states/");
+  while (dir.next()) {
+    ProjectFS.remove(dir.fileName());
+  }
+#endif
+}
+
+void MiLightHttpServer::handleDayZeroReset(RequestContext& request) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.sendHeader("Connection", "close");
+
+  JsonVariant bodyVar = request.getJsonBody();
+  JsonObject body = bodyVar.as<JsonObject>();
+  const char* mode = body["mode"] | "";
+  const char* confirm = body["confirm"] | "";
+
+  const bool validMode = (strcmp(mode, "soft_day_zero") == 0 || strcmp(mode, "factory_wipe") == 0);
+  if (!validMode || strcmp(confirm, "RESET") != 0) {
+    server.send(400, APPLICATION_JSON, "{\"ok\":false,\"error\":\"Confirmation RESET and valid mode required\"}");
+    return;
+  }
+
+  for (auto& kv : settings.groupIdAliases) {
+    if (this->stateStore != nullptr) {
+      this->stateStore->clear(kv.second.bulbId);
+    }
+  }
+  clearGroupStateFiles();
+#ifdef ESP32
+  esp_task_wdt_reset();
+  extern volatile bool g_pauseCore0Radio;
+  extern volatile bool g_core0RadioPausedAck;
+  g_pauseCore0Radio = true;
+  {
+    uint32_t w0 = millis();
+    while (!g_core0RadioPausedAck && (millis() - w0 < 150UL)) {
+      vTaskDelay(1);
+    }
+  }
+#endif
+
+  if (strcmp(mode, "soft_day_zero") == 0) {
+    settings.groupIdAliases.clear();
+    settings.deletedGroupIdAliases.clear();
+    settings.deviceIds.clear();
+    settings.zoneBridges.clear();
+    settings.groupIdAliasNextId = 1;
+
+    if (ProjectFS.exists(ALIASES_FILE)) ProjectFS.remove(ALIASES_FILE);
+    if (ProjectFS.exists(STUDIO_META_FILE)) ProjectFS.remove(STUDIO_META_FILE);
+    if (ProjectFS.exists(CUSTOM_MODELS_FILE)) ProjectFS.remove(CUSTOM_MODELS_FILE);
+    reloadStudioPlumbRules();
+
+    RemoteRegistry::instance().clearAll(true);
+#ifdef ESP32
+    esp_task_wdt_reset();
+#endif
+    saveSettings();
+#ifdef ESP32
+    g_pauseCore0Radio = false;
+#endif
+
+    server.send(200, APPLICATION_JSON, "{\"ok\":true,\"mode\":\"soft_day_zero\",\"lights\":0,\"remotes\":0}");
+    return;
+  }
+
+  // factory_wipe: erase config, backups, aliases, state files, Wi-Fi NVS, write [] to /remotes.json (avoid 0x125C re-seed), and reboot to setup AP
+  if (ProjectFS.exists(SETTINGS_FILE)) ProjectFS.remove(SETTINGS_FILE);
+  if (ProjectFS.exists(ALIASES_FILE)) ProjectFS.remove(ALIASES_FILE);
+  if (ProjectFS.exists(BACKUP_FILE)) ProjectFS.remove(BACKUP_FILE);
+  if (ProjectFS.exists(STUDIO_META_FILE)) ProjectFS.remove(STUDIO_META_FILE);
+  if (ProjectFS.exists(CUSTOM_MODELS_FILE)) ProjectFS.remove(CUSTOM_MODELS_FILE);
+  RemoteRegistry::instance().clearAll(true);
+
+  server.send(200, APPLICATION_JSON, "{\"ok\":true,\"mode\":\"factory_wipe\",\"rebooting\":true}");
+  wsServer.disconnect();
+  delay(250);
+#ifdef ESP8266
+  ESP.eraseConfig();
+#elif ESP32
+  WiFi.disconnect(true, true);
+  delay(500);
+#endif
+  ESP.restart();
 }
 
 // [MLRS_WEB2_BUILD_STAMP: 1797385699]

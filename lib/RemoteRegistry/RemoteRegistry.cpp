@@ -417,6 +417,38 @@ void RemoteRegistry::save() {
   publishDiscovery();
 }
 
+void RemoteRegistry::clearAll(bool removeBackup) {
+  remotes.clear();
+  lastActiveZoneByDev.clear();
+  zoneStates.clear();
+  tapTrackers.clear();
+  segSettleTrackers.clear();
+  lastSegmentBySurface.clear();
+  childLockStates.clear();
+  pairBurst = PendingPairBurst();
+  lastSeen = LastSeenRemoteEvent();
+  lastSeen.rawJson = "{}";
+  ringHead = 0;
+  ringCount = 0;
+  lastDedupSig = 0xFFFFFFFF;
+  lastDedupMs = 0;
+  loaded = true;
+
+  File tmp = ProjectFS.open("/remotes.tmp", "w");
+  if (tmp) {
+    tmp.print("[]");
+    tmp.close();
+    if (ProjectFS.exists("/remotes.json")) {
+      ProjectFS.remove("/remotes.json");
+    }
+    ProjectFS.rename("/remotes.tmp", "/remotes.json");
+  }
+  if (removeBackup) {
+    if (ProjectFS.exists("/remotes.bak")) ProjectFS.remove("/remotes.bak");
+    if (ProjectFS.exists("/remotes.tmp")) ProjectFS.remove("/remotes.tmp");
+  }
+}
+
 void RemoteRegistry::serializeRemotes(JsonArray arr) const {
   for (const auto& r : remotes) {
     JsonObject obj = arr.createNestedObject();

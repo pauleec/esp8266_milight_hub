@@ -98,6 +98,7 @@ protected:
   void handleCustomModelsGet(RequestContext& request);
   void handleCustomModelsPost(RequestContext& request);
   void handleCustomModelsDelete(RequestContext& request);
+  void handleDayZeroReset(RequestContext& request);
   void handleSystemPost(RequestContext& request);
   void handleFirmwareUpload();
   void handleFirmwarePost();

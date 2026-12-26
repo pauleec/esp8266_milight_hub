@@ -1262,8 +1262,22 @@ void drainPendingBridgeQueue() {
   }
 }
 
+#ifdef ESP32
+extern volatile const char* g_wdtPhase;
+extern volatile uint32_t g_wdtPhaseMs;
+extern volatile bool g_wdtStallPrinted;
+#endif
 void core0RadioTask(void* param) {
   for (;;) {
+    const char* ph = (const char*)g_wdtPhase;
+    __sync_synchronize();
+    uint32_t phMs = g_wdtPhaseMs;
+    uint32_t nowMs = millis();
+    if (ph != nullptr && strcmp(ph, "loop_idle") != 0 && !g_wdtStallPrinted && (int32_t)(nowMs - phMs) >= 4000) {
+      g_wdtStallPrinted = true;
+      Serial.printf("[LOOP-STALL] phase=%s elapsed=%lu ms heap=%u\n",
+        ph, (unsigned long)(nowMs - phMs), (unsigned)ESP.getFreeHeap());
+    }
     if (g_pauseCore0Radio) {
       g_core0RadioPausedAck = true;
       vTaskDelay(pdMS_TO_TICKS(2));
@@ -1965,8 +1979,8 @@ void setup() {
   wifiManager->setBreakAfterConfig(true);
   wifiManager->setSaveConfigCallback(wifiExtraSettingsChange);
   wifiManager->setConfigPortalBlocking(false);
-  wifiManager->setConnectTimeout(20);
-  wifiManager->setConnectRetries(5);
+  wifiManager->setConnectTimeout(12);
+  wifiManager->setConnectRetries(3);
 
   wifiStaticIP = new WiFiManagerParameter(
     "staticIP",
@@ -2017,7 +2031,16 @@ void setup() {
       ESP.restart();
   });
 
-  if (wifiManager->autoConnect(ssid.c_str(), "milightHub")) {
+  bool wmConnected = false;
+#ifdef ESP32
+  esp_task_wdt_delete(NULL);
+#endif
+  wmConnected = wifiManager->autoConnect(ssid.c_str(), "milightHub");
+#ifdef ESP32
+  esp_task_wdt_add(NULL);
+  esp_task_wdt_reset();
+#endif
+  if (wmConnected) {
     ledStatus->continuous(settings.ledModeOperating);
     Serial.println(F("Wifi connected succesfully\n"));
     WiFi.mode(WIFI_STA);

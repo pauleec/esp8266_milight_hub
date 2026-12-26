@@ -185,6 +185,7 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function mlrsCollectHubPromoteCandidates(){return [];}\n"
                 "  function mlrsFetchHubPromoteInbox(){return Promise.resolve({candidates:[],hubUrl:'',fetchedAt:0});}\n"
                 "  function openLiveRfSniffModal(){return null;}\n"
+                "  function openStudioDayZeroResetModal(){return null;}\n"
                 "/* === WAVE22_GUIDED_FORK_AND_CONCIERGE_END === */"
             )
             text = text[:w22_s] + w22_stub + text[w22_e + len("/* === WAVE22_GUIDED_FORK_AND_CONCIERGE_END === */"):]
