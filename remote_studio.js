@@ -12692,7 +12692,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const up = String(modelId || '').toUpperCase();
       const hit = models.find(m => m && String(m.id || '').toUpperCase() === up);
       if (!hit) return '';
-      return String(cat.renderModelSvg(hit, { size: 'thumb', uid: uid || ('w47b_' + up), facia: null }) || '').replace(/\s(width|height)="[^"]*"/gi, '');
+      return String(cat.renderModelSvg(hit, { size: 'thumb', uid: uid || ('w47b_' + up), facia: null }) || '').replace(/<svg\b([^>]*)>/i, (_all, attrs) => `<svg${attrs.replace(/\s(?:width|height)="[^"]*"/gi, '')}>`);
     } catch (_) { return ''; }
   }
 
@@ -12930,10 +12930,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const up = String(m.id).toUpperCase();
         const isSel = up === selectedModel;
         const svg = w47bRenderBareThumbSvg(up, `w47b_sn_${up}`);
+        const zN = Number(m.zones || 1);
+        const hType = /panel|b[0-8]|t[1-4]|u[1-3]|m4|k4|esr|push/i.test(up) ? 'Wall Panel' : (/^k[0-356]|^s[12]|fut087/i.test(up) ? 'Rotary / Puck' : 'Handheld');
         return `<button type="button" class="w47b-shell-card ${isSel ? 'sel' : ''}" data-w47b-shell="${w47bEsc(up)}">
           <div class="w47b-shell-thumb">${svg || `<span>${w47bEsc(up)}</span>`}</div>
           <div style="font-size:11px;font-weight:900;line-height:1.1;">${w47bEsc(up)}</div>
-          <div style="font-size:9.5px;opacity:.75;">${Number(m.zones || 1)}Z · ${w47bEsc(m.proto || '')}</div>
+          <div style="font-size:9.5px;opacity:.75;">${zN}-Zone ${hType}</div>
         </button>`;
       }).join('');
       dlg.innerHTML = `
@@ -21814,7 +21816,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               try {
                 const mod = Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.find((x) => x && String(x.id || "").toUpperCase() === String(mid || "").toUpperCase());
                 if (!mod || !Cat.renderModelSvg) return "";
-                return String(Cat.renderModelSvg(mod, { size: "thumb", uid, facia: null }) || "").replace(/\s(width|height)="[^"]*"/gi, "");
+                return String(Cat.renderModelSvg(mod, { size: "thumb", uid, facia: null }) || "").replace(/<svg\b([^>]*)>/i, (_all, attrs) => `<svg${attrs.replace(/\s(?:width|height)="[^"]*"/gi, '')}>`);
               } catch (_) { return ""; }
             };
             return `<div class="w47b-inbox" data-w47b-hub-inbox="1">

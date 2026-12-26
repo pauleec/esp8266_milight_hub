@@ -9095,7 +9095,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           const preferBlack = /-B$/i.test(wModel) && fam.blackMod;
           const targetMod = preferBlack ? fam.blackMod : (fam.whiteMod || fam.rep);
           setWModel(targetMod.id);
-          setWProto(targetMod.proto);
+          if (pairStep === 0) setWProto(targetMod.proto);
           setWZones(targetMod.zones || 4);
           setSelectedChildStencil(null);
           if (modalMode === "add") {

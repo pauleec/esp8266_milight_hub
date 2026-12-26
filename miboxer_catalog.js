@@ -12,29 +12,29 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'B8',    base:'B8',    finish:'white', cat:'panel', proto:'fut089',  zones:8, pcbFamily:'b8_panel_8z', stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8 Smart Panel (White)',   sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
     {id:'B8-B',  base:'B8',    finish:'black', cat:'panel', proto:'fut089',  zones:8, pcbFamily:'b8_panel_8z', stencilCapable:true, stencilSupport:'full', silentZoneLatchPads:true, dualModeLeftSlider:['kelvin','saturation'], name:'B8-B Smart Panel (Black)', sub:'8-Zone RGB+CCT Glass Panel', layout:'b8'},
     {id:'B4',    base:'B4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, pcbFamily:'b4_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'B4 / T4 Panel (White)',    sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, pcbFamily:'b4_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
-    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone CCT + Brightness Strip Panel',    layout:'b_strip', kind:'b3'},
-    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone CCT + Brightness Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B4-B',  base:'B4',    finish:'black', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, pcbFamily:'b4_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'B4-B / T4 Panel (Black)',  sub:'4-Zone RGB+CCT Strip Panel', layout:'b_strip', kind:'b4'},
+    {id:'B3',    base:'B3',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgbw'],    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3 / T3 Panel (White)',    sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
+    {id:'B3-B',  base:'B3',    finish:'black', cat:'panel', proto:'fut089', altProtos:['rgbw'],    zones:4, pcbFamily:'b3_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'B3-B / T3 Panel (Black)',  sub:'4-Zone RGBW Strip Panel',    layout:'b_strip', kind:'b3'},
     {id:'B2',    base:'B2',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:4, pcbFamily:'b2_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2 / T2 Panel (White)',    sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
-    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, pcbFamily:'b2_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
+    {id:'B2-B',  base:'B2',    finish:'black', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:4, pcbFamily:'b2_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B2-B / T2 Panel (Black)',  sub:'4-Zone CCT Strip Panel',     layout:'b_strip', kind:'b2'},
     {id:'B1',    base:'B1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:4, pcbFamily:'b1_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1 / T1 Panel (White)',    sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
-    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'cct',     zones:4, pcbFamily:'b1_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
+    {id:'B1-B',  base:'B1',    finish:'black', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:4, pcbFamily:'b1_panel_4z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'B1-B / T1 Panel (Black)',  sub:'4-Zone Brightness Panel',    layout:'b_strip', kind:'b1'},
     {id:'T1',    base:'T1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:4, pcbFamily:'b1_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T1 AC Glass Panel (White)', sub:'4-Zone Brightness AC Mains Panel', layout:'b_strip', kind:'b1'},
-    {id:'T1-B',  base:'T1',    finish:'black', cat:'panel', proto:'cct',     zones:4, pcbFamily:'b1_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T1-B AC Glass Panel (Black)', sub:'4-Zone Brightness AC Mains Panel', layout:'b_strip', kind:'b1'},
+    {id:'T1-B',  base:'T1',    finish:'black', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:4, pcbFamily:'b1_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T1-B AC Glass Panel (Black)', sub:'4-Zone Brightness AC Mains Panel', layout:'b_strip', kind:'b1'},
     {id:'T2',    base:'T2',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:4, pcbFamily:'b2_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T2 AC Glass Panel (White)', sub:'4-Zone CCT AC Mains Panel', layout:'b_strip', kind:'b2'},
-    {id:'T2-B',  base:'T2',    finish:'black', cat:'panel', proto:'fut091',  zones:4, pcbFamily:'b2_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T2-B AC Glass Panel (Black)', sub:'4-Zone CCT AC Mains Panel', layout:'b_strip', kind:'b2'},
-    {id:'T3',    base:'T3',    finish:'white', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'T3 AC Glass Panel (White)', sub:'4-Zone RGBW AC Mains Panel', layout:'b_strip', kind:'b3'},
-    {id:'T3-B',  base:'T3',    finish:'black', cat:'panel', proto:'rgbw',    zones:4, pcbFamily:'b3_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'T3-B AC Glass Panel (Black)', sub:'4-Zone RGBW AC Mains Panel', layout:'b_strip', kind:'b3'},
+    {id:'T2-B',  base:'T2',    finish:'black', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:4, pcbFamily:'b2_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, name:'T2-B AC Glass Panel (Black)', sub:'4-Zone CCT AC Mains Panel', layout:'b_strip', kind:'b2'},
+    {id:'T3',    base:'T3',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgbw'],    zones:4, pcbFamily:'b3_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'T3 AC Glass Panel (White)', sub:'4-Zone RGBW AC Mains Panel', layout:'b_strip', kind:'b3'},
+    {id:'T3-B',  base:'T3',    finish:'black', cat:'panel', proto:'fut089', altProtos:['rgbw'],    zones:4, pcbFamily:'b3_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noSat:true, name:'T3-B AC Glass Panel (Black)', sub:'4-Zone RGBW AC Mains Panel', layout:'b_strip', kind:'b3'},
     {id:'T4',    base:'T4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, pcbFamily:'b4_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'T4 AC Glass Panel (White)', sub:'4-Zone RGB+CCT AC Mains Panel', layout:'b_strip', kind:'b4'},
-    {id:'T4-B',  base:'T4',    finish:'black', cat:'panel', proto:'rgb_cct', zones:4, pcbFamily:'b4_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'T4-B AC Glass Panel (Black)', sub:'4-Zone RGB+CCT AC Mains Panel', layout:'b_strip', kind:'b4'},
+    {id:'T4-B',  base:'T4',    finish:'black', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, pcbFamily:'b4_panel_4z', dimensionsMm:'86×86×33', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, separateCctSatSliders:true, name:'T4-B AC Glass Panel (Black)', sub:'4-Zone RGB+CCT AC Mains Panel', layout:'b_strip', kind:'b4'},
     {id:'B0',    base:'B0',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:1, pcbFamily:'b0_panel_1z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0 Panel (White)',         sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
-    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'rgb_cct', zones:1, pcbFamily:'b0_panel_1z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
+    {id:'B0-B',  base:'B0',    finish:'black', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:1, pcbFamily:'b0_panel_1z', stencilCapable:true, stencilSupport:'full', singleZoneFixed:true, dualModeLeftSlider:['kelvin','saturation'], name:'B0-B Panel (Black)',       sub:'1-Zone RGB+CCT Wheel Panel', layout:'b0'},
     {id:'B5',    base:'B5',    finish:'white', cat:'panel', proto:'fut089',  altProtos:['cct'], zones:4, pcbFamily:'b5_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noRgb:true, noCct:true, name:'B5 4-Bar Panel (White)',   sub:'4-Zone Brightness + S1..S4 + 60S', layout:'b5'},
     {id:'B5-B',  base:'B5',    finish:'black', cat:'panel', proto:'fut089',  altProtos:['cct'], zones:4, pcbFamily:'b5_panel_4z', stencilCapable:true, stencilSupport:'full', transmittingZoneRockers:true, noRgb:true, noCct:true, name:'B5-B 4-Bar Panel (Black)', sub:'4-Zone Brightness + S1..S4 + 60S', layout:'b5'},
     {id:'U3',    base:'U3',    finish:'white', cat:'panel', proto:'fut089',  altProtos:['rgb_cct','rgbw'], companionHexXor:0x0080, zones:3, noCctSlider:true, stencilCapable:true, stencilSupport:'full', name:'U3 US Panel (RGB+CCT)',    sub:'3-Zone US Portrait Glass (NO Scenes)',   layout:'u_panel', kind:'u3'},
     {id:'U2',    base:'U2',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut091'],  zones:3, stencilCapable:true, stencilSupport:'full', name:'U2 US Panel (CCT)',        sub:'3-Zone US Portrait Glass (+ 3 Scenes)',   layout:'u_panel', kind:'u2'},
     {id:'U1',    base:'U1',    finish:'white', cat:'panel', proto:'fut089', altProtos:['cct'],     zones:3, stencilCapable:true, stencilSupport:'full', name:'U1 US Panel (Dimmer)',     sub:'3-Zone US Portrait Glass (+ 3 Scenes)',   layout:'u_panel', kind:'u1'},
-    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'rgb_cct', zones:4, stencilCapable:true, stencilSupport:'full', name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
+    {id:'M4',    base:'M4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['rgb_cct'], zones:4, stencilCapable:true, stencilSupport:'full', name:'M4 Italian Panel',         sub:'4-Zone Landscape 7-Column',  layout:'m4'},
     {id:'K4',    base:'K4',    finish:'white', cat:'panel', proto:'fut089', altProtos:['fut020'],  zones:4, dimensionsMm:'86×86×11', stencilCapable:false, stencilSupport:'none', name:'K4 4-Gang Dimmer',         sub:'4 Vertical Piano Push Paddles (CR2032)',   layout:'k4'},
     {id:'ESR2T', base:'ESR2T', finish:'white', cat:'panel', proto:'cct',     zones:2, stencilCapable:true, stencilSupport:'full', name:'ESR2T 2-Gang Switch',      sub:'2-Gang Blue-Ring Panel',     layout:'esr2t'},
     {id:'ESR2',  base:'ESR2',  finish:'white', cat:'panel', proto:'cct',     zones:2, dimensionsMm:'86×86', stencilCapable:false, stencilSupport:'none', name:'ESR2 2-Gang Smart Switch', sub:'2-Gang PIR Presence Switch Panel', layout:'esr2'},
@@ -60,10 +60,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:4,   stencilCapable:false, name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
     {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
     {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, stencilSupport:'none', rotaryWheel:true, noRingSliceStencil:true, dimensionsMm:'Ø69×23mm', name:'K6 RGB+CCT LED Knob Remote', sub:'Ø69mm Rotary Ring · 3-Digit LED + Rainbow Ring', layout:'k6', kind:'k6', mount:'puck', w:69, h:69},
-    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   stencilCapable:false, virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
+    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   stencilCapable:false, virtualOnly:true, layout:'k6', kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
     {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], companionHexXor:0x0080, zones:3,   stencilCapable:true, stencilSupport:'full', name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
     {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-W Rainbow Touch-Ring', sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
-    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',    sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
+    {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:1,   pcbFamily:'s2_touch_ring_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S2-B Rainbow (Black)',    sub:'1-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:false},
     {id:'S2W+',     base:'S2W+',     finish:'white', cat:'rgbcct', proto:'fut089', altProtos:['rgb_cct'], zones:4,   stencilCapable:false, name:'S2W+ 4-Zone Touch-Ring', sub:'4-Zone RGB+CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s2', multi:true},
 
     // ================= 3. CCT & BRIGHTNESS REMOTES =================
@@ -71,28 +71,28 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     {id:'FUT007',   base:'FUT007',   finish:'white', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut007_dpad_cct_4z', stencilCapable:false, transmittingZoneRockers:true, noCenterBtn:true, name:'FUT007 4-Dot CCT (White)', sub:'4-Zone 4-Way D-Pad (No Center Button)', layout:'fut_classic', kind:'fut007'},
     {id:'FUT007-B', base:'FUT007',   finish:'black', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut007_dpad_cct_4z', stencilCapable:false, transmittingZoneRockers:true, noCenterBtn:true, name:'FUT007-B 4-Dot CCT (Black)', sub:'4-Zone 4-Way D-Pad (No Center Button)', layout:'fut_classic', kind:'fut007'},
     {id:'FUT006',   base:'FUT006',   finish:'white', cat:'cct', proto:'cct',    zones:4, pcbFamily:'fut006_wheel_cct_4z', stencilCapable:false, transmittingZoneRockers:true, hasWheelModeBtn:true, name:'FUT006 Wheel CCT',        sub:'4-Zone Wheel + Center Mode Button (3s Revert)', layout:'fut_classic', kind:'fut006'},
-    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut020', zones:1, pcbFamily:'fut087_dim_1z', stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
+    {id:'FUT087',   base:'FUT087',   finish:'white', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, pcbFamily:'fut087_dim_1z', stencilCapable:false, name:'FUT087 Dimmer (White)',   sub:'Touch Dimming Puck',          layout:'fut087'},
     {id:'FUT087-B', base:'FUT087',   finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, pcbFamily:'fut087_dim_1z', stencilCapable:false, name:'FUT087-B Dimmer (Black)', sub:'Touch Dimming Puck',          layout:'fut087'},
     {id:'S1-W',     base:'S1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-W Sunrise (White)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
-    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut091', zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
+    {id:'S1-B',     base:'S1',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, pcbFamily:'s1_puck_1z', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['touch_ring','mode_keys'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'S1-B Sunrise (Black)',    sub:'1-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:false},
     {id:'S1W+',     base:'S1W+',     finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'S1W+ 4-Zone Sunrise',     sub:'4-Zone CCT Capacitive Touch-Ring', layout:'s_puck', kind:'s1', multi:true},
-    {id:'C1',       base:'C1',       finish:'black', cat:'cct', proto:'fut091', altProtos:['fut089','cct'], companionHexXor:0x0080, zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars (Dual-Proto S1)', layout:'c1'},
-    {id:'C2',       base:'C2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], dimensionsMm:'37×138mm', zones:4, stencilCapable:false, stencilSupport:'none', name:'C2 4-Zone Timer Remote',  sub:'Smart Switch/Plug · 5-Diamond 0.5h–8h Timer', layout:'c2'},
-    {id:'C12',      base:'C12',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
-    {id:'C3',       base:'C3',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
-    {id:'C3P',      base:'C3P',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
+    {id:'C1',       base:'C1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], companionHexXor:0x0080, zones:4, stencilCapable:false, name:'C1 4-Zone Diamond CCT',   sub:'5-Diamond Pad + 4 Bars (Dual-Proto S1)', layout:'c1'},
+    {id:'C2',       base:'C2',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut020'], dimensionsMm:'37×138mm', zones:4, stencilCapable:false, stencilSupport:'none', name:'C2 4-Zone Timer Remote',  sub:'Smart Switch/Plug · 5-Diamond 0.5h–8h Timer', layout:'c2'},
+    {id:'C12',      base:'C12',      finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, stencilCapable:false, name:'C12 Scroll-Wheel LED',    sub:'100% Display + Thumb Wheel',  layout:'c12'},
+    {id:'C3',       base:'C3',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:false, name:'C3 Slot CCT Remote',      sub:'1-Zone Vertical CCT Slot',    layout:'c_slot', kind:'cct'},
+    {id:'C3P',      base:'C3P',      finish:'white', cat:'cct', proto:'fut089', altProtos:['fut020'], zones:1, stencilCapable:false, name:'C3P Slot Dimmer',         sub:'1-Zone 12-Dot Dimmer Slot',   layout:'c_slot', kind:'dim'},
     {id:'K5',       base:'K5',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, masterMapsToZone1:true, stencilCapable:false, stencilSupport:'none', rotaryWheel:true, dimensionsMm:'Ø69×23mm', name:'K5 CCT LED Knob Remote',  sub:'Ø69mm Rotary Ring · 4-Scene/4-Zone + 3-Digit LED', layout:'k5', kind:'k5', mount:'puck', w:69, h:69},
-    {id:'K0S',      base:'K0S',      finish:'white', cat:'cct', proto:'fut091', altProtos:['fut089'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S 4-Zone CCT Rotating Remote',   sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
-    {id:'K0S-B',    base:'K0S',      finish:'black', cat:'cct', proto:'fut091', altProtos:['fut089'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S-B 4-Zone CCT Rotating Remote (Black)', sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
-    {id:'K0',       base:'K0',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], zones:1, zoneMode:'1z_multi_scene', sceneCount:4, rfCertified:true, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['scene_1','scene_2','scene_3','scene_4','bezel_collar'],regions:['4 Corner Scene Quadrants (1*..4*)','Wall-Dock Outer Bezel Collar']}, name:'K0 Rotating Scene Remote (CCT)', sub:'4-Scene Corners (1*..4*) + Dual-Channel Dim/CCT Knob (fut089)', layout:'k0', zonesMode:false},
+    {id:'K0S',      base:'K0S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S 4-Zone CCT Rotating Remote',   sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
+    {id:'K0S-B',    base:'K0S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['zone_1','zone_2','zone_3','zone_4','bezel_collar'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K0S-B 4-Zone CCT Rotating Remote (Black)', sub:'4-Zone Corners (1..4) + Center Dim/CCT Knob', layout:'k0', zonesMode:true},
+    {id:'K0',       base:'K0',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], zones:1, zoneMode:'1z_multi_scene', sceneCount:4, rfCertified:true, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['scene_1','scene_2','scene_3','scene_4','bezel_collar'],regions:['4 Corner Scene Quadrants (1*..4*)','Wall-Dock Outer Bezel Collar']}, name:'K0 Rotating Scene Remote (CCT)', sub:'4-Scene Corners (1*..4*) + Dual-Channel Dim/CCT Knob (fut089)', layout:'k0', zonesMode:false},
     {id:'K0-B',     base:'K0',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091','cct'], zones:1, zoneMode:'1z_multi_scene', sceneCount:4, dimensionsMm:'86×86×14', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['knob_center'],printable:['scene_1','scene_2','scene_3','scene_4','bezel_collar'],regions:['4 Corner Scene Quadrants (1*..4*)','Wall-Dock Outer Bezel Collar']}, name:'K0-B Rotating Scene Remote (Black)', sub:'4-Scene Corners (1*..4*) + Dual-Channel Dim/CCT Knob (fut089)', layout:'k0', zonesMode:false},
     {id:'K3',       base:'K3',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, pcbFamily:'k3_wheel_1z', dimensionsMm:'Ø64×20mm', stencilCapable:false, stencilSupport:'none', name:'K3 Rotating Wheel (Compact)', sub:'Compact Ridged Wheel Dimmer (CCT)', layout:'k3', square:false},
     {id:'K3S',      base:'K3S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, noCct:true, pcbFamily:'k3_wheel_1z', dimensionsMm:'Ø64×20mm', stencilCapable:false, stencilSupport:'none', name:'K3S Round Wheel Puck',        sub:'Round Ridged Wheel Dimmer (Bri Only)',   layout:'k3', square:false},
     {id:'K3P',      base:'K3P',      finish:'black', cat:'cct', proto:'fut089', altProtos:['fut020','fut091'], zones:1, pcbFamily:'k3_wheel_1z', dimensionsMm:'86×86×23mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['wheel_center','knob_center'],printable:['panel_collar','top_header','bottom_skirt'],regions:['86×86mm Wall-Panel Surround Collar']}, name:'K3P Wheel Panel (86×86mm)',   sub:'86×86mm Rotating Wheel Wall Panel', layout:'k3', square:true},
-    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2 Mini Puck (White)',        sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
-    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2-B Mini Puck (Black)',      sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
-    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S Wall Cradle (White)',     sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
-    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'cct', altProtos:['fut089','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S-B Wall Cradle (Black)',   sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
+    {id:'K2',       base:'K2',       finish:'white', cat:'cct', proto:'fut089', altProtos:['cct','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2 Mini Puck (White)',        sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
+    {id:'K2-B',     base:'K2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['cct','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'Ø60×15mm', stencilCapable:false, stencilSupport:'none', name:'K2-B Mini Puck (Black)',      sub:'Compact Round 5-Button CCT Puck',   layout:'k2', plate:false},
+    {id:'K2S',      base:'K2S',      finish:'white', cat:'cct', proto:'fut089', altProtos:['cct','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S Wall Cradle (White)',     sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
+    {id:'K2S-B',    base:'K2S',      finish:'black', cat:'cct', proto:'fut089', altProtos:['cct','fut091'], zones:1, pcbFamily:'k2_ring5_1z', noRgb:true, noWhiteBtn:true, dimensionsMm:'86×86×19.5mm', stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['btn_power','ring_bri_up','ring_bri_down','ring_cct_plus','ring_cct_minus'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['86×86mm Square Magnetic Wall Cradle']}, name:'K2S-B Wall Cradle (Black)',   sub:'86×86mm Cradle 5-Button CCT',       layout:'k2', plate:true},
     {id:'K1',       base:'K1',       finish:'white', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:1, stencilCapable:true, stencilSupport:'partial', partialStencilZones:{cutouts:['center_knob','btn_center'],printable:['bezel_collar','top_header','bottom_skirt'],regions:['Wall-Dock Outer Bezel Collar']}, name:'K1 Minimalist Knob',      sub:'Square Push-Rotary Panel',    layout:'k1'},
     {id:'Y2',       base:'Y2',       finish:'black', cat:'cct', proto:'fut089', altProtos:['fut091'], zones:3, stencilCapable:true, stencilSupport:'full', name:'Y2 Desk CCT Remote',      sub:'3-Zone Dual-Bar Stand',       layout:'y_desk', kind:'y2'},
     {id:'Y1',       base:'Y1',       finish:'black', cat:'cct', proto:'fut089', altProtos:['cct'],    zones:3, stencilCapable:true, stencilSupport:'full', name:'Y1 Desk Brightness',      sub:'3-Zone Single-Bar Stand',     layout:'y_desk', kind:'y1'}
@@ -109,15 +109,19 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     const b = finish === 'black';
     return {
       b,
-      body:   b ? '#1e2229' : '#f7f9fb',
-      bezel:  b ? '#384152' : '#d0d7e2',
-      glass:  b ? '#161920' : '#f2f5f8',
-      key:    b ? '#252b36' : '#eef2f6',
-      keyStr: b ? '#525e73' : '#94a3b8',
-      txt:    b ? '#e2e8f0' : '#475569',
-      mut:    b ? '#94a3b8' : '#7c8ba1',
-      slot:   b ? '#12151b' : '#e2e8f0'
+      body:   b ? '#181d27' : '#f8fafc',
+      bezel:  '#64748b',
+      spec:   b ? '#94a3b8' : '#cbd5e1',
+      glass:  b ? '#151922' : '#f1f5f9',
+      key:    b ? '#242c3d' : '#ffffff',
+      keyStr: b ? '#8b9bb4' : '#64748b',
+      txt:    b ? '#f1f5f9' : '#0f172a',
+      mut:    b ? '#cbd5e1' : '#475569',
+      slot:   b ? '#0f131a' : '#cbd5e1'
     };
+  }
+  function topSpec(x, y, w, p){
+    return `<line x1="${x}" y1="${y}" x2="${x+w}" y2="${y}" stroke="${p.spec}" stroke-width="1" opacity="${p.b?'0.55':'0.4'}" pointer-events="none"/>`;
   }
 
   function sharedDefs(u){
@@ -238,7 +242,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
             <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${satGradId})"/>
           </g>
         </g>
-        <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}" fill="none" stroke="${strokeCol}" stroke-width="0.8"/>
+        <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}" fill="none" stroke="${strokeCol}" stroke-width="1.2"/>
       </g>`;
     }
     return `<g class="mbx-hit" data-act="saturation" data-val="50" style="cursor:pointer">
@@ -247,7 +251,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#vsat_rgb_${u})"/>
         <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hsatfade_${u})"/>
       </g>
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}" fill="none" stroke="${strokeCol}" stroke-width="0.7"/>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w/2}" fill="none" stroke="${strokeCol}" stroke-width="1.2"/>
     </g>`;
   }
 
@@ -256,26 +260,26 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     const xL = cx - w/2, xR = cx + w/2;
     const d = `M ${xL} ${cy - h*0.35} Q ${cx} ${cy - h*0.35 + dip} ${xR} ${cy - h*0.35} C ${xR + 1.5} ${cy + h*0.25}, ${cx + w*0.28} ${cy + h*0.68}, ${cx} ${cy + h*0.68} C ${cx - w*0.28} ${cy + h*0.68}, ${xL - 1.5} ${cy + h*0.25}, ${xL} ${cy - h*0.35} Z`;
     return `<g class="mbx-hit" data-act="${act}" ${zoneAttr!==undefined?`data-zone="${zoneAttr}"`:''} style="cursor:pointer">
-      <path d="${d}" fill="${fill}" stroke="${str}" stroke-width="0.8" stroke-linejoin="round"/>
+      <path d="${d}" fill="${fill}" stroke="${str}" stroke-width="1.4" stroke-linejoin="round"/>
       ${innerSvg}
     </g>`;
   }
 
   function sceneSlotPair(x, y, w, h, n1, n2, p, tc){
-    const c = tc || '#0284c7';
+    const c = tc || (p && p.b ? '#38bdf8' : '#0369a1');
     const hw = w / 2;
     const tray = (tx, num) => `
-      <path d="M ${tx-5.5} ${y+h-5.8} L ${tx-5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-5.8}" fill="none" stroke="${c}" stroke-width="1" pointer-events="none"/>
-      <text x="${tx}" y="${y+h-5}" text-anchor="middle" fill="${c}" font-size="6.2" font-weight="700" pointer-events="none">${num}</text>`;
+      <path d="M ${tx-5.5} ${y+h-5.8} L ${tx-5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-3.2} L ${tx+5.5} ${y+h-5.8}" fill="none" stroke="${c}" stroke-width="1.15" pointer-events="none"/>
+      <text x="${tx}" y="${y+h-5}" text-anchor="middle" fill="${c}" font-size="6.4" font-weight="800" pointer-events="none">${num}</text>`;
     const rightHit = n2 === 'M'
       ? `<g class="mbx-hit" data-pad-key="mode" data-act="mode" data-label="Dynamic Mode (M)" style="cursor:pointer"><title>Dynamic Mode (M)</title><rect x="${x+hw}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>`
       : `<g class="mbx-hit" data-pad-key="scene_${n2}" data-act="scene_${n2}" data-scene="${n2}" data-label="Scene ${n2}" style="cursor:pointer"><title>Scene ${n2} — Short: Activate · Hold 3s: Save</title><rect x="${x+hw}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>`;
     return `<g>
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85" pointer-events="none"/>
-      <line x1="${x+hw}" y1="${y+2}" x2="${x+hw}" y2="${y+h-2}" stroke="${p.keyStr}" stroke-width="0.5" opacity="0.45" pointer-events="none"/>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.4" pointer-events="none"/>
+      <line x1="${x+hw}" y1="${y+2}" x2="${x+hw}" y2="${y+h-2}" stroke="${p.keyStr}" stroke-width="0.9" opacity="0.65" pointer-events="none"/>
       ${tray(x + 9.5, n1)}
       ${n2 === 'M'
-        ? `<text x="${x + w - 9.5}" y="${y + h/2 + 2.5}" text-anchor="middle" fill="${c}" font-size="7" font-weight="700" pointer-events="none">M</text>`
+        ? `<text x="${x + w - 9.5}" y="${y + h/2 + 2.5}" text-anchor="middle" fill="${c}" font-size="7" font-weight="800" pointer-events="none">M</text>`
         : tray(x + w - 9.5, n2)}
       <g class="mbx-hit" data-pad-key="scene_${n1}" data-act="scene_${n1}" data-scene="${n1}" data-label="Scene ${n1}" style="cursor:pointer"><title>Scene ${n1} — Short: Activate · Hold 3s: Save</title><rect x="${x}" y="${y}" width="${hw}" height="${h}" fill="transparent"/></g>
       ${rightHit}
@@ -318,7 +322,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
           
         </g>
       </g>
-      <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="none" stroke="#cbd5e1" stroke-width="0.75"/>
+      <rect data-dual-border="1" x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="none" stroke="#64748b" stroke-width="1.2"/>
     </g>`;
   }
 
@@ -328,10 +332,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     const tc   = txtOverride || p.txt;
     const str  = hi ? '#0ea5e9' : p.keyStr;
     return `<g>
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(6, w/2)}" fill="${fill}" stroke="${str}" stroke-width="${hi?1.8:0.9}"/>
-      <line class="mbx-hit" data-act="zone_on" data-zone="${z}" x1="${x+w/2}" y1="${y+6}" x2="${x+w/2}" y2="${y+12}" stroke="${tc}" stroke-width="1.6" stroke-linecap="round" style="cursor:pointer"/>
-      <text class="mbx-hit" data-act="zone" data-zone="${z}" x="${x+w/2}" y="${y + h/2 + 3}" text-anchor="middle" fill="${hi?'#0ea5e9':tc}" font-size="8.5" font-weight="700" style="cursor:pointer">${label}</text>
-      <circle class="mbx-hit" data-act="zone_off" data-zone="${z}" cx="${x+w/2}" cy="${y+h-9}" r="3.4" fill="none" stroke="${tc}" stroke-width="1.2" style="cursor:pointer"/>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(6, w/2)}" fill="${fill}" stroke="${str}" stroke-width="${hi?2:1.45}"/>
+      <line class="mbx-hit" data-act="zone_on" data-zone="${z}" x1="${x+w/2}" y1="${y+6}" x2="${x+w/2}" y2="${y+12}" stroke="${tc}" stroke-width="1.7" stroke-linecap="round" style="cursor:pointer"/>
+      <text class="mbx-hit" data-act="zone" data-zone="${z}" x="${x+w/2}" y="${y + h/2 + 3}" text-anchor="middle" fill="${hi?'#0ea5e9':tc}" font-size="8.5" font-weight="800" style="cursor:pointer">${label}</text>
+      <circle class="mbx-hit" data-act="zone_off" data-zone="${z}" cx="${x+w/2}" cy="${y+h-9}" r="3.4" fill="none" stroke="${tc}" stroke-width="1.35" style="cursor:pointer"/>
       <rect class="mbx-hit" data-act="zone_on" data-zone="${z}" x="${x}" y="${y}" width="${w}" height="${h*0.36}" fill="transparent" style="cursor:pointer"/>
       <rect class="mbx-hit" data-act="zone_off" data-zone="${z}" x="${x}" y="${y+h*0.64}" width="${w}" height="${h*0.36}" fill="transparent" style="cursor:pointer"/>
     </g>`;
@@ -340,10 +344,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   // Horizontal zone rocker [ |   Z   O ] (FUT089, FUT089S, FUT100, C8, C1)
   function hZoneRocker(x, y, w, h, z, label, hi, p){
     return `<g>
-      <rect data-zone-frame="${z}" x="${x}" y="${y}" width="${w}" height="${h}" rx="3.2" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.85"/>
-      <line x1="${x+7}" y1="${y+h/2-3.2}" x2="${x+7}" y2="${y+h/2+3.2}" stroke="${p.txt}" stroke-width="1.5" stroke-linecap="round"/>
-      <text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" fill="${p.txt}" font-size="8" font-weight="700">${label}</text>
-      <circle cx="${x+w-8}" cy="${y+h/2}" r="2.8" fill="none" stroke="${p.txt}" stroke-width="1.2"/>
+      <rect data-zone-frame="${z}" x="${x}" y="${y}" width="${w}" height="${h}" rx="3.2" fill="${p.key}" stroke="${hi?'#0ea5e9':p.keyStr}" stroke-width="${hi?1.9:1.45}"/>
+      <line x1="${x+7}" y1="${y+h/2-3.2}" x2="${x+7}" y2="${y+h/2+3.2}" stroke="${p.txt}" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" fill="${p.txt}" font-size="8" font-weight="800">${label}</text>
+      <circle cx="${x+w-8}" cy="${y+h/2}" r="2.8" fill="none" stroke="${p.txt}" stroke-width="1.35"/>
       <rect class="mbx-hit" data-act="zone_on" data-zone="${z}" x="${x}" y="${y}" width="${(w*0.42).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
       <rect class="mbx-hit" data-act="zone" data-zone="${z}" x="${(x+w*0.42).toFixed(1)}" y="${y}" width="${(w*0.16).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
       <rect class="mbx-hit" data-act="zone_off" data-zone="${z}" x="${(x+w*0.58).toFixed(1)}" y="${y}" width="${(w*0.42).toFixed(1)}" height="${h}" fill="transparent" style="cursor:pointer"/>
@@ -359,8 +363,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     const sub = extra.sub ? `<text x="${x+w/2}" y="${y+h-3.2}" text-anchor="middle" fill="${p.mut}" font-size="5">${extra.sub}</text>` : '';
     const ty = extra.sub ? (y + h/2 + 0.5) : (y + h/2 + fs*0.35);
     return `<g class="mbx-hit" data-act="${act}" ${extra.padKey?`data-pad-key="${extra.padKey}"`:''} ${extra.zone!==undefined?`data-zone="${extra.zone}"`:''} style="cursor:pointer">
-      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${p.keyStr}" stroke-width="0.85"/>
-      <text x="${x+w/2}" y="${ty}" text-anchor="middle" fill="${tc}" font-size="${fs}" font-weight="600">${lbl}</text>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${p.keyStr}" stroke-width="1.45"/>
+      <text x="${x+w/2}" y="${ty}" text-anchor="middle" fill="${tc}" font-size="${fs}" font-weight="700">${lbl}</text>
       ${sub}
     </g>`;
   }
@@ -368,7 +372,9 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   function renderModelSvg(modelOrId, opts){
     opts = opts || {};
     const m = (typeof modelOrId === 'string') ? (getModel(modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
-    const p = pal(m.finish);
+    const midUp = String(m.id || '').toUpperCase();
+    const effFinish = opts.finish || (/-B$/i.test(midUp) ? 'black' : (/-W(\+)?$/i.test(midUp) ? 'white' : (m.finish || 'white')));
+    const p = pal(effFinish);
     const az = (typeof opts.activeZone === 'number') ? opts.activeZone : null;
     const u = m.id.replace(/[^a-zA-Z0-9]/g, '') + '_' + (opts.uid || '0');
     const sc = opts.size === 'thumb' ? 0.45 : 1;
@@ -388,7 +394,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
           const hi = z >= 0 && az === z;
           const act = z === -1 ? 'night_mode' : 'zone';
           circRows += `<g class="mbx-hit" data-act="${act}" ${z>=0?`data-zone="${z}"`:''} style="cursor:pointer">
-            <circle cx="${cx}" cy="${cy}" r="12" fill="${p.key}" stroke="${hi?'#ef4444':p.keyStr}" stroke-width="${hi?1.2:0.9}"/>
+            <circle cx="${cx}" cy="${cy}" r="12" fill="${p.key}" stroke="${hi?'#ef4444':p.keyStr}" stroke-width="${hi?1.8:1.5}"/>
             ${hi ? `<circle cx="${cx}" cy="${cy}" r="11" fill="url(#b8led_${u})"/>` : ''}
             <text x="${cx}" y="${z===-1?cy+0.5:cy+3.2}" text-anchor="middle" fill="${p.txt}" font-size="${z===-1?7.5:8.5}" font-weight="${hi?'700':'600'}">${lbl}</text>
             ${z===-1?`<text x="${cx}" y="${cy+6.5}" text-anchor="middle" fill="${p.mut}" font-size="3.8">Delay OFF</text>`:''}
@@ -397,16 +403,17 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       });
       return `<svg viewBox="0 0 190 250" width="${Math.round(190*sc)}" height="${Math.round(250*sc)}">
         ${sharedDefs(u)}
-        <rect x="4" y="4" width="182" height="242" rx="8" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
-        <rect x="9" y="9" width="172" height="232" rx="5" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        <rect x="4" y="4" width="182" height="242" rx="8" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(14, 6, 162, p)}
+        <rect x="9" y="9" width="172" height="232" rx="5" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="22" y="25" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         <text x="168" y="24" text-anchor="end" fill="${p.txt}" font-size="6.5" font-weight="800">2.4G RF</text>
         <!-- Left V-Bar + Center Wheel (with W) + Right Blue Sun V-Bar -->
         ${vSatPill2D(25, 42, 10.5, 86, u, p.keyStr, true)}
         ${colorRing(95, 85, 36, 12)}
         <g class="mbx-hit" data-act="set_white" style="cursor:pointer">
-          <circle cx="95" cy="85" r="14" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="0.9"/>
-          <text x="95" y="89" text-anchor="middle" fill="${p.txt}" font-size="11" font-weight="600">W</text>
+          <circle cx="95" cy="85" r="14" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.4"/>
+          <text x="95" y="89" text-anchor="middle" fill="${p.txt}" font-size="11" font-weight="700">W</text>
         </g>
         ${blueBriPillV(153, 42, 12, 86)}
         ${rectRow}
@@ -422,7 +429,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       } else if(m.kind === 'b2'){
         bars = segBarH(26, 44, 158, 11, 34, 'cct', 'kelvin') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
       } else if(m.kind === 'b3'){
-        bars = segBarH(26, 44, 158, 11, 34, 'cct', 'kelvin') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
+        bars = segBarH(26, 44, 158, 11, 34, 'rgb', 'hue') + segBarH(26, 74, 158, 11, 34, 'bri', 'brightness');
       } else {
         // B4 / T4: Top rainbow bar; second row split left (CCT + Sat double row) & right (Brightness)
         bars = segBarH(26, 44, 158, 11, 34, 'rgb', 'hue')
@@ -445,7 +452,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       }
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        ${topSpec(18, 8, 174, p)}
+        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="26" y="30" fill="${p.mut}" font-size="9.5" font-weight="800">MiBOXER®</text>
         ${bars}${midRow}${rockers}
       </svg>`;
@@ -456,13 +464,14 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         ${sharedDefs(u)}
         <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        ${topSpec(18, 8, 174, p)}
+        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="26" y="30" fill="${p.mut}" font-size="9.5" font-weight="800">MiBOXER®</text>
         ${vSatPill2D(32, 45, 10.5, 78, u, p.keyStr)}
         ${colorRing(105, 84, 34, 11.5)}
         <g class="mbx-hit" data-act="set_white" style="cursor:pointer">
-          <circle cx="105" cy="84" r="13.5" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="0.9"/>
-          <text x="105" y="88" text-anchor="middle" fill="${p.txt}" font-size="10.5" font-weight="600">W</text>
+          <circle cx="105" cy="84" r="13.5" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.4"/>
+          <text x="105" y="88" text-anchor="middle" fill="${p.txt}" font-size="10.5" font-weight="700">W</text>
         </g>
         ${blueBriPillV(166, 45, 11.5, 78)}
         ${keyBox(28, 138, 33, 19, 'ON', 'on', p, {fs:8})}
@@ -501,7 +510,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       scenes += keyBox(160, 166, 26, 18, '60S', 'btn_60s', p, {fs:7, sub:'Delay', padKey:'btn_60s'});
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        ${topSpec(18, 8, 174, p)}
+        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="26" y="30" fill="${p.mut}" font-size="9.5" font-weight="800">MiBOXER®</text>
         ${cols}${scenes}
       </svg>`;
@@ -512,7 +522,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       let bars = '';
       if(m.kind === 'u1') bars = segBarH(26, 62, 118, 13, 28, 'bri', 'brightness');
       else if(m.kind === 'u2') bars = segBarH(26, 44, 118, 12, 28, 'cct', 'kelvin') + segBarH(26, 74, 118, 12, 28, 'bri', 'brightness');
-      else bars = segBarH(26, 44, 118, 12, 28, 'rgb', 'hue') + segBarH(26, 74, 118, 12, 28, 'bri', 'brightness');
+      else bars = segBarH(26, 39, 118, 11, 28, 'rgb', 'hue') + segBarH(26, 59, 118, 11, 28, 'sat', 'saturation') + segBarH(26, 79, 118, 11, 28, 'bri', 'brightness');
 
       const midLbl = m.kind === 'u3' ? ['W','set_white'] : ['60S','timer_60s'];
       const r2 = m.kind === 'u3'
@@ -521,8 +531,9 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       let zRow = '';
       for(let z=1; z<=3; z++) zRow += vZoneRocker(28 + (z-1)*44, 164, 26, 54, z, String(z), az===z, p);
       return `<svg viewBox="0 0 170 240" width="${Math.round(170*sc)}" height="${Math.round(240*sc)}">
-        <rect x="8" y="6" width="154" height="228" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
-        <rect x="13" y="11" width="144" height="218" rx="7" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        <rect x="8" y="6" width="154" height="228" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(18, 8, 134, p)}
+        <rect x="13" y="11" width="144" height="218" rx="7" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="24" y="29" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         ${bars}
         ${keyBox(26, 104, 30, 20, 'ON', 'on', p, {fs:7.5})}
@@ -551,7 +562,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
             + `<text x="205" y="112" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700" pointer-events="none">+</text>
                <text x="205" y="159" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700" pointer-events="none">−</text>`;
       return `<svg viewBox="0 0 236 184" width="${Math.round(236*sc)}" height="${Math.round(184*sc)}">
-        <rect x="6" y="6" width="224" height="172" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
+        <rect x="6" y="6" width="224" height="172" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 8, 204, p)}
         <text x="20" y="26" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         <text x="216" y="25" text-anchor="end" fill="${p.txt}" font-size="6.5" font-weight="800">2.4G RF</text>
         ${segBarH(20, 38, 196, 12, 38, 'rgb', 'hue')}
@@ -569,51 +581,54 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         const x = 14 + (z-1)*46;
         const active = az === z;
         paddles += `<g class="mbx-hit" data-act="zone_on" data-zone="${z}" data-pad-key="zone_${z}" style="cursor:pointer">
-          <rect x="${x}" y="22" width="44" height="172" rx="4" fill="${active ? '#e0f2fe' : '#f8fafc'}" stroke="${active ? '#0284c7' : '#cbd5e1'}" stroke-width="${active ? '1.8' : '1.2'}"/>
-          <line x1="${x+4}" y1="30" x2="${x+40}" y2="30" stroke="#e2e8f0" stroke-width="0.9"/>
-          <line x1="${x+4}" y1="186" x2="${x+40}" y2="186" stroke="#cbd5e1" stroke-width="1.2"/>
-          <text x="${x+22}" y="112" text-anchor="middle" fill="#64748b" font-size="11" font-weight="800">${z}</text>
+          <rect x="${x}" y="22" width="44" height="172" rx="4" fill="${active ? (p.b?'#0c4a6e':'#e0f2fe') : p.key}" stroke="${active ? '#38bdf8' : p.keyStr}" stroke-width="${active ? '2' : '1.6'}"/>
+          <line x1="${x+4}" y1="30" x2="${x+40}" y2="30" stroke="${p.spec}" stroke-width="1"/>
+          <line x1="${x+4}" y1="186" x2="${x+40}" y2="186" stroke="${p.keyStr}" stroke-width="1.4"/>
+          <text x="${x+22}" y="112" text-anchor="middle" fill="${p.txt}" font-size="12" font-weight="800">${z}</text>
         </g>`;
       }
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
-        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 8, 178, p)}
+        <circle cx="105" cy="14" r="2.8" fill="#0ea5e9"/>
         ${paddles}
       </svg>`;
     }
 
     if(m.layout === 'esr2t'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="8" y="8" width="194" height="194" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+        <rect x="8" y="8" width="194" height="194" rx="8" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 10, 178, p)}
         <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
-          <rect x="46" y="50" width="118" height="42" rx="16" fill="#e2e8f0" stroke="#38bdf8" stroke-width="4.5"/>
-          <text x="105" y="75" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">ON / OFF</text>
+          <rect x="46" y="50" width="118" height="42" rx="16" fill="${p.key}" stroke="#0ea5e9" stroke-width="4.2"/>
+          <text x="105" y="75" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700">ON / OFF</text>
         </g>
         <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
-          <rect x="46" y="110" width="118" height="42" rx="16" fill="#e2e8f0" stroke="#38bdf8" stroke-width="4.5"/>
-          <text x="105" y="135" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">ON / OFF</text>
+          <rect x="46" y="110" width="118" height="42" rx="16" fill="${p.key}" stroke="#0ea5e9" stroke-width="4.2"/>
+          <text x="105" y="135" text-anchor="middle" fill="${p.txt}" font-size="10" font-weight="700">ON / OFF</text>
         </g>
-        <text x="105" y="182" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="800">MiBOXER®</text>
+        <text x="105" y="182" text-anchor="middle" fill="${p.mut}" font-size="9" font-weight="800">MiBOXER®</text>
       </svg>`;
     }
 
     if(m.layout === 'esr2'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="6" y="6" width="198" height="198" rx="9" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
-        <circle cx="105" cy="24" r="6" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 8, 178, p)}
+        <circle cx="105" cy="24" r="6" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.5"/>
         <circle cx="105" cy="24" r="2.2" fill="#0ea5e9"/>
-        <text x="105" y="39" text-anchor="middle" fill="#64748b" font-size="6.5" font-weight="700">PIR SENSOR</text>
+        <text x="105" y="39" text-anchor="middle" fill="${p.mut}" font-size="6.5" font-weight="700">PIR SENSOR</text>
         <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
-          <rect x="20" y="48" width="82" height="128" rx="6" fill="#f8fafc" stroke="${az===1?'#0284c7':'#cbd5e1'}" stroke-width="${az===1?'2':'1.4'}"/>
-          <circle cx="61" cy="112" r="14" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
-          <text x="61" y="116" text-anchor="middle" fill="#475569" font-size="9" font-weight="800">1</text>
+          <rect x="20" y="48" width="82" height="128" rx="6" fill="${p.key}" stroke="${az===1?'#0284c7':p.keyStr}" stroke-width="${az===1?'2':'1.6'}"/>
+          <circle cx="61" cy="112" r="14" fill="none" stroke="#0ea5e9" stroke-width="2.6"/>
+          <text x="61" y="116" text-anchor="middle" fill="${p.txt}" font-size="9.5" font-weight="800">1</text>
         </g>
         <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
-          <rect x="108" y="48" width="82" height="128" rx="6" fill="#f8fafc" stroke="${az===2?'#0284c7':'#cbd5e1'}" stroke-width="${az===2?'2':'1.4'}"/>
-          <circle cx="149" cy="112" r="14" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
-          <text x="149" y="116" text-anchor="middle" fill="#475569" font-size="9" font-weight="800">2</text>
+          <rect x="108" y="48" width="82" height="128" rx="6" fill="${p.key}" stroke="${az===2?'#0284c7':p.keyStr}" stroke-width="${az===2?'2':'1.6'}"/>
+          <circle cx="149" cy="112" r="14" fill="none" stroke="#0ea5e9" stroke-width="2.6"/>
+          <text x="149" y="116" text-anchor="middle" fill="${p.txt}" font-size="9.5" font-weight="800">2</text>
         </g>
-        <text x="105" y="192" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="800">MiBOXER®</text>
+        <text x="105" y="192" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
       </svg>`;
     }
 
@@ -621,7 +636,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
         ${sharedDefs(u)}
         <rect x="6" y="6" width="198" height="198" rx="11" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.bezel}" stroke-width="0.7"/>
+        ${topSpec(18, 8, 174, p)}
+        <rect x="11" y="11" width="188" height="188" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
         <text x="24" y="28" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER® · B6 SPI</text>
         ${segBarH(22, 38, 124, 11, 24, 'rgb', 'hue')}
         ${segBarH(22, 58, 124, 9, 20, 'bri', 'brightness')}
@@ -640,35 +656,38 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     if(m.layout === 'push3'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
-        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 8, 178, p)}
+        <circle cx="105" cy="14" r="2.8" fill="#0ea5e9"/>
         <g class="mbx-hit" data-act="on" data-pad-key="push_paddle" style="cursor:pointer">
-          <rect x="16" y="22" width="178" height="172" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
-          <line x1="22" y1="32" x2="188" y2="32" stroke="#e2e8f0" stroke-width="1"/>
-          <line x1="22" y1="184" x2="188" y2="184" stroke="#cbd5e1" stroke-width="1.4"/>
-          <text x="105" y="108" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="800">PUSH</text>
-          <text x="180" y="176" text-anchor="end" fill="#94a3b8" font-size="8.5" font-weight="800">MiBOXER®</text>
+          <rect x="16" y="22" width="178" height="172" rx="6" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.6"/>
+          <line x1="22" y1="32" x2="188" y2="32" stroke="${p.spec}" stroke-width="1.1"/>
+          <line x1="22" y1="184" x2="188" y2="184" stroke="${p.keyStr}" stroke-width="1.5"/>
+          <text x="105" y="108" text-anchor="middle" fill="${p.txt}" font-size="11" font-weight="800">PUSH</text>
+          <text x="180" y="176" text-anchor="end" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
         </g>
       </svg>`;
     }
 
     if(m.layout === 'push3_2'){
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="6" y="6" width="198" height="198" rx="9" fill="#eef2f6" stroke="#cbd5e1" stroke-width="2"/>
-        <circle cx="105" cy="14" r="2.6" fill="#0ea5e9" opacity="0.75"/>
+        <rect x="6" y="6" width="198" height="198" rx="9" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(16, 8, 178, p)}
+        <circle cx="105" cy="14" r="2.8" fill="#0ea5e9"/>
         <g class="mbx-hit" data-act="zone_on" data-zone="1" data-pad-key="zone_1" style="cursor:pointer">
-          <rect x="16" y="22" width="87" height="172" rx="5" fill="${az===1?'#e0f2fe':'#f8fafc'}" stroke="${az===1?'#0284c7':'#cbd5e1'}" stroke-width="${az===1?'1.8':'1.4'}"/>
-          <line x1="22" y1="32" x2="97" y2="32" stroke="#e2e8f0" stroke-width="1"/>
-          <line x1="22" y1="184" x2="97" y2="184" stroke="#cbd5e1" stroke-width="1.3"/>
-          <text x="59.5" y="110" text-anchor="middle" fill="#64748b" font-size="12" font-weight="800">1</text>
+          <rect x="16" y="22" width="87" height="172" rx="5" fill="${az===1?(p.b?'#0c4a6e':'#e0f2fe'):p.key}" stroke="${az===1?'#0284c7':p.keyStr}" stroke-width="${az===1?'2':'1.6'}"/>
+          <line x1="22" y1="32" x2="97" y2="32" stroke="${p.spec}" stroke-width="1.1"/>
+          <line x1="22" y1="184" x2="97" y2="184" stroke="${p.keyStr}" stroke-width="1.4"/>
+          <text x="59.5" y="110" text-anchor="middle" fill="${p.txt}" font-size="13" font-weight="800">1</text>
         </g>
         <g class="mbx-hit" data-act="zone_on" data-zone="2" data-pad-key="zone_2" style="cursor:pointer">
-          <rect x="107" y="22" width="87" height="172" rx="5" fill="${az===2?'#e0f2fe':'#f8fafc'}" stroke="${az===2?'#0284c7':'#cbd5e1'}" stroke-width="${az===2?'1.8':'1.4'}"/>
-          <line x1="113" y1="32" x2="188" y2="32" stroke="#e2e8f0" stroke-width="1"/>
-          <line x1="113" y1="184" x2="188" y2="184" stroke="#cbd5e1" stroke-width="1.3"/>
-          <text x="150.5" y="110" text-anchor="middle" fill="#64748b" font-size="12" font-weight="800">2</text>
+          <rect x="107" y="22" width="87" height="172" rx="5" fill="${az===2?(p.b?'#0c4a6e':'#e0f2fe'):p.key}" stroke="${az===2?'#0284c7':p.keyStr}" stroke-width="${az===2?'2':'1.6'}"/>
+          <line x1="113" y1="32" x2="188" y2="32" stroke="${p.spec}" stroke-width="1.1"/>
+          <line x1="113" y1="184" x2="188" y2="184" stroke="${p.keyStr}" stroke-width="1.4"/>
+          <text x="150.5" y="110" text-anchor="middle" fill="${p.txt}" font-size="13" font-weight="800">2</text>
         </g>
-        <text x="105" y="176" text-anchor="middle" fill="#94a3b8" font-size="7.5" font-weight="800" pointer-events="none">MiBOXER®</text>
+        <line x1="105" y1="22" x2="105" y2="194" stroke="${p.keyStr}" stroke-width="2"/>
+        <text x="105" y="176" text-anchor="middle" fill="${p.mut}" stroke="${p.key}" stroke-width="3" paint-order="stroke" font-size="7.5" font-weight="800" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
 
@@ -678,31 +697,32 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const keys = ch === 3 ? ['zone_1','zone_2','zone_3'] : ['input_s1','input_s2','input_s3'];
       const btns = labels.map((lb, i) => keyBox(26 + i*54, 118, 48, 30, lb, keys[i], p, {fs:7.2, padKey:keys[i]})).join('');
       return `<svg viewBox="0 0 210 210" width="${Math.round(210*sc)}" height="${Math.round(210*sc)}">
-        <rect x="18" y="34" width="174" height="142" rx="18" fill="${m.ac ? '#e2e8f0' : '#f1f5f9'}" stroke="#64748b" stroke-width="2"/>
-        <text x="105" y="60" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="900">${m.id}</text>
-        <text x="105" y="76" text-anchor="middle" fill="#475569" font-size="8" font-weight="700">${m.ac ? 'AC 100–240V' : 'CR2032 3V'} · 2.4GHz Push Module</text>
-        <rect x="34" y="88" width="142" height="18" rx="4" fill="#0e7490" opacity="0.16" stroke="#0e7490" stroke-width="0.9"/>
-        <text x="105" y="100" text-anchor="middle" fill="#0c4a6e" font-size="7.2" font-weight="800">${ch === 3 ? '3-Zone Independent Push Inputs' : 'ON/OFF · Dim · CCT · RGB Push Inputs'}</text>
+        <rect x="18" y="34" width="174" height="142" rx="18" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        <text x="105" y="60" text-anchor="middle" fill="${p.txt}" font-size="11" font-weight="900">${m.id}</text>
+        <text x="105" y="76" text-anchor="middle" fill="${p.mut}" font-size="8" font-weight="700">${m.ac ? 'AC 100–240V' : 'CR2032 3V'} · 2.4GHz Push Module</text>
+        <rect x="34" y="88" width="142" height="18" rx="4" fill="#0e7490" opacity="0.16" stroke="#0e7490" stroke-width="1.2"/>
+        <text x="105" y="100" text-anchor="middle" fill="${p.b?'#7dd3fc':'#0c4a6e'}" font-size="7.2" font-weight="800">${ch === 3 ? '3-Zone Independent Push Inputs' : 'ON/OFF · Dim · CCT · RGB Push Inputs'}</text>
         ${btns}
-        <text x="105" y="164" text-anchor="middle" fill="#64748b" font-size="7.5" font-weight="700">${ch === 3 ? '6× Link · 5× Unlink' : 'SET 3× Link · 5× Unlink'}</text>
+        <text x="105" y="164" text-anchor="middle" fill="${p.mut}" font-size="7.5" font-weight="700">${ch === 3 ? '6× Link · 5× Unlink' : 'SET 3× Link · 5× Unlink'}</text>
       </svg>`;
     }
 
     if(m.layout === 'c2'){
-      // Photo-verified 1:1 C2 (37×138mm Charcoal & White): side-by-side ON | OFF, 5-diamond quincunx (4h top, 8h right, 0.5h center, 1h bottom, 2h left), 4 horizontal | 1..4 O zone rockers
+      // Photo-verified 1:1 C2 (37×138mm): side-by-side ON | OFF, 5-diamond quincunx (4h, 8h, 0.5h, 1h, 2h), 4 horizontal | 1..4 O zone rockers
       const dm = (cx, cy, lbl, pk) => `<g class="mbx-hit" data-pad-key="${pk}" data-act="${pk}" style="cursor:pointer">
-        <polygon points="${cx},${cy-13} ${cx+13},${cy} ${cx},${cy+13} ${cx-13},${cy}" fill="#2b313c" stroke="#cbd5e1" stroke-width="0.95"/>
-        <text x="${cx}" y="${cy+2.6}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${lbl}</text>
+        <polygon points="${cx},${cy-13} ${cx+13},${cy} ${cx},${cy+13} ${cx-13},${cy}" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.5"/>
+        <text x="${cx}" y="${cy+2.6}" text-anchor="middle" fill="${p.txt}" font-size="6.4" font-weight="800">${lbl}</text>
       </g>`;
       let zR = '';
-      for(let z=1; z<=4; z++) zR += hZoneRocker(18, 174 + (z-1)*21, 90, 16.5, z, String(z), az===z, { b:true, key:'#2b313c', keyStr:'#94a3b8', txt:'#f8fafc', mut:'#cbd5e1' });
+      for(let z=1; z<=4; z++) zR += hZoneRocker(18, 174 + (z-1)*21, 90, 16.5, z, String(z), az===z, p);
       return `<svg viewBox="0 0 126 286" width="${Math.round(126*sc)}" height="${Math.round(286*sc)}">
-        <rect x="9" y="6" width="108" height="274" rx="20" fill="#181c24" stroke="#e2e8f0" stroke-width="2.2"/>
-        <rect x="13" y="10" width="100" height="266" rx="17" fill="#1e222b" stroke="#475569" stroke-width="0.8"/>
-        <text x="63" y="29" text-anchor="middle" fill="#e2e8f0" font-size="7.5" font-weight="800">MiBOXER® C2</text>
-        ${keyBox(18, 42, 42, 22, 'ON', 'on', { b:true, key:'#f8fafc', keyStr:'#cbd5e1', txt:'#0f172a' }, {fs:7.8, padKey:'on', fill:'#f8fafc', tc:'#0f172a', rx:6})}
-        ${keyBox(66, 42, 42, 22, 'OFF', 'off', { b:true, key:'#2b313c', keyStr:'#cbd5e1', txt:'#f8fafc' }, {fs:7.8, padKey:'off', fill:'#2b313c', tc:'#f8fafc', rx:6})}
-        <text x="63" y="80" text-anchor="middle" fill="#94a3b8" font-size="6.1" font-weight="800">DELAY TIMER</text>
+        <rect x="9" y="6" width="108" height="274" rx="20" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(26, 8, 74, p)}
+        <rect x="13" y="10" width="100" height="266" rx="17" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
+        <text x="63" y="29" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800">MiBOXER® C2</text>
+        ${keyBox(18, 42, 42, 22, 'ON', 'on', p, {fs:7.8, padKey:'on', fill:p.b?'#f8fafc':'#0f172a', tc:p.b?'#0f172a':'#f8fafc', rx:6})}
+        ${keyBox(66, 42, 42, 22, 'OFF', 'off', p, {fs:7.8, padKey:'off', rx:6})}
+        <text x="63" y="80" text-anchor="middle" fill="${p.mut}" font-size="6.1" font-weight="800">DELAY TIMER</text>
         ${dm(63, 102, '4h', 'timer_4h')}
         ${dm(87, 126, '8h', 'timer_8h')}
         ${dm(63, 126, '0.5h', 'timer_0p5h')}
@@ -819,13 +839,14 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       return `<svg viewBox="0 0 126 296" width="${Math.round(126*sc)}" height="${Math.round(296*sc)}">
         ${sharedDefs(u)}
         <!-- Outer body: curved crown & base matching Fut100_45649846513.webp -->
-        <rect x="9" y="4" width="108" height="288" rx="26" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
+        <rect x="9" y="4" width="108" height="288" rx="26" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(34, 6, 58, p)}
         <!-- Contoured Top Screen Bezel (curved top arch + crisp lower corners) -->
-        <path d="M 17 30 C 17 15, 32 11, 63 11 C 94 11, 109 15, 109 30 L 109 73 Q 109 77 105 77 L 21 77 Q 17 77 17 73 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-        <text x="63" y="22.5" text-anchor="middle" fill="#1e293b" font-size="7" font-weight="800" letter-spacing="0.3">MiBOXER®</text>
+        <path d="M 17 30 C 17 15, 32 11, 63 11 C 94 11, 109 15, 109 30 L 109 73 Q 109 77 105 77 L 21 77 Q 17 77 17 73 Z" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.2"/>
+        <text x="63" y="22.5" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="800" letter-spacing="0.3">MiBOXER®</text>
 
         <!-- Monochrome Segmented LCD Window -->
-        <rect x="25" y="26.5" width="76" height="40" rx="1.5" fill="#d9e0d7" stroke="#64748b" stroke-width="0.9"/>
+        <rect x="25" y="26.5" width="76" height="40" rx="1.5" fill="#cde5d2" stroke="#334155" stroke-width="1.6"/>
         <!-- LCD Padlock + 3-Bar Battery Icon (top right) -->
         <rect x="82" y="30" width="3.4" height="2.8" fill="none" stroke="#1e293b" stroke-width="0.7"/>
         <path d="M 82.7 30 V 28.9 A 1 1 0 0 1 84.7 28.9 V 30" fill="none" stroke="#1e293b" stroke-width="0.7"/>
@@ -907,10 +928,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       return `<svg viewBox="0 0 124 288" width="${Math.round(124*sc)}" height="${Math.round(288*sc)}">
         ${sharedDefs(u)}
         <!-- 47x153mm slim rectangular body with authentic corner radius -->
-        <rect x="12" y="4" width="100" height="280" rx="15" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>
+        <rect x="12" y="4" width="100" height="280" rx="15" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(28, 6, 68, p)}
         ${colorRing(62, 50, 27, 11.5)}
-        <circle cx="62" cy="50" r="15.5" fill="${p.body}"/>
-        <circle cx="62" cy="50" r="4.2" fill="none" stroke="${p.keyStr}" stroke-width="0.9"/>
+        <circle cx="62" cy="50" r="15.5" fill="${p.body}" stroke="${p.keyStr}" stroke-width="1.2"/>
+        <circle cx="62" cy="50" r="4.2" fill="none" stroke="${p.keyStr}" stroke-width="1.1"/>
         ${dualCctSatPillH(22, 95, 80, 9.5, u)}
         ${blueBriPillH(22, 115, 80, 9.5)}
         ${keyBox(22, 136, 24, 15, 'ON', 'zone_on', p, {zone:0, fs:7, rx:2.5, padKey:'on'})}
@@ -926,10 +948,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     // ---------------- 10. FUT092 (White w/ Lime Keys & Black w/ Dark Keys) — Matched 1:1 to FUT092_EN_V1.0.pdf & FUT092_Black_92SYT.png ----------------
     if(m.layout === 'fut092'){
-      const kFill = p.b ? '#1d222b' : '#dce642';
-      const kTxt  = p.b ? '#e2e8f0' : '#1e293b';
-      const kStr  = p.b ? '#475569' : '#b5c428';
-      const rimCol = p.b ? '#334155' : '#60a5fa';
+      const kFill = p.b ? '#242c3d' : '#e2ec4c';
+      const kTxt  = p.b ? '#f1f5f9' : '#0f172a';
+      const kStr  = p.b ? '#8b9bb4' : '#64748b';
+      const rimCol = p.b ? '#64748b' : '#475569';
 
       // 4 aligned stadium/capsule zone rockers (1, 2, 3, 4)
       let zCols = '';
@@ -974,22 +996,23 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     // ---------------- 11. FUT088 Rectangular 1-Zone Full-Touch (47x134mm, Matched to FUT088_EN_V1.0.pdf) ----------------
     if(m.layout === 'fut088'){
-      const yf = '#e8eb46', yt = '#1e293b';
+      const yf = p.b ? p.key : '#e8eb46', yt = p.b ? p.txt : '#0f172a', ys = p.keyStr;
       const diagTimerKey = (x, y, topTxt, botTxt, act) => `<g class="mbx-hit" data-act="${act}" style="cursor:pointer">
-        <rect x="${x}" y="${y}" width="21" height="18" rx="3.5" fill="${yf}" stroke="#b5c428" stroke-width="0.85"/>
-        <line x1="${x+3}" y1="${y+15}" x2="${x+18}" y2="${y+3}" stroke="${yt}" stroke-width="0.8"/>
+        <rect x="${x}" y="${y}" width="21" height="18" rx="3.5" fill="${yf}" stroke="${ys}" stroke-width="1.4"/>
+        <line x1="${x+3}" y1="${y+15}" x2="${x+18}" y2="${y+3}" stroke="${yt}" stroke-width="0.9"/>
         <text x="${x+6.5}" y="${y+8}" text-anchor="middle" fill="${yt}" font-size="6.2" font-weight="700">${topTxt}</text>
-        <circle cx="${x+15.5}" cy="${y+7.2}" r="2.4" fill="none" stroke="${yt}" stroke-width="0.7"/>
-        <polyline points="${x+15.5},${y+5.7} ${x+15.5},${y+7.3} ${x+16.7},${y+7.3}" fill="none" stroke="${yt}" stroke-width="0.65"/>
+        <circle cx="${x+15.5}" cy="${y+7.2}" r="2.4" fill="none" stroke="${yt}" stroke-width="0.75"/>
+        <polyline points="${x+15.5},${y+5.7} ${x+15.5},${y+7.3} ${x+16.7},${y+7.3}" fill="none" stroke="${yt}" stroke-width="0.7"/>
         <text x="${x+11.5}" y="${y+15.8}" text-anchor="middle" fill="${yt}" font-size="5.2" font-weight="700">${botTxt}</text>
       </g>`;
 
       return `<svg viewBox="0 0 120 266" width="${Math.round(120*sc)}" height="${Math.round(266*sc)}">
         ${sharedDefs(u)}
-        <rect x="13" y="6" width="94" height="254" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.8"/>
+        <rect x="13" y="6" width="94" height="254" rx="6" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(20, 8, 80, p)}
         ${colorRing(60, 54, 27, 11.5)}
-        <circle cx="60" cy="54" r="15.2" fill="#f8fafc"/>
-        <circle cx="60" cy="54" r="4" fill="none" stroke="#94a3b8" stroke-width="0.9"/>
+        <circle cx="60" cy="54" r="15.2" fill="${p.body}" stroke="${p.keyStr}" stroke-width="1.2"/>
+        <circle cx="60" cy="54" r="4" fill="none" stroke="${p.keyStr}" stroke-width="1.1"/>
         ${dualCctSatPillH(23, 98, 74, 9.5, u)}
         ${blueBriPillH(23, 118, 74, 9.5)}
         ${keyBox(23, 142, 21, 18, 'ON', 'on', p, {fill:yf, tc:yt, rx:3.5, fs:7})}
@@ -1001,31 +1024,38 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         ${diagTimerKey(23, 192, 'S-', '60s', 'mode_speed_down')}
         ${keyBox(49.5, 192, 21, 18, 'M', 'mode', p, {fill:yf, tc:yt, rx:3.5, fs:7.5})}
         ${diagTimerKey(76, 192, 'S+', '10min', 'mode_speed_up')}
-        <text x="60" y="238" text-anchor="middle" font-size="8.5" font-weight="800"><tspan fill="#e11d48">Mi</tspan><tspan fill="#1e293b">BOXER®</tspan></text>
+        <text x="60" y="238" text-anchor="middle" font-size="8.5" font-weight="800"><tspan fill="#e11d48">Mi</tspan><tspan fill="${p.txt}">BOXER®</tspan></text>
       </svg>`;
     }
 
     // ---------------- 12. Pebble 4-Zone Family: FUT096, FUT095, FUT094 (CAD-Matched to fut094_en_v1.0.pdf) ----------------
     if(m.layout === 'fut_pebble'){
       const is95 = m.kind === 'fut095', is94 = m.kind === 'fut094';
-      const kf = is95 ? '#18181b' : (p.b ? '#252b36' : (is94 ? '#f2e76d' : '#facc15'));
-      const kt = (is95 || p.b) ? '#f8fafc' : '#334155';
+      const kf = is95 ? '#18181b' : (p.b ? '#242c3d' : (is94 ? '#f2e76d' : '#facc15'));
+      const kt = (is95 || p.b) ? '#f8fafc' : '#0f172a';
       let zCols = '';
       for(let z=1; z<=4; z++){
         const dy = (z===1 || z===4) ? 178 : 185;
         zCols += vZoneRocker(23 + (z-1)*22.5, dy, 14.5, 42, z, String(z), az===z, p, kf, kt);
       }
       const topMaster = is95 ? '' : `
-        <rect x="42" y="21" width="44" height="14" rx="7" fill="${p.body}" stroke="${p.keyStr}" stroke-width="0.9"/>
+        <rect x="42" y="21" width="44" height="14" rx="7" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.4"/>
         <line class="mbx-hit" data-act="zone_on" data-zone="0" x1="48" y1="28" x2="55" y2="28" stroke="${p.txt}" stroke-width="1.6" stroke-linecap="round" style="cursor:pointer"/>
         <circle class="mbx-hit" data-act="zone_off" data-zone="0" cx="76" cy="28" r="3.3" fill="none" stroke="${p.txt}" stroke-width="1.3" style="cursor:pointer"/>`;
 
-      const wheel = is94
-        ? `<circle cx="64" cy="78" r="35" fill="${p.slot}" opacity="0.45"/>
-           <path class="mbx-hit" data-act="kelvin" data-val="50" d="M 44.6 99.5 A 29 29 0 1 1 83.4 99.5" fill="none" stroke="url(#cct_${u})" stroke-width="13.5" stroke-linecap="round" style="cursor:pointer"/>
-           <circle cx="64" cy="78" r="17" fill="${p.body}" stroke="${p.bezel}" stroke-width="0.7"/>
-           <circle cx="64" cy="78" r="5" fill="#cbd5e1" opacity="0.65"/>`
-        : colorRing(64, 76, 29, 12.5);
+      const f95Dots = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#2563eb','#6366f1','#db2777'].map((col, idx) => {
+        const a = (idx * 45 - 90) * Math.PI / 180;
+        const dx = (64 + 27 * Math.cos(a)).toFixed(1), dy = (76 + 27 * Math.sin(a)).toFixed(1);
+        return `<circle class="mbx-hit" data-act="hue" data-val="${idx*45}" cx="${dx}" cy="${dy}" r="6.8" fill="${col}" stroke="#18181b" stroke-width="1.4" style="cursor:pointer"/>`;
+      }).join('') + `<g class="mbx-hit" data-act="set_white" style="cursor:pointer"><circle cx="64" cy="76" r="11.5" fill="#f8fafc" stroke="#18181b" stroke-width="1.5"/><text x="64" y="79" text-anchor="middle" fill="#0f172a" font-size="8" font-weight="800">W</text></g>`;
+      const wheel = is95
+        ? `<circle cx="64" cy="76" r="37" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.4"/>${f95Dots}`
+        : (is94
+          ? `<circle cx="64" cy="78" r="35" fill="${p.slot}" opacity="0.45"/>
+             <path class="mbx-hit" data-act="kelvin" data-val="50" d="M 44.6 99.5 A 29 29 0 1 1 83.4 99.5" fill="none" stroke="url(#cct_${u})" stroke-width="13.5" stroke-linecap="round" style="cursor:pointer"/>
+             <circle cx="64" cy="78" r="17" fill="${p.body}" stroke="${p.keyStr}" stroke-width="1.2"/>
+             <circle cx="64" cy="78" r="5" fill="#94a3b8" opacity="0.8"/>`
+          : colorRing(64, 76, 29, 12.5));
 
       let crescent = '';
       if(is94){
@@ -1079,28 +1109,27 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     // ---------------- 13. Classic Pebble: FUT007 (4-Dot D-Pad, No Center Button) & FUT006 (12-Tick Wheel + Center Mode Button) ----------------
     if(m.layout === 'fut_classic'){
       const is06 = m.kind === 'fut006';
-      const bodyFill = p.b ? '#1e2229' : '#f8fafc';
-      const bodyStr  = p.b ? '#475569' : '#cbd5e1';
-      let ring = `<circle cx="64" cy="112" r="34" fill="#18181b" stroke="#475569" stroke-width="1.2"/>`;
+      let ring = `<circle cx="64" cy="112" r="34" fill="#18181b" stroke="#64748b" stroke-width="1.8"/>`;
       if(is06){
-        ring += `<circle cx="64" cy="112" r="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>`;
+        ring += `<circle cx="64" cy="112" r="16" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>`;
         for(let i=0; i<12; i++){
           const a = (i*30)*Math.PI/180;
-          ring += `<line class="mbx-hit" data-act="brightness" data-val="${(i+1)*8}" x1="${(64+20*Math.cos(a)).toFixed(1)}" y1="${(112+20*Math.sin(a)).toFixed(1)}" x2="${(64+30*Math.cos(a)).toFixed(1)}" y2="${(112+30*Math.sin(a)).toFixed(1)}" stroke="#94a3b8" stroke-width="1.3" style="cursor:pointer"/>`;
+          ring += `<line class="mbx-hit" data-act="brightness" data-val="${(i+1)*8}" x1="${(64+20*Math.cos(a)).toFixed(1)}" y1="${(112+20*Math.sin(a)).toFixed(1)}" x2="${(64+30*Math.cos(a)).toFixed(1)}" y2="${(112+30*Math.sin(a)).toFixed(1)}" stroke="#cbd5e1" stroke-width="1.6" style="cursor:pointer"/>`;
         }
         ring += `<g class="mbx-hit" data-pad-key="wheel_mode_btn" data-act="wheel_mode_btn" style="cursor:pointer">
           <title>Press center white button to switch wheel to CCT (auto-reverts to Brightness after 3s idle)</title>
-          <circle cx="64" cy="112" r="12" fill="#e2e8f0" stroke="#64748b" stroke-width="0.9"/>
+          <circle cx="64" cy="112" r="12" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
           <text x="64" y="114.5" text-anchor="middle" fill="#0f172a" font-size="5.6" font-weight="800">CCT</text>
         </g>`;
       } else {
-        // FUT007 / FUT007-B: 4-way D-Pad with ZERO center button
-        ring += `<circle cx="64" cy="112" r="15" fill="${bodyFill}" stroke="#334155" stroke-width="0.7" pointer-events="none"/>`;
-        [[64,85,'ring_bri_up','+'],[64,139,'ring_bri_down','−'],[37,112,'ring_cct_plus','C'],[91,112,'ring_cct_minus','W']].forEach(([cx,cy,act,sym]) => {
+        // FUT007 / FUT007-B: 4-way cross D-Pad with diagonal seams & ZERO center button
+        ring += `<line x1="40" y1="88" x2="88" y2="136" stroke="#64748b" stroke-width="1.3" pointer-events="none"/>
+          <line x1="88" y1="88" x2="40" y2="136" stroke="#64748b" stroke-width="1.3" pointer-events="none"/>
+          <circle cx="64" cy="112" r="14" fill="${p.body}" stroke="#64748b" stroke-width="1.3" pointer-events="none"/>`;
+        [[64,87,'ring_bri_up','+'],[64,137,'ring_bri_down','−'],[39,112,'ring_cct_plus','C'],[89,112,'ring_cct_minus','W']].forEach(([cx,cy,act,sym]) => {
           ring += `<g class="mbx-hit" data-pad-key="${act}" data-act="${act}" style="cursor:pointer">
-            <circle cx="${cx}" cy="${cy}" r="6.5" fill="transparent"/>
-            <circle cx="${cx}" cy="${cy}" r="2.6" fill="#fff"/>
-            <text x="${cx}" y="${cy + 1.4}" text-anchor="middle" fill="#0f172a" font-size="3.4" font-weight="900">${sym}</text>
+            <circle cx="${cx}" cy="${cy}" r="8" fill="transparent"/>
+            <text x="${cx}" y="${cy + 2.4}" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-weight="900">${sym}</text>
           </g>`;
         });
       }
@@ -1110,11 +1139,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         zCols += vZoneRocker(22 + (z-1)*23, dy, 16, 42, z, String(z), az===z, p);
       }
       return `<svg viewBox="0 0 128 264" width="${Math.round(128*sc)}" height="${Math.round(264*sc)}">
-        <rect x="8" y="4" width="112" height="256" rx="48" fill="${bodyFill}" stroke="${bodyStr}" stroke-width="2"/>
-        <g class="mbx-hit" data-act="zone_on" data-zone="0" style="cursor:pointer"><circle cx="64" cy="28" r="11" fill="#f1f5f9" stroke="#94a3b8"/><line x1="64" y1="23" x2="64" y2="33" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/></g>
-        <g class="mbx-hit" data-act="zone_off" data-zone="0" style="cursor:pointer"><circle cx="64" cy="55" r="11" fill="#f1f5f9" stroke="#94a3b8"/><circle cx="64" cy="55" r="4.5" fill="none" stroke="#1e293b" stroke-width="2"/></g>
+        <rect x="8" y="4" width="112" height="256" rx="48" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        <g class="mbx-hit" data-act="zone_on" data-zone="0" style="cursor:pointer"><circle cx="64" cy="28" r="11" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.5"/><line x1="64" y1="23" x2="64" y2="33" stroke="${p.txt}" stroke-width="2.2" stroke-linecap="round"/></g>
+        <g class="mbx-hit" data-act="zone_off" data-zone="0" style="cursor:pointer"><circle cx="64" cy="55" r="11" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.5"/><circle cx="64" cy="55" r="4.5" fill="none" stroke="${p.txt}" stroke-width="2"/></g>
         ${ring}${zCols}
-        <text x="64" y="238" text-anchor="middle" fill="${p.b ? '#cbd5e1' : '#334155'}" font-size="7.5" font-weight="800">MiBOXER ${m.id}</text>
+        <text x="64" y="238" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
@@ -1132,12 +1161,13 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       }
       return `<svg viewBox="0 0 124 282" width="${Math.round(124*sc)}" height="${Math.round(282*sc)}">
         ${sharedDefs(u)}
-        <rect x="10" y="4" width="104" height="274" rx="12" fill="#22262e" stroke="#3b4252" stroke-width="2"/>
+        <rect x="10" y="4" width="104" height="274" rx="12" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(24, 6, 76, p)}
         ${colorRing(62, 54, 28, 13)}
-        ${is8 ? `<rect x="22" y="96" width="80" height="12" rx="6" fill="#161920" stroke="#334155" stroke-width="0.8"/>
+        ${is8 ? `<rect x="22" y="96" width="80" height="12" rx="6" fill="${p.slot}" stroke="${p.keyStr}" stroke-width="1.3"/>
                  <g class="mbx-hit" data-act="kelvin" data-dual-slider="1" data-dual-orient="h" data-val="50" style="cursor:pointer"><rect data-dual-vis="white" x="32" y="100" width="60" height="4" rx="2" fill="url(#cct_${u})"/><defs><linearGradient id="c8sat_${u}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" data-sat-mid="1" stop-color="#f472b6"/><stop offset="100%" data-sat-vivid="1" stop-color="#ec4899"/></linearGradient></defs><g data-dual-vis="color" style="display:none"><rect x="32" y="100" width="60" height="4" rx="2" fill="url(#c8sat_${u})"/></g></g>` : ''}
-        <rect x="22" y="${is8?115:104}" width="80" height="12" rx="6" fill="#161920" stroke="#334155" stroke-width="0.8"/>
-        <rect class="mbx-hit" data-act="brightness" data-val="80" x="32" y="${is8?119:108}" width="58" height="4" rx="2" fill="#cbd5e1" style="cursor:pointer"/>
+        <rect x="22" y="${is8?115:104}" width="80" height="12" rx="6" fill="${p.slot}" stroke="${p.keyStr}" stroke-width="1.3"/>
+        <rect class="mbx-hit" data-act="brightness" data-val="80" x="32" y="${is8?119:108}" width="58" height="4" rx="2" fill="${p.txt}" style="cursor:pointer"/>
         ${keyBox(22, 136, 24, 15, 'ON', 'zone_on', p, {zone:0, fs:7})}
         ${keyBox(50, 136, 24, 15, 'W', 'set_white', p, {fs:7})}
         ${keyBox(78, 136, 24, 15, 'OFF', 'zone_off', p, {zone:0, fs:7})}
@@ -1145,33 +1175,34 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         ${keyBox(50, 154, 24, 15, 'M', 'mode', p, {fs:7})}
         ${keyBox(78, 154, 24, 15, is8?'S+':'S+/⊕', 'mode_speed_up', p, {fs:6.8})}
         ${zPart}
-        <text x="62" y="262" text-anchor="middle" fill="#cbd5e1" font-size="7" font-weight="700">MiBOXER ${m.id}</text>
+        <text x="62" y="262" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="700">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
-    // ---------------- 15. Minimalist Vertical Slot Remotes: C4 (RGB), C3 (CCT), C3P (12-Dot Dimmer) ----------------
+    // ---------------- 15. Minimalist Vertical Slot Remotes: C4 (RGB Black), C3 (CCT White), C3P (12-Dot Dimmer White) ----------------
     if(m.layout === 'c_slot'){
-      const isC3 = String(m.id || '').toUpperCase() === 'C3';
+      const isC3 = String(m.id || '').toUpperCase().startsWith('C3');
       const sliderTitle = isC3 ? '<title>Blue/Green LED above slider = Brightness (1–100%) · Orange LED above slider = CCT Kelvin (2700K–6500K)</title>' : '';
       let track = '';
       if(m.kind === 'rgb') track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="hue" data-val="180" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer"/><rect x="56" y="44" width="4" height="82" rx="2" fill="url(#vrgb_${u})" pointer-events="none"/>`;
       else if(m.kind === 'cct') track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="kelvin" data-val="50" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer">${sliderTitle}</rect><rect x="56" y="44" width="4" height="82" rx="2" fill="url(#vcct_${u})" pointer-events="none"/>`;
       else {
         track = `<rect class="mbx-hit" data-pad-key="slot_slider" data-act="brightness" data-val="50" x="50" y="44" width="16" height="82" rx="4" fill="transparent" style="cursor:pointer"/>`;
-        for(let i=0; i<12; i++) track += `<circle cx="58" cy="${46+i*7}" r="1.4" fill="#94a3b8" pointer-events="none"/>`;
+        for(let i=0; i<12; i++) track += `<circle cx="58" cy="${46+i*7}" r="1.5" fill="${p.txt}" opacity="${(0.3+i*0.06).toFixed(2)}" pointer-events="none"/>`;
       }
       return `<svg viewBox="0 0 116 268" width="${Math.round(116*sc)}" height="${Math.round(268*sc)}">
         ${sharedDefs(u)}
-        <rect x="14" y="6" width="88" height="256" rx="14" fill="#262a33" stroke="#3f4654" stroke-width="2"/>
-        <rect x="46" y="28" width="24" height="114" rx="12" fill="#1b1e25" stroke="#3b4252"/>
-        ${(isC3 || m.kind === 'rgb') ? `<circle data-vsm-led="1" cx="58" cy="21" r="3" fill="${m.kind === 'rgb' ? '#22c55e' : '#0ea5e9'}" stroke="rgba(255,255,255,0.45)" stroke-width="0.6" opacity="0.95" pointer-events="none"><title>${m.kind === 'rgb' ? 'Green=Brightness · Red=RGB Hue · Orange=CCT Kelvin' : 'Blue/Green LED = Brightness Mode · Orange LED = CCT Kelvin Mode'}</title></circle>` : ''}
-        <text x="58" y="39" text-anchor="middle" fill="#e2e8f0" font-size="7.5">☀</text>
+        <rect x="14" y="6" width="88" height="256" rx="14" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(30, 8, 56, p)}
+        <rect x="46" y="28" width="24" height="114" rx="12" fill="${p.slot}" stroke="${p.keyStr}" stroke-width="1.5"/>
+        ${(isC3 || m.kind === 'rgb') ? `<circle data-vsm-led="1" cx="58" cy="21" r="3.2" fill="${m.kind === 'rgb' ? '#22c55e' : '#0ea5e9'}" stroke="${p.keyStr}" stroke-width="0.9" pointer-events="none"><title>${m.kind === 'rgb' ? 'Green=Brightness · Red=RGB Hue · Orange=CCT Kelvin' : 'Blue/Green LED = Brightness Mode · Orange LED = CCT Kelvin Mode'}</title></circle>` : ''}
+        <text x="58" y="39" text-anchor="middle" fill="${p.txt}" font-size="7.5">☀</text>
         ${track}
-        <text x="58" y="137" text-anchor="middle" fill="#94a3b8" font-size="5.5">☀</text>
-        <rect x="33" y="156" width="50" height="18" rx="9" fill="#2d333f" stroke="#4b5563" stroke-width="0.9"/>
-        <text class="mbx-hit" data-pad-key="on" data-act="on" x="45" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">${isC3 ? '<title>ON / Short press while ON to toggle Brightness (Blue/Green LED) ↔ CCT (Orange LED)</title>' : ''}ON</text>
-        <text class="mbx-hit" data-pad-key="off" data-act="off" x="71" y="167.5" text-anchor="middle" fill="#e2e8f0" font-size="7" font-weight="700" style="cursor:pointer">OFF</text>
-        <text x="58" y="242" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER ${m.id}</text>
+        <text x="58" y="137" text-anchor="middle" fill="${p.mut}" font-size="5.5">☀</text>
+        <rect x="33" y="156" width="50" height="18" rx="9" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.5"/>
+        <text class="mbx-hit" data-pad-key="on" data-act="on" x="45" y="167.5" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="800" style="cursor:pointer">${isC3 ? '<title>ON / Short press while ON to toggle Brightness (Blue/Green LED) ↔ CCT (Orange LED)</title>' : ''}ON</text>
+        <text class="mbx-hit" data-pad-key="off" data-act="off" x="71" y="167.5" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="800" style="cursor:pointer">OFF</text>
+        <text x="58" y="242" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
@@ -1179,32 +1210,34 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     if(m.layout === 'c1'){
       const dm = (cx,cy,lbl,act,pk,ttl='') => `<g class="mbx-hit" data-pad-key="${pk}" data-act="${act}" style="cursor:pointer">
         ${ttl ? `<title>${ttl}</title>` : ''}
-        <polygon points="${cx},${cy-11} ${cx+14},${cy} ${cx},${cy+11} ${cx-14},${cy}" fill="${p.key}" stroke="${p.keyStr}" stroke-width="0.9"/>
-        <text x="${cx}" y="${cy+2.8}" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="700" pointer-events="none">${lbl}</text>
+        <polygon points="${cx},${cy-11} ${cx+14},${cy} ${cx},${cy+11} ${cx-14},${cy}" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.5"/>
+        <text x="${cx}" y="${cy+2.8}" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="800" pointer-events="none">${lbl}</text>
       </g>`;
       let bars = '';
       for(let z=1; z<=4; z++) bars += hZoneRocker(24, 114 + (z-1)*20, 72, 15, z, String(z), az===z, p);
       return `<svg viewBox="0 0 120 272" width="${Math.round(120*sc)}" height="${Math.round(272*sc)}">
-        <rect x="14" y="6" width="92" height="260" rx="14" fill="#262a33" stroke="#3f4654" stroke-width="2"/>
+        <rect x="14" y="6" width="92" height="260" rx="14" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(30, 8, 60, p)}
         ${keyBox(24, 26, 33, 16, 'ON', 'zone_on', p, {zone:0, fs:7.5, padKey:'on'})}
         ${keyBox(63, 26, 33, 16, 'OFF', 'zone_off', p, {zone:0, fs:7.5, padKey:'off'})}
         ${dm(40, 62, '◐-', 'kelvin', 'cct_warm', 'Warmer White')}${dm(80, 62, '⊕+', 'kelvin', 'cct_cool', 'Cooler White')}
         ${dm(60, 76, 'S1', 'scene_1', 'scene_1', 'Scene 1 (S1) — Short: Activate · Hold 3s: Save')}
         ${dm(40, 90, '☀-', 'brightness', 'bri_down', 'Brightness −')}${dm(80, 90, '☀+', 'brightness', 'bri_up', 'Brightness +')}
         ${bars}
-        <text x="60" y="246" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER C1</text>
+        <text x="60" y="246" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800">MiBOXER C1</text>
       </svg>`;
     }
 
     if(m.layout === 'c12'){
       return `<svg viewBox="0 0 120 272" width="${Math.round(120*sc)}" height="${Math.round(272*sc)}">
-        <rect x="14" y="6" width="92" height="260" rx="14" fill="#262a33" stroke="#3f4654" stroke-width="2"/>
-        <rect x="38" y="26" width="44" height="18" rx="2.5" fill="#181a20" stroke="#3f4654"/>
-        <text x="60" y="39.5" text-anchor="middle" fill="#f97316" font-family="monospace" font-size="12" font-weight="800">100%</text>
-        <!-- Recessed Mechanical Scroll Wheel -->
-        <ellipse cx="60" cy="76" rx="13" ry="26" fill="#14171d" stroke="#3f4654"/>
-        <rect class="mbx-hit" data-act="brightness" data-val="85" x="52" y="58" width="16" height="36" rx="6" fill="#272b34" stroke="#475569" style="cursor:pointer"/>
-        ${[64,70,76,82,88].map(y=>`<line x1="54" y1="${y}" x2="66" y2="${y}" stroke="#525e73" stroke-width="1"/>`).join('')}
+        <rect x="14" y="6" width="92" height="260" rx="14" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(30, 8, 60, p)}
+        <rect x="38" y="26" width="44" height="18" rx="2.5" fill="#0f172a" stroke="${p.keyStr}" stroke-width="1.4"/>
+        <text x="60" y="39.5" text-anchor="middle" fill="#fb923c" font-family="monospace" font-size="12" font-weight="800">100%</text>
+        <!-- Recessed Vertical Grooved Scroll Wheel -->
+        <ellipse cx="60" cy="76" rx="14" ry="27" fill="${p.slot}" stroke="${p.keyStr}" stroke-width="1.5"/>
+        <rect class="mbx-hit" data-act="brightness" data-val="85" x="51.5" y="56" width="17" height="40" rx="6" fill="${p.b?'#334155':'#cbd5e1'}" stroke="${p.keyStr}" stroke-width="1.6" style="cursor:pointer"/>
+        ${[61,66,71,76,81,86,91].map(y=>`<line x1="53.5" y1="${y}" x2="66.5" y2="${y}" stroke="${p.txt}" stroke-width="1.2" opacity="0.65" pointer-events="none"/>`).join('')}
         <!-- 3 Dual-Button Pills (Interactive ON/OFF + Zones 1..4) -->
         ${keyBox(34, 116, 25, 16, 'ON', 'on', p, {rx:8, fs:6.8})}
         ${keyBox(61, 116, 25, 16, 'OFF', 'off', p, {rx:8, fs:6.8})}
@@ -1212,7 +1245,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         ${keyBox(61, 138, 25, 16, '2', 'zone', p, {zone:2, rx:8, fs:7})}
         ${keyBox(34, 160, 25, 16, '3', 'zone', p, {zone:3, rx:8, fs:7})}
         ${keyBox(61, 160, 25, 16, '4', 'zone', p, {zone:4, rx:8, fs:7})}
-        <text x="60" y="246" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-weight="700">MiBOXER C12</text>
+        <text x="60" y="246" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800">MiBOXER C12</text>
       </svg>`;
     }
 
@@ -1222,18 +1255,22 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       for(let i=0; i<22; i++){
         const y = 34 + i*4.3;
         if(m.kind === 'y1'){
-          vbars += `<rect class="mbx-hit" data-act="brightness" x="54" y="${y}" width="16" height="2.6" fill="#cbd5e1" opacity="${(1-i*0.035).toFixed(2)}" style="cursor:pointer"/>`;
+          vbars += `<rect class="mbx-hit" data-act="brightness" x="54" y="${y}" width="16" height="2.6" fill="${p.txt}" opacity="${(1-i*0.032).toFixed(2)}" style="cursor:pointer"/>`;
+        } else if(m.kind === 'y2'){
+          vbars += `<rect class="mbx-hit" data-act="kelvin" x="36" y="${y}" width="15" height="2.6" fill="${i<11?'#38bdf8':'#facc15'}" style="cursor:pointer"/>`;
+          vbars += `<rect class="mbx-hit" data-act="brightness" x="73" y="${y}" width="15" height="2.6" fill="${p.txt}" opacity="${(1-i*0.032).toFixed(2)}" style="cursor:pointer"/>`;
         } else {
-          const leftCol = m.kind === 'y3' ? `hsl(${i*16},85%,55%)` : (i<11 ? '#7dd3fc' : '#fde047');
-          vbars += `<rect class="mbx-hit" data-act="${m.kind==='y3'?'hue':'kelvin'}" x="36" y="${y}" width="15" height="2.6" fill="${leftCol}" style="cursor:pointer"/>`;
-          vbars += `<rect class="mbx-hit" data-act="brightness" x="73" y="${y}" width="15" height="2.6" fill="#cbd5e1" opacity="${(1-i*0.035).toFixed(2)}" style="cursor:pointer"/>`;
+          vbars += `<rect class="mbx-hit" data-act="hue" x="28" y="${y}" width="14" height="2.6" fill="hsl(${i*16},85%,55%)" style="cursor:pointer"/>`;
+          vbars += `<rect class="mbx-hit" data-act="kelvin" x="55" y="${y}" width="14" height="2.6" fill="${i<11?'#38bdf8':'#facc15'}" style="cursor:pointer"/>`;
+          vbars += `<rect class="mbx-hit" data-act="brightness" x="82" y="${y}" width="14" height="2.6" fill="${p.txt}" opacity="${(1-i*0.032).toFixed(2)}" style="cursor:pointer"/>`;
         }
       }
       let zCols = '';
       for(let z=1; z<=3; z++) zCols += vZoneRocker(24 + (z-1)*30, 192, 18, 42, z, String(z), az===z, p);
       return `<svg viewBox="0 0 124 268" width="${Math.round(124*sc)}" height="${Math.round(268*sc)}">
-        <rect x="12" y="6" width="100" height="256" rx="6" fill="#181b22" stroke="#3b4252" stroke-width="2"/>
-        <rect x="57" y="16" width="10" height="3" rx="1.5" fill="#64748b"/>
+        <rect x="12" y="6" width="100" height="256" rx="6" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(20, 8, 84, p)}
+        <rect x="57" y="16" width="10" height="3" rx="1.5" fill="${p.keyStr}"/>
         ${vbars}
         ${keyBox(24, 142, 22, 15, 'ON', 'zone_on', p, {zone:0, fs:7})}
         ${m.kind==='y3' ? keyBox(51, 142, 22, 15, 'W', 'set_white', p, {fs:7}) : ''}
@@ -1242,7 +1279,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         ${keyBox(51, 164, 22, 15, m.kind==='y3'?'M':'2␣', 'mode', p, {fs:7})}
         ${keyBox(78, 164, 22, 15, m.kind==='y3'?'S+/⊕':'3␣', 'mode', p, {fs:6.8})}
         ${zCols}
-        <text x="62" y="252" text-anchor="middle" fill="#cbd5e1" font-size="7" font-weight="700">MiBOXER ${m.id}</text>
+        <text x="62" y="252" text-anchor="middle" fill="${p.txt}" font-size="7" font-weight="800">MiBOXER ${m.id}</text>
       </svg>`;
     }
 
@@ -1251,10 +1288,10 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       if(m.layout === 'fut087'){
         return `<svg viewBox="0 0 190 190" width="${Math.round(190*sc)}" height="${Math.round(190*sc)}">
           <circle cx="95" cy="95" r="85" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.5"/>
-          <path class="mbx-hit" data-act="brightness" data-val="80" d="M 48 148 A 68 68 0 1 1 142 148" fill="none" stroke="${p.b?'#94a3b8':'#52525b'}" stroke-width="7" stroke-linecap="round" style="cursor:pointer"/>
+          <path class="mbx-hit" data-act="brightness" data-val="80" d="M 48 148 A 68 68 0 1 1 142 148" fill="none" stroke="${p.b?'#94a3b8':'#475569'}" stroke-width="7" stroke-linecap="round" style="cursor:pointer"/>
           <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="brightness" style="cursor:grab;transform-origin:95px 95px;"><circle cx="95" cy="27" r="3" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/></g>
           <text x="58" y="162" fill="${p.txt}" font-size="8">☀</text><text x="126" y="163" fill="${p.txt}" font-size="11">☀</text>
-          <circle cx="95" cy="95" r="52" fill="${p.glass}" stroke="${p.bezel}"/>
+          <circle cx="95" cy="95" r="52" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.6"/>
           ${keyBox(67, 62, 56, 22, 'ON', 'on', p, {rx:11, fs:9})}
           ${keyBox(67, 102, 56, 22, 'OFF', 'off', p, {rx:11, fs:9})}
           <text x="95" y="140" text-anchor="middle" fill="${p.mut}" font-size="7.5" font-weight="800">MiBOXER®</text>
@@ -1263,30 +1300,33 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const isS2 = m.kind === 's2';
       const arcStroke = isS2 ? `url(#hrgb_${u})` : `url(#cct_${u})`;
       const upperArc = m.multi
-        ? `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 28 104 A 68 68 0 1 1 162 104" fill="none" stroke="${arcStroke}" stroke-width="9" stroke-linecap="round" style="cursor:pointer"/>
-           <path d="M 30 112 A 68 68 0 0 0 160 112" fill="none" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
+        ? `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 28 104 A 68 68 0 1 1 162 104" fill="none" stroke="${arcStroke}" stroke-width="9.5" stroke-linecap="round" style="cursor:pointer"/>
+           <path d="M 30 112 A 68 68 0 0 0 160 112" fill="none" stroke="#334155" stroke-width="13" stroke-linecap="round"/>
            ${[['All',0,42,138],['1',1,66,158],['2',2,95,165],['3',3,124,158],['4',4,148,138]].map(([l,z,x,y])=>
-             `<text class="mbx-hit" data-pad-key="zone_${z}" data-act="zone" data-zone="${z}" x="${x}" y="${y}" text-anchor="middle" fill="${az===z?'#0ea5e9':'#fff'}" font-size="8" font-weight="800" style="cursor:pointer">${l}</text>`
+             `<text class="mbx-hit" data-pad-key="zone_${z}" data-act="zone" data-zone="${z}" x="${x}" y="${y}" text-anchor="middle" fill="${az===z?'#38bdf8':'#f8fafc'}" font-size="8" font-weight="800" style="cursor:pointer">${l}</text>`
            ).join('')}`
-        : `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 46 146 A 68 68 0 1 1 144 146" fill="none" stroke="${arcStroke}" stroke-width="8.5" stroke-linecap="round" style="cursor:pointer"/>
+        : `<path class="mbx-hit" data-pad-key="touch_ring" data-act="${isS2?'hue':'kelvin'}" data-label="Capacitive Touch-Ring" d="M 46 146 A 68 68 0 1 1 144 146" fill="none" stroke="${arcStroke}" stroke-width="9" stroke-linecap="round" style="cursor:pointer"/>
            <text x="55" y="160" fill="${p.mut}" font-size="7.5">☀</text><text x="128" y="161" fill="${p.txt}" font-size="10">☀</text>`;
 
+      const pk = (x,y,r=12) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.2" pointer-events="none"/>`;
       const centerBtns = isS2
-        ? `<text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="76" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
-           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="114" y="74" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>
-           <text class="mbx-hit" data-pad-key="mode_bri" data-act="mode_bri" data-label="☀ Brightness Mode (0 RF local latch)" x="66" y="103" text-anchor="middle" fill="${p.txt}" font-size="11" style="cursor:pointer"><title>☀ Resets Touch-Ring to Brightness mode (0 RF on tap)</title>☀</text>
-           <text class="mbx-hit" data-pad-key="mode_rgb_sat" data-act="mode_rgb_sat" data-label="🎨 RGB / Sat Mode (1× Hue · 2× Sat)" x="124" y="103" text-anchor="middle" fill="${p.txt}" font-size="10" style="cursor:pointer"><title>🎨 1× press = RGB Hue ring · 2× press = RGB Saturation ring</title>🎨</text>
-           <text class="mbx-hit" data-pad-key="set_white" data-act="set_white" data-label="W — White & CCT Mode Latch" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer"><title>W transmits White mode AND latches Touch-Ring to CCT Kelvin</title>W</text>`
-        : `<text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="95" y="68" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">ON</text>
-           <text class="mbx-hit" data-pad-key="bri_key" data-act="bri_key" data-label="DIM Brightness Mode (0 RF local latch)" x="66" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer"><title>DIM resets Touch-Ring to Brightness mode (0 RF on tap)</title>DIM</text>
-           <text class="mbx-hit" data-pad-key="cct_key" data-act="cct_key" data-label="CCT — White & CCT Mode Latch" x="124" y="99" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" style="cursor:pointer"><title>CCT transmits White mode AND latches Touch-Ring to CCT Kelvin</title>CCT</text>
-           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="9" font-weight="700" style="cursor:pointer">OFF</text>`;
+        ? `${pk(76,71,12)}${pk(114,71,12)}${pk(66,100,12)}${pk(124,100,12)}${pk(95,125,12)}
+           <text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="76" y="74" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" style="cursor:pointer">ON</text>
+           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="114" y="74" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" style="cursor:pointer">OFF</text>
+           <text class="mbx-hit" data-pad-key="mode_bri" data-act="mode_bri" data-label="☀ Brightness Mode (0 RF local latch)" x="66" y="103" text-anchor="middle" fill="${p.txt}" font-size="10.5" style="cursor:pointer"><title>☀ Resets Touch-Ring to Brightness mode (0 RF on tap)</title>☀</text>
+           <text class="mbx-hit" data-pad-key="mode_rgb_sat" data-act="mode_rgb_sat" data-label="🎨 RGB / Sat Mode (1× Hue · 2× Sat)" x="124" y="103" text-anchor="middle" fill="${p.txt}" font-size="9.5" style="cursor:pointer"><title>🎨 1× press = RGB Hue ring · 2× press = RGB Saturation ring</title>🎨</text>
+           <text class="mbx-hit" data-pad-key="set_white" data-act="set_white" data-label="W — White &amp; CCT Mode Latch" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" style="cursor:pointer"><title>W transmits White mode AND latches Touch-Ring to CCT Kelvin</title>W</text>`
+        : `${pk(95,65,12)}${pk(66,96,12)}${pk(124,96,12)}${pk(95,125,12)}
+           <text class="mbx-hit" data-pad-key="on" data-act="on" data-label="ON" x="95" y="68" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" style="cursor:pointer">ON</text>
+           <text class="mbx-hit" data-pad-key="bri_key" data-act="bri_key" data-label="DIM Brightness Mode (0 RF local latch)" x="66" y="99" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800" style="cursor:pointer"><title>DIM resets Touch-Ring to Brightness mode (0 RF on tap)</title>DIM</text>
+           <text class="mbx-hit" data-pad-key="cct_key" data-act="cct_key" data-label="CCT — White &amp; CCT Mode Latch" x="124" y="99" text-anchor="middle" fill="${p.txt}" font-size="7.5" font-weight="800" style="cursor:pointer"><title>CCT transmits White mode AND latches Touch-Ring to CCT Kelvin</title>CCT</text>
+           <text class="mbx-hit" data-pad-key="off" data-act="off" data-label="OFF" x="95" y="128" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" style="cursor:pointer">OFF</text>`;
 
       return `<svg viewBox="0 0 190 190" width="${Math.round(190*sc)}" height="${Math.round(190*sc)}">
         ${sharedDefs(u)}
         <circle cx="95" cy="95" r="85" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.5"/>
         ${upperArc}
-        <circle cx="95" cy="95" r="50" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1"/>
+        <circle cx="95" cy="95" r="50" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.6"/>
         ${centerBtns}
       </svg>`;
     }
@@ -1371,7 +1411,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const btn = (key, act, label, title, cx, cy, inner, r = 13.5, extra = '') => `
         <g class="mbx-hit" data-pad-key="${key}" data-act="${act}" data-label="${label}" ${extra} transform="translate(${cx},${cy})" style="cursor:pointer">
           <title>${title}</title>
-          <circle cx="0" cy="0" r="${r}" fill="rgba(255,255,255,0.035)" stroke="rgba(148,163,184,0.22)" stroke-width="0.9"/>
+          <circle cx="0" cy="0" r="${r}" fill="rgba(255,255,255,0.06)" stroke="#8b9bb4" stroke-width="1.2"/>
           ${inner}
         </g>`;
       const faceButtons = isK6
@@ -1411,12 +1451,12 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
             <stop offset="100%" stop-color="#030712"/>
           </radialGradient>
         </defs>
-        <circle cx="100" cy="100" r="95" fill="#181b21" stroke="#3f4756" stroke-width="2"/>
+        <circle cx="100" cy="100" r="95" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
         <g data-k6-outer-ring="1" data-rotary-ring="outer" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Aluminum Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
           <title>Outer Rotating Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / RGB Hue / Sat' : ''})</title>
-          <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="10"/>
+          <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="10"/>
           ${knurl}
-          <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#2d3440" stroke-width="1.2" pointer-events="none"/>
+          <circle cx="100" cy="100" r="83" fill="url(#dial_${uRing})" stroke="#64748b" stroke-width="1.4" pointer-events="none"/>
           ${k6ArcSvg}
           ${!isK6 ? `<circle cx="100" cy="100" r="78.5" fill="none" stroke="#334155" stroke-width="1" stroke-dasharray="2 3" opacity="0.55" pointer-events="none"/>` : ''}
           <rect x="98.6" y="6.8" width="2.8" height="6.2" rx="1.2" fill="#e0f2fe" opacity="0.9" pointer-events="none"/>
@@ -1478,9 +1518,9 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         return `
         <g class="mbx-hit" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer">
           <title>${pd.title}</title>
-          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.025)'}" stroke="${isActiveQ ? '#38bdf8' : 'rgba(148,163,184,0.22)'}" stroke-width="${isActiveQ ? '2.2' : '1'}" pointer-events="all"/>
-          ${isZone ? `<circle cx="${pd.z % 2 === 1 ? pd.x + 11 : pd.x + 76}" cy="${pd.z <= 2 ? pd.y + 11 : pd.y + 76}" r="2.8" fill="${isActiveQ ? '#38bdf8' : '#475569'}" pointer-events="none"/>` : ''}
-          <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="${isActiveQ ? '#e0f2fe' : '#cbd5e1'}" font-size="${isZone ? 7.8 : 10}" font-weight="800" pointer-events="none">${pd.lbl}</text>
+          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.18)' : p.key}" fill-opacity="${isActiveQ ? '1' : (p.b ? '0.45' : '0.8')}" stroke="${isActiveQ ? '#38bdf8' : p.keyStr}" stroke-width="${isActiveQ ? '2.2' : '1.4'}" pointer-events="all"/>
+          ${isZone ? `<circle cx="${pd.z % 2 === 1 ? pd.x + 11 : pd.x + 76}" cy="${pd.z <= 2 ? pd.y + 11 : pd.y + 76}" r="3" fill="${isActiveQ ? '#38bdf8' : p.mut}" pointer-events="none"/>` : ''}
+          <text x="${pd.tx}" y="${pd.ty}" text-anchor="middle" fill="${isActiveQ ? (p.b?'#e0f2fe':'#0369a1') : p.txt}" font-size="${isZone ? 8.2 : 10.5}" font-weight="800" pointer-events="none">${pd.lbl}</text>
           ${badgeSvg}
         </g>`;
       }).join('');
@@ -1495,19 +1535,27 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
             </g>
           </g>`
         : '';
+      let k0Knurl = '';
+      for (let i = 0; i < 24; i++) {
+        const a = (i * 15) * Math.PI / 180;
+        k0Knurl += `<line x1="${(100 + 44 * Math.cos(a)).toFixed(1)}" y1="${(100 + 44 * Math.sin(a)).toFixed(1)}" x2="${(100 + 48 * Math.cos(a)).toFixed(1)}" y2="${(100 + 48 * Math.sin(a)).toFixed(1)}" stroke="${p.keyStr}" stroke-width="1.2" opacity="0.7" pointer-events="none"/>`;
+      }
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}">
-        <rect x="10" y="10" width="180" height="180" rx="10" fill="#1c1f26" stroke="#384152" stroke-width="2"/>
-        <line x1="10" y1="100" x2="190" y2="100" stroke="#0f1115" stroke-width="2"/>
-        <line x1="100" y1="10" x2="100" y2="190" stroke="#0f1115" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.45"/>
+        <rect x="8" y="8" width="184" height="184" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+        ${topSpec(18, 10, 164, p)}
+        <rect x="12" y="12" width="176" height="176" rx="8" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.2"/>
+        <line x1="12" y1="100" x2="188" y2="100" stroke="${p.keyStr}" stroke-width="1.8"/>
+        <line x1="100" y1="12" x2="100" y2="188" stroke="${p.keyStr}" stroke-width="1.8"/>
         ${padSvg}
+        ${k0Knurl}
         <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="knob_center" data-label="Center Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.12s ease-out;">
           <title>Center Rotary Knob — ${isZone ? 'Switches per latched Zone (1–4) · Short: Shift/Toggle · Turn: Level · Hold: Zone Hold' : 'Short: ON/OFF · Turn: Brightness · Hold(ON)+Turn: CCT · Hold(OFF): Night'}</title>
-          <circle cx="100" cy="100" r="44" fill="#232730" stroke="#0f1115" stroke-width="2.5"/>
-          <circle cx="100" cy="66" r="3" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/>
-          <text x="100" y="105" text-anchor="middle" fill="#e2e8f0" font-size="14" opacity="${knobB ? '0.16' : '1'}" pointer-events="none">${isZone?'◐':'⏻'}</text>
+          <circle cx="100" cy="100" r="44" fill="${p.key}" stroke="${p.keyStr}" stroke-width="2"/>
+          <circle cx="100" cy="66" r="3.2" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.7" pointer-events="none"/>
+          <text x="100" y="105" text-anchor="middle" fill="${p.txt}" font-size="14" opacity="${knobB ? '0.16' : '1'}" pointer-events="none">${isZone?'◐':'⏻'}</text>
         </g>
         ${knobBadgeSvg}
-        <text x="100" y="178" text-anchor="middle" fill="#64748b" font-size="8" font-weight="800" pointer-events="none">MiBOXER®</text>
+        <text x="100" y="181" text-anchor="middle" fill="${p.mut}" stroke="${p.glass}" stroke-width="3" paint-order="stroke" font-size="8" font-weight="800" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
 
@@ -1515,18 +1563,18 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       let ticks = '';
       for(let i=0; i<12; i++){
         const a = (i*30)*Math.PI/180;
-        ticks += `<line class="mbx-hit" data-act="brightness" x1="${(100+46*Math.cos(a)).toFixed(1)}" y1="${(100+46*Math.sin(a)).toFixed(1)}" x2="${(100+56*Math.cos(a)).toFixed(1)}" y2="${(100+56*Math.sin(a)).toFixed(1)}" stroke="#475569" stroke-width="2" stroke-linecap="round" style="cursor:pointer"/>`;
+        ticks += `<line class="mbx-hit" data-act="brightness" x1="${(100+46*Math.cos(a)).toFixed(1)}" y1="${(100+46*Math.sin(a)).toFixed(1)}" x2="${(100+56*Math.cos(a)).toFixed(1)}" y2="${(100+56*Math.sin(a)).toFixed(1)}" stroke="${p.keyStr}" stroke-width="2.2" stroke-linecap="round" style="cursor:pointer"/>`;
       }
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
-        ${m.square ? `<rect x="10" y="10" width="180" height="180" rx="8" fill="#252830" stroke="#3f4654" stroke-width="2"/>` : ''}
-        <circle cx="100" cy="100" r="64" fill="#1e2128" stroke="#111318" stroke-width="2.5"/>
+        ${m.square ? `<rect x="10" y="10" width="180" height="180" rx="8" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>${topSpec(18, 12, 164, p)}` : ''}
+        <circle cx="100" cy="100" r="64" fill="${p.glass}" stroke="${p.bezel}" stroke-width="2.2"/>
         ${ticks}
         <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="knob_center" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.12s ease-out;">
-          <circle cx="100" cy="100" r="36" fill="#262a33" stroke="#111318" stroke-width="1.8"/>
+          <circle cx="100" cy="100" r="36" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.9"/>
           <circle cx="100" cy="72" r="2.8" fill="#38bdf8" pointer-events="none"/>
-          <text x="100" y="106" text-anchor="middle" fill="#94a3b8" font-size="16" pointer-events="none">⏻</text>
+          <text x="100" y="106" text-anchor="middle" fill="${p.txt}" font-size="16" pointer-events="none">⏻</text>
         </g>
-        ${m.square ? `<text x="100" y="182" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="800">MiBOXER®</text>` : ''}
+        ${m.square ? `<text x="100" y="182" text-anchor="middle" fill="${p.mut}" font-size="8" font-weight="800">MiBOXER®</text>` : ''}
       </svg>`;
     }
 
@@ -1542,16 +1590,16 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       const wedgeSvg = segs.map((s) => `
         <g class="mbx-hit" data-pad-key="${s.key}" data-act="${s.act}" data-label="${s.title}" style="cursor:pointer">
           <title>${s.title}</title>
-          <path d="${ringWedgePath(100, cy, rIn, rOut, s.a0, s.a1)}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="1.35"/>
-          <text x="${s.tx.toFixed(1)}" y="${s.ty.toFixed(1)}" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="700" pointer-events="none">${s.lbl}</text>
+          <path d="${ringWedgePath(100, cy, rIn, rOut, s.a0, s.a1)}" fill="${p.glass}" stroke="${p.keyStr}" stroke-width="1.6"/>
+          <text x="${s.tx.toFixed(1)}" y="${s.ty.toFixed(1)}" text-anchor="middle" fill="${p.txt}" font-size="8.5" font-weight="800" pointer-events="none">${s.lbl}</text>
         </g>`).join('');
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
-        ${m.plate ? `<rect x="10" y="10" width="180" height="180" rx="6" fill="${p.body}" stroke="${p.bezel}" stroke-width="2"/>` : ''}
-        <circle cx="100" cy="${cy}" r="${rOut + 1}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="2" pointer-events="none"/>
+        ${m.plate ? `<rect x="10" y="10" width="180" height="180" rx="6" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>${topSpec(18, 12, 164, p)}` : ''}
+        <circle cx="100" cy="${cy}" r="${rOut + 1}" fill="${p.glass}" stroke="${p.bezel}" stroke-width="2.2" pointer-events="none"/>
         ${wedgeSvg}
         <g class="mbx-hit" data-rotary-knob="cap" data-pad-key="btn_power" data-act="on" data-label="Center Power Button (⏻)" style="cursor:grab;transform-origin:100px ${cy}px;transition:transform 0.12s ease-out;">
           <title>Center Power Button (⏻) — Short: ON/OFF · Hold (OFF): Night Light</title>
-          <circle cx="100" cy="${cy}" r="26" fill="${p.body}" stroke="${p.keyStr}" stroke-width="1.6"/>
+          <circle cx="100" cy="${cy}" r="26" fill="${p.key}" stroke="${p.keyStr}" stroke-width="1.9"/>
           <circle cx="100" cy="${cy - 18}" r="2.2" fill="#38bdf8" pointer-events="none"/>
           <text x="100" y="${cy + 6}" text-anchor="middle" fill="${p.txt}" font-size="15" pointer-events="none">⏻</text>
         </g>
@@ -1561,15 +1609,17 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     // K1 Square Minimalist Knob
     return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}">
-      <rect x="12" y="12" width="176" height="176" rx="10" fill="#e5e7eb" stroke="#cbd5e1" stroke-width="2"/>
-      <circle data-cct-blink-led="1" cx="100" cy="28" r="2.6" fill="#94a3b8" pointer-events="none"/>
+      <rect x="12" y="12" width="176" height="176" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
+      ${topSpec(22, 14, 156, p)}
+      <circle data-cct-blink-led="1" cx="100" cy="28" r="2.8" fill="${p.keyStr}" pointer-events="none"/>
+      <circle cx="100" cy="96" r="57" fill="none" stroke="${p.keyStr}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" pointer-events="none"/>
       <g data-rotary-knob="cap" data-pad-key="knob_center" data-act="knob_center" data-label="K1 Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 96px;transition:transform 0.12s ease-out;">
         <title>K1 Knob — Short: ON/OFF · Turn: Bri · Hold(ON): 3s CCT · Hold(OFF): Night</title>
-        <circle cx="100" cy="96" r="52" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2.5"/>
+        <circle cx="100" cy="96" r="52" fill="${p.key}" stroke="${p.keyStr}" stroke-width="2.2"/>
         <circle cx="100" cy="54" r="3.2" fill="#0284c7" stroke="#0c4a6e" stroke-width="0.6" pointer-events="none"/>
-        <text x="100" y="102" text-anchor="middle" fill="#475569" font-size="16" pointer-events="none">⏻</text>
+        <text x="100" y="102" text-anchor="middle" fill="${p.txt}" font-size="16" pointer-events="none">⏻</text>
       </g>
-      <text x="100" y="174" text-anchor="middle" fill="#6b7280" font-size="8.5" font-weight="800">MiBOXER®</text>
+      <text x="100" y="174" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
     </svg>`;
   }
 
@@ -1711,13 +1761,36 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     if (typeof modelOrId === 'object') return modelOrId;
     const rawUp = String(modelOrId).trim().toUpperCase();
     const normUp = _normalizeModelKey(rawUp);
-    return MODELS.find(x => String(x.id).toUpperCase() === normUp)
-      || MODELS.find(x => String(x.id).toUpperCase() === rawUp)
-      || null;
+    const exact = MODELS.find(x => String(x.id).toUpperCase() === normUp)
+      || MODELS.find(x => String(x.id).toUpperCase() === rawUp);
+    if (exact) return exact;
+    const varM = /^(.+)-([BW])$/.exec(rawUp);
+    if (varM) {
+      const baseKey = _normalizeModelKey(varM[1]);
+      const isB = varM[2] === 'B';
+      const bm = MODELS.find(x => String(x.id).toUpperCase() === baseKey)
+        || MODELS.find(x => String(x.id).toUpperCase() === varM[1])
+        || (typeof EXCLUDED_SPI_MODELS !== 'undefined' && EXCLUDED_SPI_MODELS[baseKey]);
+      if (bm) {
+        const clone = Object.assign({}, bm, {
+          id: rawUp,
+          finish: isB ? 'black' : 'white',
+          name: /\((White|Black)\)/i.test(bm.name || '')
+            ? String(bm.name).replace(/\((White|Black)\)/i, isB ? '(Black)' : '(White)')
+            : `${bm.name || bm.id} (${isB ? 'Black' : 'White'})`
+        });
+        return stampStencilTaxonomy(clone);
+      }
+    }
+    return null;
   }
 
   function stampStencilTaxonomy(m) {
     if (!m || typeof m !== 'object') return m;
+    if (m.proto) {
+      m.protocol = m.proto;
+      m.compatibleProtocols = Array.from(new Set([m.proto].concat(Array.isArray(m.altProtos) ? m.altProtos : [])));
+    }
     const up = _normalizeModelKey(m.id);
     let baseUp = up;
     if (m.isCustom || up.startsWith('CUST_')) {

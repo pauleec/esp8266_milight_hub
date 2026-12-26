@@ -46,32 +46,82 @@ interface ParsedRfFrame {
 }
 
 const STANDALONE_STORAGE_KEY = "mlrs_day_zero_standalone_v1";
-const SPI_EXCLUDED_MODELS = new Set(["B6", "C6", "C9", "C10"]);
+const SPI_EXCLUDED_MODELS = new Set(["B6", "C6", "C9", "C10", "VR6"]);
 const BULB_CYCLE_ORDER = ["rgb_cct", "fut089", "cct", "rgbw", "fut020"] as const;
+const BLACK_DEFAULT_BASES = new Set(["K0", "K0S", "K3", "K3S", "K3P", "K5", "K6", "C4", "C5", "C8", "Y1", "Y2", "Y3"]);
+
+type RemoteShapeFilter = "all" | "rotary" | "panel" | "handheld";
+
+interface GroupedRemoteModel {
+  baseKey: string;
+  defaultId: string;
+  defaultFinish: "black" | "white";
+  whiteId: string;
+  blackId: string;
+  proto: string;
+  zones: number;
+  shape: Exclude<RemoteShapeFilter, "all">;
+}
+
+function getRemoteShape(id: string): Exclude<RemoteShapeFilter, "all"> {
+  const up = (id || "").toUpperCase().replace(/-[BW]$/, "");
+  if (/^(K[012356]|S[12]|FUT087)/.test(up)) return "rotary";
+  if (/^(B[0-8]|T[1-4]|U[1-3]|M4|K4|ESR2|PUSH)/.test(up)) return "panel";
+  return "handheld";
+}
+
+function humanRemoteSubtitle(baseKey: string, zones: number, isZh: boolean): string {
+  const up = (baseKey || "").toUpperCase();
+  if (up === "FUT100") return isZh ? "100区 LCD 屏手持遥控" : "100-Zone LCD Handheld";
+  if (up === "FUT089S") return isZh ? "6区场景手持遥控" : "6-Zone Scene Handheld";
+  if (up === "K0") return isZh ? "单区 4 场景墙面旋钮" : "4-Scene Wall Rotary";
+  if (up === "K0S") return isZh ? "4区磁吸墙面旋钮" : "4-Zone Wall Rotary";
+  if (up === "K4") return isZh ? "4路钢琴按键开关" : "4-Gang Wall Switch";
+  if (up === "K5" || up === "K6") return isZh ? `${zones}区圆形数显旋钮` : `${zones}-Zone LED Dial`;
+  if (up === "K2" || up === "K2S") return isZh ? "单区 5 键双色面板" : "1-Zone 5-Key CCT";
+  if (up === "C12") return isZh ? "4区滚轮数显遥控" : "4-Zone Scroll Wheel";
+  if (/^C[34]$|^C3P$/.test(up)) return isZh ? "单区纤薄滑条遥控" : "1-Zone Slim Wand";
+  if (/^C[58]$/.test(up)) return isZh ? `${zones}区纤薄磁吸遥控` : `${zones}-Zone Slim Wand`;
+  if (up === "PUSH3") return isZh ? "单路按压无线开关" : "1-Gang Push Switch";
+  if (up === "PUSH3-2") return isZh ? "双路按压无线开关" : "2-Gang Push Switch";
+  if (up === "FUT095") return isZh ? "4区圆键彩光遥控" : "4-Zone Button RGBW";
+  if (/^(S1|S2)/.test(up)) return isZh ? `${zones}区触控圆环面板` : `${zones}-Zone Touch Ring`;
+  if (up === "FUT087") return isZh ? "单区调光圆盘" : "1-Zone Dimmer Puck";
+  const sh = getRemoteShape(up);
+  if (sh === "rotary") return isZh ? `${zones}区旋钮控制器` : `${zones}-Zone Rotary Knob`;
+  if (sh === "panel") return isZh ? `${zones}区玻璃墙面面板` : `${zones}-Zone Wall Panel`;
+  return isZh ? `${zones}区手持遥控器` : `${zones}-Zone Handheld`;
+}
 
 const PICKABLE_REMOTE_MODELS = [
-  { id: "FUT089", labelEn: "FUT089 · 8Z Handheld", labelZh: "FUT089 · 8区手持", proto: "fut089", zones: 8 },
-  { id: "B8", labelEn: "B8 · 8Z Wall Panel", labelZh: "B8 · 8区墙面", proto: "fut089", zones: 8 },
-  { id: "FUT089-B", labelEn: "FUT089-B · 8Z Black", labelZh: "FUT089-B · 8区黑", proto: "fut089", zones: 8 },
-  { id: "FUT089S", labelEn: "FUT089S · 6Z Scene", labelZh: "FUT089S · 6区场景", proto: "fut089", zones: 6 },
-  { id: "K0S", labelEn: "K0S · 4Z Rotary", labelZh: "K0S · 4区旋钮", proto: "rgb_cct", zones: 4 },
-  { id: "B4", labelEn: "B4 · 4Z Wall Panel", labelZh: "B4 · 4区墙面", proto: "rgb_cct", zones: 4 },
-  { id: "FUT092", labelEn: "FUT092 · 4Z RGB+CCT", labelZh: "FUT092 · 4区全彩", proto: "rgb_cct", zones: 4 },
-  { id: "K5", labelEn: "K5 · 4Z LED Knob", labelZh: "K5 · 4区数显旋钮", proto: "rgb_cct", zones: 4 },
-  { id: "K1", labelEn: "K1 · 1Z Rotary", labelZh: "K1 · 单区旋钮", proto: "rgb_cct", zones: 1 },
-  { id: "T4", labelEn: "T4 · 4Z Glass Panel", labelZh: "T4 · 4区面板", proto: "rgb_cct", zones: 4 },
-  { id: "FUT096", labelEn: "FUT096 · 4Z RGBW", labelZh: "FUT096 · 4区RGBW", proto: "rgbw", zones: 4 },
-  { id: "B3", labelEn: "B3 · 4Z RGBW Panel", labelZh: "B3 · 4区RGBW面板", proto: "rgbw", zones: 4 },
-  { id: "T3", labelEn: "T3 · 4Z RGBW Glass", labelZh: "T3 · 4区RGBW玻璃", proto: "rgbw", zones: 4 },
-  { id: "FUT095", labelEn: "FUT095 · 4Z Touch", labelZh: "FUT095 · 4区触控", proto: "rgbw", zones: 4 },
-  { id: "FUT007", labelEn: "FUT007 · 4Z CCT", labelZh: "FUT007 · 4区双色", proto: "cct", zones: 4 },
-  { id: "K2", labelEn: "K2 · 1Z CCT Ring", labelZh: "K2 · 单区双色环", proto: "cct", zones: 1 },
-  { id: "B2", labelEn: "B2 · 4Z CCT Panel", labelZh: "B2 · 4区双色面板", proto: "cct", zones: 4 },
-  { id: "T2", labelEn: "T2 · 4Z CCT Glass", labelZh: "T2 · 4区双色玻璃", proto: "cct", zones: 4 },
-  { id: "K0", labelEn: "K0 · Scene Knob", labelZh: "K0 · 场景旋钮", proto: "fut091", zones: 1 },
-  { id: "B0", labelEn: "B0 · 1Z Wall Panel", labelZh: "B0 · 单区面板", proto: "fut089", zones: 1 },
-  { id: "K6", labelEn: "K6 · Round LED Knob", labelZh: "K6 · 圆形数显旋钮", proto: "fut089", zones: 1 },
-  { id: "S2-W", labelEn: "S2-W · Touch Ring", labelZh: "S2-W · 触控环", proto: "fut089", zones: 1 },
+  { id: "FUT089", proto: "fut089", zones: 8 },
+  { id: "B8", proto: "fut089", zones: 8 },
+  { id: "FUT089S", proto: "fut089", zones: 6 },
+  { id: "FUT100", proto: "fut089", zones: 100 },
+  { id: "K0S", proto: "fut089", zones: 4 },
+  { id: "K0", proto: "fut089", zones: 1 },
+  { id: "B4", proto: "fut089", zones: 4 },
+  { id: "FUT092", proto: "fut089", zones: 4 },
+  { id: "K5", proto: "fut089", zones: 4 },
+  { id: "K6", proto: "fut089", zones: 1 },
+  { id: "K4", proto: "fut089", zones: 4 },
+  { id: "K1", proto: "fut089", zones: 1 },
+  { id: "T4", proto: "fut089", zones: 4 },
+  { id: "C4", proto: "fut089", zones: 1 },
+  { id: "C5", proto: "fut089", zones: 4 },
+  { id: "C8", proto: "fut089", zones: 8 },
+  { id: "C12", proto: "fut089", zones: 4 },
+  { id: "FUT096", proto: "rgbw", zones: 4 },
+  { id: "B3", proto: "fut089", zones: 4 },
+  { id: "T3", proto: "fut089", zones: 4 },
+  { id: "FUT095", proto: "rgbw", zones: 4 },
+  { id: "FUT007", proto: "cct", zones: 4 },
+  { id: "K2", proto: "fut089", zones: 1 },
+  { id: "B2", proto: "fut089", zones: 4 },
+  { id: "T2", proto: "fut089", zones: 4 },
+  { id: "B0", proto: "fut089", zones: 1 },
+  { id: "S2-W", proto: "fut089", zones: 1 },
+  { id: "S2W+", proto: "fut089", zones: 4 },
 ] as const;
 
 const BULB_PROTOS = [
@@ -138,15 +188,20 @@ function getSuggestedModelIds(proto: string, maxZone: number): string[] {
   return ["FUT089", "B8", "K0S", "B4"];
 }
 
-function safeRenderModelSvg(modelId: string): string {
+function safeRenderModelSvg(modelId: string, finish?: "black" | "white"): string {
   try {
     const cat = (window as any).MiBoxerCatalog;
     if (!cat || typeof cat.renderModelSvg !== "function") return "";
-    const models: any[] = Array.isArray(cat.MODELS) ? cat.MODELS : [];
-    const hit = models.find((m) => String(m?.id || "").toUpperCase() === modelId.toUpperCase());
+    const hit = typeof cat.getModel === "function"
+      ? cat.getModel(modelId)
+      : (Array.isArray(cat.MODELS) ? cat.MODELS : []).find((m: any) => String(m?.id || "").toUpperCase() === modelId.toUpperCase());
     if (!hit) return "";
-    const raw = String(cat.renderModelSvg(hit, { size: "thumb", uid: `dz_${modelId}` }) || "");
-    return raw.replace(/\s(width|height)="[^"]*"/gi, "");
+    const raw = String(cat.renderModelSvg(hit, { size: "thumb", finish, uid: `dz_${modelId}_${finish || "d"}` }) || "");
+    return raw.replace(/<svg\b([^>]*)>/i, (_all, attrs: string) => {
+      let a = attrs.replace(/\s(?:width|height)="[^"]*"/gi, "");
+      if (!/preserveAspectRatio=/i.test(a)) a += ' preserveAspectRatio="xMidYMid meet"';
+      return `<svg${a}>`;
+    });
   } catch {
     return "";
   }
@@ -206,12 +261,15 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const observedMaxZoneRef = useRef<number>(0);
   const [remHex, setRemHex] = useState("");
   const [remProto, setRemProto] = useState("fut089");
+  const [sniffedProtocol, setSniffedProtocol] = useState<string | null>(null);
   const [remZone, setRemZone] = useState(0);
   const [observedMaxZone, setObservedMaxZone] = useState(0);
   const [lastRfSummary, setLastRfSummary] = useState("");
   const [remModel, setRemModel] = useState("FUT089");
   const [remModelTouched, setRemModelTouched] = useState(false);
   const [browseAllModels, setBrowseAllModels] = useState(false);
+  const [shapeFilter, setShapeFilter] = useState<RemoteShapeFilter>("all");
+  const [modelSearch, setModelSearch] = useState("");
   const [remName, setRemName] = useState("");
   const [remPurpose, setRemPurpose] = useState<RemotePurpose>("hub_lights");
   const [remHubLightRef, setRemHubLightRef] = useState("");
@@ -325,6 +383,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     remLastProcessedSeqRef.current = latestFrame.seq;
     const nextMax = Math.max(observedMaxZoneRef.current, latestParsed.groupId || 1);
     setRemHex(latestParsed.hexId);
+    setSniffedProtocol(latestParsed.proto);
     setRemProto(latestParsed.proto);
     setRemZone(latestParsed.groupId || 1);
     setObservedMaxZone(nextMax);
@@ -391,6 +450,9 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       remLastProcessedSeqRef.current = curSeq;
       setRemModelTouched(false);
       setBrowseAllModels(false);
+      setShapeFilter("all");
+      setModelSearch("");
+      setSniffedProtocol(null);
       setObservedMaxZone(0);
       setLastRfSummary("");
       setSavedRemInfo(null);
@@ -427,37 +489,85 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     }
   };
 
-  const allNonSpiModels = useMemo(() => {
-    const base = [...PICKABLE_REMOTE_MODELS];
-    const seen = new Set(base.map((m) => m.id.toUpperCase()));
+  const allGroupedModels = useMemo<GroupedRemoteModel[]>(() => {
+    const raw: Array<{ id: string; proto: string; zones: number; finish?: string }> = [];
+    const seenRaw = new Set<string>();
+    const addRaw = (id: string, proto: string, zones: number, finish?: string) => {
+      const clean = String(id || "").trim();
+      const up = clean.toUpperCase();
+      if (!clean || /^CUST_/i.test(up) || SPI_EXCLUDED_MODELS.has(up) || seenRaw.has(up)) return;
+      seenRaw.add(up);
+      raw.push({ id: clean, proto: String(proto || "fut089").toLowerCase(), zones: Number(zones || 4), finish });
+    };
+    for (const pm of PICKABLE_REMOTE_MODELS) addRaw(pm.id, pm.proto, pm.zones);
     const catModels: any[] = typeof window !== "undefined" && Array.isArray((window as any).MiBoxerCatalog?.MODELS)
       ? (window as any).MiBoxerCatalog.MODELS
       : [];
-    for (const cm of catModels) {
-      const id = String(cm?.id || "").trim();
-      const up = id.toUpperCase();
-      if (!id || SPI_EXCLUDED_MODELS.has(up) || seen.has(up)) continue;
-      seen.add(up);
-      base.push({
-        id,
-        labelEn: `${id} · ${cm.zones || 4}Z`,
-        labelZh: `${id} · ${cm.zones || 4}区`,
-        proto: String(cm.proto || "fut089").toLowerCase(),
-        zones: Number(cm.zones || 4),
-      } as any);
+    for (const cm of catModels) addRaw(cm?.id, cm?.proto, cm?.zones, cm?.finish);
+
+    const groups = new Map<string, GroupedRemoteModel>();
+    for (const m of raw) {
+      const up = m.id.toUpperCase();
+      const baseKey = up.replace(/-[BW]$/, "");
+      if (SPI_EXCLUDED_MODELS.has(baseKey)) continue;
+      const isBlackDef = BLACK_DEFAULT_BASES.has(baseKey);
+      let g = groups.get(baseKey);
+      if (!g) {
+        g = {
+          baseKey,
+          defaultId: isBlackDef ? (up.endsWith("-B") ? up : baseKey) : (up.endsWith("-W") ? up : baseKey),
+          defaultFinish: isBlackDef ? "black" : "white",
+          whiteId: up.endsWith("-B") ? `${baseKey}-W` : up,
+          blackId: up.endsWith("-W") ? `${baseKey}-B` : (isBlackDef ? baseKey : `${baseKey}-B`),
+          proto: m.proto,
+          zones: m.zones,
+          shape: getRemoteShape(baseKey),
+        };
+        groups.set(baseKey, g);
+      } else {
+        if (up.endsWith("-B")) g.blackId = up;
+        else if (up.endsWith("-W")) g.whiteId = up;
+        else if (isBlackDef) { g.defaultId = up; g.blackId = up; }
+        else { g.defaultId = up; g.whiteId = up; }
+      }
     }
-    return base.filter((m) => !SPI_EXCLUDED_MODELS.has(m.id.toUpperCase()));
+    return Array.from(groups.values());
   }, [catalogRev]);
 
   const displayedModels = useMemo(() => {
-    if (browseAllModels) return allNonSpiModels;
-    const ids = getSuggestedModelIds(remProto, observedMaxZone);
-    const list = ids
-      .filter((id) => !SPI_EXCLUDED_MODELS.has(id.toUpperCase()))
-      .map((id) => allNonSpiModels.find((m) => m.id.toUpperCase() === id.toUpperCase()))
-      .filter(Boolean) as typeof allNonSpiModels;
-    return list.length > 0 ? list : allNonSpiModels.slice(0, 6);
-  }, [browseAllModels, allNonSpiModels, remProto, observedMaxZone]);
+    const q = modelSearch.trim().toLowerCase();
+    const useAll = browseAllModels || q.length > 0 || shapeFilter !== "all";
+    let list = useAll ? allGroupedModels : (() => {
+      const ids = getSuggestedModelIds(sniffedProtocol || remProto, observedMaxZone).map((x) => x.toUpperCase().replace(/-[BW]$/, ""));
+      const uniqIds = Array.from(new Set(ids));
+      const matched = uniqIds
+        .map((bk) => allGroupedModels.find((g) => g.baseKey === bk))
+        .filter(Boolean) as GroupedRemoteModel[];
+      return matched.length > 0 ? matched : allGroupedModels.slice(0, 6);
+    })();
+    if (shapeFilter !== "all") list = list.filter((g) => g.shape === shapeFilter);
+    if (q) list = list.filter((g) => g.baseKey.toLowerCase().includes(q) || humanRemoteSubtitle(g.baseKey, g.zones, isZh).toLowerCase().includes(q));
+    return list;
+  }, [browseAllModels, allGroupedModels, sniffedProtocol, remProto, observedMaxZone, shapeFilter, modelSearch, isZh]);
+
+  const selectedBaseKey = remModel.toUpperCase().replace(/-[BW]$/, "");
+  const selectedGroup = allGroupedModels.find((g) => g.baseKey === selectedBaseKey) || allGroupedModels[0];
+  const selectedFinish: "black" | "white" = /-B$/i.test(remModel)
+    ? "black"
+    : (/-W(\+)?$/i.test(remModel) ? "white" : (selectedGroup?.defaultFinish || "white"));
+  const selectedStencilMeta = useMemo(() => {
+    const cat = typeof window !== "undefined" ? (window as any).MiBoxerCatalog : null;
+    const editable = Boolean(cat?.isStencilEditable?.(remModel));
+    const tier = cat?.getStencilCapability?.(remModel)?.tier || "non_stencil";
+    return { editable, tier };
+  }, [remModel, catalogRev]);
+
+  const handleSetFinish = (nextFinish: "black" | "white") => {
+    if (!selectedGroup) return;
+    const nextId = nextFinish === "black" ? selectedGroup.blackId : selectedGroup.whiteId;
+    setRemModel(nextId);
+    setRemModelTouched(true);
+  };
 
   const handleSaveRemote = async () => {
     const parsedId = parseHexOrDec(remHex);
@@ -466,8 +576,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       return;
     }
     const label = remName.trim() || (isZh ? `遥控器 ${fmtHex(parsedId)}` : `Remote ${fmtHex(parsedId)}`);
-    const modelMeta = allNonSpiModels.find((m) => m.id.toUpperCase() === remModel.toUpperCase()) || allNonSpiModels[0];
-    const effectiveProto = remProto || modelMeta.proto;
+    const effectiveProto = sniffedProtocol || remProto || selectedGroup?.proto || "fut089";
     const studioReady = remPurpose === "smart_home" || remPurpose === "hybrid";
     setSavingRem(true);
     try {
@@ -479,10 +588,10 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
           hex_id: fmtHex(parsedId),
           remote_type: effectiveProto,
           protocol: effectiveProto,
-          visual_model: modelMeta.id,
-          model_id: modelMeta.id,
+          visual_model: remModel,
+          model_id: remModel,
           name: label,
-          num_zones: Math.max(modelMeta.zones || 1, observedMaxZone || 1),
+          num_zones: Math.max(selectedGroup?.zones || 1, observedMaxZone || 1),
           active: true,
           purpose: remPurpose,
           studio_ready: studioReady,
@@ -979,62 +1088,102 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 <span className="font-mono text-[10.5px] shrink-0">{wsConnected ? (isZh ? "实时" : "Live") : (isZh ? "连接中" : "WAIT")}</span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 min-w-0">
-                  {isZh ? "手边没有遥控器？可直接选型号：" : "No remote handy? Pick its shell directly:"}
-                </span>
-                <button
-                  type="button"
-                  data-manual-remote-toggle="1"
-                  onClick={() => setBrowseAllModels((v) => !v)}
-                  className="min-h-[34px] px-2.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-[11px] font-extrabold text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/12 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {browseAllModels ? (isZh ? "仅看匹配型号" : "Matches Only") : (isZh ? "手动选择型号" : "Pick Manually")}
-                </button>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  {isZh ? "遥控器名称" : "Remote Name"}
+                  <Input
+                    value={remName}
+                    onChange={(e) => setRemName(e.target.value)}
+                    placeholder={isZh ? "例如：客厅 K0S 旋钮" : "Friendly name (e.g. Patio K0S)"}
+                    className="mt-1 min-h-[44px] bg-white/90 dark:bg-slate-950/70"
+                  />
+                </label>
+                <details data-remote-advanced-rf="1" className="rounded-xl border border-cyan-500/22 bg-white/60 dark:bg-slate-950/40 px-3 py-2 text-xs">
+                  <summary className="cursor-pointer font-bold text-slate-700 dark:text-slate-200 select-none">
+                    {isZh ? `⚙️ 高级 RF 参数 (${remHex || "自动"} · ${sniffedProtocol || remProto})` : `⚙️ Advanced RF Details (${remHex || "auto"} · ${sniffedProtocol || remProto})`}
+                  </summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Input value={remHex} onChange={(e) => setRemHex(e.target.value)} placeholder="Hex ID (e.g. 0xE4D1)" className="min-h-[40px] font-mono bg-white/90 dark:bg-slate-950/70" />
+                    <Input
+                      value={sniffedProtocol || remProto}
+                      onChange={(e) => {
+                        const v = e.target.value.toLowerCase();
+                        setSniffedProtocol(v || null);
+                        setRemProto(v);
+                      }}
+                      placeholder="Protocol (fut089)"
+                      className="min-h-[40px] font-mono bg-white/90 dark:bg-slate-950/70"
+                      aria-label={isZh ? "协议" : "Protocol"}
+                    />
+                  </div>
+                </details>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <Input value={remHex} onChange={(e) => setRemHex(e.target.value)} placeholder="Hex ID (e.g. 0xE4D1)" className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70" />
-                <Input value={remName} onChange={(e) => setRemName(e.target.value)} placeholder={isZh ? "遥控器名称" : "Friendly name"} className="min-h-[44px] bg-white/90 dark:bg-slate-950/70" />
-                <Input
-                  value={remProto}
-                  onChange={(e) => setRemProto(e.target.value.toLowerCase())}
-                  placeholder="Protocol (fut089)"
-                  className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70"
-                  aria-label={isZh ? "协议" : "Protocol"}
-                />
-              </div>
-
-              {/* Auto-narrowed 1:1 SVG Shell Picker */}
+              {/* Shape Tabs + Instant Search + Single Toggle */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                    {browseAllModels
-                      ? (isZh ? `全部兼容型号 (${displayedModels.length})` : `All Compatible Models (${displayedModels.length})`)
-                      : (isZh ? `匹配型号推荐 (${remProto}${observedMaxZone > 0 ? ` · Z${observedMaxZone}` : ""})` : `Matched Shells (${remProto}${observedMaxZone > 0 ? ` · Z${observedMaxZone}` : ""})`)}
+                    {browseAllModels || modelSearch.trim() || shapeFilter !== "all"
+                      ? (isZh ? `兼容遥控型号 (${displayedModels.length})` : `Compatible Remotes (${displayedModels.length})`)
+                      : (isZh ? "推荐匹配外观" : "Matched Remote Shells")}
                   </span>
                   <button
                     type="button"
                     data-browse-other-models="1"
-                    onClick={() => setBrowseAllModels((v) => !v)}
-                    className="min-h-[32px] px-2.5 rounded-lg border border-cyan-500/35 text-[11px] font-bold text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/10 cursor-pointer"
+                    data-manual-remote-toggle="1"
+                    onClick={() => { setBrowseAllModels((v) => !v); setShapeFilter("all"); setModelSearch(""); }}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-[11px] font-bold text-cyan-900 dark:text-cyan-100 hover:bg-cyan-500/10 cursor-pointer whitespace-nowrap"
                   >
-                    {browseAllModels ? (isZh ? "仅看匹配型号" : "Show Matches Only") : (isZh ? "浏览其他型号" : "Browse Other Models")}
+                    {browseAllModels ? (isZh ? "仅看匹配" : "Show Matches Only") : (isZh ? `浏览全部 (${allGroupedModels.length})` : `Show All Models (${allGroupedModels.length})`)}
                   </button>
                 </div>
-                <div data-auto-narrow-models="1" className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-0.5">
-                  {displayedModels.map((m) => {
-                    const selected = remModel.toUpperCase() === m.id.toUpperCase();
-                    const svg = safeRenderModelSvg(m.id);
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {([
+                    ["all", "All", "全部"],
+                    ["rotary", "🔄 Rotary", "🔄 旋钮"],
+                    ["panel", "⬜ Wall Panels", "⬜ 墙面面板"],
+                    ["handheld", "📱 Handhelds", "📱 手持"],
+                  ] as const).map(([sk, en, zh]) => (
+                    <button
+                      key={sk}
+                      type="button"
+                      data-remote-shape-tab={sk}
+                      onClick={() => setShapeFilter(sk)}
+                      className={`min-h-[32px] px-2.5 rounded-full text-[11px] font-bold border cursor-pointer whitespace-nowrap ${
+                        shapeFilter === sk
+                          ? "bg-cyan-700 text-white border-cyan-700"
+                          : "bg-white/80 dark:bg-slate-800 border-cyan-500/25 text-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      {isZh ? zh : en}
+                    </button>
+                  ))}
+                  <Input
+                    data-remote-model-search="1"
+                    value={modelSearch}
+                    onChange={(e) => setModelSearch(e.target.value)}
+                    placeholder={isZh ? "🔍 搜索型号 (K0S, C4, FUT100...)" : "🔍 Search model (K0S, C4, FUT100...)"}
+                    className="h-8 text-xs flex-1 min-w-[150px] bg-white/90 dark:bg-slate-950/70"
+                  />
+                </div>
+
+                <div data-auto-narrow-models="1" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[310px] overflow-y-auto pr-0.5">
+                  {displayedModels.map((g) => {
+                    const selected = selectedBaseKey === g.baseKey;
+                    const renderFinish = selected ? selectedFinish : g.defaultFinish;
+                    const renderId = renderFinish === "black" ? g.blackId : g.whiteId;
+                    const svg = safeRenderModelSvg(renderId, renderFinish);
                     return (
                       <button
-                        key={m.id}
+                        key={g.baseKey}
                         type="button"
-                        data-remote-shell-id={m.id}
+                        data-remote-shell-id={g.defaultId}
                         onClick={() => {
-                          setRemModel(m.id);
+                          const nextId = g.defaultFinish === "black" ? g.blackId : g.whiteId;
+                          setRemModel(nextId);
                           setRemModelTouched(true);
-                          if (!remHex) setRemProto(m.proto);
+                          if (!sniffedProtocol && !remHex) setRemProto(g.proto);
                         }}
                         className={`p-2 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
                           selected
@@ -1042,20 +1191,68 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                             : "border-cyan-500/22 bg-white/75 dark:bg-slate-800/70 hover:border-cyan-500/50"
                         }`}
                       >
-                        <div className="w-[68px] h-[88px] rounded-lg bg-slate-200/70 dark:bg-slate-900/70 border border-slate-300/60 dark:border-slate-700/60 p-1 flex items-center justify-center overflow-hidden [&_svg]:w-full [&_svg]:h-full [&_svg]:max-w-[60px] [&_svg]:max-h-[80px]">
+                        <div className="w-full h-[116px] rounded-xl bg-slate-200/75 dark:bg-slate-900/75 border border-slate-300/65 dark:border-slate-700/65 p-1.5 flex items-center justify-center overflow-hidden [&_svg]:w-full [&_svg]:h-full [&_svg]:max-w-full [&_svg]:max-h-[104px] [&_svg]:block">
                           {svg ? (
-                            <div dangerouslySetInnerHTML={{ __html: svg }} />
+                            <div className="w-full h-full flex items-center justify-center" dangerouslySetInnerHTML={{ __html: svg }} />
                           ) : (
-                            <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300">{m.id}</span>
+                            <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300">{g.baseKey}</span>
                           )}
                         </div>
-                        <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-50 leading-tight">{m.id}</div>
-                        <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate max-w-full">{m.zones}Z · {m.proto}</div>
+                        <div className="text-[11.5px] font-extrabold text-slate-900 dark:text-slate-50 leading-tight">{g.baseKey}</div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300 leading-tight truncate max-w-full">{humanRemoteSubtitle(g.baseKey, g.zones, isZh)}</div>
                       </button>
                     );
                   })}
                 </div>
               </div>
+
+              {/* Enlarged Confirm Your Remote Card with Black/White Finish Toggle */}
+              {selectedGroup && (
+                <div data-remote-confirm-card="1" className="rounded-2xl border border-cyan-500/35 bg-cyan-500/[0.06] p-3 flex flex-col sm:flex-row items-center gap-3">
+                  <div className="w-[156px] sm:w-[172px] h-[188px] shrink-0 rounded-2xl bg-slate-200/80 dark:bg-slate-900/80 border border-slate-300/75 dark:border-slate-700 p-2 flex items-center justify-center overflow-hidden [&_svg]:max-h-[172px] [&_svg]:h-full [&_svg]:w-auto [&_svg]:max-w-full [&_svg]:block">
+                    <div className="w-full h-full flex items-center justify-center" dangerouslySetInnerHTML={{ __html: safeRenderModelSvg(remModel, selectedFinish) }} />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-800 dark:text-cyan-200">
+                      {isZh ? "确认遥控器外观" : "Confirm Your Remote"}
+                    </div>
+                    <div className="text-base font-extrabold text-slate-900 dark:text-slate-50">
+                      {remModel} · {humanRemoteSubtitle(selectedGroup.baseKey, selectedGroup.zones, isZh)}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                      <button
+                        type="button"
+                        data-finish-toggle="black"
+                        onClick={() => handleSetFinish("black")}
+                        className={`min-h-[34px] px-3 rounded-full text-xs font-bold border cursor-pointer ${
+                          selectedFinish === "black"
+                            ? "bg-slate-900 text-white border-slate-700"
+                            : "bg-white/85 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300/80 dark:border-slate-600"
+                        }`}
+                      >
+                        ⚫ {isZh ? "黑色" : "Black"}
+                      </button>
+                      <button
+                        type="button"
+                        data-finish-toggle="white"
+                        onClick={() => handleSetFinish("white")}
+                        className={`min-h-[34px] px-3 rounded-full text-xs font-bold border cursor-pointer ${
+                          selectedFinish === "white"
+                            ? "bg-white text-slate-900 border-cyan-600 ring-1 ring-cyan-500/50"
+                            : "bg-white/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300/80 dark:border-slate-600"
+                        }`}
+                      >
+                        ⚪ {isZh ? "白色" : "White"}
+                      </button>
+                      {remHex && (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-mono font-bold text-emerald-900 dark:text-emerald-200">
+                          {remHex} · {sniffedProtocol || remProto}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* 3-Way Purpose Selection */}
               <div className="space-y-1.5">
@@ -1126,10 +1323,14 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                   <Check size={14} className="mr-1.5" />
                   {savingRem ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存遥控器" : "Save Remote")}
                 </Button>
-                <a href="#/remotes?view=stencils" className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
-                  <Sparkles size={14} className="text-cyan-700 dark:text-cyan-300" />
-                  {isZh ? "贴膜设计工坊" : "Stencil Studio"}
-                </a>
+                {selectedStencilMeta.editable && (
+                  <a href="#/remotes?view=stencils" data-day-zero-stencil-cta="1" className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/35 bg-white/85 dark:bg-slate-800 text-xs font-extrabold inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
+                    <Sparkles size={14} className="text-cyan-700 dark:text-cyan-300" />
+                    {selectedStencilMeta.tier === "cut_label"
+                      ? (isZh ? "✂️ 裁切标签工坊" : "✂️ Cut-Label Studio")
+                      : (isZh ? "贴膜设计工坊" : "Stencil Studio")}
+                  </a>
+                )}
                 {savedRemInfo && (
                   <>
                     <button
