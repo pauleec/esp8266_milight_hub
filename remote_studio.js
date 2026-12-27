@@ -64,10 +64,17 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   const excludeMiboxerLights = opts.excludeMiboxerLights !== false;
 
   const ASSISTANT_RE = /(echo|alexa|fire_?tv|firetv|bedside_dot|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications)/i;
-  const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light)/i;
+  const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light|do_not_disturb|announcements)/i;
   const USEFUL_AUDIO_RE = /(loudness|crossfade|night_sound|speech_enhancement|surround_enabled)/i;
-  const VIRT_RE = /(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|^(light|cover|fan|climate|switch|lock|humidifier)\.(ash|gsh)_)/i;
+  const VIRT_RE = /(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|^(?:light|cover|fan|climate|switch|lock|humidifier|media_player)\.(?:ash|gsh|virtual)_|^virtual_)/i;
+  const VIRT_NAME_RE = /(\[ASH\]|\[GSH\]|\[3D\]|\[Showcase\]|\[HB Showcase\]|\[Virtual\]|\[TwinCraft\]|Alexa Smart Home 3D|Google Smart Home\s*\(Bulk Group\)|^\[Try\]|^\[Sample\])/i;
+  const EXCL_DOMS = new Set(["alarm_control_panel", "sensor", "binary_sensor", "update", "button", "number", "select", "person", "device_tracker", "sun", "weather", "zone", "automation", "camera"]);
   const PARENT_DOMS = new Set(["media_player", "media", "camera", "climate", "fan", "cover"]);
+  const cleanMbxPrefix = (nm) => {
+    const s = String(nm || "").trim();
+    const cleaned = s.replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, "").trim();
+    return { name: cleaned || s, stripped: cleaned.length > 0 && cleaned !== s };
+  };
 
   const shortSubLabel = (nm, eid) => {
     const low = (String(eid || "") + " " + String(nm || "")).toLowerCase();
@@ -86,22 +93,52 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
   // Clone lightly & enrich with entity registry data
   const items = list.map((raw) => {
-    const eid = String((raw && (raw.entity_id || raw.key || raw.id)) || "");
+    const eid = String((raw && (raw.entity_id || raw.key || raw.id)) || "").trim();
     const reg = entityRegMap && eid ? entityRegMap.get(eid) : null;
-    const domRaw = String((raw && raw.kind) || (eid.includes(".") ? eid.split(".")[0] : "switch")).toLowerCase();
+    const domRaw = String((eid.includes(".") ? eid.split(".")[0] : "") || (raw && raw.kind) || "switch").toLowerCase();
     const dom = domRaw === "media" ? "media_player" : domRaw;
-    const nm = String((raw && raw.name) || eid);
+    const rawNm = String((raw && (raw.name || raw.friendly_name)) || eid);
+    const cleaned = cleanMbxPrefix(rawNm);
+    const devClass = String((raw && (raw.device_class || (raw.attributes && raw.attributes.device_class))) || "").toLowerCase();
     const devId = (raw && raw.device_id) || (reg && reg.device_id) || null;
     const entCat = (raw && raw.entity_category) || (reg && reg.entity_category) || null;
     const hiddenBy = (raw && raw.hidden_by) || (reg && reg.hidden_by) || null;
     const disabledBy = (raw && raw.disabled_by) || (reg && reg.disabled_by) || null;
     const platform = String((raw && raw.platform) || (reg && reg.platform) || "");
     const isMapped = Boolean((raw && (raw.is_mapped || raw.isMapped)) || (eid && mappedIds.has(eid)));
-    const isVirt = Boolean((raw && (raw.isVirtual3d || raw.is_virtual_3d || raw.source === "twin_3d")) || VIRT_RE.test(eid) || /^\[(Virtual|TwinCraft|ASH|GSH)\]/i.test(nm));
-    const isMiBoxerLight = Boolean(dom === "light" && ((raw && raw.is_miboxer_light) || eid.startsWith("light.milight_hub_") || (platform === "milight_remote_studio" && !isVirt) || /^light\.(all_lights|indoor_lights|outdoor_lights)$/.test(eid)));
+    const isVirt = Boolean((raw && (raw.isVirtual3d || raw.is_virtual_3d || raw.isVirtual || raw.source === "twin_3d")) || VIRT_RE.test(eid) || VIRT_NAME_RE.test(rawNm));
+    const isMiBoxerLight = Boolean(dom === "light" && ((raw && (raw.is_miboxer_light || raw.isMiBoxer)) || cleaned.stripped || eid.startsWith("light.milight_hub_") || (platform === "milight_remote_studio" && !isVirt) || /^light\.(all_lights|indoor_lights|outdoor_lights)$/.test(eid)));
+    // Accurate appliance kind & type label
+    const lowName = (cleaned.name + " " + eid + " " + devClass).toLowerCase();
+    let effKind = dom;
+    let typeLbl = "Device";
+    if (dom === "cover" || /\b(blind|blinds|shade|shades|curtain|curtains|shutter|roller|garage|gate)\b/.test(lowName)) {
+      if (/\bgarage\b/.test(lowName) || devClass === "garage") { effKind = "gate"; typeLbl = "Garage"; }
+      else if (/\bgate\b/.test(lowName) || devClass === "gate") { effKind = "gate"; typeLbl = "Gate"; }
+      else { effKind = "cover"; typeLbl = "Blind"; }
+    } else if (dom === "fan" || (/\b(fan|exhaust)\b/.test(lowName) && dom !== "light")) {
+      effKind = dom === "switch" ? "switch" : "fan";
+      typeLbl = dom === "switch" ? "Fan Switch" : "Fan";
+    } else if (dom === "climate" || /\b(ac|aircon|thermostat|hvac|split|heater)\b/.test(lowName)) {
+      effKind = "climate"; typeLbl = "AC";
+    } else if (dom === "valve" || /\b(fountain|pump|sprinkler|irrigation)\b/.test(lowName)) {
+      effKind = "water"; typeLbl = "Fountain";
+    } else if (dom === "lock") {
+      effKind = "lock"; typeLbl = "Lock";
+    } else if (dom === "media_player") {
+      effKind = "media"; typeLbl = "Speaker";
+    } else if (dom === "switch" || dom === "input_boolean") {
+      effKind = "switch"; typeLbl = "Switch";
+    } else if (dom === "light") {
+      effKind = "light";
+      typeLbl = /\b(all lights|indoor lights|outdoor lights|group)\b/.test(lowName) ? "Light Group" : "Light";
+    }
     const baseSub = Array.isArray(raw && raw.sub_controls) ? raw.sub_controls.slice() : (Array.isArray(raw && raw.subControls) ? raw.subControls.slice() : []);
     return Object.assign({}, raw, {
       entity_id: eid,
+      name: cleaned.name,
+      kind: effKind,
+      typeLabel: typeLbl,
       _normDom: dom,
       device_id: devId,
       entity_category: entCat,
@@ -111,9 +148,11 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       isMapped,
       isVirtual3d: isVirt,
       is_miboxer_light: isMiBoxerLight,
+      isMiBoxer: isMiBoxerLight,
+      sourceBadge: isMiBoxerLight ? "Mi-Boxer" : (raw && raw.sourceBadge),
       subControls: baseSub
     });
-  });
+  }).filter((it) => !EXCL_DOMS.has(it._normDom));
 
   // Build parent device & media_player prefix maps
   const devParentDoms = new Map();
@@ -229,6 +268,18 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     if (ua !== ub) return ua - ub;
     return String(a.name || a.entity_id || "").localeCompare(String(b.name || b.entity_id || ""));
   };
+  const dedupeCur = [];
+  const seenMbx = new Set();
+  curated.forEach((it) => {
+    if (it.isMiBoxer) {
+      const k = String(it.name || "").toLowerCase() + "::" + it._normDom;
+      if (seenMbx.has(k)) return;
+      seenMbx.add(k);
+    }
+    dedupeCur.push(it);
+  });
+  curated.length = 0;
+  dedupeCur.forEach((x) => curated.push(x));
   curated.sort(sorter);
   others.sort(sorter);
   virtual3d.sort(sorter);
@@ -13217,48 +13268,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let hubInboxLoaded = false;
     let hubInboxExpanded = false;
 
-    // Normalize real devices via Wave 20 curator when available (keep lights included!)
+    // Normalize real devices via Wave 55.3 canonical classifier/curator (keep lights, zero [ASH]/[GSH]/duplicates)
     const rawDevs = Array.isArray(opts.devices) ? opts.devices : [];
-    const curatedSrc = (typeof window !== 'undefined' && typeof window.mlrsCurateSmartDevices === 'function' && rawDevs.length)
-      ? ((window.mlrsCurateSmartDevices(rawDevs, { includeLights: true, excludeMiboxerLights: false }) || {}).curated || rawDevs)
-      : rawDevs;
-    const realDevices = [];
-    const seenIds = new Set();
-    const isVirtEnt = (x) => (typeof mlrsIsVirtualEntity === 'function') ? mlrsIsVirtualEntity(x) : Boolean(x && x.isVirtual);
-    const pushReal = (d, i) => {
-      if (!d || isVirtEnt(d)) return;
-      const eid = String(d.entity_id || d.id || `dev_${i}`);
-      if (seenIds.has(eid)) return;
-      const kindRaw = String(d.kind || d.domain || (eid.includes('.') ? eid.split('.')[0] : 'light')).toLowerCase();
-      const dm = w22DomainMeta(kindRaw, zh);
-      const nameStr = String(d.name || d.friendly_name || d.alias || eid);
-      if (/\[(Try|Virtual|Sample)\]/i.test(nameStr)) return;
-      seenIds.add(eid);
-      let roomStr = String(d.room || d.area || d.area_name || '').trim();
-      if (!roomStr) {
-        const m = nameStr.match(/^(Living|Lounge|Kitchen|Dining|Master|Bedroom|Suite|Patio|Garden|Hall|Bath|Office|Study|Entry|Garage)/i);
-        if (m) roomStr = m[1];
-      }
-      realDevices.push({
-        id: eid,
-        entity_id: d.entity_id || eid,
-        name: nameStr,
-        kind: dm.key,
-        icon: dm.icon,
-        emoji: dm.emoji,
-        continuous: dm.continuous,
-        isVirtual: false,
-        room: roomStr
-      });
-    };
-    curatedSrc.forEach(pushReal);
-    // Ensure any real light.* entities passed in rawDevs are never silently dropped
-    rawDevs.forEach((d, i) => {
-      if (!d) return;
-      const eid = String(d.entity_id || d.id || '');
-      const kr = String(d.kind || d.domain || (eid.includes('.') ? eid.split('.')[0] : '')).toLowerCase();
-      if (kr === 'light') pushReal(d, i);
-    });
+    const realDevices = (typeof w552DedupeDevices === 'function')
+      ? w552DedupeDevices(rawDevs, zh)
+      : rawDevs.filter(d => d && !(typeof mlrsIsVirtualEntity === 'function' && mlrsIsVirtualEntity(d)));
 
     const realRoomsMap = new Map();
     realDevices.forEach(d => {
@@ -13976,14 +13990,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               <span>🏠 ${zh ? '当前还未发现真实的智能家居设备。可返回步骤 0 切换到 3D 虚拟家居体验，或稍后再配对灯具。' : 'No real smart home devices found yet. Go back to Step 0 to explore the 3D Virtual Home, or pair a light later.'}</span>
             </div>` : `<div class="w24-dev-grid" data-w24-dev-grid="1">
               ${filteredPool.map(d => {
-                const isSel = selectedIds.has(d.id);
-                const subCap = (d.continuous && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate') ? (zh ? '滑条精调' : 'Slider') : (zh ? '开关/预设' : 'Controls');
+                const cKey = (typeof w553CanonKey === 'function') ? w553CanonKey(d) : String(d.entity_id || d.id || '');
+                const isSel = selectedIds.has(cKey) || selectedIds.has(d.id);
+                const vis = (typeof mlrsClassifyApplianceVisual === 'function') ? mlrsClassifyApplianceVisual(d, zh) : { emoji: d.emoji || '💡', typeLabel: d.kind || 'Light', typeLabelZh: d.kind || '灯光', continuous: d.continuous };
+                const tLbl = zh ? (d.typeLabelZh || vis.typeLabelZh) : (d.disambigPill || d.typeLabel || vis.typeLabel);
                 const rmTxt = d.roomLabel || d.room || '';
-                return `<button type="button" class="w24-dev-card ${isSel ? 'sel' : ''}" data-w24-dev-card="${d.id}">
+                return `<button type="button" class="w24-dev-card ${isSel ? 'sel' : ''}" data-w24-dev-card="${cKey}" role="checkbox" aria-checked="${isSel ? 'true' : 'false'}">
                   <span class="w24-dev-chk">${isSel ? '✓' : ''}</span>
-                  <span style="font-size:18px;line-height:1;">${d.emoji}</span>
-                  <span style="font-size:12px;font-weight:800;line-height:1.2;word-break:break-word;padding-right:16px;">${d.name}</span>
-                  <span style="font-size:10px;font-weight:700;opacity:.72;">${rmTxt ? rmTxt + ' · ' : ''}${subCap}</span>
+                  <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;padding-right:20px;">
+                    <span style="font-size:18px;line-height:1;">${vis.emoji}</span>
+                    <span data-w553-type-pill="${tLbl}" style="font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:999px;background:rgba(2,132,199,.12);color:#0369a1;white-space:nowrap;">${tLbl}</span>
+                    ${d.isMiBoxer ? `<span style="font-size:9px;font-weight:800;padding:1.5px 5px;border-radius:999px;background:rgba(14,116,144,.14);color:#0e7490;white-space:nowrap;">Mi-Boxer</span>` : ''}
+                  </span>
+                  <span style="font-size:12px;font-weight:800;line-height:1.2;word-break:break-word;">${d.name}</span>
+                  <span style="font-size:10px;font-weight:700;opacity:.72;">${rmTxt}</span>
                 </button>`;
               }).join('')}
             </div>`}
@@ -14916,11 +14936,32 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       dlg.querySelectorAll('[data-w24-dev-card]').forEach(b => {
         b.onclick = () => {
           const id = b.getAttribute('data-w24-dev-card');
+          let nowSel = false;
           if (selectedIds.has(id)) selectedIds.delete(id);
-          else selectedIds.add(id);
+          else { selectedIds.add(id); nowSel = true; }
           userExplicitlyPickedDevs = true;
           userPickedModel = false;
-          render();
+          // In-place DOM update (ZERO scroll jump, ZERO grid rebuild!)
+          b.classList.toggle('sel', nowSel);
+          b.setAttribute('aria-checked', nowSel ? 'true' : 'false');
+          const chk = b.querySelector('.w24-dev-chk');
+          if (chk) chk.textContent = nowSel ? '✓' : '';
+          const curPicked = pool.filter(d => selectedIds.has(d.id) || (d.entity_id && selectedIds.has(d.entity_id)));
+          const curSliders = curPicked.filter(d => d.continuous && d.kind !== 'switch' && d.kind !== 'water' && d.kind !== 'gate').length;
+          const sumEl = dlg.querySelector('[data-concierge-selection-summary="1"]');
+          if (sumEl) {
+            sumEl.textContent = pickedScenes.length > 0
+              ? (zh ? `已选 ${curPicked.length} 设备 + ${pickedScenes.length} 场景` : `Selected: ${curPicked.length} ${curPicked.length === 1 ? 'device' : 'devices'} + ${pickedScenes.length} ${pickedScenes.length === 1 ? 'scene' : 'scenes'}`)
+              : (zh ? `已选 ${curPicked.length} 项（${curSliders} 个滑条）` : `Selected: ${curPicked.length} (${curSliders} ${curSliders === 1 ? 'slider' : 'sliders'})`);
+          }
+          const devTab = dlg.querySelector('[data-step2-tab="devices"]');
+          if (devTab) devTab.innerHTML = `🎛️ ${zh ? `设备 (${curPicked.length})` : `Devices (${curPicked.length})`}${curPicked.length > 0 ? ' ✓' : ''}`;
+          const nb = dlg.querySelector('#w24NextBtn');
+          if (nb) {
+            const hasAny = curPicked.length > 0 || pickedScenes.length > 0;
+            nb.disabled = !hasAny;
+            nb.style.opacity = hasAny ? '1' : '.5';
+          }
         };
       });
       const depthBtn = dlg.querySelector('#w24DepthToggleBtn');
@@ -15931,6 +15972,90 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       default: return '💡';
     }
   }
+  function w553CanonKey(d) {
+    if (!d) return '';
+    return String(d.entity_id || d.id || d.key || '').trim();
+  }
+  function w553IsRealHomeExcluded(raw) {
+    if (!raw || typeof raw !== 'object') return true;
+    if (raw.isVirtual || raw.isVirtualTryOut || raw.isVirtual3d || raw.is_virtual_3d || raw.world === '3d' || raw.source === 'twin_3d') return true;
+    const eid = String(raw.entity_id || raw.key || raw.id || '').trim();
+    const nm = String(raw.name || raw.friendly_name || raw.alias || (raw.device && raw.device.alias) || '');
+    if (/^(?:light|cover|fan|climate|switch|lock|humidifier|media_player)\.(?:ash|gsh|virtual)_|^virtual_|miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d/i.test(eid)) return true;
+    if (/(\[ASH\]|\[GSH\]|\[3D\]|\[Showcase\]|\[HB Showcase\]|\[Virtual\]|\[TwinCraft\]|Alexa Smart Home 3D|Google Smart Home\s*\(Bulk Group\)|^\[Try\]|^\[Sample\])/i.test(nm)) return true;
+    if (raw.entity_category === 'config' || raw.entity_category === 'diagnostic') return true;
+    if (raw.hidden_by || raw.disabled_by) return true;
+    if (eid.includes('.')) {
+      const dom = eid.split('.')[0].toLowerCase();
+      if (/^(alarm_control_panel|sensor|binary_sensor|update|button|number|select|person|device_tracker|sun|weather|zone|automation|camera)$/.test(dom)) return true;
+    }
+    const subHay = (eid + ' ' + nm).toLowerCase();
+    if (/(crossfade|loudness|surround|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|do_not_disturb|announcements|communications|child_lock|status_light|touch_controls)/i.test(subHay)) return true;
+    return false;
+  }
+  function w553CleanDisplayName(rawName, rawObj) {
+    const s = String(rawName || '').trim();
+    const stripped = s.replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, '').trim();
+    const eid = String((rawObj && (rawObj.entity_id || rawObj.id)) || '');
+    const wasHubPrefixed = (stripped.length > 0 && stripped !== s) || /^light\.milight_hub_/i.test(eid) || Boolean(rawObj && (rawObj.isMiBoxer || rawObj.is_miboxer_light || rawObj.source === 'miboxer_hub'));
+    return { name: stripped || s, wasHubPrefixed };
+  }
+  function mlrsClassifyApplianceVisual(device, zh) {
+    const d = device || {};
+    const eid = w553CanonKey(d);
+    const dom = eid.includes('.') ? eid.split('.')[0].toLowerCase() : String(d._normDom || d.kind || d.type || d.domain || 'light').toLowerCase();
+    const devClass = String(d.device_class || (d.attributes && d.attributes.device_class) || '').toLowerCase();
+    const nm = String(d.name || d.friendly_name || d.alias || eid).toLowerCase();
+    const hay = `${nm} ${eid.toLowerCase()} ${devClass}`;
+    const isMiBoxer = Boolean(d.isMiBoxer || d.is_miboxer_light || d.source === 'miboxer_hub' || /^light\.milight_hub_/i.test(eid));
+    if (dom === 'cover' || dom === 'blind' || dom === 'shade' || dom === 'curtain' || /\b(blind|blinds|shade|shades|curtain|curtains|shutter|roller)\b/.test(hay) || /^(blind|shade|curtain|shutter|awning)$/.test(devClass)) {
+      if (devClass === 'garage' || /\bgarage\b/.test(hay)) return { kind: 'gate', category: 'blinds', emoji: '🚗', typeLabel: 'Garage', typeLabelZh: '车库门', continuous: true, isMiBoxer: false };
+      if (devClass === 'gate' || /\bgate\b/.test(hay)) return { kind: 'gate', category: 'blinds', emoji: '⛩️', typeLabel: 'Gate', typeLabelZh: '大门', continuous: true, isMiBoxer: false };
+      return { kind: 'cover', category: 'blinds', emoji: '🪟', typeLabel: 'Blind', typeLabelZh: '窗帘', continuous: true, isMiBoxer: false };
+    }
+    if (dom === 'gate' || devClass === 'gate') return { kind: 'gate', category: 'switches', emoji: '⛩️', typeLabel: 'Gate', typeLabelZh: '大门', continuous: false, isMiBoxer: false };
+    if (dom === 'fan' || (/\b(fan|ceiling fan|exhaust)\b/.test(hay) && dom !== 'light')) {
+      const isSw = dom === 'switch' || dom === 'input_boolean';
+      return { kind: isSw ? 'switch' : 'fan', category: 'fans', emoji: '🌀', typeLabel: isSw ? 'Fan Switch' : 'Fan', typeLabelZh: isSw ? '风扇开关' : '风扇', continuous: !isSw, isMiBoxer: false };
+    }
+    if (dom === 'climate' || dom === 'ac' || dom === 'hvac' || (/\b(ac|aircon|air conditioner|thermostat|hvac|split|heater)\b/.test(hay) && dom !== 'light')) {
+      return { kind: 'climate', category: 'ac', emoji: '❄️', typeLabel: 'AC', typeLabelZh: '空调', continuous: true, isMiBoxer: false };
+    }
+    if (dom === 'valve' || dom === 'water' || /\b(fountain|pump|sprinkler|irrigation)\b/.test(hay)) {
+      return { kind: 'water', category: 'switches', emoji: '⛲', typeLabel: 'Fountain', typeLabelZh: '水景', continuous: false, isMiBoxer: false };
+    }
+    if (dom === 'lock') return { kind: 'lock', category: 'switches', emoji: '🔒', typeLabel: 'Lock', typeLabelZh: '门锁', continuous: false, isMiBoxer: false };
+    if (dom === 'media_player' || dom === 'media' || dom === 'speaker') return { kind: 'media', category: 'switches', emoji: '🔊', typeLabel: 'Speaker', typeLabelZh: '音响', continuous: true, isMiBoxer: false };
+    if (dom === 'switch' || dom === 'input_boolean' || dom === 'plug' || dom === 'outlet' || /\b(plug|outlet|relay|switch)\b/.test(hay)) {
+      return { kind: 'switch', category: 'switches', emoji: '🔌', typeLabel: 'Switch', typeLabelZh: '开关', continuous: false, isMiBoxer: false };
+    }
+    if (dom === 'scene' || dom === 'script') return { kind: 'scene', category: 'lights', emoji: '🎬', typeLabel: 'Scene', typeLabelZh: '场景', continuous: false, isMiBoxer: false };
+    const isGroup = /\b(all lights|indoor lights|outdoor lights|light group)\b/.test(hay) || /^light\.(all_lights|indoor_lights|outdoor_lights)$/.test(eid);
+    return { kind: 'light', category: 'lights', emoji: '💡', typeLabel: isGroup ? 'Light Group' : 'Light', typeLabelZh: isGroup ? '灯光组' : '灯光', continuous: true, isMiBoxer };
+  }
+  function w553DisambiguateDuplicates(list, zh) {
+    const groups = new Map();
+    list.forEach((d) => {
+      const k = `${String(d.name || '').toLowerCase()}::${String(d.room || '').toLowerCase()}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(d);
+    });
+    groups.forEach((arr) => {
+      if (arr.length <= 1) return;
+      const typeSet = new Set(arr.map(x => zh ? (x.typeLabelZh || x.typeLabel) : x.typeLabel));
+      arr.forEach((x) => {
+        const baseType = zh ? (x.typeLabelZh || x.typeLabel) : x.typeLabel;
+        if (typeSet.size === arr.length) {
+          x.disambigPill = baseType;
+        } else {
+          const eid = w553CanonKey(x);
+          const suf = eid.includes('.') ? eid.split('.')[1].split('_').slice(-1)[0] : '';
+          x.disambigPill = suf ? `${baseType} · ${suf}` : baseType;
+        }
+      });
+    });
+    return list;
+  }
   function w552NormalizeInventoryDevice(raw, idx, zh) {
     if (!raw || typeof raw !== 'object') return null;
     if (raw.isVirtual || raw.isVirtualTryOut || raw.world === '3d') return null;
@@ -15940,20 +16065,26 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const devId = Number(d.device_id || 0);
       const grpId = Number(d.group_id || 0);
       const id = `hub_${devId}_${grpId}`;
-      const name = String(d.alias || raw.alias || raw.name || `Hub Zone ${grpId}`).trim();
-      const room = w552InferRoom(Object.assign({}, d, raw), zh, true);
+      const rawNm = String(d.alias || raw.alias || raw.name || `Hub Zone ${grpId}`).trim();
+      const cl = w553CleanDisplayName(rawNm, { isMiBoxer: true, source: 'miboxer_hub' });
+      const room = w552InferRoom(Object.assign({}, d, raw, { name: cl.name }), zh, true);
       const isSw = d.ledMode === 'switch' || raw.ledMode === 'switch';
-      const kind = isSw ? 'switch' : 'light';
+      const base = { id, entity_id: id, name: cl.name, kind: isSw ? 'switch' : 'light', isMiBoxer: true, source: 'miboxer_hub' };
+      const vis = mlrsClassifyApplianceVisual(base, zh);
       return {
         id,
         entity_id: id,
-        name,
-        kind,
-        emoji: w552KindEmoji(kind),
+        name: cl.name,
+        kind: vis.kind,
+        category: vis.category,
+        typeLabel: vis.typeLabel,
+        typeLabelZh: vis.typeLabelZh,
+        emoji: vis.emoji,
         room,
         roomLabel: room,
-        continuous: kind === 'light',
+        continuous: vis.continuous,
         source: 'miboxer_hub',
+        isMiBoxer: true,
         device_id: devId,
         group_id: grpId,
         remote_type: d.remote_type || 'fut089',
@@ -15961,52 +16092,68 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         isVirtual: false,
       };
     }
-    const eid = String(raw.entity_id || raw.key || raw.id || raw.uuid || raw.uniqueId || '').trim();
-    const dom = eid.includes('.') ? eid.split('.')[0] : String(raw._normDom || raw.kind || raw.type || raw.domain || 'light').toLowerCase();
+    if (w553IsRealHomeExcluded(raw)) return null;
+    const eid = w553CanonKey(raw);
+    const dom = eid.includes('.') ? eid.split('.')[0].toLowerCase() : String(raw._normDom || raw.kind || raw.type || raw.domain || 'light').toLowerCase();
     const allowed = ['light', 'switch', 'cover', 'fan', 'climate', 'lock', 'valve', 'media_player', 'input_boolean', 'scene', 'script', 'media', 'blind', 'shade', 'curtain', 'ac', 'gate', 'water', 'plug', 'outlet', 'speaker', 'fountain', 'pump', 'hvac'];
     if (dom && !allowed.includes(dom)) return null;
     const stVal = String(raw.state || '').toLowerCase();
-    if (stVal === 'unavailable' && raw.source !== 'miboxer_hub' && !raw.alwaysKeep) {
-      // Skip strictly unavailable sensors/helpers, keep controllable lights/covers/switches/hub zones if needed
-      if (dom === 'script' || dom === 'scene') return null;
-    }
-    const kind = w552DomainToKind(dom, raw);
-    const id = eid || `dev_${idx || 0}_${String(raw.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-    const name = String(raw.name || raw.friendly_name || (raw.attributes && raw.attributes.friendly_name) || eid || `Device ${idx || 1}`).trim();
-    if (!name) return null;
-    const isHub = String(raw.source || '').includes('hub') || String(raw.source || '').includes('milight') || /^zone_|^hub_/i.test(id);
-    const room = w552InferRoom(raw, zh, isHub);
+    if (stVal === 'unavailable' && raw.source !== 'miboxer_hub' && !raw.alwaysKeep && (dom === 'script' || dom === 'scene')) return null;
+    const rawNm = String(raw.name || raw.friendly_name || (raw.attributes && raw.attributes.friendly_name) || eid || `Device ${idx || 1}`).trim();
+    if (!rawNm) return null;
+    const cl = w553CleanDisplayName(rawNm, raw);
+    const id = eid || `dev_${idx || 0}_${cl.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const vis = mlrsClassifyApplianceVisual(Object.assign({}, raw, { id, entity_id: eid || id, name: cl.name, isMiBoxer: cl.wasHubPrefixed }), zh);
+    const isHub = cl.wasHubPrefixed || String(raw.source || '').includes('hub') || String(raw.source || '').includes('milight') || /^zone_|^hub_/i.test(id);
+    const room = w552InferRoom(Object.assign({}, raw, { name: cl.name }), zh, isHub);
     return Object.assign({}, raw, {
       id,
       entity_id: eid || id,
-      name,
-      kind,
-      emoji: raw.emoji || w552KindEmoji(kind),
+      name: cl.name,
+      kind: vis.kind,
+      category: vis.category,
+      typeLabel: vis.typeLabel,
+      typeLabelZh: vis.typeLabelZh,
+      emoji: vis.emoji,
       room,
       roomLabel: room,
-      continuous: raw.continuous !== undefined ? Boolean(raw.continuous) : /^(light|cover|fan|climate|media)$/.test(kind),
+      continuous: vis.continuous,
       source: raw.source || (isHub ? 'miboxer_hub' : 'smart_home'),
+      isMiBoxer: Boolean(vis.isMiBoxer || cl.wasHubPrefixed),
       isVirtual: false,
     });
   }
   function w552DedupeDevices(list, zh) {
     const out = [];
-    const seenIds = new Set();
-    const seenNameKind = new Set();
+    const seenIds = new Map();
+    const seenMbxName = new Map();
     (Array.isArray(list) ? list : []).forEach((item, idx) => {
-      const n = (item && item.id && item.entity_id && item.kind && item.room && item.isVirtual === false)
-        ? item
-        : w552NormalizeInventoryDevice(item, idx, zh);
+      const n = w552NormalizeInventoryDevice(item, idx, zh);
       if (!n) return;
-      const idk = String(n.entity_id || n.id || '').toLowerCase();
-      const nkk = `${String(n.name || '').toLowerCase()}::${String(n.kind || '')}`;
-      if (idk && seenIds.has(idk)) return;
-      if (n.source === 'miboxer_hub' && seenNameKind.has(nkk)) return;
-      if (idk) seenIds.add(idk);
-      if (n.name) seenNameKind.add(nkk);
+      const idk = w553CanonKey(n).toLowerCase();
+      if (idk && seenIds.has(idk)) {
+        const prev = seenIds.get(idk);
+        if (n.isMiBoxer) prev.isMiBoxer = true;
+        if (n.device_id !== undefined && prev.device_id === undefined) prev.device_id = n.device_id;
+        if (n.group_id !== undefined && prev.group_id === undefined) prev.group_id = n.group_id;
+        return;
+      }
+      // Deduplicate HA MQTT light.milight_hub_* against direct RF Hub /gateways aliases by cleaned name + kind
+      if (n.isMiBoxer) {
+        const nk = `${String(n.name || '').toLowerCase()}::${n.kind}`;
+        if (seenMbxName.has(nk)) {
+          const prev = seenMbxName.get(nk);
+          prev.isMiBoxer = true;
+          if (n.device_id !== undefined && prev.device_id === undefined) prev.device_id = n.device_id;
+          if (n.group_id !== undefined && prev.group_id === undefined) prev.group_id = n.group_id;
+          return;
+        }
+        seenMbxName.set(nk, n);
+      }
+      if (idk) seenIds.set(idk, n);
       out.push(n);
     });
-    return out;
+    return w553DisambiguateDuplicates(out, zh);
   }
   async function mlrsEnsureLiveStudioInventory(opts) {
     opts = opts || {};
@@ -16040,8 +16187,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             entity_id: st.entity_id,
             name: a.friendly_name || st.entity_id,
             kind: dom,
+            device_class: a.device_class || '',
+            attributes: a,
             state: st.state,
             room: a.room || a.area_name || '',
+            entity_category: a.entity_category || null,
             source: 'ha_entity',
           });
         });
@@ -16106,7 +16256,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       w552NormalizeInventoryDevice,
       w552DedupeDevices,
       mlrsEnsureLiveStudioInventory,
+      mlrsClassifyApplianceVisual,
+      w553CanonKey,
+      w553IsRealHomeExcluded,
+      w553CleanDisplayName,
+      w553DisambiguateDuplicates,
     });
+    root.mlrsClassifyApplianceVisual = mlrsClassifyApplianceVisual;
   }
   /* === WAVE22_GUIDED_FORK_AND_CONCIERGE_END === */
 
@@ -16967,6 +17123,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w552-skel { padding:14px; border-radius:14px; border:1px dashed rgba(2,132,199,.35); background:rgba(240,249,255,.7); color:#0369a1; font-size:12.5px; font-weight:700; text-align:center; }
       .w552-sel-all-btn { appearance:none; min-height:44px; padding:0 12px; border-radius:999px; border:1px solid rgba(2,132,199,.36); background:#fff; color:#0369a1; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
       .w22-bd.mlrs-dark .w552-sel-all-btn { background:rgba(15,23,42,.85); color:#bae6fd; border-color:rgba(56,189,248,.4); }
+      .w553-world-sticky { position:sticky; top:0; z-index:4; padding:2px 0 4px; background:rgba(248,252,255,.94); backdrop-filter:blur(8px); }
+      .w22-bd.mlrs-dark .w553-world-sticky { background:rgba(15,23,42,.94); }
+      .w553-type-pill { font-size:9.5px; font-weight:800; padding:1.5px 6px; border-radius:999px; background:rgba(2,132,199,.12); color:#0369a1; white-space:nowrap; }
+      .w22-bd.mlrs-dark .w553-type-pill { background:rgba(56,189,248,.18); color:#bae6fd; }
+      .w553-mbx-pill { font-size:9px; font-weight:800; padding:1.5px 5px; border-radius:999px; background:rgba(14,116,144,.14); color:#0e7490; white-space:nowrap; }
+      .w22-bd.mlrs-dark .w553-mbx-pill { background:rgba(34,211,238,.18); color:#67e8f9; }
+      .w24-dev-card:not(.sel) .w24-dev-chk { border-color:rgba(100,116,139,.65); background:#fff; }
+      .w22-bd.mlrs-dark .w24-dev-card:not(.sel) .w24-dev-chk { border-color:rgba(148,163,184,.7); background:rgba(15,23,42,.8); }
+      #w26NextBtn:disabled, #w24NextBtn:disabled { opacity:.46 !important; background:#94a3b8 !important; border-color:#94a3b8 !important; cursor:not-allowed; }
+      #w26NextBtn:not(:disabled), #w24NextBtn:not(:disabled) { opacity:1 !important; background:#0284c7 !important; border-color:#0284c7 !important; color:#fff !important; }
       .w22-bd.mlrs-dark .w26-xray-frow { background:rgba(30,41,59,.88); color:#f1f5f9; }
       /* Wave 34: Bidirectional SVG surface highlight & animated Smart Scene mini-tiles */
       @keyframes w34SurfPulse { 0%,100% { filter:drop-shadow(0 0 4px rgba(56,189,248,.75)); } 50% { filter:drop-shadow(0 0 11px rgba(14,165,233,1)); } }
@@ -17972,6 +18138,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let testPriorSnapshot = null;
     let recipeKey = (editScene && editScene.recipe) || opts.defaultRecipe || (opts.selectedRoom === 'patio' ? 'alfresco' : 'bedtime');
     let selectedRoom = (editScene && editScene.room) || opts.selectedRoom || (world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all'));
+    let selectedCat = 'all';
+    const w553CatMatch = (d, ck) => {
+      if (ck === 'all') return true;
+      const vis = (typeof mlrsClassifyApplianceVisual === 'function') ? mlrsClassifyApplianceVisual(d, zh) : null;
+      const cat = d.category || (vis && vis.category) || 'lights';
+      return cat === ck;
+    };
     let sceneName = (editScene && editScene.name) || (recipeKey === 'alfresco' ? (zh ? '庭院傍晚' : 'Alfresco Evening') : (zh ? '主卧就寝' : 'Bedtime'));
     let inactiveMode = (editScene && editScene.inactiveMode) || 'quiet_off';
     const selectedMap = new Map();
@@ -18170,16 +18343,25 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function render() {
+      const prevDevScrollEl = dlg.querySelector('.w552-dev-scroll');
+      const prevDevScrollTop = prevDevScrollEl ? prevDevScrollEl.scrollTop : 0;
+      const prevBodyScrollEl = dlg.querySelector('.w22-body');
+      const prevBodyScrollTop = prevBodyScrollEl ? prevBodyScrollEl.scrollTop : 0;
       const worldScenesNow = getWorldScenes(world);
       const hasStep0 = showStep0Tab && worldScenesNow.length > 0;
       const CatC = root.MiBoxerCatalog;
+      // Keep selectedMap strictly aligned with canonical pool keys when pool is loaded (invariant: checked === count === step2 rows)
+      if (!editScene && pool.length > 0) {
+        const poolKeySet = new Set(pool.map(p => (typeof w553CanonKey === 'function') ? w553CanonKey(p) : String(p.id || '')));
+        Array.from(selectedMap.keys()).forEach((k) => { if (!poolKeySet.has(k)) selectedMap.delete(k); });
+      }
       const acts = getCanonicalSceneActions();
       const stLbls3 = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
       const stLbls4 = zh ? ['0. 选择/新建', '1. 场景空间', '2. 开启状态', '3. 关闭测试'] : ['0. Pick or New', '1. Mood & Space', '2. Active', '3. Off & Test'];
-      const worldBadge = `<div class="w552-world-seg" data-w552-world-switcher="1" role="tablist" aria-label="${zh ? '切换场景环境' : 'Switch scene world'}">
-        <button type="button" class="w552-world-btn ${world === 'real' ? 'sel' : ''}" data-w552-world-btn="real" ${world === 'real' ? 'data-w26-scene-world-badge="real"' : ''}>🏠 ${zh ? `真实家居 (${realPool.length})` : `Real Home (${realPool.length})`}</button>
-        <button type="button" class="w552-world-btn ${world === '3d' ? 'sel' : ''}" data-w552-world-btn="3d" ${world === '3d' ? 'data-w26-scene-world-badge="3d"' : ''}>🎮 ${zh ? `3D 虚拟 (${virtPool.length})` : `3D Virtual Home (${virtPool.length})`}</button>
-      </div>`;
+      const worldBadge = `<div class="w553-world-sticky"><div class="w552-world-seg" data-w552-world-switcher="1" role="tablist" aria-label="${zh ? '切换场景环境' : 'Switch scene world'}">
+        <button type="button" class="w552-world-btn ${world === 'real' ? 'sel' : ''}" data-w552-world-btn="real" ${world === 'real' ? 'data-w26-scene-world-badge="real"' : ''}>🏠 ${zh ? `我的真实家居 (${realPool.length})` : `My Real Home (${realPool.length})`}</button>
+        <button type="button" class="w552-world-btn ${world === '3d' ? 'sel' : ''}" data-w552-world-btn="3d" ${world === '3d' ? 'data-w26-scene-world-badge="3d"' : ''}>🎮 ${zh ? `3D 虚拟空间 (${virtPool.length})` : `3D Virtual Space (${virtPool.length})`}</button>
+      </div></div>`;
 
       let bodyHtml = '';
       if (step === 0) {
@@ -18252,11 +18434,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>
         </div>`;
       } else if (step === 1) {
-        const visibleDevs = selectedRoom === 'all' ? pool : pool.filter(d => {
+        const roomFiltered = selectedRoom === 'all' ? pool : pool.filter(d => {
           const rk = world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
           return rk === selectedRoom;
         });
-        const allVisSelected = visibleDevs.length > 0 && visibleDevs.every(d => selectedMap.has(d.id));
+        const visibleDevs = roomFiltered.filter(d => w553CatMatch(d, selectedCat));
+        const allVisSelected = visibleDevs.length > 0 && visibleDevs.every(d => selectedMap.has((typeof w553CanonKey === 'function') ? w553CanonKey(d) : String(d.id)));
+        const catPillsDef = [
+          ['all', zh ? '全部' : 'All'],
+          ['lights', zh ? '💡 灯光' : '💡 Lights'],
+          ['switches', zh ? '🔌 开关' : '🔌 Switches'],
+          ['blinds', zh ? '🪟 窗帘' : '🪟 Blinds'],
+          ['fans', zh ? '🌀 风扇' : '🌀 Fans'],
+          ['ac', zh ? '❄️ 空调' : '❄️ AC'],
+        ];
         let devSectionHtml = '';
         if (hydratingReal && world === 'real') {
           devSectionHtml = `<div class="w552-skel" data-w552-hydrating="1">⏳ ${zh ? '正在加载真实智能家居设备与 Mi-Boxer 射频灯具...' : 'Loading live smart home entities & Mi-Boxer RF Hub zones...'}</div>`;
@@ -18273,21 +18464,34 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <button type="button" class="w24-filter-pill ${selectedRoom === 'all' ? 'active' : ''}" data-w26-sroom="all">${zh ? '全部房间' : 'All Rooms'}</button>
             ${roomsList.map(r => `<button type="button" class="w24-filter-pill ${selectedRoom === r.id ? 'active' : ''}" data-w26-sroom="${r.id}">${r.emoji || '🏠'} ${zh ? (r.nameZh || r.name) : r.name}</button>`).join('')}
           </div>` : ''}
+          <div class="w24-filter-wrap" data-w553-cat-filters="1">
+            ${catPillsDef.map(([ck, cl]) => {
+              const cnt = ck === 'all' ? roomFiltered.length : roomFiltered.filter(d => w553CatMatch(d, ck)).length;
+              return `<button type="button" class="w24-filter-pill ${selectedCat === ck ? 'active' : ''}" data-w553-scat="${ck}">${cl} (${cnt})</button>`;
+            }).join('')}
+          </div>
           <div class="w552-dev-scroll">
             <div class="w24-dev-grid" data-w26-scene-devs="1">
               ${visibleDevs.map(d => {
-                const sel = selectedMap.has(d.id);
-                return `<button type="button" class="w24-dev-card ${sel ? 'sel' : ''}" data-w26-sdev="${d.id}" style="min-height:56px;">
+                const cKey = (typeof w553CanonKey === 'function') ? w553CanonKey(d) : String(d.id);
+                const sel = selectedMap.has(cKey);
+                const vis = (typeof mlrsClassifyApplianceVisual === 'function') ? mlrsClassifyApplianceVisual(d, zh) : { emoji: d.emoji || '💡', typeLabel: d.kind || 'Light', typeLabelZh: '灯光' };
+                const tLbl = zh ? (d.typeLabelZh || vis.typeLabelZh) : (d.disambigPill || d.typeLabel || vis.typeLabel);
+                return `<button type="button" class="w24-dev-card ${sel ? 'sel' : ''}" data-w26-sdev="${cKey}" role="checkbox" aria-checked="${sel ? 'true' : 'false'}" style="min-height:62px;">
                   <span class="w24-dev-chk">${sel ? '✓' : ''}</span>
-                  <span style="font-size:18px;line-height:1;">${d.emoji || '💡'}</span>
-                  <span style="font-size:12px;font-weight:800;line-height:1.2;padding-right:16px;">${d.name}</span>
+                  <span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;padding-right:20px;">
+                    <span style="font-size:17px;line-height:1;">${vis.emoji}</span>
+                    <span class="w553-type-pill" data-w553-type-pill="${tLbl}">${tLbl}</span>
+                    ${d.isMiBoxer ? `<span class="w553-mbx-pill">Mi-Boxer</span>` : ''}
+                  </span>
+                  <span style="font-size:12px;font-weight:800;line-height:1.2;word-break:break-word;">${d.name}</span>
                   <span style="font-size:10px;opacity:.72;font-weight:700;">${d.roomLabel || d.room || ''}</span>
                 </button>`;
               }).join('')}
             </div>
           </div>
           <div class="w24-sum-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span>${zh ? `已包含 ${acts.length} 个联动设备` : `${acts.length} ${acts.length === 1 ? 'device' : 'devices'} in scene`}</span>
+            <span data-w553-scene-count="1">${zh ? `已包含 ${acts.length} 个联动设备` : `${acts.length} ${acts.length === 1 ? 'device' : 'devices'} in scene`}</span>
             ${visibleDevs.length ? `<button type="button" class="w552-sel-all-btn" data-w552-select-room-all="1">${allVisSelected ? (zh ? '取消全选' : 'Deselect Room') : (zh ? '全选本房间' : 'Select All in Room')}</button>` : ''}
           </div>`;
         }
@@ -18641,21 +18845,55 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           render();
         };
       });
+      dlg.querySelectorAll('[data-w553-scat]').forEach(b => {
+        b.onclick = () => { selectedCat = b.getAttribute('data-w553-scat') || 'all'; render(); };
+      });
       dlg.querySelectorAll('[data-w26-sdev]').forEach(b => {
         b.onclick = () => {
           const id = b.getAttribute('data-w26-sdev');
+          let nowSel = false;
           if (selectedMap.has(id)) selectedMap.delete(id);
           else {
-            const d = pool.find(x => x.id === id);
-            if (d) selectedMap.set(id, w26BuildDefaultActionForDevice(d, recipeKey));
+            const d = pool.find(x => ((typeof w553CanonKey === 'function') ? w553CanonKey(x) : String(x.id)) === id);
+            if (d) {
+              const actObj = w26BuildDefaultActionForDevice(d, recipeKey);
+              actObj.id = id;
+              selectedMap.set(id, actObj);
+              nowSel = true;
+            }
             stepGuardMsg = '';
           }
           testPriorSnapshot = null;
           lastTestActions = null;
           lastTestPhase = '';
-          render();
+          // In-place DOM update: ZERO scroll jump, ZERO re-sort, ZERO grid rebuild!
+          b.classList.toggle('sel', nowSel);
+          b.setAttribute('aria-checked', nowSel ? 'true' : 'false');
+          const chk = b.querySelector('.w24-dev-chk');
+          if (chk) chk.textContent = nowSel ? '✓' : '';
+          const cnt = selectedMap.size;
+          const cntEl = dlg.querySelector('[data-w553-scene-count="1"]');
+          if (cntEl) cntEl.textContent = zh ? `已包含 ${cnt} 个联动设备` : `${cnt} ${cnt === 1 ? 'device' : 'devices'} in scene`;
+          const saBtn = dlg.querySelector('[data-w552-select-room-all="1"]');
+          if (saBtn) {
+            const cards = Array.from(dlg.querySelectorAll('[data-w26-sdev]'));
+            const allOn = cards.length > 0 && cards.every(c => c.classList.contains('sel'));
+            saBtn.textContent = allOn ? (zh ? '取消全选' : 'Deselect Room') : (zh ? '全选本房间' : 'Select All in Room');
+          }
+          const nb = dlg.querySelector('#w26NextBtn');
+          if (nb) {
+            nb.disabled = cnt === 0;
+            nb.style.opacity = cnt === 0 ? '.46' : '1';
+          }
+          const gEl = dlg.querySelector('[data-w38-step-guard="1"]');
+          if (gEl && cnt > 0) gEl.remove();
         };
       });
+      // Synchronously restore scrollTop after any full render()
+      const newDevScrollEl = dlg.querySelector('.w552-dev-scroll');
+      if (newDevScrollEl && prevDevScrollTop > 0) newDevScrollEl.scrollTop = prevDevScrollTop;
+      const newBodyScrollEl = dlg.querySelector('.w22-body');
+      if (newBodyScrollEl && prevBodyScrollTop > 0) newBodyScrollEl.scrollTop = prevBodyScrollTop;
 
       dlg.querySelectorAll('[data-w26-inactive]').forEach(b => {
         b.onclick = () => {
@@ -30203,6 +30441,51 @@ span > button {
     document.body.appendChild(bd);
     return bd;
   }
+  function w553InstallCrystalPickerWrap() {
+    const S = globalScope.MiLightRemoteStudio;
+    if (!S || typeof S.openSmartDeviceCrystalPicker !== 'function') { setTimeout(w553InstallCrystalPickerWrap, 60); return; }
+    if (S.__w553PickerWrapped) return;
+    S.__w553PickerWrapped = true;
+    const _origCp = S.openSmartDeviceCrystalPicker;
+    S.openSmartDeviceCrystalPicker = function w553CrystalPickerWrap() {
+      const ret = _origCp.apply(this, arguments);
+      try {
+        const modal = document.getElementById('mlrsCrystalPickerModal');
+        if (modal && !modal.__w553Bound) {
+          modal.__w553Bound = true;
+          let lastCpScroll = 0;
+          const stampPills = () => {
+            const clf = S.mlrsClassifyApplianceVisual;
+            if (typeof clf !== 'function') return;
+            modal.querySelectorAll('[data-cp-dev]').forEach((card) => {
+              if (card.querySelector('[data-w553-type-pill]')) return;
+              const key = card.getAttribute('data-cp-dev') || '';
+              const vis = clf({ id: key, entity_id: key, name: card.textContent || '' }, false);
+              const pill = document.createElement('span');
+              pill.setAttribute('data-w553-type-pill', vis.typeLabel);
+              pill.textContent = vis.typeLabel;
+              pill.style.cssText = 'font-size:9px;font-weight:800;padding:1px 5px;border-radius:999px;background:rgba(2,132,199,.12);color:#0369a1;white-space:nowrap;';
+              const foot = card.lastElementChild;
+              if (foot && foot !== card.firstElementChild) foot.prepend(pill);
+            });
+          };
+          stampPills();
+          const mo = new MutationObserver(() => {
+            const g = modal.querySelector('.cp-grid');
+            if (g && lastCpScroll > 0 && Math.abs(g.scrollTop - lastCpScroll) > 4) g.scrollTop = lastCpScroll;
+            stampPills();
+          });
+          mo.observe(modal, { childList: true, subtree: true });
+          modal.addEventListener('pointerdown', () => {
+            const g = modal.querySelector('.cp-grid');
+            if (g) lastCpScroll = g.scrollTop;
+          }, true);
+        }
+      } catch (_) {}
+      return ret;
+    };
+  }
+  w553InstallCrystalPickerWrap();
   /* === ESP32_SKIP_END === */
 
   function attachExport() {
