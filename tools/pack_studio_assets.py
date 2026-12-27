@@ -415,6 +415,14 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function saveVirtualTryOutRemote(r){return r||null;}\n"
                 "  function renderDeviceCapabilityConfiguratorTile(){return null;}\n"
                 "  function openGuidedSceneComposer(){return null;}\n"
+                "  function mlrsGetDeviceProfiles(){return {};}\n"
+                "  function mlrsHydrateDeviceProfiles(){return {};}\n"
+                "  function mlrsResolveCoverProfile(){return {subtype:'roller',controlMode:'up_stop_down',source:'auto'};}\n"
+                "  function mlrsCoverProfileLabel(){return 'Roller';}\n"
+                "  function mlrsSaveCoverProfile(){return Promise.resolve({});}\n"
+                "  function mlrsRenderAnimatedCoverSvg(){return '';}\n"
+                "  function openBlindTypePickerSheet(){return null;}\n"
+                "  function openBlindTypesManagerModal(){return null;}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
             )
             text = text[:w26_s] + w26_stub + text[w26_e + len("/* === WAVE26_SMART_SCENES_END === */"):]
