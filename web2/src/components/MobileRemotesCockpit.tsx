@@ -609,8 +609,8 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
       <div className={`sm:hidden px-2 py-1.5 border-b flex items-center gap-1.5 ${crystalBar}`}>
         <div className="grid grid-cols-3 gap-1 flex-1 min-w-0" data-mob-lifecycle-tabs="1">
           {([
-            ["lighting", isZh ? "💡照明" : "💡Light", bucketCounts.lighting],
-            ["wip", isZh ? "🛠️草稿" : "🛠️WIP", bucketCounts.wip],
+            ["lighting", isZh ? "💡照明" : "💡Lights", bucketCounts.lighting],
+            ["wip", isZh ? "🛠️草稿" : "🛠️Drafts", bucketCounts.wip],
             ["samples", isZh ? "🏡示例" : "🏡Demo", bucketCounts.samples],
           ] as const).map(([k, lbl, cnt]) => {
             const act = lifecycleTab === k;
@@ -753,73 +753,64 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                   highlightedHex && highlightedHex === String(activeRemote.hex_id || "").toUpperCase() ? "ring-4 ring-cyan-500 shadow-lg" : ""
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5 min-h-[32px]">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <div className={`w-7 h-8 rounded-md flex items-center justify-center shrink-0 p-0.5 border ${
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={`w-9 h-10 rounded-lg flex items-center justify-center shrink-0 p-0.5 border ${
                       isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200"
                     }`}>
-                      {renderCatalogThumb(activeRemote, 22, 28)}
+                      {renderCatalogThumb(activeRemote, 28, 34)}
                     </div>
-                    <div className="min-w-0">
-                      <h2 className="text-[12.5px] sm:text-sm font-extrabold tracking-tight leading-none truncate">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-[13.5px] sm:text-sm font-extrabold tracking-tight leading-snug line-clamp-2">
                         {activeRemote.name}
                       </h2>
-                      <div className={`text-[9.5px] font-mono mt-0.5 truncate ${txtMuted}`}>
-                        {activeRemote.hex_id} · {activeRemote.remote_type.toUpperCase()} · {zoneCount}Z
+                      <div className={`text-[10.5px] mt-0.5 truncate ${txtMuted}`}>
+                        {zoneCount}-{zoneCount === 1 ? "Zone" : "Zones"} · {(activeRemote.visual_model || activeRemote.remote_type || "Remote").toUpperCase()}
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="grid grid-cols-5 gap-1">
                     <button
                       type="button"
                       data-open-day2-remote={activeRemote.hex_id}
-                      title={isZh ? "编辑与向导配置" : "Configure Remote"}
                       onClick={() => { setDay2Tab("remap"); setDay2Open(true); }}
-                      className={`min-h-[44px] sm:min-h-[28px] px-2 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                      className={`min-h-[40px] px-1 rounded-lg border text-[10px] font-extrabold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${crystalActionPill}`}
                     >
-                      ⚙️
+                      <span>⚙️</span><span>{isZh ? "编辑" : "Edit"}</span>
                     </button>
                     <button
                       type="button"
-                      title="QR Mobile Remote"
                       onClick={() => {
                         const fn = (window as any).MiLightRemoteStudio?.openUniversalRemoteQrModal;
                         if (typeof fn === "function") fn(activeRemote, { platform: "esp32" });
                       }}
-                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                      className={`min-h-[40px] px-1 rounded-lg border text-[10px] font-extrabold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${crystalActionPill}`}
                     >
-                      📱
+                      <span>📱</span><span>{isZh ? "扫码" : "QR"}</span>
                     </button>
                     <button
                       type="button"
-                      title="Open Full-Screen Web Remote"
                       onClick={() => {
                         const fn = (window as any).MiLightRemoteStudio?.openUniversalRemoteWebTwin;
                         if (typeof fn === "function") fn(activeRemote, { platform: "esp32" });
                       }}
-                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-extrabold cursor-pointer ${crystalActionPill}`}
+                      className={`min-h-[40px] px-1 rounded-lg border text-[10px] font-extrabold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${crystalActionPill}`}
                     >
-                      ↗
+                      <span>↗</span><span>{isZh ? "打开" : "Open"}</span>
                     </button>
                     <button
                       type="button"
-                      title={L.stencils}
                       onClick={() => { window.location.hash = `#/remotes?view=stencils&remote=${activeRemote.hex_id}`; }}
-                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-bold cursor-pointer ${crystalCard}`}
+                      className={`min-h-[40px] px-1 rounded-lg border text-[10px] font-bold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${crystalCard}`}
                     >
-                      🪄
+                      <span>🪄</span><span>{isZh ? "贴膜" : "Labels"}</span>
                     </button>
                     <button
                       type="button"
-                      title={activeRemote.child_lock?.locked ? L.lockOn : L.lockOff}
                       onClick={toggleChildLock}
-                      className={`h-[28px] px-1.5 rounded-lg border text-[10.5px] font-bold cursor-pointer ${
-                        activeRemote.child_lock?.locked
-                          ? "bg-amber-500/18 border-amber-400/55 text-amber-800 dark:text-amber-200"
-                          : crystalCard
-                      }`}
+                      className={`min-h-[40px] px-1 rounded-lg border text-[10px] font-bold cursor-pointer flex flex-col items-center justify-center gap-0.5 ${crystalCard}`}
                     >
-                      {activeRemote.child_lock?.locked ? "🔒" : "🔓"}
+                      <span>{activeRemote.child_lock?.locked ? "🔒" : "🔓"}</span><span>{isZh ? "童锁" : "Lock"}</span>
                     </button>
                   </div>
                 </div>
@@ -827,9 +818,9 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
                 {/* Inline Compact 3-Segment Routing Pill Row */}
                 <div className="grid grid-cols-3 gap-1">
                   {([
-                    ["live", isZh ? "💡 仅射频" : "💡 RF"],
-                    ["virtual", isZh ? "🖥️ 虚拟" : "🖥️ Virtual"],
-                    ["both", isZh ? "✨ 双路" : "✨ Both"],
+                    ["live", isZh ? "💡 仅射频" : "💡 Hub"],
+                    ["virtual", isZh ? "🖥️ 智能家居" : "🖥️ Smart Home"],
+                    ["both", isZh ? "✨ 混合" : "✨ Hybrid"],
                   ] as const).map(([key, label]) => {
                     const active = curRoute === key;
                     return (

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 type ResetMode = "soft_day_zero" | "factory_wipe";
 
@@ -26,6 +27,7 @@ export function ResetDayZeroModal({
   const [busy, setBusy] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState("");
   const [wipeDone, setWipeDone] = React.useState(false);
+  useModalDismiss(open, onClose, { blockDismiss: busy });
   const [holdPct, setHoldPct] = React.useState(0);
 
   const holdTimerRef = React.useRef<number | null>(null);

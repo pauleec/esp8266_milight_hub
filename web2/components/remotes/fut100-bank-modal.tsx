@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 interface Fut100BankModalProps {
   open: boolean;
@@ -10,6 +11,7 @@ interface Fut100BankModalProps {
 }
 
 export const Fut100BankModal: React.FC<Fut100BankModalProps> = ({ open, onClose, initialHex }) => {
+  useModalDismiss(open, onClose);
   const { lang } = useI18n();
   const isZh = lang === "zh-CN";
   const t = (en: string, zh: string) => (isZh ? zh : en);

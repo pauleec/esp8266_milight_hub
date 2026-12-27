@@ -1114,24 +1114,36 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-start">
         <div className="md:col-span-7 xl:col-span-8 space-y-3 min-w-0">
           {activePath !== null && (
-            <div data-day-zero-focused-bar="1" className={`${glassCardCls} px-3 py-2.5 flex flex-wrap items-center justify-between gap-2`}>
-              <button
-                type="button"
-                data-day-zero-back="1"
-                onClick={() => openPath(null)}
-                className="min-h-[36px] px-2.5 rounded-xl border border-cyan-500/30 bg-white/85 dark:bg-slate-800 text-xs font-extrabold text-cyan-900 dark:text-cyan-100 inline-flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <ArrowLeft size={13} />
-                <span>{isZh ? "返回 4 步" : "All 4 Steps"}</span>
-              </button>
-              <div className="flex items-center gap-1 overflow-x-auto">
+            <div data-day-zero-focused-bar="1" className={`${glassCardCls} px-3 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between`}>
+              <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  data-day-zero-back="1"
+                  onClick={() => openPath(null)}
+                  className="min-h-[36px] px-2.5 rounded-xl border border-cyan-500/30 bg-white/85 dark:bg-slate-800 text-xs font-extrabold text-cyan-900 dark:text-cyan-100 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft size={13} />
+                  <span>{isZh ? "返回 4 步" : "All 4 Steps"}</span>
+                </button>
+                {showDismiss && onDismiss && (
+                  <button
+                    type="button"
+                    onClick={() => { openPath(null); onDismiss(); }}
+                    className="sm:hidden min-h-[34px] min-w-[34px] px-2 rounded-full border border-slate-300/70 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer"
+                    aria-label={isZh ? "收起向导" : "Dismiss setup guide"}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
                 {stepPills.map((sp) => (
                   <button
                     key={sp.id}
                     type="button"
                     data-day-zero-step-pill={sp.id}
                     onClick={() => openPath(sp.id)}
-                    className={`min-h-[34px] px-2.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition ${
+                    className={`min-h-[34px] px-2.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition ${
                       activePath === sp.id
                         ? "bg-cyan-700 text-white border-cyan-700"
                         : sp.done
@@ -1148,11 +1160,11 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 <button
                   type="button"
                   onClick={() => { openPath(null); onDismiss(); }}
-                  className="min-h-[34px] px-2 rounded-full border border-slate-300/70 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                  className="hidden sm:inline-flex min-h-[34px] px-2 rounded-full border border-slate-300/70 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 items-center gap-1 cursor-pointer shrink-0"
                   aria-label={isZh ? "收起向导" : "Dismiss setup guide"}
                 >
                   <X size={12} />
-                  <span className="hidden sm:inline">{isZh ? "收起" : "Hide"}</span>
+                  <span>{isZh ? "收起" : "Hide"}</span>
                 </button>
               )}
             </div>
@@ -1176,7 +1188,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
               </div>
               <div className="mt-2.5">
                 <div className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{isZh ? "验证双射频与网关名称" : "Verify Radio & Hub Identity"}</div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "查看 R1/R2 回环状态、命名网关并测试收包。" : "Check R1/R2 loopback, rename hub, and test live RF RX."}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{isZh ? "检查无线信号、命名主机并测试按键响应。" : "Check radio signal, rename hub, and run a live button check."}</div>
               </div>
             </button>
 
@@ -1251,20 +1263,27 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                   <ArrowLeft size={13} />{isZh ? "收起" : "Close"}
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.05] p-3">
-                  <div className="font-sans font-bold text-slate-900 dark:text-slate-100">Radio 1 (VSPI · TX)</div>
-                  <div className="mt-1 text-slate-700 dark:text-slate-200">
-                    {p1 ? `${p1.initialized ? "OK" : "ERR"} · ${p1.csn_pin}/${p1.sck_pin}/${p1.data_pin} · TX ${p1.tx_count ?? 0}` : (isZh ? "已启用" : "Active")}
+                  <div className="font-bold text-slate-900 dark:text-slate-100">{isZh ? "发射无线电" : "Send Radio"}</div>
+                  <div className="mt-1 text-slate-700 dark:text-slate-200 font-semibold">
+                    {p1 ? (p1.initialized ? (isZh ? "● 就绪" : "● Ready") : (isZh ? "需检查" : "Check")) : (isZh ? "已启用" : "Active")}
                   </div>
                 </div>
                 <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.05] p-3">
-                  <div className="font-sans font-bold text-slate-900 dark:text-slate-100">Radio 2 (HSPI · RX)</div>
-                  <div className="mt-1 text-slate-700 dark:text-slate-200">
-                    {p2 ? `${p2.initialized ? "OK" : "ERR"} · ${p2.csn_pin}/${p2.sck_pin}/${p2.data_pin} · RX ${p2.rx_ok ?? 0}` : (isZh ? "单射频模式" : "Single-radio")}
+                  <div className="font-bold text-slate-900 dark:text-slate-100">{isZh ? "接收无线电" : "Listen Radio"}</div>
+                  <div className="mt-1 text-slate-700 dark:text-slate-200 font-semibold">
+                    {p2 ? (p2.initialized ? (isZh ? "● 就绪" : "● Ready") : (isZh ? "需检查" : "Check")) : (isZh ? "单射频模式" : "Single-radio")}
                   </div>
                 </div>
               </div>
+              <details className="text-[11px] text-slate-500 dark:text-slate-400">
+                <summary className="cursor-pointer font-bold">{isZh ? "技术详情" : "Technical Details"}</summary>
+                <div className="mt-1 font-mono space-y-0.5">
+                  <div>Radio 1 (VSPI · TX): {p1 ? `${p1.initialized ? "OK" : "ERR"} · ${p1.csn_pin}/${p1.sck_pin}/${p1.data_pin} · TX ${p1.tx_count ?? 0}` : "—"}</div>
+                  <div>Radio 2 (HSPI · RX): {p2 ? `${p2.initialized ? "OK" : "ERR"} · ${p2.csn_pin}/${p2.sck_pin}/${p2.data_pin} · RX ${p2.rx_ok ?? 0}` : "—"}</div>
+                </div>
+              </details>
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input value={hostDraft} onChange={(e) => setHostDraft(e.target.value)} placeholder="milight-hub" className="min-h-[44px] font-mono bg-white/90 dark:bg-slate-950/70" aria-label={isZh ? "网关主机名" : "Hub hostname"} />
                 <Button type="button" onClick={handleSaveHost} disabled={savingHost} className="min-h-[44px] rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer shrink-0">
@@ -1403,7 +1422,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                         data-remote-model-search="1"
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
-                        placeholder={isZh ? "搜索型号 (K0S, C4, FUT100...)" : "Search model (K0S, C4, FUT100...)"}
+                        placeholder={isZh ? "搜索型号 (B8, K0S...)" : "Search models (B8, K0S...)"}
                         className="h-8 text-xs flex-1 min-w-[150px] bg-white/90 dark:bg-slate-950/70"
                       />
                       <button

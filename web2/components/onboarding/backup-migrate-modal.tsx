@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 interface BackupMigrateModalProps {
   open: boolean;
@@ -35,6 +36,7 @@ function detectTargetRadioLabel(about: any, isZh: boolean): string {
 }
 
 export const BackupMigrateModal: React.FC<BackupMigrateModalProps> = ({ open, onClose }) => {
+  useModalDismiss(open, onClose);
   const { lang } = useI18n();
   const isZh = lang === "zh-CN";
   const t = (en: string, zh: string) => (isZh ? zh : en);

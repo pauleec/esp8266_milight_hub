@@ -12,6 +12,7 @@ import { BackupMigrateModal } from "@/components/onboarding/backup-migrate-modal
 import { SafeOtaModal } from "@/components/onboarding/safe-ota-modal";
 import { HubIdentitySecurityModal } from "@/components/onboarding/hub-identity-security-modal";
 import { Fut100BankModal } from "@/components/remotes/fut100-bank-modal";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 function ThemeSwitcher() {
   const { theme, toggleTheme } = useSettings();
@@ -48,6 +49,7 @@ export function MainNav({
   const [identityModalOpen, setIdentityModalOpen] = useState<boolean>(false);
   const [fut100ModalOpen, setFut100ModalOpen] = useState<boolean>(false);
   const [fut100Hex, setFut100Hex] = useState<string | null>(null);
+  useModalDismiss(guideOpen, () => setGuideOpen(false));
   const [showTechIds, setShowTechIds] = useState<boolean>(() => {
     try { return localStorage.getItem("mlrs_show_tech_ids_v1") === "1"; } catch { return false; }
   });
@@ -438,7 +440,7 @@ export function MainNav({
             data-guided-actions-drawer="1"
             role="dialog"
             aria-label={isZh ? "引导操作" : "Guided Actions"}
-            className="mt-1.5 rounded-2xl border border-cyan-500/30 dark:border-cyan-400/25 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-3 shadow-xl text-xs space-y-2.5"
+            className="mt-1.5 rounded-2xl border border-cyan-500/30 dark:border-cyan-400/25 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-3 pb-28 md:pb-3 max-h-[calc(100dvh-76px)] overflow-y-auto shadow-xl text-xs space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -547,7 +549,7 @@ export function MainNav({
       <div
         role="navigation"
         aria-label={isZh ? "底部主导航" : "Primary mobile navigation"}
-        className="md:hidden fixed bottom-0 inset-x-0 z-[5000] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-2xl backdrop-saturate-150 bg-white/88 dark:bg-slate-950/90 border-t border-cyan-500/25 dark:border-cyan-400/20 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.18)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-[5000] px-2.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-2xl backdrop-saturate-180 bg-white/96 dark:bg-slate-950/96 border-t border-cyan-500/30 dark:border-cyan-400/25 shadow-[0_-8px_24px_-6px_rgba(15,23,42,0.22)]"
       >
         <div className="grid grid-cols-3 gap-1 max-w-md mx-auto">
           <a

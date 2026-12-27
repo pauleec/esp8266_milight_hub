@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 interface SafeOtaModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ export const SafeOtaModal: React.FC<SafeOtaModalProps> = ({ open, onClose }) => 
   const [uploadPct, setUploadPct] = useState(0);
   const [phase, setPhase] = useState<"idle" | "uploading" | "rebooting" | "done" | "error">("idle");
   const [errMsg, setErrMsg] = useState("");
+  useModalDismiss(open, onClose, { blockDismiss: phase === "uploading" });
 
   const isPanHub = Boolean(
     about?.pan211?.initialized ||

@@ -92,17 +92,26 @@ export function PacketMessageDisplay() {
     if ((!validatorOpen && viewMode !== "doctor") || catalogReady || typeof document === "undefined") return;
     const w = window as any;
     if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); return; }
-    let s = document.querySelector('script[src*="miboxer_catalog.js"], script[src*="miboxer-catalog.js"]') as HTMLScriptElement | null;
-    if (!s) {
-      s = document.createElement("script");
+    let retried = false;
+    const injectScript = () => {
+      const s = document.createElement("script");
       s.src = "/miboxer_catalog.js";
       s.async = true;
       s.onload = () => { if (w.MiBoxerCatalog?.renderModelSvg) setCatalogReady(true); };
+      s.onerror = () => {
+        if (!retried) { retried = true; setTimeout(injectScript, 700); }
+      };
       document.head.appendChild(s);
-    } else {
-      const iv = setInterval(() => { if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); clearInterval(iv); } }, 150);
-      return () => clearInterval(iv);
+    };
+    if (!document.querySelector('script[src*="miboxer_catalog.js"], script[src*="miboxer-catalog.js"]')) {
+      injectScript();
     }
+    const startMs = Date.now();
+    const iv = setInterval(() => {
+      if (w.MiBoxerCatalog?.renderModelSvg) { setCatalogReady(true); clearInterval(iv); }
+      else if (Date.now() - startMs > 15000) { clearInterval(iv); }
+    }, 300);
+    return () => clearInterval(iv);
   }, [validatorOpen, viewMode, catalogReady]);
 
   const LAB_CHECKLIST = useMemo(() => {
@@ -446,12 +455,13 @@ export function PacketMessageDisplay() {
 
   if (viewMode === "doctor") {
     return (
-      <div data-rf-doctor-panel="1" className="space-y-3">
+      <div data-rf-doctor-panel="1" className="space-y-3 pb-28 md:pb-4">
         <div className={`rounded-2xl p-3.5 space-y-3 ${CRYSTAL_DOCK_BAR_CLS}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-cyan-700 text-white">
-                {isZh ? "🩺 遥控器与射频诊断医生" : "🩺 Remote & RF Doctor"}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-cyan-50 dark:bg-cyan-900/60 border border-cyan-500/40 text-cyan-950 dark:text-cyan-100">
+                <span aria-hidden="true">🩺</span>
+                <span>{isZh ? "遥控器与射频诊断" : "Remote & RF Doctor"}</span>
               </span>
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${wsConnected ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-amber-500/15 text-amber-800 dark:text-amber-200"}`}>
                 <span className={`w-2 h-2 rounded-full ${wsConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />

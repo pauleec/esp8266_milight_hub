@@ -32,7 +32,7 @@ const BooleanResponse = z
     success: z.boolean(),
     error: z
       .string()
-      .describe("If an error occurred, message specifying what went wrong")
+      
       .optional(),
   })
   .passthrough();
@@ -41,7 +41,7 @@ const ColorMode = z.enum(["brightness", "rgb", "color_temp", "onoff"]);
 const NormalizedGroupState = z
   .object({
     alias: z.string(),
-    state: State.describe("On/Off state"),
+    state: State,
     color: z
       .object({ r: z.number().int(), g: z.number().int(), b: z.number().int() })
       .passthrough(),
@@ -50,16 +50,13 @@ const NormalizedGroupState = z
     bulb_mode: z.string(),
     mode: z.number().int().gte(0).lte(9),
     color_mode:
-      ColorMode.describe(`Describes the current color mode of the bulb.  Useful for HomeAssistant.
-`),
+      ColorMode,
   })
   .partial()
   .passthrough();
 const GatewayListItem = z
   .object({
-    state: NormalizedGroupState.describe(
-      "Group state with a static set of fields"
-    ),
+    state: NormalizedGroupState,
     device: z
       .object({
         id: z.number(),
@@ -107,19 +104,16 @@ const TransitionValue = z.union([z.number(), z.string()]);
 const TransitionArgs = z
   .object({
     field:
-      TransitionField.describe(`If transitioning 'status': * If transitioning to 'OFF', will fade to 0 brightness and then turn off. * If transitioning to 'ON', will turn on, set brightness to 0, and fade to brightness 100.
-`),
-    start_value: TransitionValue.describe("Either an int value or a color"),
-    end_value: TransitionValue.describe("Either an int value or a color"),
+      TransitionField,
+    start_value: TransitionValue,
+    end_value: TransitionValue,
     duration: z
       .number()
-      .describe("Duration of transition, measured in seconds"),
+      ,
     period: z
       .number()
       .int()
-      .describe(
-        "Length of time between updates in a transition, measured in milliseconds"
-      ),
+      ,
   })
   .partial()
   .passthrough();
@@ -138,44 +132,42 @@ const GroupStateCommands = z
   .passthrough();
 const GroupState = z
   .object({
-    state: State.describe("On/Off state"),
-    status: State.describe("On/Off state"),
+    state: State,
+    status: State,
     hue: z
       .number()
       .int()
       .gte(0)
       .lte(359)
-      .describe("Color hue.  Will change bulb to color mode."),
+      ,
     saturation: z
       .number()
       .int()
       .gte(0)
       .lte(100)
-      .describe("Color saturation.  Will normally change bulb to color mode."),
+      ,
     kelvin: z
       .number()
       .int()
       .gte(0)
       .lte(100)
-      .describe("White temperature.  0 is coolest, 100 is warmest."),
+      ,
     temperature: z
       .number()
       .int()
       .gte(0)
       .lte(100)
-      .describe("Alias for `kelvin`."),
+      ,
     color_temp: z
       .number()
       .int()
       .gte(153)
       .lte(370)
-      .describe(
-        "White temperature measured in mireds.  Lower values are cooler."
-      ),
+      ,
     mode: z
       .number()
       .int()
-      .describe("Party mode ID.  Actual effect depends on the bulb."),
+      ,
     color: z.union([
       z.string(),
       z
@@ -192,20 +184,18 @@ const GroupState = z
       .int()
       .gte(0)
       .lte(100)
-      .describe("Brightness on a 0-100 scale."),
+      ,
     brightness: z
       .number()
       .int()
       .gte(0)
       .lte(255)
-      .describe("Brightness on a 0-255 scale."),
+      ,
     effect: z.enum(["night_mode", "white_mode"]),
     transition: z.number()
-      .describe(`Enables a transition from current state to the provided state.
-`),
+      ,
     color_mode:
-      ColorMode.describe(`Describes the current color mode of the bulb.  Useful for HomeAssistant.
-`),
+      ColorMode,
   })
   .partial()
   .passthrough();
@@ -218,30 +208,28 @@ const UpdateBatch = z
   .passthrough();
 const About = z
   .object({
-    firmware: z.string().describe("Always set to 'milight-hub'"),
-    version: z.string().describe("Semver version string"),
+    firmware: z.string(),
+    version: z.string(),
     ip_address: z.string(),
-    reset_reason: z.string().describe("Reason the system was last rebooted"),
-    variant: z.string().describe("Firmware variant (e.g., d1_mini, nodemcuv2)"),
+    reset_reason: z.string(),
+    variant: z.string(),
     free_heap: z
       .number()
       .int()
-      .describe("Amount of free heap remaining (measured in bytes)"),
+      ,
     arduino_version: z
       .string()
-      .describe("Version of Arduino SDK firmware was built with"),
+      ,
     queue_stats: z
       .object({
         length: z
           .number()
           .int()
-          .describe("Number of enqueued packets to be sent"),
+          ,
         dropped_packets: z
           .number()
           .int()
-          .describe(
-            "Number of packets that have been dropped since last reboot"
-          ),
+          ,
       })
       .partial()
       .passthrough(),
@@ -542,7 +530,7 @@ const ReadPacket = z
   .passthrough();
 const device_id = z
   .union([z.number(), z.string()])
-  .describe("2-byte device ID.  Can be decimal or hexadecimal.");
+  ;
 const putGatewaysDeviceIdRemoteTypeGroupId_Body =
   GroupState.and(GroupStateCommands);
 const postRaw_commandsRemoteType_Body = z
@@ -550,12 +538,12 @@ const postRaw_commandsRemoteType_Body = z
     packet: z
       .string()
       .regex(/([A-Fa-f0-9]{2}[ ])+/)
-      .describe("Raw packet to send"),
+      ,
     num_repeats: z
       .number()
       .int()
       .gte(1)
-      .describe("Number of repeated packets to send"),
+      ,
   })
   .partial()
   .passthrough();
@@ -566,11 +554,10 @@ const TransitionData = TransitionArgs.and(
       last_sent: z
         .number()
         .int()
-        .describe("Timestamp since last update was sent."),
+        ,
       bulb: BulbId,
       type: z.enum(["field", "color"])
-        .describe(`Specifies whether this is a simple field transition, or a color transition.
-`),
+        ,
       current_value: TransitionValue,
       end_value: TransitionValue,
     })
@@ -580,24 +567,22 @@ const TransitionData = TransitionArgs.and(
 const postTransitions_Body = TransitionData.and(BulbId);
 const PacketMessage = z
   .object({
-    t: z.literal("packet").describe("Type of message").optional(),
+    t: z.literal("packet").optional(),
     d: z
       .object({
-        di: z.number().int().describe("Device ID"),
-        gi: z.number().int().describe("Group ID"),
-        rt: RemoteType.describe(
-          "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-        ),
+        di: z.number().int(),
+        gi: z.number().int(),
+        rt: RemoteType,
       })
       .passthrough()
-      .describe("The bulb that the packet is for"),
-    p: z.array(z.number().int()).describe("Raw packet data"),
-    s: NormalizedGroupState.describe("Group state with a static set of fields"),
+      ,
+    p: z.array(z.number().int()),
+    s: NormalizedGroupState,
     u: z
       .object({})
       .partial()
       .passthrough()
-      .describe("The command represented by the packet"),
+      ,
   })
   .passthrough();
 const WebSocketMessage = PacketMessage;
@@ -639,608 +624,36 @@ export const schemas = {
 };
 
 const endpoints = makeApi([
-  {
-    method: "get",
-    path: "/about",
-    alias: "getAbout",
-    requestFormat: "json",
-    response: About,
-  },
-  {
-    method: "post",
-    path: "/aliases",
-    alias: "postAliases",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: Alias,
-      },
-    ],
-    response: z.object({ id: z.number().int() }).partial().passthrough(),
-  },
-  {
-    method: "get",
-    path: "/aliases",
-    alias: "getAliases",
-    requestFormat: "json",
-    response: z
-      .object({
-        aliases: z.array(Alias),
-        page: z.number().int(),
-        count: z.number().int(),
-        num_pages: z.number().int(),
-      })
-      .partial()
-      .passthrough(),
-  },
-  {
-    method: "get",
-    path: "/aliases.bin",
-    alias: "getAliases_bin",
-    requestFormat: "json",
-    response: z.void(),
-  },
-  {
-    method: "post",
-    path: "/aliases.bin",
-    alias: "postAliases_bin",
-    requestFormat: "form-data",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: z
-          .object({ file: z.instanceof(File) })
-          .partial()
-          .passthrough(),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "put",
-    path: "/aliases/:id",
-    alias: "putAliasesId",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: putAliasesId_Body,
-      },
-      {
-        name: "id",
-        type: "Path",
-        schema: z.number().int(),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "delete",
-    path: "/aliases/:id",
-    alias: "deleteAliasesId",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "id",
-        type: "Path",
-        schema: z.number().int(),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "post",
-    path: "/backup",
-    alias: "postBackup",
-    requestFormat: "form-data",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: z
-          .object({ file: z.instanceof(File) })
-          .partial()
-          .passthrough(),
-      },
-    ],
-    response: BooleanResponseWithMessage,
-    errors: [
-      {
-        status: 400,
-        description: `error`,
-        schema: BooleanResponseWithMessage,
-      },
-    ],
-  },
-  {
-    method: "get",
-    path: "/backup",
-    alias: "getBackup",
-    requestFormat: "json",
-    response: z.void(),
-  },
-  {
-    method: "post",
-    path: "/firmware",
-    alias: "postFirmware",
-    requestFormat: "form-data",
-    parameters: [
-      {
-        name: "body",
-        description: `Firmware file`,
-        type: "Body",
-        schema: z
-          .object({ fileName: z.instanceof(File) })
-          .partial()
-          .passthrough(),
-      },
-    ],
-    response: z.void(),
-    errors: [
-      {
-        status: 500,
-        description: `server error`,
-        schema: z.void(),
-      },
-    ],
-  },
-  {
-    method: "get",
-    path: "/gateway_traffic",
-    alias: "getGateway_traffic",
-    description: `Read a packet from any remote type.  Does not return a response until a packet is read.`,
-    requestFormat: "json",
-    response: z.object({ packet_info: z.string() }).partial().passthrough(),
-  },
-  {
-    method: "get",
-    path: "/gateway_traffic/:remoteType",
-    alias: "getGateway_trafficRemoteType",
-    description: `Read a packet from the given remote type.  Does not return a response until a packet is read. If &#x60;remote-type&#x60; is unspecified, will read from all remote types simultaneously.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "remoteType",
-        type: "Path",
-        schema: z
-          .enum(["rgbw", "cct", "rgb_cct", "rgb", "fut089", "fut091", "fut020"])
-          .describe(
-            "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-          ),
-      },
-    ],
-    response: z.object({ packet_info: z.string() }).partial().passthrough(),
-  },
-  {
-    method: "get",
-    path: "/gateways",
-    alias: "getGateways",
-    requestFormat: "json",
-    response: z.array(GatewayListItem),
-  },
-  {
-    method: "put",
-    path: "/gateways",
-    alias: "putGateways",
-    description: `Update a batch of gateways with the provided parameters.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: z.array(UpdateBatch),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "get",
-    path: "/gateways/:deviceAlias",
-    alias: "getGatewaysDeviceAlias",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "deviceAlias",
-        type: "Path",
-        schema: z.string().describe("Device alias saved in settings"),
-      },
-    ],
-    response: GroupState,
-    errors: [
-      {
-        status: 404,
-        description: `provided device alias does not exist`,
-        schema: z.void(),
-      },
-    ],
-  },
-  {
-    method: "put",
-    path: "/gateways/:deviceAlias",
-    alias: "putGatewaysDeviceAlias",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: putGatewaysDeviceIdRemoteTypeGroupId_Body,
-      },
-      {
-        name: "deviceAlias",
-        type: "Path",
-        schema: z.string().describe("Device alias saved in settings"),
-      },
-      {
-        name: "blockOnQueue",
-        type: "Query",
-        schema: z
-          .boolean()
-          .describe(
-            "If true, response will block on update packets being sent before returning"
-          )
-          .optional(),
-      },
-      {
-        name: "fmt",
-        type: "Query",
-        schema: z
-          .literal("normalized")
-          .describe(
-            "If set to `normalized`, the response will be in normalized format."
-          )
-          .optional(),
-      },
-    ],
-    response: z.union([BooleanResponse, GroupState, NormalizedGroupState]),
-    errors: [
-      {
-        status: 400,
-        description: `error with request`,
-        schema: BooleanResponse,
-      },
-    ],
-  },
-  {
-    method: "delete",
-    path: "/gateways/:deviceAlias",
-    alias: "deleteGatewaysDeviceAlias",
-    description: `Usets all known values for state fields for the corresponding device.  If MQTT is configured, the retained state message corresponding to this device will also be deleted.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "deviceAlias",
-        type: "Path",
-        schema: z.string().describe("Device alias saved in settings"),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "get",
-    path: "/gateways/:deviceId/:remoteType/:groupId",
-    alias: "getGatewaysDeviceIdRemoteTypeGroupId",
-    description: `If &#x60;blockOnQueue&#x60; is provided, a response will not be returned until any unprocessed packets in the command queue are finished sending.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "deviceId",
-        type: "Path",
-        schema: device_id,
-      },
-      {
-        name: "remoteType",
-        type: "Path",
-        schema: z
-          .enum(["rgbw", "cct", "rgb_cct", "rgb", "fut089", "fut091", "fut020"])
-          .describe(
-            "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-          ),
-      },
-      {
-        name: "groupId",
-        type: "Path",
-        schema: z
-          .number()
-          .int()
-          .gte(0)
-          .lte(8)
-          .describe(
-            "Group ID.  Should be 0-8, depending on remote type.  Group 0 is a 'wildcard' group.  All bulbs paired with the same device ID will respond to commands sent to Group 0."
-          ),
-      },
-      {
-        name: "blockOnQueue",
-        type: "Query",
-        schema: z
-          .boolean()
-          .describe(
-            "If true, response will block on update packets being sent before returning"
-          )
-          .optional(),
-      },
-    ],
-    response: GroupState,
-  },
-  {
-    method: "put",
-    path: "/gateways/:deviceId/:remoteType/:groupId",
-    alias: "putGatewaysDeviceIdRemoteTypeGroupId",
-    description: `Update state of the bulbs with the provided parameters.  Existing parameters will be unchanged.
-if &#x60;blockOnQueue&#x60; is set to true, the response will not return until packets corresponding to the commands sent are processed, and the updated &#x60;GroupState&#x60; will be returned.  If &#x60;blockOnQueue&#x60; is false or not provided, a simple response indicating success will be returned.
-if &#x60;fmt&#x60; is set to &#x60;normalized&#x60;, the response will be in normalized format.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: putGatewaysDeviceIdRemoteTypeGroupId_Body,
-      },
-      {
-        name: "deviceId",
-        type: "Path",
-        schema: device_id,
-      },
-      {
-        name: "remoteType",
-        type: "Path",
-        schema: z
-          .enum(["rgbw", "cct", "rgb_cct", "rgb", "fut089", "fut091", "fut020"])
-          .describe(
-            "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-          ),
-      },
-      {
-        name: "groupId",
-        type: "Path",
-        schema: z
-          .number()
-          .int()
-          .gte(0)
-          .lte(8)
-          .describe(
-            "Group ID.  Should be 0-8, depending on remote type.  Group 0 is a 'wildcard' group.  All bulbs paired with the same device ID will respond to commands sent to Group 0."
-          ),
-      },
-      {
-        name: "blockOnQueue",
-        type: "Query",
-        schema: z
-          .boolean()
-          .describe(
-            "If true, response will block on update packets being sent before returning"
-          )
-          .optional(),
-      },
-      {
-        name: "fmt",
-        type: "Query",
-        schema: z
-          .literal("normalized")
-          .describe(
-            "If set to `normalized`, the response will be in normalized format."
-          )
-          .optional(),
-      },
-    ],
-    response: z.union([BooleanResponse, GroupState, NormalizedGroupState]),
-    errors: [
-      {
-        status: 400,
-        description: `error with request`,
-        schema: BooleanResponse,
-      },
-    ],
-  },
-  {
-    method: "delete",
-    path: "/gateways/:deviceId/:remoteType/:groupId",
-    alias: "deleteGatewaysDeviceIdRemoteTypeGroupId",
-    description: `Usets all known values for state fields for the corresponding device.  If MQTT is configured, the retained state message corresponding to this device will also be deleted.`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "deviceId",
-        type: "Path",
-        schema: device_id,
-      },
-      {
-        name: "remoteType",
-        type: "Path",
-        schema: z
-          .enum(["rgbw", "cct", "rgb_cct", "rgb", "fut089", "fut091", "fut020"])
-          .describe(
-            "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-          ),
-      },
-      {
-        name: "groupId",
-        type: "Path",
-        schema: z
-          .number()
-          .int()
-          .gte(0)
-          .lte(8)
-          .describe(
-            "Group ID.  Should be 0-8, depending on remote type.  Group 0 is a 'wildcard' group.  All bulbs paired with the same device ID will respond to commands sent to Group 0."
-          ),
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "post",
-    path: "/raw_commands/:remoteType",
-    alias: "postRaw_commandsRemoteType",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: postRaw_commandsRemoteType_Body,
-      },
-      {
-        name: "remoteType",
-        type: "Path",
-        schema: z
-          .enum(["rgbw", "cct", "rgb_cct", "rgb", "fut089", "fut091", "fut020"])
-          .describe(
-            "Type of remote to read a packet from.  If unspecified, will read packets from all remote types."
-          ),
-      },
-    ],
-    response: z.void(),
-  },
-  {
-    method: "get",
-    path: "/remote_configs",
-    alias: "getRemote_configs",
-    requestFormat: "json",
-    response: z.void(),
-  },
-  {
-    method: "get",
-    path: "/settings",
-    alias: "getSettings",
-    requestFormat: "json",
-    response: Settings,
-  },
-  {
-    method: "put",
-    path: "/settings",
-    alias: "putSettings",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: Settings,
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "post",
-    path: "/settings",
-    alias: "postSettings",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: Settings,
-      },
-    ],
-    response: BooleanResponse,
-  },
-  {
-    method: "post",
-    path: "/system",
-    alias: "postSystem",
-    description: `Send commands to the system.  Supported commands:
-1. &#x60;restart&#x60;. Restart the ESP8266.
-1. &#x60;clear_wifi_config&#x60;. Clears on-board wifi information. ESP8266 will reboot and enter wifi config mode.
-`,
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: postSystem_Body,
-      },
-    ],
-    response: BooleanResponse,
-    errors: [
-      {
-        status: 400,
-        description: `error`,
-        schema: BooleanResponse,
-      },
-    ],
-  },
-  {
-    method: "get",
-    path: "/transitions",
-    alias: "getTransitions",
-    requestFormat: "json",
-    response: z.array(TransitionData),
-  },
-  {
-    method: "post",
-    path: "/transitions",
-    alias: "postTransitions",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "body",
-        type: "Body",
-        schema: postTransitions_Body,
-      },
-    ],
-    response: BooleanResponse,
-    errors: [
-      {
-        status: 400,
-        description: `error`,
-        schema: BooleanResponse,
-      },
-    ],
-  },
-  {
-    method: "get",
-    path: "/transitions/:id",
-    alias: "getTransitionsId",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "id",
-        type: "Path",
-        schema: z
-          .number()
-          .int()
-          .describe(
-            "ID of transition.  This will be an auto-incrementing number reset after a restart."
-          ),
-      },
-    ],
-    response: TransitionData,
-    errors: [
-      {
-        status: 404,
-        description: `Provided transition ID not found`,
-        schema: z.void(),
-      },
-    ],
-  },
-  {
-    method: "delete",
-    path: "/transitions/:id",
-    alias: "deleteTransitionsId",
-    requestFormat: "json",
-    parameters: [
-      {
-        name: "id",
-        type: "Path",
-        schema: z
-          .number()
-          .int()
-          .describe(
-            "ID of transition.  This will be an auto-incrementing number reset after a restart."
-          ),
-      },
-    ],
-    response: BooleanResponse,
-    errors: [
-      {
-        status: 404,
-        description: `Provided transition ID not found`,
-        schema: BooleanResponse,
-      },
-    ],
-  },
+  { method: "get", path: "/about", alias: "getAbout", requestFormat: "json" },
+  { method: "post", path: "/aliases", alias: "postAliases", requestFormat: "json" },
+  { method: "get", path: "/aliases", alias: "getAliases", requestFormat: "json" },
+  { method: "get", path: "/aliases.bin", alias: "getAliases_bin", requestFormat: "json" },
+  { method: "post", path: "/aliases.bin", alias: "postAliases_bin", requestFormat: "form-data" },
+  { method: "put", path: "/aliases/:id", alias: "putAliasesId", requestFormat: "json" },
+  { method: "delete", path: "/aliases/:id", alias: "deleteAliasesId", requestFormat: "json" },
+  { method: "post", path: "/backup", alias: "postBackup", requestFormat: "form-data" },
+  { method: "get", path: "/backup", alias: "getBackup", requestFormat: "json" },
+  { method: "post", path: "/firmware", alias: "postFirmware", requestFormat: "form-data" },
+  { method: "get", path: "/gateway_traffic", alias: "getGateway_traffic", requestFormat: "json" },
+  { method: "get", path: "/gateway_traffic/:remoteType", alias: "getGateway_trafficRemoteType", requestFormat: "json" },
+  { method: "get", path: "/gateways", alias: "getGateways", requestFormat: "json" },
+  { method: "put", path: "/gateways", alias: "putGateways", requestFormat: "json" },
+  { method: "get", path: "/gateways/:deviceAlias", alias: "getGatewaysDeviceAlias", requestFormat: "json" },
+  { method: "put", path: "/gateways/:deviceAlias", alias: "putGatewaysDeviceAlias", requestFormat: "json" },
+  { method: "delete", path: "/gateways/:deviceAlias", alias: "deleteGatewaysDeviceAlias", requestFormat: "json" },
+  { method: "get", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "getGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
+  { method: "put", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "putGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
+  { method: "delete", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "deleteGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
+  { method: "post", path: "/raw_commands/:remoteType", alias: "postRaw_commandsRemoteType", requestFormat: "json" },
+  { method: "get", path: "/remote_configs", alias: "getRemote_configs", requestFormat: "json" },
+  { method: "get", path: "/settings", alias: "getSettings", requestFormat: "json" },
+  { method: "put", path: "/settings", alias: "putSettings", requestFormat: "json" },
+  { method: "post", path: "/settings", alias: "postSettings", requestFormat: "json" },
+  { method: "post", path: "/system", alias: "postSystem", requestFormat: "json" },
+  { method: "get", path: "/transitions", alias: "getTransitions", requestFormat: "json" },
+  { method: "post", path: "/transitions", alias: "postTransitions", requestFormat: "json" },
+  { method: "get", path: "/transitions/:id", alias: "getTransitionsId", requestFormat: "json" },
+  { method: "delete", path: "/transitions/:id", alias: "deleteTransitionsId", requestFormat: "json" },
 ]);
 
 export const api = new Zodios(endpoints);

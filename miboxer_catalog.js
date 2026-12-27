@@ -1708,7 +1708,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
   ]);
 
   const STENCIL_TIER_CUT_LABEL_V1_HELD = new Set([
-    'K1', 'K2', 'K2-B', 'K2S', 'K2S-B', 'K3', 'K3S', 'K3P', 'K4', 'K5', 'K6',
+    'K1', 'K2', 'K2-B', 'K2S', 'K2S-B', 'K3', 'K3S', 'K3P', 'K4', 'K5', 'K6', 'K6-B',
     'FUT087', 'FUT087-B',
     'S1-W', 'S1-B', 'S1W+', 'S2-W', 'S2-B', 'S2W+',
     'PUSH3-2'
@@ -1784,7 +1784,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       m.compatibleProtocols = Array.from(new Set([m.proto].concat(Array.isArray(m.altProtos) ? m.altProtos : [])));
     }
     const up = _normalizeModelKey(m.id);
-    let baseUp = up;
+    let baseUp = _normalizeModelKey(m.baseModel || m.base_model || m.base || up.replace(/-[BW]$/i, ''));
     if (m.isCustom || up.startsWith('CUST_')) {
       let candBase = m.baseModel || m.base_model || m.base || '';
       if (!candBase && up.startsWith('CUST_')) {
@@ -4568,15 +4568,15 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           const k0Corners = isZoneK0
             ? [
                 { key: 'zone_1', def: 'Zone 1', bx: 12, by: 12 },
-                { key: 'zone_2', def: 'Zone 2', bx: 126, by: 12 },
+                { key: 'zone_2', def: 'Zone 2', bx: 128, by: 12 },
                 { key: 'zone_3', def: 'Zone 3', bx: 12, by: 156 },
-                { key: 'zone_4', def: 'Zone 4', bx: 126, by: 156 }
+                { key: 'zone_4', def: 'Zone 4', bx: 128, by: 156 }
               ]
             : [
                 { key: 'scene_1', def: 'Scene 1', bx: 12, by: 12 },
-                { key: 'scene_2', def: 'Scene 2', bx: 126, by: 12 },
+                { key: 'scene_2', def: 'Scene 2', bx: 128, by: 12 },
                 { key: 'scene_3', def: 'Scene 3', bx: 12, by: 156 },
-                { key: 'scene_4', def: 'Scene 4', bx: 126, by: 156 }
+                { key: 'scene_4', def: 'Scene 4', bx: 128, by: 156 }
               ];
           cornerSvg = `<g data-k0-skirt-corners="1"${glowAttrR}>` + k0Corners.map((kc) => {
             const pc = pads[kc.key] || {};
@@ -4584,13 +4584,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             const isSelK = selKey === kc.key;
             const icObj = pc.icon && pc.icon !== 'none' && FACIA_ICONS[pc.icon] ? FACIA_ICONS[pc.icon] : null;
             const icoSvg = (icObj && icObj.svg)
-              ? `<g transform="translate(${(kc.bx + 23.5).toFixed(1)},${(kc.by + 2.5).toFixed(1)}) scale(0.58)" color="${darkPreview ? LUM_CORE : skirtInk}">${icObj.svg}</g>`
+              ? `<g transform="translate(${(kc.bx + 22.5).toFixed(1)},${(kc.by + 2.5).toFixed(1)}) scale(0.58)" color="${darkPreview ? LUM_CORE : skirtInk}">${icObj.svg}</g>`
               : '';
             const strokeC = isSelK ? col.accent : (darkPreview ? LUM_INK : skirtSub);
             return `<g class="mbx-hit" data-pad-key="${kc.key}" data-act="${isZoneK0 ? 'zone' : 'scene'}" style="cursor:pointer">
-              <rect x="${kc.bx}" y="${kc.by}" width="62" height="32" rx="6.5" fill="${darkPreview ? 'rgba(15,23,42,0.5)' : 'rgba(255,255,255,0.08)'}" stroke="${strokeC}" stroke-width="${isSelK ? '1.8' : '0.85'}" opacity="${isSelK ? '1' : '0.78'}"/>
+              <rect x="${kc.bx}" y="${kc.by}" width="60" height="32" rx="6.5" fill="${darkPreview ? 'rgba(15,23,42,0.5)' : 'rgba(255,255,255,0.08)'}" stroke="${strokeC}" stroke-width="${isSelK ? '1.8' : '0.85'}" opacity="${isSelK ? '1' : '0.78'}"/>
               ${icoSvg}
-              <text x="${kc.bx + 31}" y="${kc.by + (icoSvg ? 25.5 : 19)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.9" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(lbl)}</text>
+              <text x="${kc.bx + 30}" y="${kc.by + (icoSvg ? 25.5 : 19)}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.9" font-weight="800" fill="${darkPreview ? LUM_CORE : skirtInk}" pointer-events="none">${escXml(lbl)}</text>
             </g>`;
           }).join('') + `</g>`;
         } else if (skirtPrinted) {
@@ -4661,7 +4661,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           ${isPlate
             ? `<rect x="10" y="10" width="180" height="180" rx="18" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`
             : `<circle cx="${cxR}" cy="${cyR}" r="88" fill="none" stroke="${plateEdge}" stroke-width="2.2" pointer-events="none"/>`}
-          <text x="${cxR}" y="23" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.4" font-weight="800" letter-spacing="0.55" fill="${skirtInk}" pointer-events="none"${glowAttrR}>${escXml(rotTitle)}</text>
+          <text x="${cxR}" y="${m.layout === 'k0' ? '26' : '23'}" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="${m.layout === 'k0' ? '4.8' : '6.4'}" font-weight="800" letter-spacing="${m.layout === 'k0' ? '0.25' : '0.55'}" fill="${skirtInk}" pointer-events="none"${glowAttrR}>${escXml(m.layout === 'k0' && !facia.panelTitle ? (m.id + ' DIAL') : rotTitle)}</text>
           ${cornerSvg}
           ${centerSvg}
         </svg>`;

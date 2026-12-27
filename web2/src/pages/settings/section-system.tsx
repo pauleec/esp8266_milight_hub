@@ -382,24 +382,22 @@ const SystemInfoSection: React.FC<{
         <strong className="w-40">IP Address:</strong> {systemInfo?.ip_address}
       </div>
       <div className="flex">
-        <strong className="w-40">Variant:</strong> {systemInfo?.variant}
+        <strong className="w-40">Memory Free:</strong> {systemInfo?.free_heap ? `${Math.round(Number(systemInfo.free_heap) / 1024)} KB` : "—"}
       </div>
       <div className="flex">
-        <strong className="w-40">Free Heap:</strong> {systemInfo?.free_heap}{" "}
-        bytes
+        <strong className="w-40">Last Restart:</strong>{" "}
+        {({ "1": "Power-On", "3": "Software Restart", "12": "Software Restart", "14": "Low-Power Wake" } as Record<string, string>)[String(systemInfo?.reset_reason ?? "")] || "Normal"}
       </div>
-      <div className="flex">
-        <strong className="w-40">Arduino Version:</strong>{" "}
-        {systemInfo?.arduino_version}
-      </div>
-      <div className="flex">
-        <strong className="w-40">Last Reset Reason:</strong>{" "}
-        {systemInfo?.reset_reason}
-      </div>
-      <div className="flex">
-        <strong className="w-40">Dropped Packets:</strong>{" "}
-        {systemInfo?.queue_stats?.dropped_packets}
-      </div>
+      <details className="pt-1 pb-24 md:pb-2 text-xs text-slate-500">
+        <summary className="cursor-pointer font-semibold">Technical Details</summary>
+        <div className="pt-1 space-y-1 font-mono">
+          <div>Variant: {systemInfo?.variant}</div>
+          <div>Free Heap: {systemInfo?.free_heap} bytes</div>
+          <div>SDK: {String(systemInfo?.arduino_version || "").replace(/-dirty$/i, "")}</div>
+          <div>Reset Code: {systemInfo?.reset_reason}</div>
+          <div>Dropped Packets: {systemInfo?.queue_stats?.dropped_packets}</div>
+        </div>
+      </details>
     </div>
   ) : (
     <> </>

@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useWebSocketContext } from "@/lib/websocket";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 
 export interface ReplaceRemoteRecord {
   device_id: number;
@@ -59,6 +60,7 @@ export const ReplaceRemoteModal: React.FC<ReplaceRemoteModalProps> = ({
   isZh,
   onReplaced,
 }) => {
+  useModalDismiss(open, onClose);
   const t = (en: string, zh: string) => (isZh ? zh : en);
   const { lastMessage, wsConnected } = useWebSocketContext();
 

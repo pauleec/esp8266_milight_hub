@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useModalDismiss } from "@/components/ui/use-modal-dismiss";
 import { z } from "zod";
 import { hsvaToRgba } from "@uiw/color-convert";
 import {
@@ -252,6 +253,7 @@ export function GuidedZoneWizardModal(props: {
   onSaveZone: (payload: GuidedZoneSavePayload, isEdit: boolean) => Promise<GatewayItem | null>;
   onLaunchPairWizard: (light: GatewayItem) => void;
 }) {
+  useModalDismiss(props.open, () => props.onOpenChange(false));
   const {
     open,
     onOpenChange,
@@ -531,8 +533,8 @@ export function GuidedZoneWizardModal(props: {
                 ? `编辑灯光分区：${editTarget?.device.alias}`
                 : `Edit Lighting Zone — ${editTarget?.device.alias}`
               : isZh
-              ? "新建智能灯光分区（自动分配无冲突射频通道）"
-              : "Add New Lighting Zone (Best-Practice Guided Setup)"}
+              ? "新建智能灯光分区"
+              : "Add Lighting Zone"}
           </DialogTitle>
         </DialogHeader>
 
@@ -624,7 +626,7 @@ export function GuidedZoneWizardModal(props: {
                       }`}
                     >
                       <div className="text-xs font-extrabold">{sc.sku}</div>
-                      <div className="text-[10.5px] opacity-85">{isZh ? sc.labelZh : sc.labelEn} · {String(sc.proto)}</div>
+                      <div className="text-[10.5px] opacity-85">{isZh ? sc.labelZh : sc.labelEn}</div>
                     </button>
                   ))}
                 </div>

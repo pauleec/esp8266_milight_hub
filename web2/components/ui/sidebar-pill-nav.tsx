@@ -42,35 +42,38 @@ export function SidebarPillNav<T extends NavId>({
 
   return (
     <div className="w-full flex flex-col gap-3 lg:flex-row lg:space-x-8 lg:gap-0">
-      <nav
-        className={cn(
-          "flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5 px-2 rounded-2xl lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none lg:flex-col lg:items-stretch lg:overflow-visible lg:p-0 lg:w-52 shrink-0",
-          CRYSTAL_DOCK_BAR_CLS,
-          className
-        )}
-      >
-        {items.map((item) => {
-          const active = activeId === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveId(item.id);
-                onTabChange?.(item.id);
-              }}
-              className={cn(
-                "px-3 py-1.5 lg:py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap text-left transition cursor-pointer shrink-0",
-                active
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs lg:bg-muted lg:text-foreground lg:dark:bg-muted lg:dark:text-foreground"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/60"
-              )}
-            >
-              {item.title}
-            </button>
-          );
-        })}
-      </nav>
+      <div className="relative lg:w-52 shrink-0">
+        <nav
+          className={cn(
+            "flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5 px-2 pr-8 rounded-2xl lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none lg:flex-col lg:items-stretch lg:overflow-visible lg:p-0",
+            CRYSTAL_DOCK_BAR_CLS,
+            className
+          )}
+        >
+          {items.map((item) => {
+            const active = activeId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveId(item.id);
+                  onTabChange?.(item.id);
+                }}
+                className={cn(
+                  "px-3 py-1.5 lg:py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap text-left transition cursor-pointer shrink-0",
+                  active
+                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-xs lg:bg-muted lg:text-foreground lg:dark:bg-muted lg:dark:text-foreground"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/60"
+                )}
+              >
+                {item.title}
+              </button>
+            );
+          })}
+        </nav>
+        <div aria-hidden="true" className="pointer-events-none lg:hidden absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-white/95 dark:from-slate-950/95 to-transparent rounded-r-2xl flex items-center justify-end pr-1 text-slate-400 text-xs font-bold">›</div>
+      </div>
       <div className="flex-1 min-w-0">
         {childrenArray.find(
           (child) =>

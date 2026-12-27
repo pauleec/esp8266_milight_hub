@@ -454,8 +454,22 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function compressImageFileToDataUrl(", "function compressImageFileToDataUrl(){return Promise.resolve('');}"),
             ("function applyCollapsibleSidebarCards(", "function applyCollapsibleSidebarCards(){}"),
             ("function openGuidedActionsDrawer(", "function openGuidedActionsDrawer(){return null;}"),
+            ("function openReplacePhysicalRemoteModal(", "function openReplacePhysicalRemoteModal(){return null;}"),
+            ("function openStudioDayZeroResetModal(", "function openStudioDayZeroResetModal(){return null;}"),
+            ("function openLiveRfSniffModal(", "function openLiveRfSniffModal(){return null;}"),
             ("function mountShowcaseTour(", "function mountShowcaseTour(){return null;}"),
             ("function openSampleRemotesBrowser(", "function openSampleRemotesBrowser(){return null;}"),
+            ("function installMlrs3dVirtualRemoteDock(", "function installMlrs3dVirtualRemoteDock(){}"),
+            ("function mount3dVirtualRemoteDock(", "function mount3dVirtualRemoteDock(){return null;}"),
+            ("function installMlrsResponsiveRedesignV10(", "function installMlrsResponsiveRedesignV10(){}"),
+            ("function initMbxServiceAdaptiveDeck(", "function initMbxServiceAdaptiveDeck(){}"),
+            ("function initMbxUxClarityIsolationAndIcons(", "function initMbxUxClarityIsolationAndIcons(){}"),
+            ("function initMiBoxerKineticTiles(", "function initMiBoxerKineticTiles(){}"),
+            ("function attachCrystalSmartDevicePicker(", "function attachCrystalSmartDevicePicker(){return null;}"),
+            ("function adaptiveCrystalPickerV2(", "function adaptiveCrystalPickerV2(){return null;}"),
+            ("function attachSmartHomeRemoteWorkbench(", "function attachSmartHomeRemoteWorkbench(){return null;}"),
+            ("function mountSmartHomeWorkbench(", "function mountSmartHomeWorkbench(){return null;}"),
+            ("function openStencilTestActivateModal(", "function openStencilTestActivateModal(){return null;}"),
         ]
         for hdr, stb in stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
@@ -466,7 +480,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = minify_css_in_function(text, "function injectStudioStyles(")
         text = re.sub(r"\.w22-s4-(?:hwbox|warn|pills|pill|ctas)[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w22-(?:conc|fork|path|ql)[^{]*\{[^}]*\}", "", text)
-        text = re.sub(r"\.w2[456]-?[a-z0-9_-]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w2[45679]-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w30-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.mlrs-(?:doc|ga|rep|wb|3d|sc)-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
 
         # Slice openDeviceRecommenderWizard up to mountWorkflowLauncher (nested template literals!)
         rw_s = text.find("function openDeviceRecommenderWizard(")
