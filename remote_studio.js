@@ -15891,6 +15891,211 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     opts = opts || {};
     return openGuidedRemoteConcierge(Object.assign({}, opts, { initialStep: 0 }));
   }
+  const _w552InvCache = { ha: null, hb: null };
+  function w552InferRoom(raw, zh, isHub) {
+    const explicit = String((raw && (raw.roomLabel || raw.room || raw.area_name || raw.area || (raw.device && raw.device.room))) || '').trim();
+    if (explicit) return explicit;
+    if (isHub) return zh ? 'Mi-Boxer 主机灯具' : 'Mi-Boxer Hub Lights';
+    const nm = String((raw && (raw.name || raw.friendly_name || raw.entity_id || raw.id)) || '').toLowerCase();
+    if (/(master|bed|suite|主卧|卧室)/.test(nm)) return zh ? '卧室' : 'Bedroom';
+    if (/(living|lounge|sofa|tv|客厅)/.test(nm)) return zh ? '客厅' : 'Living';
+    if (/(kitchen|dining|island|pantry|厨房|餐厅)/.test(nm)) return zh ? '厨房与餐厅' : 'Kitchen & Dining';
+    if (/(patio|alfresco|deck|garden|outdoor|courtyard|pergola|driveway|yard|庭院|露台|花园)/.test(nm)) return zh ? '露台与庭院' : 'Patio';
+    if (/(bath|ensuite|toilet|shower|浴室|卫生间)/.test(nm)) return zh ? '浴室' : 'Bathroom';
+    if (/(office|study|desk|书房|办公)/.test(nm)) return zh ? '书房' : 'Office';
+    if (/(hall|entry|foyer|corridor|stairs|玄关|走廊|楼梯)/.test(nm)) return zh ? '走廊与玄关' : 'Hallway';
+    return zh ? '通用区域' : 'General';
+  }
+  function w552DomainToKind(dom, raw) {
+    const d = String(dom || (raw && raw.kind) || '').toLowerCase();
+    if (d === 'media_player' || d === 'speaker' || d === 'media') return 'media';
+    if (d === 'input_boolean' || d === 'switch' || d === 'plug' || d === 'outlet') return 'switch';
+    if (d === 'valve' || d === 'water' || d === 'fountain' || d === 'pump') return 'water';
+    if (d === 'cover' || d === 'blind' || d === 'shade' || d === 'curtain') return 'cover';
+    if (d === 'climate' || d === 'ac' || d === 'hvac') return 'climate';
+    if (d === 'lock' || d === 'gate') return 'lock';
+    if (d === 'fan') return 'fan';
+    if (d === 'scene' || d === 'script') return 'scene';
+    return 'light';
+  }
+  function w552KindEmoji(kind) {
+    switch (kind) {
+      case 'cover': return '🪟';
+      case 'fan': return '🌀';
+      case 'climate': return '❄️';
+      case 'media': return '🔊';
+      case 'lock': return '🔒';
+      case 'water': return '💧';
+      case 'switch': return '🔌';
+      case 'scene': return '🎬';
+      default: return '💡';
+    }
+  }
+  function w552NormalizeInventoryDevice(raw, idx, zh) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.isVirtual || raw.isVirtualTryOut || raw.world === '3d') return null;
+    // RF Hub gateway record: { device: { device_id, group_id, alias, remote_type }, state }
+    if (raw.device && typeof raw.device === 'object' && raw.device.device_id !== undefined) {
+      const d = raw.device;
+      const devId = Number(d.device_id || 0);
+      const grpId = Number(d.group_id || 0);
+      const id = `hub_${devId}_${grpId}`;
+      const name = String(d.alias || raw.alias || raw.name || `Hub Zone ${grpId}`).trim();
+      const room = w552InferRoom(Object.assign({}, d, raw), zh, true);
+      const isSw = d.ledMode === 'switch' || raw.ledMode === 'switch';
+      const kind = isSw ? 'switch' : 'light';
+      return {
+        id,
+        entity_id: id,
+        name,
+        kind,
+        emoji: w552KindEmoji(kind),
+        room,
+        roomLabel: room,
+        continuous: kind === 'light',
+        source: 'miboxer_hub',
+        device_id: devId,
+        group_id: grpId,
+        remote_type: d.remote_type || 'fut089',
+        state: raw.state || null,
+        isVirtual: false,
+      };
+    }
+    const eid = String(raw.entity_id || raw.key || raw.id || raw.uuid || raw.uniqueId || '').trim();
+    const dom = eid.includes('.') ? eid.split('.')[0] : String(raw._normDom || raw.kind || raw.type || raw.domain || 'light').toLowerCase();
+    const allowed = ['light', 'switch', 'cover', 'fan', 'climate', 'lock', 'valve', 'media_player', 'input_boolean', 'scene', 'script', 'media', 'blind', 'shade', 'curtain', 'ac', 'gate', 'water', 'plug', 'outlet', 'speaker', 'fountain', 'pump', 'hvac'];
+    if (dom && !allowed.includes(dom)) return null;
+    const stVal = String(raw.state || '').toLowerCase();
+    if (stVal === 'unavailable' && raw.source !== 'miboxer_hub' && !raw.alwaysKeep) {
+      // Skip strictly unavailable sensors/helpers, keep controllable lights/covers/switches/hub zones if needed
+      if (dom === 'script' || dom === 'scene') return null;
+    }
+    const kind = w552DomainToKind(dom, raw);
+    const id = eid || `dev_${idx || 0}_${String(raw.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const name = String(raw.name || raw.friendly_name || (raw.attributes && raw.attributes.friendly_name) || eid || `Device ${idx || 1}`).trim();
+    if (!name) return null;
+    const isHub = String(raw.source || '').includes('hub') || String(raw.source || '').includes('milight') || /^zone_|^hub_/i.test(id);
+    const room = w552InferRoom(raw, zh, isHub);
+    return Object.assign({}, raw, {
+      id,
+      entity_id: eid || id,
+      name,
+      kind,
+      emoji: raw.emoji || w552KindEmoji(kind),
+      room,
+      roomLabel: room,
+      continuous: raw.continuous !== undefined ? Boolean(raw.continuous) : /^(light|cover|fan|climate|media)$/.test(kind),
+      source: raw.source || (isHub ? 'miboxer_hub' : 'smart_home'),
+      isVirtual: false,
+    });
+  }
+  function w552DedupeDevices(list, zh) {
+    const out = [];
+    const seenIds = new Set();
+    const seenNameKind = new Set();
+    (Array.isArray(list) ? list : []).forEach((item, idx) => {
+      const n = (item && item.id && item.entity_id && item.kind && item.room && item.isVirtual === false)
+        ? item
+        : w552NormalizeInventoryDevice(item, idx, zh);
+      if (!n) return;
+      const idk = String(n.entity_id || n.id || '').toLowerCase();
+      const nkk = `${String(n.name || '').toLowerCase()}::${String(n.kind || '')}`;
+      if (idk && seenIds.has(idk)) return;
+      if (n.source === 'miboxer_hub' && seenNameKind.has(nkk)) return;
+      if (idk) seenIds.add(idk);
+      if (n.name) seenNameKind.add(nkk);
+      out.push(n);
+    });
+    return out;
+  }
+  async function mlrsEnsureLiveStudioInventory(opts) {
+    opts = opts || {};
+    const plat = opts.platform === 'hb' ? 'hb' : 'ha';
+    const zh = w22IsZh(opts);
+    const force = Boolean(opts.force);
+    const now = Date.now();
+    const cached = _w552InvCache[plat];
+    if (!force && cached && (now - cached.fetchedAt) < 15000 && cached.devices && cached.devices.length > 0 && !opts.disableCache) {
+      return cached;
+    }
+    const rawDevs = [];
+    let rems = Array.isArray(opts.remotes) ? opts.remotes.slice() : (Array.isArray(opts.localRemotes) ? opts.localRemotes.slice() : []);
+    let rules = Array.isArray(opts.rules) ? opts.rules.slice() : [];
+    let hubUrl = String(opts.hubUrl || '').trim();
+    const seedArr = [].concat(Array.isArray(opts.devices) ? opts.devices : [], Array.isArray(opts.devicePool) ? opts.devicePool : []);
+    seedArr.forEach(x => { if (x) rawDevs.push(x); });
+
+    if (plat === 'ha') {
+      const hass = opts.hass || null;
+      if (hass && hass.states && typeof hass.states === 'object') {
+        const allowDoms = new Set(['light', 'switch', 'cover', 'fan', 'climate', 'lock', 'valve', 'media_player', 'input_boolean', 'scene', 'script']);
+        Object.values(hass.states).forEach((st) => {
+          if (!st || !st.entity_id) return;
+          const dom = String(st.entity_id).split('.')[0];
+          if (!allowDoms.has(dom)) return;
+          const a = st.attributes || {};
+          if (a.entity_category === 'diagnostic' || a.entity_category === 'config') return;
+          rawDevs.push({
+            id: st.entity_id,
+            entity_id: st.entity_id,
+            name: a.friendly_name || st.entity_id,
+            kind: dom,
+            state: st.state,
+            room: a.room || a.area_name || '',
+            source: 'ha_entity',
+          });
+        });
+      }
+      if (hass && typeof hass.callApi === 'function') {
+        const [tRes, hRes] = await Promise.allSettled([
+          hass.callApi('GET', 'milight_remote_studio/smart_targets'),
+          hass.callApi('GET', force ? 'milight_remote_studio/hub_dashboard?force=1' : 'milight_remote_studio/hub_dashboard'),
+        ]);
+        if (tRes.status === 'fulfilled' && tRes.value && typeof tRes.value === 'object') {
+          if (Array.isArray(tRes.value.devices)) tRes.value.devices.forEach(d => { if (d) rawDevs.push(d); });
+          if (Array.isArray(tRes.value.rules) && tRes.value.rules.length) rules = tRes.value.rules;
+          if (!hubUrl && tRes.value.hub_url) hubUrl = String(tRes.value.hub_url);
+        }
+        if (hRes.status === 'fulfilled' && hRes.value && typeof hRes.value === 'object') {
+          if (Array.isArray(hRes.value.gateways)) hRes.value.gateways.forEach(g => { if (g) rawDevs.push(g); });
+          if (Array.isArray(hRes.value.external_lights)) hRes.value.external_lights.forEach(el => { if (el) rawDevs.push(el); });
+          if (Array.isArray(hRes.value.hub_remotes) && hRes.value.hub_remotes.length) rems = hRes.value.hub_remotes;
+          if (!hubUrl && hRes.value.hub_url) hubUrl = String(hRes.value.hub_url);
+        }
+      }
+    } else {
+      try {
+        if (typeof window !== 'undefined') {
+          if (Array.isArray(window.__hbSmartDevsState)) window.__hbSmartDevsState.forEach(d => { if (d) rawDevs.push(d); });
+          if (Array.isArray(window.realHbDevices)) window.realHbDevices.forEach(d => { if (d) rawDevs.push(d); });
+          if (window.__hbOvDash && Array.isArray(window.__hbOvDash.gateways)) window.__hbOvDash.gateways.forEach(g => { if (g) rawDevs.push(g); });
+        }
+      } catch (_) {}
+      const hbReq = (typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function')
+        ? (ep) => window.homebridge.request(ep)
+        : (typeof window !== 'undefined' && typeof window.apiReq === 'function' ? (ep) => window.apiReq(ep) : null);
+      if (hbReq) {
+        const [rRes, oRes] = await Promise.allSettled([
+          hbReq('/real-devices'),
+          hbReq('/hub-overview'),
+        ]);
+        if (rRes.status === 'fulfilled' && rRes.value) {
+          const arr = Array.isArray(rRes.value) ? rRes.value : (Array.isArray(rRes.value.devices) ? rRes.value.devices : []);
+          arr.forEach(d => { if (d) rawDevs.push(d); });
+        }
+        if (oRes.status === 'fulfilled' && oRes.value && typeof oRes.value === 'object') {
+          if (Array.isArray(oRes.value.gateways)) oRes.value.gateways.forEach(g => { if (g) rawDevs.push(g); });
+          if (Array.isArray(oRes.value.remotes) && oRes.value.remotes.length) rems = oRes.value.remotes;
+          if (!hubUrl && oRes.value.hubUrl) hubUrl = String(oRes.value.hubUrl);
+        }
+      }
+    }
+    const devices = w552DedupeDevices(rawDevs, zh);
+    const result = { devices, remotes: rems, rules, hubUrl, fetchedAt: Date.now() };
+    if (devices.length > 0 || rems.length > 0) _w552InvCache[plat] = result;
+    return result;
+  }
+
   if (typeof root !== 'undefined') {
     root.MiLightRemoteStudio = Object.assign(root.MiLightRemoteStudio || {}, {
       w47bEsc,
@@ -15898,6 +16103,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       w551ResolveBaseHardwareModel,
       w551FriendlyPromoteSubtitle,
       w47bRenderBareThumbSvg,
+      w552NormalizeInventoryDevice,
+      w552DedupeDevices,
+      mlrsEnsureLiveStudioInventory,
     });
   }
   /* === WAVE22_GUIDED_FORK_AND_CONCIERGE_END === */
@@ -16743,6 +16951,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .w26-xray-fanout { display:flex; flex-direction:column; gap:5px; padding:8px 9px; border-radius:11px; background:rgba(240,249,255,.85); border:1px solid rgba(2,132,199,.25); font-size:11px; }
       .w22-bd.mlrs-dark .w26-xray-fanout { background:rgba(15,23,42,.7); border-color:rgba(56,189,248,.3); }
       .w26-xray-frow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:8px; background:rgba(255,255,255,.9); color:#0f172a; font-weight:700; }
+      .w552-world-seg { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:3px; border-radius:999px; background:rgba(226,232,240,.72); border:1px solid rgba(148,163,184,.36); width:100%; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w552-world-seg { background:rgba(30,41,59,.88); border-color:rgba(148,163,184,.3); }
+      .w552-world-btn { appearance:none; border:none; border-radius:999px; min-height:44px; padding:6px 10px; font-size:12px; font-weight:800; background:transparent; color:#334155; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation; }
+      .w552-world-btn.sel { background:#0284c7; color:#fff; box-shadow:0 3px 10px -4px rgba(2,132,199,.55); }
+      .w22-bd.mlrs-dark .w552-world-btn { color:#cbd5e1; }
+      .w22-bd.mlrs-dark .w552-world-btn.sel { background:#0284c7; color:#fff; }
+      .w552-dev-scroll { max-height:240px; overflow-y:auto; padding-right:2px; overscroll-behavior:contain; }
+      .w552-empty-card { display:flex; flex-direction:column; gap:9px; padding:14px; border-radius:16px; background:rgba(240,249,255,.94); border:1.5px solid rgba(2,132,199,.28); color:#0c4a6e; box-sizing:border-box; }
+      .w22-bd.mlrs-dark .w552-empty-card { background:rgba(30,41,59,.9); border-color:rgba(56,189,248,.35); color:#e0f2fe; }
+      .w552-rec-btn { appearance:none; width:100%; min-height:44px; padding:9px 12px; border-radius:12px; border:1px solid rgba(2,132,199,.32); background:#fff; color:#0f172a; font-size:12.5px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px; text-align:center; box-sizing:border-box; touch-action:manipulation; }
+      .w552-rec-btn.pri { background:#0284c7; border-color:#0284c7; color:#fff; }
+      .w22-bd.mlrs-dark .w552-rec-btn { background:rgba(15,23,42,.88); color:#f8fafc; border-color:rgba(56,189,248,.34); }
+      .w22-bd.mlrs-dark .w552-rec-btn.pri { background:#0284c7; border-color:#38bdf8; color:#fff; }
+      .w552-skel { padding:14px; border-radius:14px; border:1px dashed rgba(2,132,199,.35); background:rgba(240,249,255,.7); color:#0369a1; font-size:12.5px; font-weight:700; text-align:center; }
+      .w552-sel-all-btn { appearance:none; min-height:44px; padding:0 12px; border-radius:999px; border:1px solid rgba(2,132,199,.36); background:#fff; color:#0369a1; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+      .w22-bd.mlrs-dark .w552-sel-all-btn { background:rgba(15,23,42,.85); color:#bae6fd; border-color:rgba(56,189,248,.4); }
       .w22-bd.mlrs-dark .w26-xray-frow { background:rgba(30,41,59,.88); color:#f1f5f9; }
       /* Wave 34: Bidirectional SVG surface highlight & animated Smart Scene mini-tiles */
       @keyframes w34SurfPulse { 0%,100% { filter:drop-shadow(0 0 4px rgba(56,189,248,.75)); } 50% { filter:drop-shadow(0 0 11px rgba(14,165,233,1)); } }
@@ -17692,7 +17916,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const zh = w26IsZh(opts);
     const getWorldScenes = (w) => (typeof loadSmartScenes === 'function' ? loadSmartScenes(w) : []);
     const initialEditRaw = opts.existingScene || (opts.editSceneId ? loadSmartScenes().find(x => x && x.id === opts.editSceneId) : null) || null;
-    const world = opts.world === '3d' ? '3d' : (opts.world === 'real' ? 'real' : (initialEditRaw && initialEditRaw.world === '3d' ? '3d' : 'real'));
+    let world = opts.world === '3d' ? '3d' : (opts.world === 'real' ? 'real' : (initialEditRaw && initialEditRaw.world === '3d' ? '3d' : 'real'));
     let editScene = (initialEditRaw && (!initialEditRaw.world || initialEditRaw.world === world)) ? initialEditRaw : null;
     const isVirtFn = (root.MiLightRemoteStudio && root.MiLightRemoteStudio.mlrsIsVirtualEntity) || ((x) => Boolean(x && x.isVirtual));
     const virtRooms = [
@@ -17701,30 +17925,37 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       { id: 'kitchen', name: 'Kitchen & Dining', nameZh: '厨房与餐厅', emoji: '🍳' },
       { id: 'patio', name: 'Patio & Exterior', nameZh: '露台与庭院', emoji: '🌿' }
     ];
-    const poolSrc = (Array.isArray(opts.devicePool) && opts.devicePool.length)
-      ? opts.devicePool
-      : (world === '3d' && Array.isArray(W22_VIRTUAL_DEVICES) ? W22_VIRTUAL_DEVICES.map(v => Object.assign({}, v, { name: zh ? v.nameZh : v.name, roomLabel: zh ? v.roomLabelZh : v.roomLabel })) : []);
-    const pool = poolSrc.filter(d => {
-      if (!d) return false;
-      const v = isVirtFn(d);
-      return world === '3d' ? v : !v;
-    });
+    const defaultVirtPool = () => (Array.isArray(W22_VIRTUAL_DEVICES) ? W22_VIRTUAL_DEVICES.map(v => Object.assign({}, v, { name: zh ? v.nameZh : v.name, roomLabel: zh ? v.roomLabelZh : v.roomLabel })) : []);
+    const rawIn = Array.isArray(opts.devicePool) ? opts.devicePool : (Array.isArray(opts.devices) ? opts.devices : []);
+    const passedReal = rawIn.filter(d => d && !isVirtFn(d));
+    const passedVirt = rawIn.filter(d => d && isVirtFn(d));
+    let realPool = (typeof w552DedupeDevices === 'function') ? w552DedupeDevices(passedReal, zh) : passedReal.slice();
+    let virtPool = (world === '3d' && passedVirt.length > 0) ? passedVirt.slice() : defaultVirtPool();
+    let pool = world === '3d' ? virtPool : realPool;
+    let hydratingReal = false;
+    const hubBaseSc = String(opts.hubUrl || (typeof window !== 'undefined' && window.MLRS_HUB_URL) || 'http://192.168.7.121').replace(/\/+$/, '');
+    const buildRoomsForWorld = (w, p) => {
+      const rmMap = new Map();
+      if (w === '3d') virtRooms.forEach(r => rmMap.set(r.id, r));
+      else {
+        p.forEach(d => {
+          const rk = d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general';
+          const rl = d.roomLabel || d.room || (zh ? '通用区域' : 'General');
+          if (!rmMap.has(rk)) rmMap.set(rk, { id: rk, name: rl, nameZh: rl, emoji: rl.includes('Mi-Boxer') ? '💡' : '🏠' });
+        });
+      }
+      return Array.from(rmMap.values());
+    };
+    let roomsList = buildRoomsForWorld(world, pool);
+    const rebuildWorldPools = () => {
+      pool = world === '3d' ? virtPool : realPool;
+      roomsList = buildRoomsForWorld(world, pool);
+    };
     const preSelDevs = (Array.isArray(opts.preselectedDevices) ? opts.preselectedDevices : []).filter(d => {
       if (!d || !d.id) return false;
       return pool.some(p => p.id === d.id);
     });
     const preSelRoomLbl = opts.preselectedRoomLabel || (preSelDevs[0] && (preSelDevs[0].roomLabel || preSelDevs[0].room)) || '';
-
-    const roomMap = new Map();
-    if (world === '3d') virtRooms.forEach(r => roomMap.set(r.id, r));
-    else {
-      pool.forEach(d => {
-        const rk = d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general';
-        const rl = d.room || (zh ? '通用区域' : 'General');
-        if (!roomMap.has(rk)) roomMap.set(rk, { id: rk, name: rl, nameZh: rl, emoji: '🏠' });
-      });
-    }
-    const roomsList = Array.from(roomMap.values());
 
     const initWorldScenes = getWorldScenes(world);
     const showStep0Tab = !opts.forceCreateNew && initWorldScenes.length > 0;
@@ -17777,37 +18008,41 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       { key: 'custom', emoji: '✨', name: 'Custom', nameZh: '自定义' }
     ];
 
-    function applyRecipeDefaults(rKey, roomId) {
+    function applyRecipeDefaults(rKey, roomId, keepExplicitRoom) {
       recipeKey = rKey;
       const rObj = recipes.find(x => x.key === rKey) || recipes[0];
       if (!editScene) sceneName = zh ? rObj.nameZh : rObj.name;
+      const pickFallback = (count) => {
+        const lights = pool.filter(d => d && d.kind === 'light');
+        return (lights.length >= 1 ? lights : pool).slice(0, count);
+      };
       const matchRoom = (d) => (world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general')) === selectedRoom;
       if (rKey === 'bedtime') {
         inactiveMode = 'quiet_off';
-        if (world === '3d' && (!roomId || roomId === 'all')) selectedRoom = 'master';
+        if (!keepExplicitRoom && world === '3d' && (!roomId || roomId === 'all')) selectedRoom = 'master';
         else if (roomId) selectedRoom = roomId;
         selectedMap.clear();
-        const rmDevs = pool.filter(matchRoom);
-        (rmDevs.length ? rmDevs : pool.slice(0, 5)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'bedtime')));
+        const rmDevs = selectedRoom === 'all' ? [] : pool.filter(matchRoom);
+        (rmDevs.length ? rmDevs : pickFallback(4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'bedtime')));
       } else if (rKey === 'alfresco') {
         inactiveMode = 'quiet_off';
-        if (world === '3d' && (!roomId || roomId === 'all') && pool.some(d => d.room === 'patio')) selectedRoom = 'patio';
+        if (!keepExplicitRoom && world === '3d' && (!roomId || roomId === 'all') && pool.some(d => d.room === 'patio')) selectedRoom = 'patio';
         else if (roomId) selectedRoom = roomId;
         selectedMap.clear();
-        const rmDevs = pool.filter(matchRoom);
-        (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'alfresco')));
+        const rmDevs = selectedRoom === 'all' ? [] : pool.filter(matchRoom);
+        (rmDevs.length ? rmDevs : pickFallback(4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'alfresco')));
       } else if (rKey === 'morning') {
         inactiveMode = 'quiet_off';
         if (roomId) selectedRoom = roomId;
         selectedMap.clear();
-        const rmDevs = pool.filter(matchRoom);
-        (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'morning')));
+        const rmDevs = selectedRoom === 'all' ? [] : pool.filter(matchRoom);
+        (rmDevs.length ? rmDevs : pickFallback(4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'morning')));
       } else if (rKey === 'movie') {
         inactiveMode = 'restore_prev';
         if (roomId) selectedRoom = roomId;
         selectedMap.clear();
-        const rmDevs = pool.filter(matchRoom);
-        (rmDevs.length ? rmDevs : pool.slice(0, 4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'movie')));
+        const rmDevs = selectedRoom === 'all' ? [] : pool.filter(matchRoom);
+        (rmDevs.length ? rmDevs : pickFallback(4)).forEach(d => selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, 'movie')));
       } else if (rKey === 'all_off') {
         inactiveMode = 'restore_prev';
         if (roomId) selectedRoom = roomId;
@@ -17941,9 +18176,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const acts = getCanonicalSceneActions();
       const stLbls3 = zh ? ['1. 场景与空间', '2. 开启状态', '3. 关闭与测试'] : ['1. Mood & Space', '2. When Active', '3. Inactive & Test'];
       const stLbls4 = zh ? ['0. 选择/新建', '1. 场景空间', '2. 开启状态', '3. 关闭测试'] : ['0. Pick or New', '1. Mood & Space', '2. Active', '3. Off & Test'];
-      const worldBadge = world === '3d'
-        ? `<span class="w22-badge alt" data-w26-scene-world-badge="3d">🏡 ${zh ? '3D 虚拟家居' : '3D Virtual Home'}</span>`
-        : `<span class="w22-badge" data-w26-scene-world-badge="real">🏠 ${zh ? '真实智能家居' : 'Real Home'}</span>`;
+      const worldBadge = `<div class="w552-world-seg" data-w552-world-switcher="1" role="tablist" aria-label="${zh ? '切换场景环境' : 'Switch scene world'}">
+        <button type="button" class="w552-world-btn ${world === 'real' ? 'sel' : ''}" data-w552-world-btn="real" ${world === 'real' ? 'data-w26-scene-world-badge="real"' : ''}>🏠 ${zh ? `真实家居 (${realPool.length})` : `Real Home (${realPool.length})`}</button>
+        <button type="button" class="w552-world-btn ${world === '3d' ? 'sel' : ''}" data-w552-world-btn="3d" ${world === '3d' ? 'data-w26-scene-world-badge="3d"' : ''}>🎮 ${zh ? `3D 虚拟 (${virtPool.length})` : `3D Virtual Home (${virtPool.length})`}</button>
+      </div>`;
 
       let bodyHtml = '';
       if (step === 0) {
@@ -18020,10 +18256,45 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const rk = world === '3d' ? d.room : (d.room ? String(d.room).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') : 'general');
           return rk === selectedRoom;
         });
+        const allVisSelected = visibleDevs.length > 0 && visibleDevs.every(d => selectedMap.has(d.id));
+        let devSectionHtml = '';
+        if (hydratingReal && world === 'real') {
+          devSectionHtml = `<div class="w552-skel" data-w552-hydrating="1">⏳ ${zh ? '正在加载真实智能家居设备与 Mi-Boxer 射频灯具...' : 'Loading live smart home entities & Mi-Boxer RF Hub zones...'}</div>`;
+        } else if (world === 'real' && pool.length === 0) {
+          devSectionHtml = `<div class="w552-empty-card" data-w552-empty-recovery="1">
+            <strong style="font-size:13.5px;">${zh ? '暂未检测到真实智能家居设备或已配对灯具' : 'No Real Home devices or paired RF Hub lights found yet'}</strong>
+            <span style="font-size:12px;opacity:.85;line-height:1.4;">${zh ? '你可以先切换到 3D 虚拟家居体验 19 个示例设备，或前往射频主机配对新灯具。' : 'Switch to the 3D Virtual Home to build & test scenes right now, pair a light zone on your RF Hub, or refresh inventory.'}</span>
+            <button type="button" class="w552-rec-btn pri" data-w552-empty-switch-3d="1">🎮 ${zh ? `切换到 3D 虚拟家居（${virtPool.length} 个示例设备）` : `Switch to 3D Virtual Home (${virtPool.length} Demo Devices)`}</button>
+            <button type="button" class="w552-rec-btn" data-w552-empty-pair-hub="1">💡 ${zh ? '在 Mi-Boxer 射频主机上配对灯具' : 'Pair a Light Zone on Mi-Boxer RF Hub'}</button>
+            <button type="button" class="w552-rec-btn" data-w552-empty-refresh="1">🔄 ${zh ? '刷新设备列表' : 'Refresh Devices'}</button>
+          </div>`;
+        } else {
+          devSectionHtml = `${roomsList.length ? `<div class="w24-filter-wrap" data-w26-scene-rooms="1">
+            <button type="button" class="w24-filter-pill ${selectedRoom === 'all' ? 'active' : ''}" data-w26-sroom="all">${zh ? '全部房间' : 'All Rooms'}</button>
+            ${roomsList.map(r => `<button type="button" class="w24-filter-pill ${selectedRoom === r.id ? 'active' : ''}" data-w26-sroom="${r.id}">${r.emoji || '🏠'} ${zh ? (r.nameZh || r.name) : r.name}</button>`).join('')}
+          </div>` : ''}
+          <div class="w552-dev-scroll">
+            <div class="w24-dev-grid" data-w26-scene-devs="1">
+              ${visibleDevs.map(d => {
+                const sel = selectedMap.has(d.id);
+                return `<button type="button" class="w24-dev-card ${sel ? 'sel' : ''}" data-w26-sdev="${d.id}" style="min-height:56px;">
+                  <span class="w24-dev-chk">${sel ? '✓' : ''}</span>
+                  <span style="font-size:18px;line-height:1;">${d.emoji || '💡'}</span>
+                  <span style="font-size:12px;font-weight:800;line-height:1.2;padding-right:16px;">${d.name}</span>
+                  <span style="font-size:10px;opacity:.72;font-weight:700;">${d.roomLabel || d.room || ''}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="w24-sum-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>${zh ? `已包含 ${acts.length} 个联动设备` : `${acts.length} ${acts.length === 1 ? 'device' : 'devices'} in scene`}</span>
+            ${visibleDevs.length ? `<button type="button" class="w552-sel-all-btn" data-w552-select-room-all="1">${allVisSelected ? (zh ? '取消全选' : 'Deselect Room') : (zh ? '全选本房间' : 'Select All in Room')}</button>` : ''}
+          </div>`;
+        }
         bodyHtml = `<div data-w26-scene-step="1" style="display:flex;flex-direction:column;gap:9px;">
+          ${worldBadge}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
             <strong style="font-size:12px;">${zh ? '选择场景预设' : 'Starter Recipe'}</strong>
-            ${worldBadge}
           </div>
           <div class="w26-recipe-grid" data-w26-recipes="1">
             ${recipes.map(r => `<button type="button" class="w26-recipe-btn ${recipeKey === r.key ? 'sel' : ''}" data-w26-recipe="${r.key}">
@@ -18035,24 +18306,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <label for="w26SceneNameInp" style="font-size:11.5px;font-weight:800;white-space:nowrap;">${zh ? '名称' : 'Name'}</label>
             <input type="text" id="w26SceneNameInp" value="${String(sceneName || '').replace(/"/g, '&quot;')}" style="flex:1;min-width:0;padding:7px 10px;border-radius:10px;border:1px solid rgba(148,163,184,.42);background:rgba(255,255,255,.94);color:#0f172a;font-size:16px;box-sizing:border-box;"/>
           </div>
-          ${roomsList.length ? `<div class="w24-filter-wrap" data-w26-scene-rooms="1">
-            ${roomsList.map(r => `<button type="button" class="w24-filter-pill ${selectedRoom === r.id ? 'active' : ''}" data-w26-sroom="${r.id}">${r.emoji || '🏠'} ${zh ? (r.nameZh || r.name) : r.name}</button>`).join('')}
-            <button type="button" class="w24-filter-pill ${selectedRoom === 'all' ? 'active' : ''}" data-w26-sroom="all">${zh ? '全部' : 'All'}</button>
-          </div>` : ''}
-          <div class="w24-dev-grid" data-w26-scene-devs="1">
-            ${visibleDevs.map(d => {
-              const sel = selectedMap.has(d.id);
-              return `<button type="button" class="w24-dev-card ${sel ? 'sel' : ''}" data-w26-sdev="${d.id}">
-                <span class="w24-dev-chk">${sel ? '✓' : ''}</span>
-                <span style="font-size:18px;line-height:1;">${d.emoji || '💡'}</span>
-                <span style="font-size:12px;font-weight:800;line-height:1.2;padding-right:16px;">${d.name}</span>
-                <span style="font-size:10px;opacity:.72;font-weight:700;">${d.roomLabel || d.room || ''}</span>
-              </button>`;
-            }).join('')}
-          </div>
-          <div class="w24-sum-bar">
-            <span>${zh ? `已包含 ${acts.length} 个联动设备` : `${acts.length} devices in scene`}</span>
-          </div>
+          ${devSectionHtml}
         </div>`;
       } else if (step === 2) {
         bodyHtml = `<div data-w26-scene-step="2" style="display:flex;flex-direction:column;gap:9px;">
@@ -18137,7 +18391,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       dlg.innerHTML = `
         <div class="w22-hdr">
-          <h3>${step === 0 ? `🎬 ${zh ? '创建或编辑智能场景' : 'Build or Edit Smart Scene'}` : (editScene ? `✏️ ${zh ? '编辑智能场景' : 'Edit Smart Scene'}` : `🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}`)}</h3>
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            ${typeof opts.onBackToLauncher === 'function' ? `<button type="button" data-w552-back-to-launcher="1" style="min-height:36px;padding:0 10px;border-radius:10px;border:1px solid rgba(2,132,199,.35);background:rgba(224,242,254,.75);color:#0369a1;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0;">${zh ? '← 全部向导' : '← All Guided Setups'}</button>` : ''}
+            <h3 style="min-width:0;overflow:hidden;text-overflow:ellipsis;">${step === 0 ? `🎬 ${zh ? '创建或编辑智能场景' : 'Build or Edit Smart Scene'}` : (editScene ? `✏️ ${zh ? '编辑智能场景' : 'Edit Smart Scene'}` : `🎬 ${zh ? '智能多设备场景编排' : 'Smart Scene Composer'}`)}</h3>
+          </div>
           <button type="button" class="w22-x" data-sc-x="1" aria-label="Close">✕</button>
         </div>
         ${switcherHtml}
@@ -18193,6 +18450,52 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       const cleanupCoach = () => document.querySelectorAll('.mlrs-coach-pill[data-coach-stage="scene_composer"], .mlrs-coach-reopen[data-coach-stage="scene_composer"], .mlrs-coach-inline-chip[data-coach-stage="scene_composer"]').forEach(e => e.remove());
       dlg.querySelector('[data-sc-x="1"]').onclick = () => { bd.remove(); cleanupCoach(); };
+      const backLaunchSc = dlg.querySelector('[data-w552-back-to-launcher="1"]');
+      if (backLaunchSc) backLaunchSc.onclick = () => { bd.remove(); cleanupCoach(); opts.onBackToLauncher(); };
+      const switchComposerWorld = (nextW) => {
+        if (nextW !== 'real' && nextW !== '3d') return;
+        world = nextW;
+        if (world === '3d' && virtPool.length < 19) virtPool = defaultVirtPool();
+        bd.setAttribute('data-w26-scene-world', world);
+        editScene = null;
+        hasCustomPrefill = false;
+        stepGuardMsg = '';
+        pendingSwitch = null;
+        testPriorSnapshot = null;
+        lastTestActions = null;
+        lastTestPhase = '';
+        rebuildWorldPools();
+        selectedRoom = world === '3d' ? (recipeKey === 'alfresco' ? 'patio' : 'master') : ((roomsList[0] && roomsList[0].id) || 'all');
+        selectedMap.clear();
+        if (pool.length > 0) applyRecipeDefaults(recipeKey, selectedRoom);
+        try { window.dispatchEvent(new CustomEvent('mlrs-scene-world-changed', { detail: { world } })); } catch (_) {}
+        baselineSnapshot = serializeDraftState();
+        render();
+        if (world === 'real' && realPool.length === 0 && !opts.disableAutoHydrate) {
+          void runComposerRealHydrate(false);
+        }
+      };
+      dlg.querySelectorAll('[data-w552-world-btn]').forEach(b => {
+        b.onclick = () => {
+          const nw = b.getAttribute('data-w552-world-btn');
+          if (nw !== world) switchComposerWorld(nw);
+        };
+      });
+      const empSw3d = dlg.querySelector('[data-w552-empty-switch-3d="1"]');
+      if (empSw3d) empSw3d.onclick = () => switchComposerWorld('3d');
+      const empPair = dlg.querySelector('[data-w552-empty-pair-hub="1"]');
+      if (empPair) empPair.onclick = () => { try { window.open(`${hubBaseSc}/#/dashboard?guide=1`, '_blank', 'noopener'); } catch (_) {} };
+      const empRef = dlg.querySelector('[data-w552-empty-refresh="1"]');
+      if (empRef) empRef.onclick = () => { void runComposerRealHydrate(true); };
+      const selAllBtn = dlg.querySelector('[data-w552-select-room-all="1"]');
+      if (selAllBtn) selAllBtn.onclick = () => {
+        const vis = selectedRoom === 'all' ? pool : pool.filter(d => normRoomKey(d) === selectedRoom);
+        const allSel = vis.length > 0 && vis.every(d => selectedMap.has(d.id));
+        if (allSel) vis.forEach(d => selectedMap.delete(d.id));
+        else vis.forEach(d => { if (!selectedMap.has(d.id)) selectedMap.set(d.id, w26BuildDefaultActionForDevice(d, recipeKey)); });
+        testPriorSnapshot = null; lastTestActions = null; lastTestPhase = ''; stepGuardMsg = '';
+        render();
+      };
       dlg.querySelectorAll('[data-sc-jump]').forEach(b => {
         b.onclick = () => {
           const targetStep = Number(b.getAttribute('data-sc-jump'));
@@ -18333,7 +18636,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             testPriorSnapshot = null;
             lastTestActions = null;
             lastTestPhase = '';
-            applyRecipeDefaults(recipeKey, selectedRoom);
+            applyRecipeDefaults(recipeKey, selectedRoom, true);
           }
           render();
         };
@@ -18425,7 +18728,35 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       };
     }
 
+    async function runComposerRealHydrate(force) {
+      if (typeof mlrsEnsureLiveStudioInventory !== 'function') return;
+      hydratingReal = true;
+      render();
+      try {
+        const inv = await mlrsEnsureLiveStudioInventory(Object.assign({}, opts, { force: Boolean(force) }));
+        if (!bd.isConnected) return;
+        const devs = (inv && Array.isArray(inv.devices)) ? inv.devices.filter(d => d && !isVirtFn(d)) : [];
+        if (devs.length > 0) {
+          realPool = (typeof w552DedupeDevices === 'function') ? w552DedupeDevices(realPool.concat(devs), zh) : devs;
+          if (world === 'real') {
+            rebuildWorldPools();
+            if (!editScene && selectedMap.size === 0) {
+              selectedRoom = (roomsList[0] && roomsList[0].id) || 'all';
+              applyRecipeDefaults(recipeKey, selectedRoom);
+            }
+            baselineSnapshot = serializeDraftState();
+          }
+        }
+      } catch (_) {} finally {
+        hydratingReal = false;
+        if (bd.isConnected) render();
+      }
+    }
+
     render();
+    if (world === 'real' && realPool.length === 0 && !opts.disableAutoHydrate && typeof mlrsEnsureLiveStudioInventory === 'function') {
+      void runComposerRealHydrate(false);
+    }
     return bd;
   }
   /* === WAVE26_SMART_SCENES_END === */
@@ -29313,6 +29644,18 @@ span > button {
     let expandedPanel = ''; // '' | 'promote' | 'edit_rem' | 'stencil_rem' | 'qr_rem' | 'hub_extras'
     let promoCands = [];
     let promoLoaded = false;
+    let liveDevices = (Array.isArray(o.devices) && o.devices.length) ? o.devices.slice() : (Array.isArray(o.devicePool) ? o.devicePool.slice() : []);
+    let liveRemotes = localRems.slice();
+    let liveRules = Array.isArray(o.rules) ? o.rules.slice() : [];
+    const enrichedOpts = (extra) => Object.assign({}, o, {
+      devices: liveDevices,
+      devicePool: liveDevices,
+      remotes: liveRemotes,
+      localRemotes: liveRemotes,
+      rules: liveRules,
+      hubUrl: hubBase,
+      onBackToLauncher: reopenSelf
+    }, extra || {});
 
     const bd = document.createElement('div');
     bd.id = 'mlrsGuidedActionsDrawerBd';
@@ -29320,25 +29663,24 @@ span > button {
     bd.setAttribute('data-studio-guided-launcher', '1');
     bd.style.cssText = 'position:fixed;inset:0;z-index:2147483640;background:rgba(15,23,42,0.56);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:12px 10px 24px;overflow-y:auto;box-sizing:border-box;';
     const close = () => { try { bd.remove(); } catch (_) {} };
-    const reopenSelf = () => openGuidedActionsDrawer(o);
+    const reopenSelf = () => openGuidedActionsDrawer(enrichedOpts({ onBackToLauncher: undefined }));
 
     const openRemoteSubPicker = (mode, rem) => {
       close();
       const S = S_ref();
       const mid = _resBase(rem.visual_model || rem.modelId || rem.model, rem.protocol || rem.remote_type, rem.num_zones || 4);
       if (mode === 'qr' && typeof S.openUniversalRemoteQrModal === 'function') {
-        return S.openUniversalRemoteQrModal(rem, Object.assign({}, o, { platform: o.platform || 'ha' }));
+        return S.openUniversalRemoteQrModal(rem, enrichedOpts({ platform: o.platform || 'ha' }));
       }
       if (mode === 'stencil' && typeof S.openFaciaDesigner === 'function') {
-        return S.openFaciaDesigner(Object.assign({}, o, { remote: rem, modelId: mid, onBackToLauncher: reopenSelf }));
+        return S.openFaciaDesigner(enrichedOpts({ remote: rem, modelId: mid }));
       }
       if (typeof S.openGuidedRemoteConcierge === 'function') {
-        return S.openGuidedRemoteConcierge(Object.assign({}, o, {
+        return S.openGuidedRemoteConcierge(enrichedOpts({
           initialStep: 'SURFACES',
           preselectedModel: mid,
           promotedHubRemote: rem,
-          alreadyOwned: true,
-          onBackToLauncher: reopenSelf
+          alreadyOwned: true
         }));
       }
     };
@@ -29396,29 +29738,29 @@ span > button {
       if (act === 'hub_adopt_fut100_spi') { expandedPanel = expandedPanel === 'hub_extras' ? '' : 'hub_extras'; render(); return; }
       close();
       if (act === 'build_real_remote' && typeof S.openGuidedRemoteConcierge === 'function') {
-        return S.openGuidedRemoteConcierge(Object.assign({}, o, { initialStep: 0, sourceMode: 'real', onBackToLauncher: reopenSelf }));
+        return S.openGuidedRemoteConcierge(enrichedOpts({ initialStep: 0, sourceMode: 'real' }));
       }
       if (act === 'try_3d_home') {
         if (typeof S.openGuidedRemoteConcierge === 'function') {
-          return S.openGuidedRemoteConcierge(Object.assign({}, o, { initialStep: 1, sourceMode: 'virtual_3d', onBackToLauncher: reopenSelf }));
+          return S.openGuidedRemoteConcierge(enrichedOpts({ initialStep: 1, sourceMode: 'virtual_3d' }));
         }
         if (typeof o.onOpen3d === 'function') return o.onOpen3d();
       }
       if (act === 'sniff_live') {
         if (typeof o.onPairPhysical === 'function') return o.onPairPhysical({ onBackToGuidedStart: reopenSelf });
-        if (typeof S.openLiveRfSniffModal === 'function') return S.openLiveRfSniffModal(Object.assign({}, o, { onBackToGuidedStart: reopenSelf }));
+        if (typeof S.openLiveRfSniffModal === 'function') return S.openLiveRfSniffModal(enrichedOpts({ onBackToGuidedStart: reopenSelf }));
       }
-      if (act === 'smart_scenes' && typeof S.openGuidedSceneComposer === 'function') return S.openGuidedSceneComposer(o);
+      if (act === 'smart_scenes' && typeof S.openGuidedSceneComposer === 'function') return S.openGuidedSceneComposer(enrichedOpts({ world: o.world || 'real' }));
       if (act === 'hub_pair_lights') { globalScope.open(`${hubBase}/#/dashboard?guide=1`, '_blank', 'noopener'); return; }
-      if (act === 'replace_remote' && typeof S.openReplacePhysicalRemoteModal === 'function') return S.openReplacePhysicalRemoteModal(o);
+      if (act === 'replace_remote' && typeof S.openReplacePhysicalRemoteModal === 'function') return S.openReplacePhysicalRemoteModal(enrichedOpts());
       if (act === 'doctor') {
-        if (typeof S.openRemoteDoctorWizard === 'function') return S.openRemoteDoctorWizard(o);
-        if (typeof S.openRemoteDoctorSandbox === 'function') return S.openRemoteDoctorSandbox(o);
+        if (typeof S.openRemoteDoctorWizard === 'function') return S.openRemoteDoctorWizard(enrichedOpts());
+        if (typeof S.openRemoteDoctorSandbox === 'function') return S.openRemoteDoctorSandbox(enrichedOpts());
       }
-      if (act === 'reset_day_zero' && typeof S.openStudioDayZeroResetModal === 'function') return S.openStudioDayZeroResetModal(o);
+      if (act === 'reset_day_zero' && typeof S.openStudioDayZeroResetModal === 'function') return S.openStudioDayZeroResetModal(enrichedOpts());
       if (act === 'spi_guide' && typeof openSpiPixelEducationModal === 'function') return openSpiPixelEducationModal({ isZh });
       if (typeof o.onAction === 'function') return o.onAction(act);
-      if (typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(Object.assign({}, o, { initialStep: 0, onBackToLauncher: reopenSelf }));
+      if (typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(enrichedOpts({ initialStep: 0 }));
     };
 
     const renderSubExpansion = () => {
@@ -29520,6 +29862,18 @@ span > button {
     bd.onclick = (e) => { if (e.target === bd) close(); };
     document.body.appendChild(bd);
     render();
+    if (typeof S_ref().mlrsEnsureLiveStudioInventory === 'function') {
+      S_ref().mlrsEnsureLiveStudioInventory(enrichedOpts()).then(inv => {
+        if (!bd.isConnected || !inv) return;
+        if (Array.isArray(inv.devices) && inv.devices.length) liveDevices = inv.devices.slice();
+        if (Array.isArray(inv.remotes) && inv.remotes.length) {
+          liveRemotes = inv.remotes.slice();
+          realRems.length = 0;
+          liveRemotes.filter(r => r && !_isSyn(r)).forEach(r => realRems.push(r));
+        }
+        if (Array.isArray(inv.rules) && inv.rules.length) liveRules = inv.rules.slice();
+      }).catch(() => {});
+    }
     if (typeof S_ref().mlrsFetchHubPromoteInbox === 'function') {
       S_ref().mlrsFetchHubPromoteInbox(Object.assign({}, o, { localRemotes: localRems })).then(res => {
         if (!bd.isConnected) return;
