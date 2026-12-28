@@ -95,7 +95,7 @@ export function PacketMessageDisplay() {
     let retried = false;
     const injectScript = () => {
       const s = document.createElement("script");
-      s.src = "/miboxer_catalog.js";
+      s.src = "/miboxer_catalog.js?v=w59";
       s.async = true;
       s.onload = () => { if (w.MiBoxerCatalog?.renderModelSvg) setCatalogReady(true); };
       s.onerror = () => {
@@ -169,6 +169,7 @@ export function PacketMessageDisplay() {
     }
   }, [capturedFrames, validatorOpen, valStepIdx, LAB_CHECKLIST]);
   const [radioDiag, setRadioDiag] = useState<any>(null);
+  const [docBaseline, setDocBaseline] = useState<{ crcFail: number; crcPass: number; decoded: number; noise: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { lang } = useI18n();
@@ -195,7 +196,18 @@ export function PacketMessageDisplay() {
   const refreshDiagnostics = () => {
     fetch("/about")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d) setRadioDiag(d); })
+      .then((d) => {
+        if (d) {
+          setRadioDiag(d);
+          const rr = d.radio2 || {};
+          setDocBaseline((prev) => prev ?? {
+            crcFail: Number(rr.crc_fail ?? 0),
+            crcPass: Number(rr.crc_pass ?? 0),
+            decoded: Number(rr.rx_packets_decoded ?? 0),
+            noise: Number(rr.noise_filtered ?? 0),
+          });
+        }
+      })
       .catch(() => {});
     fetch("/api/remotes")
       .then((r) => (r.ok ? r.json() : null))
@@ -496,8 +508,8 @@ export function PacketMessageDisplay() {
                 </span>
               </div>
               <div className="font-mono text-[11px] space-y-0.5 text-slate-600 dark:text-slate-300">
-                <div>{isZh ? "已解码包" : "Decoded RX"}: {r2?.decoded_rx ?? radioDiag?.pan211?.rx_count ?? capturedFrames.length}</div>
-                <div>CRC Fail: {r2?.crc_fail ?? 0}</div>
+                <div>{isZh ? "本次已解码" : "Decoded RX"}: <b data-doc-decoded="1">{capturedFrames.length}</b></div>
+                <div>{isZh ? "本次 CRC 失败" : "CRC Fail"}: <b data-doc-crc-fail="1">{Math.max(0, Number(r2?.crc_fail ?? 0) - Number(docBaseline?.crcFail ?? r2?.crc_fail ?? 0))}</b></div>
                 <div>{isZh ? "可用内存" : "Free Heap"}: {radioDiag?.free_heap ?? "—"}</div>
                 <div>{isZh ? "帧间隔" : "Latency"}: {latestFrame ? `${latestFrame.deltaMs} ms` : "—"}</div>
               </div>
@@ -505,9 +517,19 @@ export function PacketMessageDisplay() {
                 <button type="button" onClick={refreshDiagnostics} className="min-h-[40px] flex-1 rounded-xl border border-slate-300 dark:border-slate-700 font-bold cursor-pointer">
                   {isZh ? "刷新" : "Refresh"}
                 </button>
-                <a href="#/settings?tab=radio" className="min-h-[40px] flex-1 rounded-xl border border-cyan-500/35 bg-cyan-500/10 flex items-center justify-center font-bold">
-                  {isZh ? "信道" : "RF Channel"}
-                </a>
+                <button
+                  type="button"
+                  data-doc-reset="1"
+                  onClick={async () => {
+                    try { await fetch("/api/radio/reset_stats", { method: "POST" }); } catch {}
+                    clearCapture();
+                    setDocBaseline({ crcFail: 0, crcPass: 0, decoded: 0, noise: 0 });
+                    refreshDiagnostics();
+                  }}
+                  className="min-h-[40px] flex-1 rounded-xl border border-cyan-500/35 bg-cyan-500/10 font-bold cursor-pointer"
+                >
+                  {isZh ? "重置" : "Reset"}
+                </button>
               </div>
             </div>
 
@@ -681,8 +703,9 @@ export function PacketMessageDisplay() {
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold">
               {isZh ? "双射频监听：" : "Dual-RX: "}<b className="text-emerald-600 dark:text-emerald-400">{r2.dual_rx_active ? (isZh ? "已激活" : "ACTIVE") : (isZh ? "关闭" : "OFF")}</b> ({r2.patch_rev})
             </span>
-            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC通过：" : "CRC Pass: "}<b>{Math.max(Number(r2.crc_pass ?? 0), Number(r2.rx_packets_decoded ?? 0))}</b></span>
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "开机累计 CRC 通过：" : "Since Boot CRC Pass: "}<b>{Math.max(Number(r2.crc_pass ?? 0), Number(r2.rx_packets_decoded ?? 0))}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC失败：" : "CRC Fail: "}<b>{r2.crc_fail ?? 0}</b></span>
+            <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "噪声过滤：" : "Noise Filtered: "}<b>{r2.noise_filtered ?? 0}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "已解码：" : "Decoded RX: "}<b>{r2.rx_packets_decoded ?? 0}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "回声过滤：" : "Echo Ignored: "}<b>{r2.self_echo_ignored ?? 0}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "空闲内存：" : "Heap: "}<b>{Math.round((radioDiag?.free_heap || 0) / 1024)} KB</b></span>

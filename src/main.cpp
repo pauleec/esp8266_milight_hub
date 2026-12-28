@@ -788,6 +788,9 @@ struct Core0RadioEvent {
 
 static volatile uint32_t g_core0MaxLatencyMs = 0;
 static volatile uint32_t g_core0LastLatencyMs = 0;
+static volatile uint32_t g_core0LatencySumMs = 0;
+static volatile uint32_t g_core0LatencySamples = 0;
+static volatile uint32_t g_radioStatsWarmupUntilMs = 0;
 static volatile uint32_t g_core0DroppedStale = 0;
 static volatile uint32_t g_core0QueueHighWater = 0;
 static volatile uint32_t g_core0QueueFullDrops = 0;
@@ -1227,7 +1230,11 @@ void drainCore0RadioEvents() {
         continue;
       }
       g_core0LastLatencyMs = ageMs;
-      if (ageMs > g_core0MaxLatencyMs) g_core0MaxLatencyMs = ageMs;
+      if ((int32_t)(millis() - g_radioStatsWarmupUntilMs) >= 0) {
+        if (ageMs > g_core0MaxLatencyMs) g_core0MaxLatencyMs = ageMs;
+        g_core0LatencySumMs += ageMs;
+        g_core0LatencySamples++;
+      }
       processDecodedPacket(ev.packet, *ev.remoteConfig, ev.isFromRxSniffer, ev.isInternalTx);
     }
     drained++;
@@ -1770,6 +1777,8 @@ void aboutHandler(JsonDocument& json) {
   r2["tx_coalesced"] = packetSender ? packetSender->coalescedPackets() : 0;
   r2["max_latency_ms"] = g_core0MaxLatencyMs;
   r2["last_latency_ms"] = g_core0LastLatencyMs;
+  r2["avg_latency_ms"] = g_core0LatencySamples ? (g_core0LatencySumMs / g_core0LatencySamples) : 0;
+  r2["noise_filtered"] = 0;
   r2["dropped_stale"] = g_core0DroppedStale;
   r2["queue_high_water"] = g_core0QueueHighWater;
   r2["queue_full_drops"] = g_core0QueueFullDrops;
@@ -1855,7 +1864,25 @@ void postConnectSetup() {
     }
   });
   httpServer->onGroupDeleted(onGroupDeleted);
+  g_radioStatsWarmupUntilMs = millis() + 8000UL;
   httpServer->onAbout(aboutHandler);
+  httpServer->onRadioResetStats([]() -> String {
+    HspiNRF24MiLightRadio::rawFifoHits = 0;
+    HspiNRF24MiLightRadio::crcPassCount = 0;
+    HspiNRF24MiLightRadio::crcFailCount = 0;
+    g_rxPacketsDecoded = 0;
+    g_rxSelfEchoIgnored = 0;
+    g_rxUnknownFrames = 0;
+    g_core0MaxLatencyMs = 0;
+    g_core0LastLatencyMs = 0;
+    g_core0LatencySumMs = 0;
+    g_core0LatencySamples = 0;
+    g_core0DroppedStale = 0;
+    g_core0QueueHighWater = 0;
+    g_core0QueueFullDrops = 0;
+    g_radioStatsWarmupUntilMs = millis() + 1000UL;
+    return String("{\"ok\":true}");
+  });
   httpServer->on("/description.xml", HTTP_GET, []() {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"

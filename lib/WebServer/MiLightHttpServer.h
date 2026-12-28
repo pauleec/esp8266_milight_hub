@@ -16,6 +16,7 @@ typedef std::function<void(void)> SettingsSavedHandler;
 typedef std::function<void(const BulbId& id)> GroupDeletedHandler;
 typedef std::function<void(void)> THandlerFunction;
 typedef std::function<void(JsonDocument& response)> AboutHandler;
+typedef std::function<String(void)> RadioActionHandler;
 
 using RichHttpConfig = RichHttp::Generics::Configs::EspressifBuiltin;
 using RequestContext = RichHttpConfig::RequestContextType;
@@ -62,6 +63,8 @@ public:
   void onSettingsSaved(SettingsSavedHandler handler);
   void onGroupDeleted(GroupDeletedHandler handler);
   void onAbout(AboutHandler handler);
+  void onRadioLoopbackTest(RadioActionHandler handler);
+  void onRadioResetStats(RadioActionHandler handler);
   void on(const char* path, HTTPMethod method, THandlerFunction handler);
   void handlePacketSent(uint8_t* packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result);
   void broadcastWsText(const char* txt);
@@ -77,7 +80,7 @@ public:
 protected:
 
   bool serveFile(const char* file, const char* contentType = "text/html");
-  void handleServe_P(const char* data, size_t length, const char* contentType);
+  void handleServe_P(const char* data, size_t length, const char* contentType, const char* cacheControl = "no-cache", const char* etag = nullptr);
   void sendGroupState(bool allowAsync, BulbId& bulbId, RichHttp::Response& response);
 
   void serveSettings();
@@ -158,6 +161,8 @@ protected:
   RadioSwitchboard*& radios;
   TransitionController& transitions;
   AboutHandler aboutHandler;
+  RadioActionHandler radioLoopbackHandler;
+  RadioActionHandler radioResetStatsHandler;
 
 
 };

@@ -396,7 +396,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     };
     const existing = document.querySelector('script[src*="miboxer_catalog.js"]') as HTMLScriptElement | null;
     if (!existing) {
-      loadScript("/miboxer_catalog.js", false);
+      loadScript("/miboxer_catalog.js?v=w59", false);
     } else {
       let tries = 0;
       const iv = window.setInterval(() => {
@@ -2193,14 +2193,24 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
                 {p2?.initialized ? `OK (${p2.csn_pin}/${p2.sck_pin}/${p2.data_pin})` : (r2?.dual_rx_active ? "ACTIVE" : "--")}
               </span>
             </div>
-            {p2 && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-600 dark:text-slate-300">{isZh ? "R1↔R2 回环" : "Loopback"}</span>
-                <span className={`font-mono font-bold ${loopbackOk ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
-                  {loopbackOk ? `PASS (${p2.loopback_r1_to_r2_ok ?? 0}/${p2.loopback_r2_to_r1_ok ?? 0})` : "CHECK"}
-                </span>
-              </div>
-            )}
+            {p2 && (() => {
+              const l1 = Number(p2.loopback_r1_to_r2_ok ?? 0);
+              const l2 = Number(p2.loopback_r2_to_r1_ok ?? 0);
+              const lt = Number(p2.loopback_tested_per_dir ?? 100);
+              const lm = Math.min(l1, l2);
+              const ok = p2.loopback_status === "pass" || loopbackOk || (l1 >= Math.floor(lt * 0.9) && l2 >= Math.floor(lt * 0.9));
+              return (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-600 dark:text-slate-300">{isZh ? "R1↔R2 回环" : "Loopback"}</span>
+                  <span
+                    title={`R1→R2: ${l1}/${lt} · R2→R1: ${l2}/${lt}`}
+                    className={`font-mono font-bold ${ok ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}
+                  >
+                    {ok ? `${lm}/${lt} PASS` : `${lm}/${lt} CHECK`}
+                  </span>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
               <span className="font-semibold text-slate-600 dark:text-slate-300">{isZh ? "已解码 / CRC" : "Decoded / CRC"}</span>
               <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">{r2?.rx_packets_decoded ?? 0} / {crcPassDisplay}</span>

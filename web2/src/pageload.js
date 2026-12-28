@@ -1,100 +1,55 @@
 (function () {
-  const cdnBase = "https://cdn.jsdelivr.net/gh/sidoh/esp8266_milight_hub@web2/web2/dist/versions/{{tag}}/";
   const files = [
-    {
-      type: "stylesheet",
-      cdnPath: cdnBase + "{{bundle_css:cdn_filename}}",
-      localPath: "{{bundle_css:local_filename}}",
-      size: parseInt("{{bundle_css:size}}", 10),
-    },
-    {
-      type: "script",
-      cdnPath: cdnBase + "{{bundle_js:cdn_filename}}",
-      localPath: "{{bundle_js:local_filename}}",
-      size: parseInt("{{bundle_js:size}}", 10),
-    },
+    { type: "stylesheet", localPath: "{{bundle_css:local_filename}}" },
+    { type: "script", localPath: "{{bundle_js:local_filename}}" },
   ];
 
-  function createStylesheetLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    return link;
-  }
-
-  function createScript(src) {
-    const script = document.createElement("script");
-    script.src = src;
-    script.defer = true;
-    return script;
-  }
-
-  function tryLoadUrl(url, size, retryCount = 0, maxRetries = 5) {
-    return fetch(url)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Network response was not ok");
-        }
-        return Promise.resolve(response);
-      })
-      .catch((error) => {
-        if (retryCount < maxRetries) {
-          console.warn(`Retrying ${url} (${retryCount + 1}/${maxRetries})`);
-          return tryLoadUrl(url, size, retryCount + 1, maxRetries);
+  function loadItem(file, attempt) {
+    const href = "/" + file.localPath.replace(/^\/+/, "");
+    return new Promise((resolve) => {
+      const el = document.createElement(file.type === "stylesheet" ? "link" : "script");
+      if (file.type === "stylesheet") {
+        el.rel = "stylesheet";
+        el.href = href;
+      } else {
+        el.src = href;
+        el.defer = true;
+      }
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      el.onload = () => done(true);
+      el.onerror = () => {
+        try { el.remove(); } catch (_) {}
+        if (attempt < 1) {
+          setTimeout(() => loadItem(file, attempt + 1).then(resolve), 600);
         } else {
-          throw error;
+          done(false);
         }
-      });
-  }
-
-  function tryLoadFile(file) {
-    return tryLoadUrl('/' + file.localPath.replace(/^\/+/, ''), file.size, 0, 4);
+      };
+      document.head.appendChild(el);
+    });
   }
 
   function loadPage() {
-    let currentFileIndex = 0;
-
-    function loadNextFile() {
-      if (currentFileIndex >= files.length) {
-        document.getElementById("loading").style.display = "none";
+    let idx = 0;
+    function next() {
+      if (idx >= files.length) {
+        const ld = document.getElementById("loading");
+        if (ld) ld.style.display = "none";
         return;
       }
-
-      const file = files[currentFileIndex];
-
-      tryLoadFile(file)
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error("Failed to load file");
-          }
-          return response.blob();
-        })
-        .then((blob) => {
-          const url = URL.createObjectURL(blob);
-          let element;
-
-          if (file.type === "stylesheet") {
-            element = createStylesheetLink(url);
-          } else if (file.type === "script") {
-            element = createScript(url);
-          }
-
-          document.head.appendChild(element);
-          currentFileIndex++;
-          loadNextFile();
-        })
-        .catch((error) => {
-          console.error(`Failed to load file: ${file.cdnPath}`, error);
-          currentFileIndex++;
-          loadNextFile();
-        });
+      loadItem(files[idx++], 0).then(next);
     }
-
-    // Start loading files
-    loadNextFile();
+    next();
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", loadPage);
+  } else {
     loadPage();
-  });
+  }
 })();

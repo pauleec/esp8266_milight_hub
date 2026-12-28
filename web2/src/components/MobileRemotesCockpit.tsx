@@ -254,7 +254,10 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   );
 
   const [about, setAbout] = React.useState<any>({});
-  const [remotes, setRemotes] = React.useState<RemoteItem[]>([]);
+  const [remotes, setRemotes] = React.useState<RemoteItem[]>(() => {
+    const c = (typeof window !== "undefined" ? (window as any).__mlrsRemotesCache : null);
+    return Array.isArray(c) ? c : [];
+  });
   const [fallbackGateways, setFallbackGateways] = React.useState<GatewayItem[]>([]);
   const [studioMeta, setStudioMeta] = React.useState<any>({});
   const [selectedHex, setSelectedHex] = React.useState<string>("");
@@ -335,7 +338,7 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
     const existing = document.querySelector('script[src*="miboxer_catalog.js"]');
     if (!existing) {
       const s = document.createElement("script");
-      s.src = "/miboxer_catalog.js";
+      s.src = "/miboxer_catalog.js?v=w59";
       s.async = true;
       s.onload = () => setCatalogLoaded(Boolean(w.MiBoxerCatalog?.renderModelSvg));
       document.head.appendChild(s);
@@ -353,26 +356,31 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   const loadRemotesAndMeta = React.useCallback(async () => {
     try {
       let list: RemoteItem[] = [];
+      let fetchedOk = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const r = await fetch("/api/remotes", { cache: "no-store" });
           if (r.ok) {
             const rmRes = await r.json();
             list = Array.isArray(rmRes) ? rmRes : (rmRes?.remotes || []);
+            fetchedOk = true;
             break;
           }
         } catch (_) {}
         if (attempt < 2) await new Promise((res) => setTimeout(res, attempt === 0 ? 450 : 1000));
       }
-      // Put real physical remotes first so the user lands immediately on their house remotes!
-      const sorted = [...list].sort((a, b) => {
-        const aVirt = Number(a.visual_model?.startsWith("CUST_") || a.name?.includes("[Showcase]"));
-        const bVirt = Number(b.visual_model?.startsWith("CUST_") || b.name?.includes("[Showcase]"));
-        return aVirt - bVirt;
-      });
-      setRemotes(sorted);
-      if (sorted.length > 0) {
-        setSelectedHex(prev => (prev && sorted.some(x => x.hex_id === prev)) ? prev : sorted[0].hex_id);
+      if (fetchedOk) {
+        // Put real physical remotes first so the user lands immediately on their house remotes!
+        const sorted = [...list].sort((a, b) => {
+          const aVirt = Number(a.visual_model?.startsWith("CUST_") || a.name?.includes("[Showcase]"));
+          const bVirt = Number(b.visual_model?.startsWith("CUST_") || b.name?.includes("[Showcase]"));
+          return aVirt - bVirt;
+        });
+        setRemotes(sorted);
+        if (typeof window !== "undefined") (window as any).__mlrsRemotesCache = sorted;
+        if (sorted.length > 0) {
+          setSelectedHex(prev => (prev && sorted.some(x => x.hex_id === prev)) ? prev : sorted[0].hex_id);
+        }
       }
       const [ab, sm] = await Promise.all([
         fetch("/about", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).catch(() => ({})),

@@ -43,11 +43,23 @@ static inline void setHttpWdtPhase(const char* p) {
 using namespace std::placeholders;
 
 void MiLightHttpServer::begin() {
+#ifdef ESP32
+  {
+    const char* collectKeys[] = { "If-None-Match" };
+    server.collectHeaders(collectKeys, 1);
+  }
+#endif
+  static char indexEtag[48];
+  static char catEtag[32];
+  static char rsEtag[32];
+  snprintf(indexEtag, sizeof(indexEtag), "\"idx-%u-%s\"", (unsigned)index_html_gz_len, QUOTE(MILIGHT_HUB_VERSION));
+  snprintf(catEtag, sizeof(catEtag), "\"cat-%u\"", (unsigned)miboxer_catalog_js_gz_len);
+  snprintf(rsEtag, sizeof(rsEtag), "\"rs-%u\"", (unsigned)remote_studio_js_gz_len);
+
   server
     .buildHandler("/")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
-      server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      this->handleServe_P(index_html_gz, index_html_gz_len, "text/html");
+      this->handleServe_P(index_html_gz, index_html_gz_len, "text/html", "no-cache", indexEtag);
     });
 
   server
@@ -57,25 +69,19 @@ void MiLightHttpServer::begin() {
   server
     .buildHandler("/miboxer_catalog.js")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
-      server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-      this->handleServe_P(miboxer_catalog_js_gz, miboxer_catalog_js_gz_len, "application/javascript");
+      this->handleServe_P(miboxer_catalog_js_gz, miboxer_catalog_js_gz_len, "application/javascript", "public, max-age=86400", catEtag);
     });
 
   server
     .buildHandler("/remote-studio.js")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
-      server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-      this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript");
+      this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript", "public, max-age=86400", rsEtag);
     });
 
   server
     .buildHandler("/remote_studio.js")
     .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
-      server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-      this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript");
+      this->handleServe_P(remote_studio_js_gz, remote_studio_js_gz_len, "application/javascript", "public, max-age=86400", rsEtag);
     });
 
   server
@@ -93,7 +99,6 @@ void MiLightHttpServer::begin() {
       server.sendHeader("Access-Control-Allow-Origin", "*");
       server.sendHeader("Content-Disposition", String("attachment; filename=\"") + cleanFn + "\"");
       server.sendHeader("Cache-Control", "no-store");
-      server.sendHeader("Connection", "close");
       server.send(200, "application/octet-stream", content);
     });
 
@@ -170,13 +175,21 @@ void MiLightHttpServer::begin() {
       server.send(204, "text/plain", "");
     });
 
+  static char cssEtag[64];
+  static char jsEtag[64];
+  snprintf(cssEtag, sizeof(cssEtag), "\"%s\"", bundle_css_filename);
+  snprintf(jsEtag, sizeof(jsEtag), "\"%s\"", bundle_js_filename);
   server
     .buildHandler(bundle_css_filename)
-    .onSimple(HTTP_GET, std::bind(&MiLightHttpServer::handleServe_P, this, bundle_css_gz, bundle_css_gz_len, "text/css"));
+    .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
+      this->handleServe_P(bundle_css_gz, bundle_css_gz_len, "text/css", "public, max-age=31536000, immutable", cssEtag);
+    });
 
   server
     .buildHandler(bundle_js_filename)
-    .onSimple(HTTP_GET, std::bind(&MiLightHttpServer::handleServe_P, this, bundle_js_gz, bundle_js_gz_len, "application/javascript"));
+    .onSimple(HTTP_GET, [this](const UrlTokenBindings*) {
+      this->handleServe_P(bundle_js_gz, bundle_js_gz_len, "application/javascript", "public, max-age=31536000, immutable", jsEtag);
+    });
 
   server
     .buildHandler("/settings")
@@ -259,7 +272,6 @@ void MiLightHttpServer::begin() {
   server.on("/about", HTTP_GET, [this]() {
     server.sendHeader("Access-Control-Allow-Origin", "*");
     server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-    server.sendHeader("Connection", "close");
     DynamicJsonDocument doc(8192);
     AboutHelper::generateAboutObject(doc);
     if (this->aboutHandler) {
@@ -272,6 +284,29 @@ void MiLightHttpServer::begin() {
     out.reserve(2048);
     serializeJson(doc, out);
     server.send(200, APPLICATION_JSON, out);
+  });
+
+  server.on("/api/radio/loopback_test", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/radio/loopback_test", HTTP_POST, [this]() {
+    if (this->radioLoopbackHandler) {
+      String out = this->radioLoopbackHandler();
+      sendHttpJson(200, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
+  });
+  server.on("/api/radio/reset_stats", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/radio/reset_stats", HTTP_POST, [this]() {
+    if (this->radioResetStatsHandler) {
+      String out = this->radioResetStatsHandler();
+      sendHttpJson(200, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
   });
 
   server
@@ -335,6 +370,14 @@ void MiLightHttpServer::begin() {
 
 void MiLightHttpServer::onAbout(AboutHandler handler) {
   this->aboutHandler = handler;
+}
+
+void MiLightHttpServer::onRadioLoopbackTest(RadioActionHandler handler) {
+  this->radioLoopbackHandler = handler;
+}
+
+void MiLightHttpServer::onRadioResetStats(RadioActionHandler handler) {
+  this->radioResetStatsHandler = handler;
 }
 
 void MiLightHttpServer::handleClient() {
@@ -445,7 +488,6 @@ void MiLightHttpServer::handleGetRadioConfigs(RequestContext& request) {
 bool MiLightHttpServer::serveFile(const char* file, const char* contentType) {
   if (ProjectFS.exists(file)) {
     File f = ProjectFS.open(file, "r");
-    server.sendHeader("Connection", "close");
     server.streamFile(f, contentType);
     f.close();
     return true;
@@ -477,7 +519,6 @@ void MiLightHttpServer::handleUpdateFile(const char* filename) {
 
 void MiLightHttpServer::handleUpdateSettings(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   JsonObject parsedSettings = request.getJsonBody().as<JsonObject>();
 
   if (! parsedSettings.isNull()) {
@@ -500,7 +541,6 @@ void MiLightHttpServer::handleUpdateSettingsPost(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleFirmwarePost() {
-  server.sendHeader("Connection", "close");
   server.sendHeader("Access-Control-Allow-Origin", "*");
 
   if (Update.hasError()) {
@@ -959,7 +999,6 @@ void MiLightHttpServer::broadcastWsText(const char* txt) {
 void MiLightHttpServer::sendHttpJson(int code, const char* body) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Connection", "close");
   server.send(code, "application/json", body);
 }
 
@@ -985,12 +1024,27 @@ void MiLightHttpServer::streamHttpEnd() {
   server.sendContent("");
 }
 
-void MiLightHttpServer::handleServe_P(const char* data, size_t length, const char* contentType) {
+void MiLightHttpServer::handleServe_P(const char* data, size_t length, const char* contentType, const char* cacheControl, const char* etag) {
+#ifdef ESP32
+  
+#endif
+  const char* cc = (cacheControl && cacheControl[0]) ? cacheControl : "no-cache";
+#ifdef ESP32
+  if (etag && etag[0] && server.hasHeader("If-None-Match") && server.header("If-None-Match") == etag) {
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Cache-Control", cc);
+    server.sendHeader("ETag", etag);
+    server.send(304, contentType, "");
+    return;
+  }
+#endif
   server.setContentLength(length);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Content-Encoding", "gzip");
-  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-  server.sendHeader("Connection", "close");
+  server.sendHeader("Cache-Control", cc);
+  if (etag && etag[0]) {
+    server.sendHeader("ETag", etag);
+  }
   server.send(200, contentType, "");
 
   WiFiClient client = server.client();
@@ -1002,6 +1056,7 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
   size_t remaining = length;
   const unsigned long totalStartMs = millis();
   unsigned long lastProgressMs = totalStartMs;
+  uint8_t chunksSinceYield = 0;
   int lastErr = 0;
 
   while (remaining > 0 && sockfd >= 0) {
@@ -1014,10 +1069,14 @@ void MiLightHttpServer::handleServe_P(const char* data, size_t length, const cha
       remaining -= static_cast<size_t>(sent);
       lastProgressMs = millis();
       lastErr = 0;
+      if (++chunksSinceYield >= 6) {
+        chunksSinceYield = 0;
+        vTaskDelay(1);
+      }
       continue;
     }
     if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM || errno == ENOBUFS || errno == EINTR)) {
-      if (millis() - lastProgressMs >= 5000UL) { lastErr = errno; break; }
+      if (millis() - lastProgressMs >= 8000UL) { lastErr = errno; break; }
       fd_set wfds;
       FD_ZERO(&wfds);
       FD_SET(sockfd, &wfds);
@@ -1161,7 +1220,6 @@ void MiLightHttpServer::handleCreateTransition(RequestContext& request) {
 void MiLightHttpServer::handleListAliases(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Connection", "close");
   uint8_t page = request.server.hasArg("page") ? request.server.arg("page").toInt() : 1;
 
   // at least 1 per page
@@ -1214,7 +1272,6 @@ void MiLightHttpServer::handleListAliases(RequestContext& request) {
 
 void MiLightHttpServer::handleCreateAlias(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   JsonObject body = request.getJsonBody().as<JsonObject>();
 
   if (! body.containsKey(F("alias"))
@@ -1456,7 +1513,6 @@ void MiLightHttpServer::handleListGroups() {
   }
   String body;
   serializeJson(arr, body);
-  server.sendHeader("Connection", "close");
   server.send(200, "application/json", body);
   return;
 #else
@@ -1625,7 +1681,6 @@ void MiLightHttpServer::handleListRemotes(RequestContext& request) {
   serializeJson(doc, out);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -1674,7 +1729,6 @@ void MiLightHttpServer::handleUpsertRemote(RequestContext& request) {
   }
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 400, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1697,7 +1751,6 @@ void MiLightHttpServer::handleDeleteRemote(RequestContext& request) {
     }
   }
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -1756,7 +1809,6 @@ void MiLightHttpServer::handleBackupExportJson() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   server.sendHeader("Content-Disposition", "attachment; filename=\"miboxer-hub-backup-v2.json\"");
-  server.sendHeader("Connection", "close");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, APPLICATION_JSON, "");
 
@@ -1868,7 +1920,6 @@ void MiLightHttpServer::handleBackupExportJson() {
 void MiLightHttpServer::handleBackupRestoreJson() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-  server.sendHeader("Connection", "close");
 
   String rawBody = server.arg("plain");
   if (rawBody.length() < 2) {
@@ -2062,7 +2113,6 @@ void MiLightHttpServer::handleBackupRestoreJson() {
 
 void MiLightHttpServer::handleReplaceRemote(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
 
   JsonObject body = request.getJsonBody().as<JsonObject>();
   uint16_t oldDevId = body["old_device_id"] | 0;
@@ -2180,7 +2230,6 @@ void MiLightHttpServer::handleStudioMetaGet(RequestContext& request) {
   serializeJson(metaDoc, out);
   request.response.setCode(200);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -2236,7 +2285,6 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
     if (metaKeyUpdates > 0 && metaKeyUpdates == body.size()) {
       bool okOrg = saveStudioMetaDoc(metaDoc);
       server.sendHeader("Access-Control-Allow-Origin", "*");
-      server.sendHeader("Connection", "close");
       server.send(okOrg ? 200 : 500, APPLICATION_JSON, okOrg ? "{\"success\":true}" : "{\"success\":false}");
       return;
     }
@@ -2268,7 +2316,6 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
         loadCustomModelsDoc(cmCheck);
         if (!areShellsCompatibleServer(cVis, cmCheck, linkId)) {
           server.sendHeader("Access-Control-Allow-Origin", "*");
-          server.sendHeader("Connection", "close");
           server.send(400, APPLICATION_JSON, R"({"success":false,"error":"Incompatible physical remote shell for this custom stencil"})");
           return;
         }
@@ -2298,7 +2345,6 @@ void MiLightHttpServer::handleStudioMetaPost(RequestContext& request) {
   }
   bool ok = saveStudioMetaDoc(metaDoc);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 500, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -2309,7 +2355,6 @@ void MiLightHttpServer::handleCustomModelsGet(RequestContext& request) {
   serializeJson(cmDoc, out);
   request.response.setCode(200);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -2319,7 +2364,6 @@ void MiLightHttpServer::handleCustomModelsPost(RequestContext& request) {
   String baseModel = String(body["base_model"] | (body["baseModel"] | ""));
   if (id.length() == 0 || baseModel.length() == 0 || !id.startsWith("CUST_")) {
     server.sendHeader("Access-Control-Allow-Origin", "*");
-    server.sendHeader("Connection", "close");
     server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Custom model id must start with CUST_ and specify base_model\"}");
     return;
   }
@@ -2353,7 +2397,6 @@ void MiLightHttpServer::handleCustomModelsPost(RequestContext& request) {
 
   bool ok = saveCustomModelsDoc(cmDoc);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(ok ? 200 : 500, APPLICATION_JSON, ok ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -2362,7 +2405,6 @@ void MiLightHttpServer::handleCustomModelsDelete(RequestContext& request) {
   String id = String(body["id"] | "");
   if (id.length() == 0 || !id.startsWith("CUST_")) {
     server.sendHeader("Access-Control-Allow-Origin", "*");
-    server.sendHeader("Connection", "close");
     server.send(400, APPLICATION_JSON, "{\"success\":false,\"error\":\"Default factory models are read-only\"}");
     return;
   }
@@ -2400,7 +2442,6 @@ void MiLightHttpServer::handleCustomModelsDelete(RequestContext& request) {
   }
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, removed ? "{\"success\":true}" : "{\"success\":false}");
 }
 
@@ -2413,7 +2454,6 @@ void MiLightHttpServer::handleLastSeenRemote(RequestContext& request) {
   serializeJson(doc, out);
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, out.c_str());
 }
 
@@ -2458,7 +2498,6 @@ void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
 
   RemoteRegistry::instance().virtualSend(devId, rType, grp, action, val, padKey);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Connection", "close");
   server.send(200, APPLICATION_JSON, "{\"success\":true}");
 }
 
@@ -2492,7 +2531,6 @@ static void clearGroupStateFiles() {
 void MiLightHttpServer::handleDayZeroReset(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-  server.sendHeader("Connection", "close");
 
   JsonVariant bodyVar = request.getJsonBody();
   JsonObject body = bodyVar.as<JsonObject>();

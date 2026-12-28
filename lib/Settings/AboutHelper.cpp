@@ -50,7 +50,9 @@ void AboutHelper::generateAboutObject(JsonDocument &obj, bool abbreviated) {
     obj[FPSTR("arduino_version")] = ESP.getCoreVersion();
     obj[FPSTR("free_stack")] = cont_get_free_stack(g_pcont);
 #elif ESP32
-    obj[FPSTR("arduino_version")] = ESP.getSdkVersion();
+    String sdkVer = String(ESP.getSdkVersion());
+    sdkVer.replace("-dirty", "");
+    obj[FPSTR("arduino_version")] = sdkVer;
     obj[FPSTR("free_stack")] = uxTaskGetStackHighWaterMark(nullptr);
 #endif
 

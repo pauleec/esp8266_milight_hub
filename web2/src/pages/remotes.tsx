@@ -910,7 +910,10 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
   const { toast } = useToast();
   const [catalogReady, setCatalogReady] = useState<boolean>(Boolean(window.MiBoxerCatalog));
-  const [remotes, setRemotes] = useState<RegisteredRemote[]>([]);
+  const [remotes, setRemotes] = useState<RegisteredRemote[]>(() => {
+    const c = (typeof window !== "undefined" ? (window as any).__mlrsRemotesCache : null);
+    return Array.isArray(c) ? c : [];
+  });
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeZone, setActiveZone] = useState<number>(1);
   const [zoneBridges, setZoneBridges] = useState<any[]>([]);
@@ -1436,6 +1439,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         fetch("/api/remotes", { cache: "no-store" }),
         fetch("/api/remotes/studio_meta", { cache: "no-store" }).catch(() => null),
       ]);
+      if (!res.ok) return;
       const data: RegisteredRemote[] = await res.json();
       let metaObj: Record<string, any> = {};
       if (metaRes && metaRes.ok) {
@@ -1494,6 +1498,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             };
           });
         setRemotes(safeData);
+        if (typeof window !== "undefined") (window as any).__mlrsRemotesCache = safeData;
         if (safeData.length > 0 && (selectedIdRef.current === null || !safeData.some((r) => r.device_id === selectedIdRef.current))) {
           setSelectedId(safeData[0].device_id);
         }
@@ -1518,7 +1523,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       // Step 1: Load catalog & studio JS sequentially (prevents saturating ESP32 lwIP socket backlog!)
       if (!window.MiBoxerCatalog) {
         for (let attempt = 0; attempt < 3 && !window.MiBoxerCatalog; attempt++) {
-          await loadScript("/miboxer_catalog.js?v=v57");
+          await loadScript("/miboxer_catalog.js?v=w59");
           if (!window.MiBoxerCatalog) await new Promise((r) => setTimeout(r, 180));
         }
       }
@@ -2375,8 +2380,12 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     }
   }, [kioskParams, kioskClosed, kioskGlow, catalogReady, remotes, studioMetaMap, isZh, formatRawActionBilingual, formatStencilActionBilingual]);
 
-  // Poll /api/remotes/last_seen @ 320ms
+  const pulseFaceplateRef = useRef(pulseFaceplate);
+  useEffect(() => { pulseFaceplateRef.current = pulseFaceplate; }, [pulseFaceplate]);
+
+  // Poll /api/remotes/last_seen cleanly once (never restarts/aborts on language or tab state flips)
   useEffect(() => {
+    if ((window as any).__mlrsWeb2PollerActive) return;
     (window as any).__mlrsWeb2PollerActive = true;
     let cancelled = false;
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2390,16 +2399,16 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       }
       inFlight = true;
       const ctl = new AbortController();
-      const abortId = setTimeout(() => ctl.abort(), 1800);
-      try {
+      const abortId = setTimeout(() => ctl.abort(), 4500);
       try {
         const res = await fetch("/api/remotes/last_seen", { signal: ctl.signal, cache: "no-store" });
+        if (!res.ok) return;
         const data = await res.json();
         if (!data || !data.seq) return;
         if (seenSeqRef.current === -1) {
           seenSeqRef.current = Number(data.seq);
           if (data.device_id) setLastRf(data);
-          if (!modalOpen || pairStepRef.current !== 0) return;
+          if (!modalOpenRef.current || pairStepRef.current !== 0) return;
         }
         if (Number(data.seq) <= seenSeqRef.current) return;
 
@@ -2528,7 +2537,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             }
 
             setActiveZone(ev.group_id);
-            pulseFaceplate(dispAct, ev.group_id, !isVirtual, dispVal);
+            pulseFaceplateRef.current?.(dispAct, ev.group_id, !isVirtual, dispVal);
             const linkTag = isLinkedPhysToCustom
               ? ` • Linked ${ev.hex_id}`
               : isLinkedCustomToPhys
@@ -2541,13 +2550,11 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             );
           }
         }
-      } catch (_) {}
-    
-      } finally {
+      } catch (_) {} finally {
         clearTimeout(abortId);
         inFlight = false;
         if (!cancelled) {
-          pollTimer = setTimeout(pollOnce, (modalOpen ? 420 : 1300));
+          pollTimer = setTimeout(pollOnce, (modalOpenRef.current ? 420 : 1300));
         }
       }
     };
@@ -2558,7 +2565,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       (window as any).__mlrsWeb2PollerActive = false;
       if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [pulseFaceplate]);
+  }, []);
 
   useEffect(() => {
     remotesRef.current = remotes;
