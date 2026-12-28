@@ -7823,6 +7823,46 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     const dSign = Number(dir) < 0 ? -1 : 1;
     const rawAsp = String(p.aspect || (sb && sb.aspect) || '').toLowerCase();
     const rawKind = String((sb && sb.kind) || '').toLowerCase();
+    const sbFanMode = String((sb && sb.fanMode) || p.fanMode || '').toLowerCase();
+    const sbPresets = Array.isArray(sb && sb.presetModes) ? sb.presetModes : (Array.isArray(p.presetModes) ? p.presetModes : []);
+    const sbSpdCount = Number((sb && sb.speedCount) || p.speedCount || 0) || 0;
+    if ((rawKind === 'fan' || rawAsp === 'fan') && ((sbFanMode === 'preset_speeds' || sbFanMode === 'stepped_speeds') && (sbSpdCount >= 2 || sbPresets.length >= 2) || (sbFanMode === 'preset_modes' && sbPresets.length >= 2))) {
+      const storeF = o.stateStore || null;
+      const tHintF = (sb && sb.targetHint) || p.targetHint || '';
+      const rawNameF = (sb && sb.deviceName) || p.label || targetId;
+      const gLblF = o.gestureLabel || (zh ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+      const dirChF = dSign > 0 ? '+' : '−';
+      const curObj = (storeF && typeof storeF.getDeviceState === 'function')
+        ? (storeF.getDeviceState(targetId, tHintF || undefined) || {})
+        : ((storeF && typeof storeF === 'object' && storeF[targetId]) ? storeF[targetId] : {});
+      if (sbFanMode === 'preset_modes') {
+        const list = ['__off__'].concat(sbPresets);
+        const curPm = curObj.on === false ? '__off__' : String(curObj.presetMode || curObj.preset_mode || '__off__');
+        const curI = Math.max(0, list.findIndex((x) => String(x).toLowerCase() === curPm.toLowerCase()));
+        const nextI = Math.max(0, Math.min(list.length - 1, curI + dSign));
+        const nextVal = list[nextI];
+        const railHitF = nextI === curI && (nextI === 0 || nextI === list.length - 1);
+        const patchF = nextVal === '__off__' ? { on: false, presetMode: null, preset_mode: null } : { on: true, presetMode: nextVal, preset_mode: nextVal };
+        if (storeF && typeof storeF.setDeviceState === 'function') { try { storeF.setDeviceState(targetId, patchF, tHintF || undefined); } catch (_) {} }
+        else if (storeF && typeof storeF === 'object') storeF[targetId] = Object.assign({}, storeF[targetId] || {}, patchF);
+        const disp = nextVal === '__off__' ? (zh ? '关' : 'Off') : String(nextVal).replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+        return { handled: true, targetId, targetHint: tHintF, deviceName: rawNameF, kind: 'fan', aspect: 'fan', fanMode: sbFanMode, value: nextVal === '__off__' ? 0 : nextI, presetMode: nextVal === '__off__' ? null : nextVal, railHit: railHitF, hudText: `${gLblF} ${dirChF} · 🌀 ${rawNameF} · ${disp}`, patch: patchF, dispatchAction: 'fan_preset' };
+      }
+      const nSpdF = sbSpdCount >= 2 ? sbSpdCount : sbPresets.length;
+      const curIdxF = (curObj.on === false) ? 0 : Math.max(0, Math.min(nSpdF, Number(curObj.speedIndex !== undefined ? curObj.speedIndex : (curObj.speed ? Math.round((Number(curObj.speed) / 100) * nSpdF) : 0))));
+      const nextIdxF = Math.max(0, Math.min(nSpdF, curIdxF + dSign));
+      const railHitF = nextIdxF === curIdxF && (nextIdxF === 0 || nextIdxF === nSpdF);
+      const isPresetSpd = sbFanMode === 'preset_speeds' && sbPresets.length >= 2;
+      const nextPresetF = (isPresetSpd && nextIdxF > 0) ? sbPresets[Math.min(sbPresets.length - 1, nextIdxF - 1)] : null;
+      const nextPctF = nextIdxF <= 0 ? 0 : (nextIdxF >= nSpdF ? 100 : Math.round((nextIdxF * 100) / nSpdF));
+      const patchF = nextIdxF <= 0
+        ? { on: false, speedIndex: 0, speed: 0, presetMode: null, preset_mode: null }
+        : (isPresetSpd ? { on: true, speedIndex: nextIdxF, presetMode: nextPresetF, preset_mode: nextPresetF } : { on: true, speedIndex: nextIdxF, speed: nextPctF });
+      if (storeF && typeof storeF.setDeviceState === 'function') { try { storeF.setDeviceState(targetId, patchF, tHintF || undefined); } catch (_) {} }
+      else if (storeF && typeof storeF === 'object') storeF[targetId] = Object.assign({}, storeF[targetId] || {}, patchF);
+      const lblF = nextIdxF <= 0 ? (zh ? '关' : 'Off') : (zh ? `${nextIdxF}档` : `Speed ${nextIdxF}`);
+      return { handled: true, targetId, targetHint: tHintF, deviceName: rawNameF, kind: 'fan', aspect: 'fan', fanMode: sbFanMode, value: nextIdxF, speedIndex: nextIdxF, presetMode: nextPresetF, railHit: railHitF, hudText: `${gLblF} ${dirChF} · 🌀 ${rawNameF} · ${lblF}`, patch: patchF, dispatchAction: isPresetSpd ? 'fan_preset' : 'fan' };
+    }
     let aspect = rawAsp;
     if (!aspect) {
       if (rawKind === 'cover' || rawKind === 'blind' || rawKind === 'shade') aspect = 'position';

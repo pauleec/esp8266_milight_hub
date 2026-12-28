@@ -423,6 +423,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function mlrsRenderAnimatedCoverSvg(){return '';}\n"
                 "  function openBlindTypePickerSheet(){return null;}\n"
                 "  function openBlindTypesManagerModal(){return null;}\n"
+                "  function mlrsIntrospectDeviceCapabilities(d){return {kind:(d&&d.kind)||'switch',fan:{mode:'binary',isBinarySwitch:false,supportsSetPercentage:false,supportsPresetMode:false,canOscillate:false,canDirection:false,showPercent:false,speedPresets:[],modePresets:[],speedCount:0,speedButtons:[],speedIndexToPct:function(){return 0;},pctToSpeedIndex:function(){return 0;},resolveCurrentSpeed:function(){return 0;}},light:{colorModes:[],hasColor:false,hasColorTemp:false,hasBrightness:false,isOnOffOnly:true,minKelvin:2700,maxKelvin:6500,hasEffects:false,effectList:[],lightCap:'onoff'},cover:{subtype:'roller',controlMode:'up_stop_down',canOpen:true,canClose:true,canPosition:false,canStop:true,canTilt:false},climate:{hvacModes:['off','cool','heat'],fanModes:[],swingModes:[],minTemp:16,maxTemp:30,tempStep:0.5,canTargetTemp:true},media:{canPlayPause:true,canVolumeSet:true,canVolumeMute:true,canPrev:true,canNext:true,canSelectSource:false,sourceList:[]},lock:{canUnlatch:false},valve:{canPosition:false,canStop:false}};}\n"
+                "  function mlrsFormatFanSpeedStatus(){return '';}\n"
+                "  function mlrsDispatchFanCommand(){return {service:'noop',payload:{}};}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
             )
             text = text[:w26_s] + w26_stub + text[w26_e + len("/* === WAVE26_SMART_SCENES_END === */"):]
