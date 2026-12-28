@@ -18618,25 +18618,30 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     info = info || {};
     opts = opts || {};
     const zh = Boolean(opts.isZh);
-    const svg32 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 32);
+    const svg36 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 36);
+    const imgLock = 'width:36px;height:36px;min-width:36px;max-width:36px;min-height:36px;max-height:36px;flex:0 0 36px;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;';
     const artHtml = info.artUrl
-      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none">${svg32}</span>`
-      : `<span class="mlrs-np-fb" style="display:inline-flex">${svg32}</span>`;
+      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" width="36" height="36" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="${imgLock}" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;">${svg36}</span>`
+      : `<span class="mlrs-np-fb" style="display:inline-flex;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;">${svg36}</span>`;
     const cls = info.isPlaying ? 'is-playing' : ((info.isIdle && !info.hasMetadata) ? 'is-idle' : 'is-paused');
-    const aria = `${info.primaryText || (zh ? '媒体播放器' : 'Media Player')}${info.secondaryText ? ' — ' + info.secondaryText : ''}`;
-    const grpHtml = info.extraRooms > 0
-      ? `<span class="mlrs-np-grp" data-np-group-badge="1" title="${_wFxEsc(info.groupSummary || '')}">🔗 +${info.extraRooms}</span>`
+    const aria = `${info.primaryText || (zh ? '媒体播放器' : 'Media Player')}${info.secondaryText ? ' — ' + info.secondaryText : ''}${info.extraRooms > 0 ? ' (+' + info.extraRooms + ')' : ''}`;
+    const grpInline = info.extraRooms > 0
+      ? `<span class="mlrs-np-grp-inline" data-np-group-badge="1" title="${_wFxEsc(info.groupSummary || '')}">🔗+${info.extraRooms}</span>`
       : '';
+    const subParts = [];
+    if (info.secondaryText) subParts.push(_wFxEsc(info.secondaryText));
+    if (grpInline) subParts.push(grpInline);
+    const subHtml = subParts.join(' · ');
     const eqHtml = info.isPlaying
-      ? `<span class="mlrs-np-eq" data-np-eq="1" aria-hidden="true"><i></i><i></i><i></i></span>`
+      ? `<span class="mlrs-np-eq" data-np-eq="1" aria-hidden="true" style="flex:0 0 12px;width:12px;height:14px;display:inline-flex;align-items:flex-end;justify-content:center;gap:2px;"><i></i><i></i><i></i></span>`
       : '';
-    return `<button type="button" class="mlrs-np-pill ${cls}" data-now-playing-pill="1" data-np-state="${_wFxEsc(info.stateLow || 'idle')}" aria-label="${_wFxEsc(aria)}">
-      <span class="mlrs-np-art" data-np-art="1">${artHtml}</span>
-      <span class="mlrs-np-meta">
-        <span class="mlrs-np-title" data-np-title="1">${_wFxEsc(info.primaryText || (zh ? '待机' : 'Idle'))}</span>
-        <span class="mlrs-np-sub" data-np-sub="1">${_wFxEsc(info.secondaryText || '')}</span>
+    return `<button type="button" class="mlrs-np-pill ${cls}" data-now-playing-pill="1" data-np-state="${_wFxEsc(info.stateLow || 'idle')}" aria-label="${_wFxEsc(aria)}" style="display:flex;flex-direction:row;align-items:center;gap:8px;width:100%;max-width:100%;min-width:0;height:46px;min-height:46px;max-height:48px;padding:5px 8px 5px 5px;margin:2px 0 2px;border-radius:12px;overflow:hidden;box-sizing:border-box;text-align:left;position:relative;cursor:pointer;">
+      <span class="mlrs-np-art" data-np-art="1" style="width:36px;height:36px;min-width:36px;max-width:36px;min-height:36px;max-height:36px;flex:0 0 36px;border-radius:8px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,0.14);">${artHtml}</span>
+      <span class="mlrs-np-meta" style="flex:1 1 0%;min-width:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1px;text-align:left;">
+        <span class="mlrs-np-title" data-np-title="1" style="font-size:12px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${_wFxEsc(info.primaryText || (zh ? '待机' : 'Idle'))}</span>
+        <span class="mlrs-np-sub" data-np-sub="1" style="font-size:10.5px;font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${subHtml}</span>
       </span>
-      ${(grpHtml || eqHtml) ? `<span class="mlrs-np-badges">${grpHtml}${eqHtml}</span>` : ''}
+      ${eqHtml}
     </button>`;
   }
 
@@ -18645,9 +18650,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     opts = opts || {};
     const zh = Boolean(opts.isZh);
     const svg88 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 88);
+    const heroImgLock = 'width:88px;height:88px;min-width:88px;max-width:88px;min-height:88px;max-height:88px;flex:0 0 88px;aspect-ratio:1/1;object-fit:cover;border-radius:14px;display:block;';
     const artHtml = info.artUrl
-      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none">${svg88}</span>`
-      : `<span class="mlrs-np-fb" style="display:inline-flex">${svg88}</span>`;
+      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" width="88" height="88" decoding="async" referrerpolicy="no-referrer" style="${heroImgLock}" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`
+      : `<span class="mlrs-np-fb" style="display:inline-flex;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`;
     const albumParts = [];
     if (info.album && info.album !== info.title) albumParts.push(info.album);
     if (info.source && info.source !== info.title && info.source !== info.album) albumParts.push(info.source);
@@ -18656,9 +18662,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const grpHtml = info.extraRooms > 0
       ? `<div class="mlrs-np-hero-grp" data-hero-group="1" title="${_wFxEsc(memberTip)}">🔗 ${_wFxEsc(info.groupSummary)}</div>`
       : '';
-    return `<div class="mlrs-np-hero" data-media-hero="1">
-      <div class="mlrs-np-hero-art">${artHtml}</div>
-      <div class="mlrs-np-hero-meta">
+    return `<div class="mlrs-np-hero" data-media-hero="1" style="display:flex;flex-direction:row;align-items:center;gap:12px;min-width:0;box-sizing:border-box;">
+      <div class="mlrs-np-hero-art" style="width:88px;height:88px;min-width:88px;max-width:88px;min-height:88px;max-height:88px;flex:0 0 88px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;">${artHtml}</div>
+      <div class="mlrs-np-hero-meta" style="flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:3px;">
         <div class="mlrs-np-hero-title" data-hero-title="1">${_wFxEsc(info.primaryText || (zh ? '待机' : 'Idle'))}</div>
         ${info.artist ? `<div class="mlrs-np-hero-artist" data-hero-artist="1">${_wFxEsc(info.artist)}</div>` : `<div class="mlrs-np-hero-artist" data-hero-artist="1" style="opacity:.65">${_wFxEsc(info.secondaryText || '')}</div>`}
         ${albumLine ? `<div class="mlrs-np-hero-album" data-hero-album="1">${_wFxEsc(albumLine)}</div>` : ''}
