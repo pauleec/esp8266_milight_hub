@@ -7,6 +7,10 @@ GroupStateStore::GroupStateStore(const size_t maxSize, const size_t flushRate)
     lastFlush(0)
 { }
 
+void GroupStateStore::setPersistFilter(PersistFilterFn fn) {
+  this->persistFilter = fn;
+}
+
 GroupState* GroupStateStore::get(const BulbId& id) {
   GroupState* state = cache.get(id);
 
@@ -113,22 +117,32 @@ bool GroupStateStore::flush() {
   ListNode<GroupCacheNode*>* curr = cache.getHead();
   bool anythingFlushed = false;
 
-  while (curr != NULL && curr->data->state.isDirty() && !anythingFlushed) {
-    persistence.set(curr->data->id, curr->data->state);
-    curr->data->state.clearDirty();
+  while (curr != NULL && !anythingFlushed) {
+    if (curr->data->state.isDirty()) {
+      if (persistFilter && !persistFilter(curr->data->id)) {
+        // Keep volatile/unconfigured remote states in RAM only (never bloat min_spiffs)
+        curr->data->state.clearDirty();
+        curr = curr->next;
+        continue;
+      }
+      const bool wrote = persistence.set(curr->data->id, curr->data->state);
+      curr->data->state.clearDirty();
 
 #ifdef STATE_DEBUG
-    BulbId bulbId = curr->data->id;
-    printf(
-      "Flushing dirty state for 0x%04X / %d / %s\n",
-      bulbId.deviceId,
-      bulbId.groupId,
-      MiLightRemoteConfig::fromType(bulbId.deviceType)->name.c_str()
-    );
+      BulbId bulbId = curr->data->id;
+      printf(
+        "Flushing dirty state for 0x%04X / %d / %s\n",
+        bulbId.deviceId,
+        bulbId.groupId,
+        MiLightRemoteConfig::fromType(bulbId.deviceType)->name.c_str()
+      );
 #endif
-
+      if (wrote) {
+        anythingFlushed = true;
+        break;
+      }
+    }
     curr = curr->next;
-    anythingFlushed = true;
   }
 
   while (evictedIds.size() > 0 && !anythingFlushed) {
@@ -141,8 +155,13 @@ bool GroupStateStore::flush() {
 
 void GroupStateStore::limitedFlush() {
   unsigned long now = millis();
+#ifdef ESP32
+  const size_t effRate = flushRate < 10000 ? 10000 : flushRate;
+#else
+  const size_t effRate = flushRate;
+#endif
 
-  if ((lastFlush + flushRate) < now) {
+  if ((lastFlush + effRate) < now) {
     if (flush()) {
       lastFlush = now;
     }

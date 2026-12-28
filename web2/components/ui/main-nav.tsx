@@ -317,12 +317,19 @@ export function MainNav({
                   <div
                     role="menu"
                     onClick={(e) => e.stopPropagation()}
-                    style={{
-                      top: typeof window !== "undefined" && window.innerWidth >= 1024 ? `${toolsAnchor.top}px` : "56px",
-                      right: typeof window !== "undefined" && window.innerWidth >= 1024 ? `${toolsAnchor.right}px` : undefined,
-                      zIndex: 2147483600,
-                    }}
-                    className="fixed inset-x-2.5 sm:inset-x-3 mx-auto max-w-lg max-h-[min(76dvh,560px)] sm:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain lg:inset-x-auto lg:mx-0 lg:w-72 lg:max-h-[calc(100dvh-5.5rem)] rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-slate-900 dark:text-slate-100 shadow-2xl ring-1 ring-black/10 p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col gap-1 text-xs"
+                    style={(() => {
+                      const isLg = typeof window !== "undefined" && window.innerWidth >= 1024;
+                      const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+                      const menuTop = isLg ? Math.min(toolsAnchor.top, Math.max(12, vh - 260)) : 56;
+                      return {
+                        top: `${menuTop}px`,
+                        right: isLg ? `${toolsAnchor.right}px` : undefined,
+                        maxHeight: `${Math.max(220, vh - menuTop - 12)}px`,
+                        overflowY: "auto" as const,
+                        zIndex: 2147483600,
+                      };
+                    })()}
+                    className="fixed inset-x-2.5 sm:inset-x-3 mx-auto max-w-lg overscroll-contain lg:inset-x-auto lg:mx-0 lg:w-72 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-slate-900 dark:text-slate-100 shadow-2xl ring-1 ring-black/10 p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col gap-1 text-xs"
                   >
                   <div className="sm:col-span-2 px-2.5 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                     {isZh ? "灯具分区与房间配置" : "Zones & Areas Setup"}

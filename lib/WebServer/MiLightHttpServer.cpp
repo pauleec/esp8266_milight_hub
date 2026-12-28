@@ -270,7 +270,9 @@ void MiLightHttpServer::begin() {
     .on(HTTP_ANY, std::bind(&MiLightHttpServer::handleSendRaw, this, _1));
 
   server.on("/about", HTTP_GET, [this]() {
+    const uint32_t t0Us = micros();
     server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Expose-Headers", "X-About-Us");
     server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
     DynamicJsonDocument doc(8192);
     AboutHelper::generateAboutObject(doc);
@@ -283,6 +285,7 @@ void MiLightHttpServer::begin() {
     String out;
     out.reserve(2048);
     serializeJson(doc, out);
+    server.sendHeader("X-About-Us", String((unsigned long)(micros() - t0Us)));
     server.send(200, APPLICATION_JSON, out);
   });
 
@@ -303,6 +306,17 @@ void MiLightHttpServer::begin() {
   server.on("/api/radio/reset_stats", HTTP_POST, [this]() {
     if (this->radioResetStatsHandler) {
       String out = this->radioResetStatsHandler();
+      sendHttpJson(200, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
+  });
+  server.on("/api/system/compact_fs", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/system/compact_fs", HTTP_POST, [this]() {
+    if (this->systemCompactFsHandler) {
+      String out = this->systemCompactFsHandler();
       sendHttpJson(200, out.c_str());
     } else {
       sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
@@ -378,6 +392,10 @@ void MiLightHttpServer::onRadioLoopbackTest(RadioActionHandler handler) {
 
 void MiLightHttpServer::onRadioResetStats(RadioActionHandler handler) {
   this->radioResetStatsHandler = handler;
+}
+
+void MiLightHttpServer::onSystemCompactFs(RadioActionHandler handler) {
+  this->systemCompactFsHandler = handler;
 }
 
 void MiLightHttpServer::handleClient() {
@@ -1447,6 +1465,7 @@ void MiLightHttpServer::handleRestoreBackup(RequestContext &request) {
     RemoteRegistry::instance().load();
     reloadStudioPlumbRules();
   }
+  AboutHelper::refreshFlashUsageCache();
 #ifdef ESP32
   g_pauseCore0Radio = false;
 #endif
@@ -1623,6 +1642,7 @@ static bool saveCustomModelsDoc(const DynamicJsonDocument& cmDoc) {
   if (!f) return false;
   serializeJson(cmDoc, f);
   f.close();
+  AboutHelper::refreshFlashUsageCache();
   return true;
 }
 
@@ -1664,6 +1684,7 @@ static bool saveStudioMetaDoc(const DynamicJsonDocument& metaDoc) {
   serializeJson(metaDoc, f);
   f.close();
   reloadStudioPlumbRules();
+  AboutHelper::refreshFlashUsageCache();
   return true;
 }
 
@@ -1773,6 +1794,7 @@ static bool writeSmallSpiffsJson(const char* path, JsonVariantConst val) {
   size_t w = serializeJson(val, f);
   f.flush();
   f.close();
+  AboutHelper::refreshFlashUsageCache();
   return w >= 2;
 }
 
@@ -2579,6 +2601,7 @@ void MiLightHttpServer::handleDayZeroReset(RequestContext& request) {
     esp_task_wdt_reset();
 #endif
     saveSettings();
+    AboutHelper::refreshFlashUsageCache();
 #ifdef ESP32
     g_pauseCore0Radio = false;
 #endif

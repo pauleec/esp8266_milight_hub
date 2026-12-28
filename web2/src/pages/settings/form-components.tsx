@@ -109,14 +109,14 @@ export const DynamicFormControl: React.FC<{
               type="single"
               variant="outline"
               onValueChange={(value) => {
-                formField.onChange(value);
+                if (value) formField.onChange(value);
               }}
               onBlur={() => {}}
               value={formField.value as string}
             >
               {fieldType.options.map((option: string) => (
                 <ToggleGroupItem key={option} value={option}>
-                  {option}
+                  {option === "pan211" ? "PAN211x (3-Wire SPI)" : option}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>

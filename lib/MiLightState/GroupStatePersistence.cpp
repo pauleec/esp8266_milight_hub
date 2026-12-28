@@ -1,4 +1,5 @@
 #include <GroupStatePersistence.h>
+#include <AboutHelper.h>
 #include <FS.h>
 #ifdef ESP32
   #include <SPIFFS.h>
@@ -23,14 +24,36 @@ void GroupStatePersistence::get(const BulbId &id, GroupState& state) {
   }
 }
 
-void GroupStatePersistence::set(const BulbId &id, const GroupState& state) {
+bool GroupStatePersistence::set(const BulbId &id, const GroupState& state) {
   char path[30];
   memset(path, 0, 30);
   buildFilename(id, path);
 
+  // Skip writing unchanged 8-byte state files to avoid SPIFFS wear & fragmentation
+  if (ProjectFS.exists(path)) {
+    File rf = ProjectFS.open(path, "r");
+    if (rf) {
+      const size_t sz = rf.size();
+      bool same = false;
+      if (sz == 8) {
+        GroupState existing;
+        existing.load(rf);
+        same = existing.isEqualIgnoreDirty(state);
+      }
+      rf.close();
+      if (same) {
+        return false;
+      }
+    }
+  }
+
   File f = ProjectFS.open(path, "w");
+  if (!f) return false;
   state.dump(f);
+  f.flush();
   f.close();
+  AboutHelper::refreshFlashUsageCache();
+  return true;
 }
 
 void GroupStatePersistence::clear(const BulbId &id) {
@@ -39,6 +62,7 @@ void GroupStatePersistence::clear(const BulbId &id) {
 
   if (ProjectFS.exists(path)) {
     ProjectFS.remove(path);
+    AboutHelper::refreshFlashUsageCache();
   }
 }
 

@@ -271,8 +271,26 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   const hostIp = a.ip_address || (typeof window !== "undefined" ? window.location.hostname : "milight-hub");
   const currentHost = (s.hostname && String(s.hostname).trim()) || "milight-hub";
 
-  const [remotes, setRemotes] = useState<any[]>([]);
-  const [remotesLoaded, setRemotesLoaded] = useState(false);
+  const [remotes, setRemotes] = useState<any[]>(() => {
+    try {
+      const c = typeof window !== "undefined" ? (window as any).__mlrsRemotesCache : null;
+      if (Array.isArray(c)) return c;
+      const s = typeof sessionStorage !== "undefined" ? JSON.parse(sessionStorage.getItem("mlrs_remotes_cache_v1") || "null") : null;
+      return Array.isArray(s) ? s : [];
+    } catch {
+      return [];
+    }
+  });
+  const [remotesLoaded, setRemotesLoaded] = useState<boolean>(() => {
+    try {
+      const c = typeof window !== "undefined" ? (window as any).__mlrsRemotesCache : null;
+      if (Array.isArray(c)) return true;
+      const s = typeof sessionStorage !== "undefined" ? JSON.parse(sessionStorage.getItem("mlrs_remotes_cache_v1") || "null") : null;
+      return Array.isArray(s);
+    } catch {
+      return false;
+    }
+  });
   const [activePath, setActivePath] = useState<WizardPathId>(null);
   const [catalogRev, setCatalogRev] = useState(0);
   const [standaloneDone, setStandaloneDone] = useState<boolean>(() => {
@@ -350,14 +368,17 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
   }, [s.hostname]);
 
   const loadRemotes = () => {
-    fetch("/api/remotes")
-      .then((r) => (r.ok ? r.json() : []))
+    fetch("/api/remotes", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (Array.isArray(data)) setRemotes(data);
-        else if (data && Array.isArray(data.remotes)) setRemotes(data.remotes);
-        else setRemotes([]);
+        if (!data) return;
+        const list = Array.isArray(data) ? data : (Array.isArray(data.remotes) ? data.remotes : null);
+        if (!list) return;
+        setRemotes(list);
+        try { (window as any).__mlrsRemotesCache = list; } catch {}
+        try { sessionStorage.setItem("mlrs_remotes_cache_v1", JSON.stringify(list)); } catch {}
       })
-      .catch(() => setRemotes([]))
+      .catch(() => { /* Preserve last-known cached remotes on aborted/transient fetch */ })
       .finally(() => setRemotesLoaded(true));
   };
 
@@ -396,7 +417,7 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
     };
     const existing = document.querySelector('script[src*="miboxer_catalog.js"]') as HTMLScriptElement | null;
     if (!existing) {
-      loadScript("/miboxer_catalog.js?v=w59", false);
+      loadScript("/miboxer_catalog.js?v=w61", false);
     } else {
       let tries = 0;
       const iv = window.setInterval(() => {
@@ -1066,6 +1087,8 @@ export const DayZeroHubConcierge: React.FC<DayZeroHubConciergeProps> = ({
             <span className="truncate">
               {remotes.length > 0
                 ? (isZh ? `2. 实体遥控 (${remotes.length} 个就绪)` : `2. Remote (${remotes.length} Ready)`)
+                : !remotesLoaded
+                ? (isZh ? "2. 实体遥控 (同步中...)" : "2. Remote (Syncing...)")
                 : (isZh ? "2. 实体遥控 (0 已学习)" : "2. Remote (0 Learned)")}
             </span>
             {remotes.length > 0 ? <CheckCircle2 size={14} className="shrink-0 text-emerald-600 dark:text-emerald-300" /> : <ChevronRight size={14} className="shrink-0 opacity-70" />}

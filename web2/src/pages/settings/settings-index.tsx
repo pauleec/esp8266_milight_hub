@@ -21,6 +21,7 @@ import { StateSettings } from "./section-state";
 import { UDPSettings } from "./section-udp";
 import { useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
+import { useToast } from "@/hooks/use-toast";
 
 function RfDiagnosticsSection(_props: { navId: string }) {
   return <PacketMessageDisplay />;
@@ -102,10 +103,14 @@ class SettingsErrorBoundary extends React.Component<
 }
 
 export default function SettingsPage() {
-  const { settings, isLoading } = useSettings();
+  const { settings, about, isLoading, updateSettings } = useSettings();
   const { lang } = useI18n();
+  const { toast } = useToast();
   const isZh = lang === "zh-CN";
   const [activeTabFromHash, setActiveTabFromHash] = useState<SettingsTabId>(() => parseTabFromHash());
+  const [savingExplicit, setSavingExplicit] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const lastSentRef = React.useRef<Record<string, any>>({});
 
   const settingsNavItems: NavItem[] = useMemo(
     () => [
@@ -145,17 +150,21 @@ export default function SettingsPage() {
 
   const debouncedOnSubmit = useCallback(
     debounce(() => {
+      const vals: any = form.getValues();
       const update: Partial<Settings> = {};
-      for (const field in form.formState.dirtyFields) {
-        update[field as keyof Settings] = form.getValues(field);
+      for (const field of Object.keys(schemas.Settings.shape) as (keyof Settings)[]) {
+        if (JSON.stringify(vals[field]) !== JSON.stringify(lastSentRef.current[field])) {
+          (update as any)[field] = vals[field];
+        }
       }
       if (Object.keys(update).length > 0) {
+        lastSentRef.current = { ...lastSentRef.current, ...update };
         api.putSettings(update).then(() => {
-          form.reset(form.getValues());
+          updateSettings(update);
         }).catch(() => {});
       }
     }, 300),
-    [form]
+    [form, updateSettings]
   );
 
   useEffect(() => {
@@ -168,9 +177,53 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (settings) {
-      form.reset(settings);
+      const a: any = about || {};
+      const next: any = { ...settings };
+      if (a.pan211) {
+        if (next.pan211_csn_pin === undefined) next.pan211_csn_pin = a.pan211.csn_pin ?? 5;
+        if (next.pan211_sck_pin === undefined) next.pan211_sck_pin = a.pan211.sck_pin ?? 18;
+        if (next.pan211_data_pin === undefined) next.pan211_data_pin = a.pan211.data_pin ?? 23;
+      }
+      if (a.pan211_r2) {
+        if (next.pan211_r2_csn_pin === undefined) next.pan211_r2_csn_pin = a.pan211_r2.csn_pin ?? 27;
+        if (next.pan211_r2_sck_pin === undefined) next.pan211_r2_sck_pin = a.pan211_r2.sck_pin ?? 14;
+        if (next.pan211_r2_data_pin === undefined) next.pan211_r2_data_pin = a.pan211_r2.data_pin ?? 13;
+      }
+      const differsFromSent = Object.keys(next).some(
+        (k) => JSON.stringify(next[k]) !== JSON.stringify(lastSentRef.current[k])
+      );
+      if (Object.keys(lastSentRef.current).length === 0 || differsFromSent) {
+        lastSentRef.current = { ...next };
+        form.reset(next);
+      }
     }
   }, [settings, form]);
+
+  const SAVE_TABS = new Set<SettingsTabId>(["network", "hardware", "mqtt", "radio", "state", "udp"]);
+  const handleExplicitSave = async () => {
+    setSavingExplicit(true);
+    try {
+      const vals: any = form.getValues();
+      const dirty: Partial<Settings> = {};
+      for (const field of Object.keys(schemas.Settings.shape) as (keyof Settings)[]) {
+        if (JSON.stringify(vals[field]) !== JSON.stringify(lastSentRef.current[field])) {
+          (dirty as any)[field] = vals[field];
+        }
+      }
+      const payload = Object.keys(dirty).length > 0 ? dirty : vals;
+      await api.putSettings(payload);
+      lastSentRef.current = { ...vals };
+      updateSettings(payload);
+      form.reset(vals);
+      setSavedFlash(true);
+      toast({ title: isZh ? "已保存 ✓" : "Saved ✓", description: isZh ? "设置已写入设备。" : "Settings saved to hub." });
+      window.setTimeout(() => setSavedFlash(false), 2200);
+    } catch {
+      toast({ title: isZh ? "保存失败" : "Save failed", variant: "destructive" });
+    } finally {
+      setSavingExplicit(false);
+    }
+  };
 
   return (
     <SettingsErrorBoundary isZh={isZh}>
@@ -192,7 +245,7 @@ export default function SettingsPage() {
               onBlur={debouncedOnSubmit}
               onSubmit={(e) => {
                 e.preventDefault();
-                form.handleSubmit(debouncedOnSubmit)();
+                handleExplicitSave();
               }}
             >
               <SidebarPillNav
@@ -210,6 +263,24 @@ export default function SettingsPage() {
                 <UDPSettings navId="udp" />
                 <SystemSettings navId="system" />
               </SidebarPillNav>
+              {SAVE_TABS.has(activeTabFromHash) && (
+                <div className="sticky bottom-0 z-20 mt-5 -mx-3 sm:-mx-5 px-3 sm:px-5 py-3 border-t border-cyan-500/20 bg-white/92 dark:bg-slate-950/92 backdrop-blur-md flex items-center justify-end gap-2.5">
+                  {savedFlash && (
+                    <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                      {isZh ? "已保存 ✓" : "Saved ✓"}
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    data-settings-save-btn="1"
+                    disabled={savingExplicit}
+                    onClick={handleExplicitSave}
+                    className="min-h-[42px] px-5 rounded-xl !bg-cyan-700 hover:!bg-cyan-800 !text-white font-extrabold cursor-pointer"
+                  >
+                    {savingExplicit ? (isZh ? "保存中..." : "Saving...") : (isZh ? "保存更改" : "Save Changes")}
+                  </Button>
+                </div>
+              )}
             </form>
           </FormProvider>
         )}

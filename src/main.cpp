@@ -12,6 +12,7 @@
 #include <MiLightRemoteConfig.h>
 #include <MiLightHttpServer.h>
 #include <Settings.h>
+#include <AboutHelper.h>
 #ifdef ESP32
 #include <esp_task_wdt.h>
 #endif
@@ -1104,6 +1105,8 @@ void pollRadioListenOnce() {
   }
 
   static uint32_t lastProtoSwitchMs = 0;
+  static uint32_t s_rxBurstHoldUntilMs = 0;
+  static uint32_t s_rxBurstHoldStartMs = 0;
   static size_t heldConfigIx = 2;
   size_t targetConfigIx = heldConfigIx;
 
@@ -1115,7 +1118,8 @@ void pollRadioListenOnce() {
 
     uint32_t nowMs = millis();
     uint32_t dwellMs = (heldConfigIx == v2Ix) ? 46 : 10;
-    if (nowMs - lastProtoSwitchMs >= dwellMs) {
+    const bool inBurstHold = ((int32_t)(nowMs - s_rxBurstHoldUntilMs) < 0) && ((nowMs - s_rxBurstHoldStartMs) < 250UL);
+    if (!inBurstHold && (nowMs - lastProtoSwitchMs >= dwellMs)) {
       lastProtoSwitchMs = nowMs;
       if ((scheduleStep & 1) == 0) {
         heldConfigIx = v2Ix;
@@ -1192,6 +1196,8 @@ void pollRadioListenOnce() {
       s_lastRxLen = (packetLen <= 16) ? packetLen : 16;
       memcpy(s_lastRxPkt, readPacket, s_lastRxLen);
       s_lastRxMs = rxNow;
+      if ((int32_t)(rxNow - s_rxBurstHoldUntilMs) >= 0) s_rxBurstHoldStartMs = rxNow;
+      s_rxBurstHoldUntilMs = rxNow + 25UL;
 
       if (g_core0EventQueue != nullptr && g_core0RadioTaskHandle != nullptr && xTaskGetCurrentTaskHandle() == g_core0RadioTaskHandle) {
         Core0RadioEvent ev = {};
@@ -1383,6 +1389,15 @@ void applySettings() {
   }
 
   stateStore = new GroupStateStore(MILIGHT_MAX_STATE_ITEMS, settings.stateFlushInterval);
+  stateStore->setPersistFilter([](const BulbId& id) -> bool {
+    for (uint16_t did : settings.deviceIds) {
+      if (did == id.deviceId && id.groupId > 0) return true;
+    }
+    for (const auto& kv : settings.groupIdAliases) {
+      if (kv.second.bulbId.deviceId == id.deviceId && kv.second.bulbId.groupId == id.groupId) return true;
+    }
+    return false;
+  });
   radios = new RadioSwitchboard(radioFactory, stateStore, settings);
 
 #ifdef ESP32
@@ -1832,6 +1847,61 @@ void setupMdns() {
   #endif
 }
 
+
+static bool isConfiguredCompactId(uint32_t cid) {
+  for (size_t i = 0; i < settings.deviceIds.size(); i++) {
+    uint16_t did = settings.deviceIds[i];
+    for (int t = 0; t < 8; t++) {
+      for (uint8_t g = 1; g <= 8; g++) {
+        if (BulbId(did, g, (MiLightRemoteType)t).getCompactId() == cid) return true;
+      }
+    }
+  }
+  for (const auto& kv : settings.groupIdAliases) {
+    if (kv.second.bulbId.getCompactId() == cid) return true;
+  }
+  return false;
+}
+
+static uint32_t compactSpiffsOnBootOrRequest() {
+  uint32_t removed = 0;
+#ifdef ESP32
+  std::vector<String> toRemove;
+  size_t validCount = 0;
+  File root = ProjectFS.open("/");
+  if (root && root.isDirectory()) {
+    File f = root.openNextFile();
+    while (f) {
+      String nm = String(f.name());
+      if (!nm.startsWith("/")) nm = String("/") + nm;
+      f.close();
+      if (nm.endsWith(".tmp") || nm.endsWith(".log") || nm == "/backup.bin") {
+        toRemove.push_back(nm);
+      } else if (nm.startsWith("/group_states/")) {
+        uint32_t cid = (uint32_t)strtoul(nm.substring(14).c_str(), nullptr, 16);
+        if (isConfiguredCompactId(cid) && validCount < GroupStateStore::MAX_PERSISTED_STATES) {
+          validCount++;
+        } else {
+          toRemove.push_back(nm);
+        }
+      }
+      f = root.openNextFile();
+    }
+    root.close();
+  }
+  for (size_t i = 0; i < toRemove.size(); i++) {
+    if (ProjectFS.remove(toRemove[i].c_str())) removed++;
+  }
+#endif
+  AboutHelper::refreshFlashUsageCache();
+  Serial.printf("[SPIFFS-HEAL] rm=%lu %lu/%lu (%u%%)\n",
+    (unsigned long)removed,
+    (unsigned long)AboutHelper::getCachedFlashUsed(),
+    (unsigned long)AboutHelper::getCachedFlashTotal(),
+    (unsigned)AboutHelper::getCachedFlashPctFree());
+  return removed;
+}
+
 void postConnectSetup() {
   if (initialized) return;
   initialized = true;
@@ -1882,6 +1952,27 @@ void postConnectSetup() {
     g_core0QueueFullDrops = 0;
     g_radioStatsWarmupUntilMs = millis() + 1000UL;
     return String("{\"ok\":true}");
+  });
+  httpServer->onSystemCompactFs([]() -> String {
+#ifdef ESP32
+    if (g_core0RadioTaskHandle != nullptr) {
+      g_pauseCore0Radio = true;
+      uint32_t ws = millis();
+      while (!g_core0RadioPausedAck && (millis() - ws < 300)) vTaskDelay(1);
+    }
+#endif
+    uint32_t removed = compactSpiffsOnBootOrRequest();
+#ifdef ESP32
+    g_pauseCore0Radio = false;
+#endif
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+      "{\"ok\":true,\"removed\":%lu,\"flash_used\":%lu,\"flash_total\":%lu,\"flash_pct_free\":%u}",
+      (unsigned long)removed,
+      (unsigned long)AboutHelper::getCachedFlashUsed(),
+      (unsigned long)AboutHelper::getCachedFlashTotal(),
+      (unsigned)AboutHelper::getCachedFlashPctFree());
+    return String(buf);
   });
   httpServer->on("/description.xml", HTTP_GET, []() {
 #pragma GCC diagnostic push
@@ -2006,6 +2097,8 @@ void setup() {
     delay(1000);
   }
   Settings::load(settings);
+  RemoteRegistry::instance().load();
+  compactSpiffsOnBootOrRequest();
   ESPMH_SETUP_WIFI(settings);
   // Radio 1 & Radio 2 (HSPI) init deferred to postConnectSetup() after Wi-Fi current spike settles!
 

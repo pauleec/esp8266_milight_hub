@@ -65,6 +65,7 @@ public:
   void onAbout(AboutHandler handler);
   void onRadioLoopbackTest(RadioActionHandler handler);
   void onRadioResetStats(RadioActionHandler handler);
+  void onSystemCompactFs(RadioActionHandler handler);
   void on(const char* path, HTTPMethod method, THandlerFunction handler);
   void handlePacketSent(uint8_t* packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result);
   void broadcastWsText(const char* txt);
@@ -163,6 +164,7 @@ protected:
   AboutHandler aboutHandler;
   RadioActionHandler radioLoopbackHandler;
   RadioActionHandler radioResetStatsHandler;
+  RadioActionHandler systemCompactFsHandler;
 
 
 };

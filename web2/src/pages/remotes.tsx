@@ -5,6 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { useWebSocketContext } from "@/lib/websocket";
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1499,6 +1500,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           });
         setRemotes(safeData);
         if (typeof window !== "undefined") (window as any).__mlrsRemotesCache = safeData;
+        try { sessionStorage.setItem("mlrs_remotes_cache_v1", JSON.stringify(safeData)); } catch {}
         if (safeData.length > 0 && (selectedIdRef.current === null || !safeData.some((r) => r.device_id === selectedIdRef.current))) {
           setSelectedId(safeData[0].device_id);
         }
@@ -1520,10 +1522,13 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         document.head.appendChild(s);
       });
     (async () => {
-      // Step 1: Load catalog & studio JS sequentially (prevents saturating ESP32 lwIP socket backlog!)
+      // Step 1: Hydrate /api/remotes (1 KB) immediately before fetching 165 KB scripts
+      await loadRemotes();
+      if (cancelled) return;
+      // Step 2: Load catalog & studio JS sequentially (prevents saturating ESP32 lwIP socket backlog!)
       if (!window.MiBoxerCatalog) {
         for (let attempt = 0; attempt < 3 && !window.MiBoxerCatalog; attempt++) {
-          await loadScript("/miboxer_catalog.js?v=w59");
+          await loadScript("/miboxer_catalog.js?v=w61");
           if (!window.MiBoxerCatalog) await new Promise((r) => setTimeout(r, 180));
         }
       }
@@ -1537,8 +1542,6 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       if (cancelled) return;
       setCatalogReady(true);
       setCatalogTick((t) => t + 1);
-      // Step 2: Load /api/remotes AFTER scripts finish so zero sockets collide
-      await loadRemotes();
     })();
     return () => { cancelled = true; };
   }, [loadRemotes]);
@@ -5205,7 +5208,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
 
       {/* QUICK SURFACE-AWARE PHONE QR POPOVER MODAL (Stencil QR vs Underlying Standard Mi-Light QR) */}
       {areaModalOpen && (
-        <div onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
+        <div onClick={() => { setEditingAreaStyleId(null); setAreaModalOpen(false); }} className="fixed inset-0 z-[10050] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center overflow-y-auto p-0 sm:p-3">
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border-2 bg-card p-4 shadow-2xl space-y-3 text-xs">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -5458,7 +5461,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         };
 
         return (
-          <div onClick={closeWizard} className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+          <div onClick={closeWizard} className="fixed inset-0 z-[10050] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-3">
             <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl border-2 bg-card shadow-2xl overflow-hidden flex flex-col">
               <div className={`px-4 py-3 border-b flex items-start justify-between gap-2 ${pairModal.mode === "unpair" ? "bg-rose-500/12 border-rose-500/40" : "bg-emerald-500/12 border-emerald-500/40"}`}>
                 <div className="min-w-0">
@@ -5816,7 +5819,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         const qUrl = buildWebRemoteUrl(qRem, qSurf);
         const qrSvg = buildScannableQrSvg(qUrl, 168);
         return (
-          <div onClick={() => setQrPopover(null)} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div onClick={() => setQrPopover(null)} className="fixed inset-0 z-[10050] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-4">
             <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border-2 bg-card p-4 shadow-2xl space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -5880,7 +5883,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         return (
           <div
             onClick={() => setInspectedId(null)}
-            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3"
+            className="fixed inset-0 z-[10050] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-3"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -8435,7 +8438,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       {/* MODAL 1: Gestures & Graphical Segmented Ring / Slider Macro-Pad Editor  */}
       {/* ======================================================================= */}
       {macroOpen && currentRemote && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-sm flex items-center justify-center overflow-y-auto p-4">
           <div className="bg-background text-foreground border rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-6">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -9149,9 +9152,9 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
           selectParentInCarousel(filteredParents[nextIdx]);
         };
 
-        return (
-          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-3">
-            <div className="bg-background text-foreground border rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:w-[96vw] max-w-[1440px] h-[94dvh] sm:h-[92vh] flex flex-col overflow-hidden">
+        return createPortal(
+          <div className="fixed inset-0 z-[10050] bg-slate-950/75 backdrop-blur-xs flex items-start sm:items-center justify-center overflow-y-auto p-2 sm:p-4">
+            <div className="my-auto bg-background text-foreground border rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:w-[96vw] max-w-[1440px] max-h-[calc(100dvh-16px)] sm:max-h-[calc(100dvh-32px)] h-[min(calc(100dvh-16px),860px)] sm:h-[min(calc(100dvh-32px),760px)] flex flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 sm:px-5 py-2.5 bg-muted/25 shrink-0">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="text-sm sm:text-base font-extrabold">
@@ -9190,9 +9193,9 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 text-xs shrink-0">
                   <Input
-                    className="min-h-[38px] text-base sm:text-xs w-40 sm:w-48 font-semibold"
+                    className="min-h-[38px] text-base sm:text-xs !w-40 sm:!w-44 shrink-0 font-semibold"
                     value={wName}
                     onChange={(e) => setWName(e.target.value)}
                     placeholder={isZh ? "开关名称 (如: 客厅面板)" : "Switch Name"}
@@ -9200,19 +9203,19 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                   <select
                     value={recAreaId}
                     onChange={(e) => setRecAreaId(e.target.value)}
-                    className="min-h-[38px] rounded-md border bg-background px-2 text-base sm:text-xs font-semibold"
+                    className="min-h-[38px] shrink-0 rounded-md border bg-background px-2 text-base sm:text-xs font-semibold"
                   >
                     {houseOrg.areas.map((ar) => (
                       <option key={ar.id} value={ar.id}>{ar.name}</option>
                     ))}
                   </select>
                   <Input
-                    className="min-h-[38px] text-base sm:text-xs font-mono w-24"
+                    className="min-h-[38px] text-base sm:text-xs font-mono !w-24 shrink-0"
                     value={wHex}
                     onChange={(e) => setWHex(e.target.value)}
                     title={pairStep >= 1 ? "Captured from 2.4GHz RF!" : "2.4GHz Hex ID (Press physical remote to auto-fill)"}
                   />
-                  <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} className="min-h-[38px] min-w-[38px] text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} className="min-h-[38px] min-w-[38px] shrink-0 text-xs">
                     ✕
                   </Button>
                 </div>
@@ -9601,7 +9604,8 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
                 </div>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
 
@@ -9611,7 +9615,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
       {hbHaGuideOpen && (
         <div
           onClick={() => setHbHaGuideOpen(false)}
-          className="fixed inset-0 z-[75] bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[10050] bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center overflow-y-auto p-0 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -9762,7 +9766,7 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
         const vPeelVal = Number(tilePeelMap[vRem.device_id] ?? 22);
 
         return (
-          <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3" data-stencil-test-modal="1">
+          <div className="fixed inset-0 z-[10050] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center overflow-y-auto p-3" data-stencil-test-modal="1">
             <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-teal-600/60 bg-white dark:bg-slate-900 shadow-2xl p-4 space-y-3 text-xs">
               <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                 <div>

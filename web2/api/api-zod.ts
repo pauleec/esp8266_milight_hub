@@ -19,23 +19,8 @@ const Alias = z
     device_type: RemoteType,
   })
   .passthrough();
-const putAliasesId_Body = z
-  .object({
-    alias: z.string(),
-    device_id: z.number().int(),
-    group_id: z.number().int(),
-  })
-  .partial()
-  .passthrough();
-const BooleanResponse = z
-  .object({
-    success: z.boolean(),
-    error: z
-      .string()
-      
-      .optional(),
-  })
-  .passthrough();
+const putAliasesId_Body = z.any();
+const BooleanResponse = z.any();
 const State = z.enum(["ON", "OFF"]);
 const ColorMode = z.enum(["brightness", "rgb", "color_temp", "onoff"]);
 const NormalizedGroupState = z
@@ -199,13 +184,7 @@ const GroupState = z
   })
   .partial()
   .passthrough();
-const UpdateBatch = z
-  .object({
-    gateways: z.array(BulbId),
-    update: z.union([GroupStateCommands, GroupState]),
-  })
-  .partial()
-  .passthrough();
+const UpdateBatch = z.any();
 const About = z
   .object({
     firmware: z.string(),
@@ -244,12 +223,8 @@ const About = z
   })
   .partial()
   .passthrough();
-const BooleanResponseWithMessage = z
-  .object({ success: z.boolean(), message: z.string() })
-  .passthrough();
-const postSystem_Body = z
-  .object({ command: z.enum(["restart", "clear_wifi_config"]) })
-  .passthrough();
+const BooleanResponseWithMessage = z.any();
+const postSystem_Body = z.any();
 const LedMode = z.enum([
   "Off",
   "Slow toggle",
@@ -285,170 +260,101 @@ const Settings = z
   .object({
     admin_username: z
       .string()
-      .describe(
-        "If specified along with a password, HTTP basic auth will be enabled to access the web interface and the REST API."
-      )
       .default(""),
     admin_password: z
       .string()
-      .describe(
-        "If specified along with a username, HTTP basic auth will be enabled to access the web interface and the REST API."
-      )
       .default(""),
     ce_pin: z
       .number()
       .int()
-      .describe("CE pin to use for SPI radio (nRF24, LT8900)")
       .default(4),
-    csn_pin: z.number().int().describe("CSN pin to use with nRF24").default(15),
+    csn_pin: z.number().int().default(15),
     reset_pin: z
       .number()
       .int()
-      .describe("Reset pin to use with LT8900")
       .default(0),
     led_pin: z
       .number()
       .int()
-      .describe(
-        "Pin to control for status LED.  Set to a negative value to invert on/off status."
-      )
       .default(-2),
     packet_repeats: z
       .number()
       .int()
-      .describe(
-        "Number of times to resend the same 2.4 GHz milight packet when a command is sent."
-      )
       .default(50),
     http_repeat_factor: z
       .number()
       .int()
-      .describe(
-        "Packet repeats resulting from REST commands will be multiplied by this number."
-      )
       .default(1),
     auto_restart_period: z
       .number()
       .int()
-      .describe(
-        "Automatically restart the device after the number of specified minutes.  Use 0 to disable."
-      )
       .default(0),
     mqtt_server: z
       .union([z.string(), z.string()])
-      .describe(
-        "MQTT server to connect to. Can contain port number in the form 'mqtt-hostname:1883'. Leave empty to disable MQTT."
-      )
       .nullable(),
     mqtt_username: z
-      .string()
-      .describe(
-        "If specified, use this username to authenticate with the MQTT server."
-      ),
+      .string(),
     mqtt_password: z
-      .string()
-      .describe(
-        "If specified, use this password to authenticate with the MQTT server."
-      ),
+      .string(),
     mqtt_topic_pattern: z
-      .string()
-      .describe(
-        "Topic pattern to listen on for commands.  More detail on the format in README."
-      ),
+      .string(),
     mqtt_update_topic_pattern: z
-      .string()
-      .describe(
-        "Topic pattern individual intercepted commands will be sent to.  More detail on the format in README."
-      ),
+      .string(),
     mqtt_state_topic_pattern: z
-      .string()
-      .describe(
-        "Topic pattern device state will be sent to.  More detail on the format in README."
-      ),
+      .string(),
     mqtt_client_status_topic: z
-      .string()
-      .describe("Topic client status will be sent to."),
+      .string(),
     mqtt_retain: z
       .boolean()
-      .describe(
-        "If true, messages sent to state and client status topics will be published with the retain flag."
-      )
       .default(true),
     simple_mqtt_client_status: z
       .boolean()
-      .describe(
-        "If true, will use a simple enum flag (`connected` or `disconnected`) to indicate status.  If false, will send a rich JSON message including IP address, version, etc."
-      )
       .default(true),
     radio_interface_type: z
-      .enum(["nRF24", "LT8900"])
-      .describe(
-        "Type of radio interface to use. NRF24 is better supported and more common. Only use LT8900 if you're sure you mean to!"
-      )
+      .enum(["nRF24", "LT8900", "pan211"])
       .default("nRF24"),
+    pan211_csn_pin: z.number().int().optional(),
+    pan211_sck_pin: z.number().int().optional(),
+    pan211_data_pin: z.number().int().optional(),
+    pan211_r2_csn_pin: z.number().int().optional(),
+    pan211_r2_sck_pin: z.number().int().optional(),
+    pan211_r2_data_pin: z.number().int().optional(),
     discovery_port: z
       .number()
       .int()
-      .describe(
-        "UDP port used for milight's discovery protocol. Set to 0 to disable."
-      )
       .default(48899),
     listen_repeats: z
       .number()
       .int()
-      .describe(
-        "Controls how many cycles are spent listening for packets.  Set to 0 to disable passive listening."
-      )
       .default(3),
     state_flush_interval: z
       .number()
       .int()
-      .describe(
-        "Controls how many miliseconds must pass between states being flushed to persistent storage.  Set to 0 to disable throttling."
-      )
       .default(10000),
     mqtt_state_rate_limit: z
       .number()
       .int()
-      .describe(
-        "Controls how many miliseconds must pass between MQTT state updates.  Set to 0 to disable throttling."
-      )
       .default(500),
     mqtt_debounce_delay: z
       .number()
       .int()
-      .describe(
-        "Controls how much time has to pass after the last status update was queued."
-      )
       .default(500),
     packet_repeat_throttle_threshold: z
       .number()
       .int()
-      .describe(
-        "Controls how packet repeats are throttled.  Packets sent with less time (measured in milliseconds) between them than this value (in milliseconds) will cause packet repeats to be throttled down.  More than this value will unthrottle up."
-      )
       .default(200),
     packet_repeat_throttle_sensitivity: z
       .number()
       .int()
       .gte(0)
       .lte(1000)
-      .describe(
-        "Controls how packet repeats are throttled. Higher values cause packets to be throttled up and down faster.  Set to 0 to disable throttling."
-      )
       .default(0),
     packet_repeat_minimum: z
       .number()
       .int()
-      .describe(
-        "Controls how far throttling can decrease the number of repeated packets"
-      )
       .default(3),
     enable_automatic_mode_switching: z
       .boolean()
-      .describe(
-        "When making updates to hue or white temperature in a different bulb mode, switch back to the original bulb mode after applying the setting change."
-      )
       .default(false),
     led_mode_wifi_config: LedMode,
     led_mode_wifi_failed: LedMode,
@@ -457,114 +363,48 @@ const Settings = z
     led_mode_packet_count: z
       .number()
       .int()
-      .describe("Number of times the LED will flash when packets are changing")
       .default(3),
     hostname: z
       .string()
       .regex(/[a-zA-Z0-9-]+/)
-      .describe("Hostname that will be advertized on a DHCP request")
       .default("milight-hub"),
     rf24_power_level: z
       .enum(["MIN", "LOW", "HIGH", "MAX"])
-      .describe(
-        "Power level used when packets are sent.  See nRF24 documentation for further detail."
-      )
       .default("MAX"),
     rf24_listen_channel: RF24Channel,
     wifi_static_ip: z
-      .string()
-      .describe("If specified, the static IP address to use"),
+      .string(),
     wifi_static_ip_gateway: z
-      .string()
-      .describe(
-        "If specified along with static IP, the gateway address to use"
-      ),
+      .string(),
     wifi_static_ip_netmask: z
-      .string()
-      .describe("If specified along with static IP, the netmask to use"),
+      .string(),
     packet_repeats_per_loop: z
       .number()
       .int()
-      .describe(
-        "Packets are sent asynchronously.  This number controls the number of repeats sent during each iteration.  Increase this number to improve packet throughput.  Decrease to improve system multi-tasking."
-      )
       .default(10),
     home_assistant_discovery_prefix: z
       .string()
-      .describe(
-        "If specified along with MQTT settings, will enable HomeAssistant MQTT discovery using the specified discovery prefix.  HomeAssistant's default is `homeassistant/`."
-      )
       .default("homeassistant/"),
     wifi_mode: z
       .enum(["b", "g", "n"])
-      .describe(
-        "Forces WiFi into the spcified mode.  Try using B or G mode if you are having stability issues. Changing this may cause the device to momentarily lose connection to the network."
-      )
       .default("n"),
     rf24_channels: z
-      .array(RF24Channel)
-      .describe(
-        "Defines which channels we send on.  Each remote type has three channels.  We can send on any subset of these."
-      ),
+      .array(RF24Channel),
     gateway_configs: z
-      .array(z.array(z.number().int()))
-      .describe(
-        "List of UDP servers, stored as 3-long arrays.  Elements are 1) remote ID to bind to, 2) UDP port to listen on, 3) protocol version (5 or 6)"
-      ),
+      .array(z.array(z.number().int())),
     group_state_fields: z.array(GroupStateField),
-    group_id_aliases: z.object({}).partial().passthrough()
-      .describe(`DEPRECATED (use /aliases routes instead)
-
-Keys are aliases, values are 3-long arrays with same schema as items in 'device_ids'.
-`),
-    default_transition_period: z.number().int()
-      .describe(`Default number of milliseconds between transition packets.  Set this value lower for more granular transitions, or higher if
-you are having performance issues during transitions.
-`),
+    group_id_aliases: z.object({}).partial().passthrough(),
+    default_transition_period: z.number().int(),
   })
   .partial()
   .passthrough();
-const ReadPacket = z
-  .object({ packet_info: z.string() })
-  .partial()
-  .passthrough();
-const device_id = z
-  .union([z.number(), z.string()])
-  ;
+const ReadPacket = z.any();
+const device_id = z.any();
 const putGatewaysDeviceIdRemoteTypeGroupId_Body =
   GroupState.and(GroupStateCommands);
-const postRaw_commandsRemoteType_Body = z
-  .object({
-    packet: z
-      .string()
-      .regex(/([A-Fa-f0-9]{2}[ ])+/)
-      ,
-    num_repeats: z
-      .number()
-      .int()
-      .gte(1)
-      ,
-  })
-  .partial()
-  .passthrough();
-const TransitionData = TransitionArgs.and(
-  z
-    .object({
-      id: z.number().int(),
-      last_sent: z
-        .number()
-        .int()
-        ,
-      bulb: BulbId,
-      type: z.enum(["field", "color"])
-        ,
-      current_value: TransitionValue,
-      end_value: TransitionValue,
-    })
-    .partial()
-    .passthrough()
-);
-const postTransitions_Body = TransitionData.and(BulbId);
+const postRaw_commandsRemoteType_Body = z.any();
+const TransitionData = z.any();
+const postTransitions_Body = z.any();
 const PacketMessage = z
   .object({
     t: z.literal("packet").optional(),
@@ -626,34 +466,15 @@ export const schemas = {
 const endpoints = makeApi([
   { method: "get", path: "/about", alias: "getAbout", requestFormat: "json" },
   { method: "post", path: "/aliases", alias: "postAliases", requestFormat: "json" },
-  { method: "get", path: "/aliases", alias: "getAliases", requestFormat: "json" },
-  { method: "get", path: "/aliases.bin", alias: "getAliases_bin", requestFormat: "json" },
-  { method: "post", path: "/aliases.bin", alias: "postAliases_bin", requestFormat: "form-data" },
   { method: "put", path: "/aliases/:id", alias: "putAliasesId", requestFormat: "json" },
   { method: "delete", path: "/aliases/:id", alias: "deleteAliasesId", requestFormat: "json" },
   { method: "post", path: "/backup", alias: "postBackup", requestFormat: "form-data" },
-  { method: "get", path: "/backup", alias: "getBackup", requestFormat: "json" },
-  { method: "post", path: "/firmware", alias: "postFirmware", requestFormat: "form-data" },
-  { method: "get", path: "/gateway_traffic", alias: "getGateway_traffic", requestFormat: "json" },
-  { method: "get", path: "/gateway_traffic/:remoteType", alias: "getGateway_trafficRemoteType", requestFormat: "json" },
   { method: "get", path: "/gateways", alias: "getGateways", requestFormat: "json" },
   { method: "put", path: "/gateways", alias: "putGateways", requestFormat: "json" },
-  { method: "get", path: "/gateways/:deviceAlias", alias: "getGatewaysDeviceAlias", requestFormat: "json" },
-  { method: "put", path: "/gateways/:deviceAlias", alias: "putGatewaysDeviceAlias", requestFormat: "json" },
-  { method: "delete", path: "/gateways/:deviceAlias", alias: "deleteGatewaysDeviceAlias", requestFormat: "json" },
-  { method: "get", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "getGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
   { method: "put", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "putGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
-  { method: "delete", path: "/gateways/:deviceId/:remoteType/:groupId", alias: "deleteGatewaysDeviceIdRemoteTypeGroupId", requestFormat: "json" },
-  { method: "post", path: "/raw_commands/:remoteType", alias: "postRaw_commandsRemoteType", requestFormat: "json" },
-  { method: "get", path: "/remote_configs", alias: "getRemote_configs", requestFormat: "json" },
   { method: "get", path: "/settings", alias: "getSettings", requestFormat: "json" },
   { method: "put", path: "/settings", alias: "putSettings", requestFormat: "json" },
-  { method: "post", path: "/settings", alias: "postSettings", requestFormat: "json" },
   { method: "post", path: "/system", alias: "postSystem", requestFormat: "json" },
-  { method: "get", path: "/transitions", alias: "getTransitions", requestFormat: "json" },
-  { method: "post", path: "/transitions", alias: "postTransitions", requestFormat: "json" },
-  { method: "get", path: "/transitions/:id", alias: "getTransitionsId", requestFormat: "json" },
-  { method: "delete", path: "/transitions/:id", alias: "deleteTransitionsId", requestFormat: "json" },
 ]);
 
 export const api = new Zodios(endpoints);

@@ -95,9 +95,11 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
   const loopTotal = Number(p2?.loopback_tested_per_dir ?? 100);
   const loopMin = Math.min(loopR1R2, loopR2R1);
   const loopbackStatus = String(
-    p2?.loopback_status || (p2?.loopback_r1_to_r2 && p2?.loopback_r2_to_r1 ? "pass" : (loopMin >= 50 ? "degraded" : "fail"))
+    p2?.loopback_status || (p2?.loopback_r1_to_r2 && p2?.loopback_r2_to_r1 ? "pass" : (loopR1R2 >= Math.floor(loopTotal * 0.9) && loopR2R1 === 0 ? "tx1_rx2_ready" : (loopMin >= 50 ? "degraded" : "fail")))
   );
   const loopbackOk = loopbackStatus === "pass" || (loopTotal > 0 && loopR1R2 >= Math.floor(loopTotal * 0.9) && loopR2R1 >= Math.floor(loopTotal * 0.9));
+  const loopbackTx1Rx2 = !loopbackOk && (loopbackStatus === "tx1_rx2_ready" || (loopTotal > 0 && loopR1R2 >= Math.floor(loopTotal * 0.9) && loopR2R1 === 0));
+  const loopPct1 = loopTotal > 0 ? Math.round((loopR1R2 * 100) / loopTotal) : 0;
   const loopTooltip = `R1→R2: ${loopR1R2}/${loopTotal} · R2→R1: ${loopR2R1}/${loopTotal}`;
   const dualRxActive = Boolean(r2?.dual_rx_active);
   const radioType = p1?.enabled
@@ -191,24 +193,30 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
           </span>
         )}
         {p2 && (
-          <div className="inline-flex items-center gap-1.5">
+          <div className="inline-flex flex-wrap items-center gap-1.5">
             <span
               data-loopback-badge="1"
               title={loopTooltip}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
                 loopbackOk
                   ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40"
+                  : loopbackTx1Rx2
+                  ? "bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border-cyan-500/40"
                   : "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/45"
               }`}
             >
               <ShieldCheck size={13} />
               {loopbackOk
                 ? (isZh
-                    ? `R1↔R2 回环 ${loopMin}/${loopTotal} 通过`
-                    : `R1↔R2 Loopback ${loopMin}/${loopTotal} PASS`)
+                    ? `R1↔R2 ${loopR1R2}/${loopR2R1} 通过`
+                    : `R1↔R2 ${loopR1R2}/${loopR2R1} PASS`)
+                : loopbackTx1Rx2
+                ? (isZh
+                    ? `TX1→RX2 ${loopPct1}% 就绪 (R2 发射 0%)`
+                    : `TX1→RX2 ${loopPct1}% READY (R2 TX 0%)`)
                 : (isZh
-                    ? `R1↔R2 回环 ${loopMin}/${loopTotal} 待检`
-                    : `R1↔R2 Loopback ${loopMin}/${loopTotal} CHECK`)}
+                    ? `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} 待检`
+                    : `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} CHECK`)}
             </span>
             <button
               type="button"

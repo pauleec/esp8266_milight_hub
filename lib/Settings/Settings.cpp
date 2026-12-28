@@ -1,4 +1,5 @@
 #include <Settings.h>
+#include <AboutHelper.h>
 #include <ArduinoJson.h>
 #include <IntParsing.h>
 #include <algorithm>
@@ -348,6 +349,7 @@ void Settings::save() {
     aliases.flush();
     aliasesFile.close();
   }
+  AboutHelper::refreshFlashUsageCache();
 }
 
 void Settings::serialize(Print& stream, const bool prettyPrint) const {

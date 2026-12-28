@@ -7,7 +7,12 @@
 
 class GroupStateStore {
 public:
+  typedef bool (*PersistFilterFn)(const BulbId&);
+  static constexpr size_t MAX_PERSISTED_STATES = 24;
+
   GroupStateStore(const size_t maxSize, const size_t flushRate);
+
+  void setPersistFilter(PersistFilterFn fn);
 
   /*
    * Returns the state for the given BulbId.  If accessing state for a valid device
@@ -44,6 +49,7 @@ private:
   GroupStateCache cache;
   GroupStatePersistence persistence;
   LinkedList<BulbId> evictedIds;
+  PersistFilterFn persistFilter = nullptr;
   const size_t flushRate;
   unsigned long lastFlush;
 

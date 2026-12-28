@@ -5,6 +5,7 @@ import React, {
   useEffect,
   ReactNode,
   useCallback,
+  useRef,
 } from "react";
 import { z } from "zod";
 import { api, schemas } from "@/api";
@@ -22,7 +23,7 @@ interface SettingsContextType {
   updateSettings: (newSettings: Partial<Settings>) => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
-  reloadAbout: () => void;
+  reloadAbout: () => Promise<About | null>;
 }
 
 const SettingsContext = createContext<SettingsContextType | null>(null);
@@ -36,13 +37,24 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingAbout, setIsLoadingAbout] = useState(true);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const aboutReqRef = useRef<Promise<About | null> | null>(null);
 
-  const reloadAbout = useCallback(() => {
+  const reloadAbout = useCallback(async (): Promise<About | null> => {
+    if (aboutReqRef.current) return aboutReqRef.current;
     setIsLoadingAbout(true);
-    api
+    const p = api
       .getAbout()
-      .then(setAbout)
-      .finally(() => setIsLoadingAbout(false));
+      .then((data) => {
+        if (data && typeof data === "object") setAbout(data);
+        return data;
+      })
+      .catch(() => null)
+      .finally(() => {
+        aboutReqRef.current = null;
+        setIsLoadingAbout(false);
+      });
+    aboutReqRef.current = p;
+    return p;
   }, []);
 
   useEffect(() => {
@@ -62,26 +74,31 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
 
   useEffect(() => {
     const fetchData = async () => {
-      const [settings, about] = await Promise.all([
-        api.getSettings(),
-        api.getAbout(),
-      ]);
-      setSettings(settings);
-      setAbout(about);
-      setIsLoading(false);
-      setIsLoadingAbout(false);
+      try {
+        const [nextSettings] = await Promise.all([
+          api.getSettings().catch(() => null),
+          reloadAbout(),
+        ]);
+        if (nextSettings && typeof nextSettings === "object") {
+          setSettings(nextSettings);
+        }
+      } catch {
+        // Keep UI alive if initial fetch is aborted or transiently offline
+      } finally {
+        setIsLoading(false);
+      }
     };
 
     // Force serial fetching of /gateways => /settings => /about
     if (!lightStates.isLoading && isLoading) {
       fetchData();
     }
-  }, [lightStates.isLoading, isLoading]);
+  }, [lightStates.isLoading, isLoading, reloadAbout]);
 
   const updateSettings = (newSettings: Partial<Settings>) => {
     const updatedSettings = { ...settings, ...newSettings };
     setSettings(updatedSettings);
-    api.putSettings(updatedSettings);
+    api.putSettings(updatedSettings).catch(() => {});
   };
 
   const toggleTheme = () => {

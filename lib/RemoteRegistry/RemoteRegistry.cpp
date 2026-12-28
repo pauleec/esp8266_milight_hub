@@ -1,4 +1,5 @@
 #include <RemoteRegistry.h>
+#include <AboutHelper.h>
 #include <FS.h>
 #ifdef ESP32
   #include <SPIFFS.h>
@@ -404,6 +405,9 @@ void RemoteRegistry::load() {
 }
 
 void RemoteRegistry::save() {
+  if (ProjectFS.exists("/remotes.tmp")) {
+    ProjectFS.remove("/remotes.tmp");
+  }
   File tmp = ProjectFS.open("/remotes.tmp", "w");
   if (!tmp) return;
 
@@ -439,7 +443,33 @@ void RemoteRegistry::save() {
 
   if (!ok || written < 2) {
     ProjectFS.remove("/remotes.tmp");
+    AboutHelper::refreshFlashUsageCache();
     return;
+  }
+
+  // Skip swapping if serialized bytes are identical to existing /remotes.json
+  if (ProjectFS.exists("/remotes.json")) {
+    File oldF = ProjectFS.open("/remotes.json", "r");
+    File newF = ProjectFS.open("/remotes.tmp", "r");
+    bool identical = false;
+    if (oldF && newF && oldF.size() == newF.size()) {
+      identical = true;
+      uint8_t b1[128], b2[128];
+      while (identical) {
+        size_t n1 = oldF.read(b1, sizeof(b1));
+        size_t n2 = newF.read(b2, sizeof(b2));
+        if (n1 != n2) { identical = false; break; }
+        if (n1 == 0) break;
+        if (memcmp(b1, b2, n1) != 0) { identical = false; break; }
+      }
+    }
+    if (oldF) oldF.close();
+    if (newF) newF.close();
+    if (identical) {
+      ProjectFS.remove("/remotes.tmp");
+      AboutHelper::refreshFlashUsageCache();
+      return;
+    }
   }
 
   if (ProjectFS.exists("/remotes.json")) {
@@ -447,6 +477,10 @@ void RemoteRegistry::save() {
     ProjectFS.rename("/remotes.json", "/remotes.bak");
   }
   ProjectFS.rename("/remotes.tmp", "/remotes.json");
+  if (ProjectFS.exists("/remotes.tmp")) {
+    ProjectFS.remove("/remotes.tmp");
+  }
+  AboutHelper::refreshFlashUsageCache();
   publishDiscovery();
 }
 
@@ -480,6 +514,7 @@ void RemoteRegistry::clearAll(bool removeBackup) {
     if (ProjectFS.exists("/remotes.bak")) ProjectFS.remove("/remotes.bak");
     if (ProjectFS.exists("/remotes.tmp")) ProjectFS.remove("/remotes.tmp");
   }
+  AboutHelper::refreshFlashUsageCache();
 }
 
 void RemoteRegistry::serializeRemotes(JsonArray arr) const {
