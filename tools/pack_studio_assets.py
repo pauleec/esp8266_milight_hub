@@ -426,6 +426,8 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function mlrsIntrospectDeviceCapabilities(d){const z=()=>0;return{kind:(d&&d.kind)||'switch',fan:{mode:'binary',speedCount:0,speedButtons:[],speedPresets:[],modePresets:[],speedOptions:[],speedIndexToPct:z,pctToSpeedIndex:z,resolveCurrentSpeed:z},light:{colorModes:[],lightCap:'onoff',minKelvin:2700,maxKelvin:6500,effectList:[],isOnOffOnly:true},cover:{subtype:'roller',controlMode:'up_stop_down',canOpen:true,canClose:true,canStop:true},climate:{hvacModes:['off','cool','heat'],fanModes:[],swingModes:[],minTemp:16,maxTemp:30,tempStep:.5,canTargetTemp:true},media:{canPlayPause:true,canVolumeSet:true,canVolumeMute:true,sourceList:[]},lock:{},valve:{}};}\n"
                 "  function mlrsFormatFanSpeedStatus(){return '';}\n"
                 "  function mlrsDispatchFanCommand(){return {service:'noop',payload:{}};}\n"
+                "  function mlrsCategorizeLightEffects(){return {all:[],favorites:[],dynamic:[],whiteMood:[],customSlots:[],isDynamicEffect:()=>false};}\n"
+                "  function mlrsBuildLightEffectsStudioHtml(){return '';}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
             )
             text = text[:w26_s] + w26_stub + text[w26_e + len("/* === WAVE26_SMART_SCENES_END === */"):]

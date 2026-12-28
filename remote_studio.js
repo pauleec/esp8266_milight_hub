@@ -233,6 +233,49 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       }
     }
   });
+  // Fallback JS-side sibling number.*_effect_speed stitching onto light.* items (e.g. WiZ 10..200)
+  const _fxSpdByDev = new Map();
+  const _fxSpdBySlug = new Map();
+  list.forEach((raw0) => {
+    if (!raw0) return;
+    const eid0 = String(raw0.entity_id || raw0.key || raw0.id || "").trim();
+    if (!eid0.toLowerCase().startsWith("number.")) return;
+    const attrs0 = (raw0.attributes && typeof raw0.attributes === "object") ? raw0.attributes : {};
+    const nm0 = String(raw0.name || attrs0.friendly_name || "");
+    if (!/effect[_\s-]*speed/i.test(eid0 + " " + nm0)) return;
+    const reg0 = entityRegMap ? entityRegMap.get(eid0) : null;
+    const did0 = raw0.device_id || (reg0 && reg0.device_id) || null;
+    const mn0 = Number(raw0.min ?? attrs0.min ?? 10);
+    const mx0 = Number(raw0.max ?? attrs0.max ?? 200);
+    const sp0 = Number(raw0.step ?? attrs0.step ?? 1) || 1;
+    const stLow0 = String(raw0.state ?? "").trim().toLowerCase();
+    const avail0 = Boolean(stLow0 && stLow0 !== "unavailable" && stLow0 !== "unknown");
+    const fv0 = avail0 ? Number(raw0.state) : NaN;
+    const rec0 = {
+      entity_id: eid0,
+      min: Number.isFinite(mn0) ? mn0 : 10,
+      max: Number.isFinite(mx0) ? mx0 : 200,
+      step: Number.isFinite(sp0) && sp0 > 0 ? sp0 : 1,
+      available: avail0,
+      val: Number.isFinite(fv0) ? fv0 : null
+    };
+    if (did0) _fxSpdByDev.set(did0, rec0);
+    const slug0 = eid0.replace(/^number\./i, "").replace(/_effect_speed$/i, "").toLowerCase();
+    if (slug0) _fxSpdBySlug.set(slug0, rec0);
+  });
+  items.forEach((it) => {
+    if (it._normDom !== "light") return;
+    const slugL = String(it.entity_id || "").replace(/^light\./i, "").toLowerCase();
+    const fxSib = (it.device_id && _fxSpdByDev.get(it.device_id)) || (slugL && _fxSpdBySlug.get(slugL)) || null;
+    if (fxSib) {
+      if (!it.effect_speed_entity_id) it.effect_speed_entity_id = fxSib.entity_id;
+      if (it.effect_speed_min === undefined) it.effect_speed_min = fxSib.min;
+      if (it.effect_speed_max === undefined) it.effect_speed_max = fxSib.max;
+      if (it.effect_speed_step === undefined) it.effect_speed_step = fxSib.step;
+      if (it.effect_speed_available === undefined) it.effect_speed_available = fxSib.available;
+      if (it.effect_speed_val === undefined) it.effect_speed_val = fxSib.val;
+    }
+  });
   // Fallback JS-side sibling select.*/number.* speed stitching when rawList came directly from hass.states
   const _speedSibByDev = new Map();
   list.forEach((raw0) => {
@@ -17713,7 +17756,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const minKelvin = Number(d.min_color_temp_kelvin ?? attrs.min_color_temp_kelvin ?? 2700) || 2700;
     const maxKelvin = Number(d.max_color_temp_kelvin ?? attrs.max_color_temp_kelvin ?? 6500) || 6500;
     const effectList = Array.isArray(d.effect_list) ? d.effect_list : (Array.isArray(attrs.effect_list) ? attrs.effect_list : []);
-    const hasEffects = (hasSf ? Boolean(sf & 4) : false) && effectList.length > 0;
+    const hasEffects = effectList.length > 0 && (!hasSf || Boolean(sf & 4));
+    const effectSpeedEntityId = String(d.effect_speed_entity_id || attrs.effect_speed_entity_id || '').trim() || null;
+    const rawFxSpdMin = Number(d.effect_speed_min ?? attrs.effect_speed_min ?? 10);
+    const rawFxSpdMax = Number(d.effect_speed_max ?? attrs.effect_speed_max ?? 200);
+    const rawFxSpdStep = Number(d.effect_speed_step ?? attrs.effect_speed_step ?? 1);
+    const rawFxSpdVal = d.effect_speed_val !== undefined ? d.effect_speed_val : (d.effectSpeed !== undefined ? d.effectSpeed : attrs.effect_speed_val);
+    const effectSpeedVal = (rawFxSpdVal !== null && rawFxSpdVal !== undefined && rawFxSpdVal !== '' && Number.isFinite(Number(rawFxSpdVal))) ? Number(rawFxSpdVal) : null;
+    const effectSpeedMin = Number.isFinite(rawFxSpdMin) ? rawFxSpdMin : 10;
+    const effectSpeedMax = Number.isFinite(rawFxSpdMax) && rawFxSpdMax > effectSpeedMin ? rawFxSpdMax : 200;
+    const effectSpeedStep = Number.isFinite(rawFxSpdStep) && rawFxSpdStep > 0 ? rawFxSpdStep : 1;
+    const effectSpeedAvailable = d.effect_speed_available !== undefined ? Boolean(d.effect_speed_available) : (effectSpeedVal !== null);
     const lightCap = hasColor ? 'rgb_cct' : (hasColorTemp ? 'cct' : (hasBrightness ? 'dimmer' : (isOnOffOnly ? 'onoff' : (() => {
       const rt = String(d.remote_type || d.protocol || '').toLowerCase();
       if (rt === 'fut020' || rt === 'dim' || rt === 'dimmer') return 'dimmer';
@@ -17798,6 +17851,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         maxKelvin,
         hasEffects,
         effectList,
+        effectSpeedEntityId,
+        effectSpeedVal,
+        effectSpeedMin,
+        effectSpeedMax,
+        effectSpeedStep,
+        effectSpeedAvailable,
         lightCap
       },
       cover: {
@@ -18317,6 +18376,106 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     return zh ? '🎛️ 遥控映射 → 开关按键 · 亮度滑条 · 彩环 / 色温条' : '🎛️ Maps on Remote → Power Pad · Brightness Slider · Color Ring / Kelvin Bar';
   }
 
+  const _WIZ_FAV_META = [
+    { match: 'candlelight', icon: '🕯️', labelZh: '烛光' },
+    { match: 'fireplace', icon: '🔥', labelZh: '壁炉' },
+    { match: 'ocean', icon: '🌊', labelZh: '海洋' },
+    { match: 'sunset', icon: '🌅', labelZh: '日落' },
+    { match: 'mojito', icon: '🍹', labelZh: '莫吉托' },
+    { match: 'party', icon: '🎉', labelZh: '派对' },
+    { match: 'forest', icon: '🌲', labelZh: '森林' },
+    { match: 'night light', icon: '🌙', labelZh: '夜灯' }
+  ];
+  const _WIZ_WHITE_MOOD_RE = /^(warm white|cool white|daylight|cozy|focus|relax|golden white|white|dim-?to-?warm|night light|tv time|plant\s?growth|reading)$/i;
+  const _WIZ_STATIC_RE = /^(none|off|manual)$/i;
+  const _wFxEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function mlrsCategorizeLightEffects(effectList) {
+    const raw = Array.isArray(effectList) ? effectList.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    const seen = new Set();
+    const list = [];
+    raw.forEach((n) => {
+      const k = n.toLowerCase();
+      if (!seen.has(k) && !_WIZ_STATIC_RE.test(k)) { seen.add(k); list.push(n); }
+    });
+    const byLow = new Map(list.map((n) => [n.toLowerCase(), n]));
+    const favorites = [];
+    _WIZ_FAV_META.forEach((f) => {
+      const hit = byLow.get(f.match);
+      if (hit) favorites.push({ name: hit, icon: f.icon, labelZh: f.labelZh });
+    });
+    const dynamic = [];
+    const whiteMood = [];
+    const customSlots = [];
+    list.forEach((n) => {
+      if (/^custom/i.test(n)) customSlots.push(n);
+      else if (_WIZ_WHITE_MOOD_RE.test(n)) whiteMood.push(n);
+      else dynamic.push(n);
+    });
+    const isDynamicEffect = (name) => {
+      const s = String(name || '').trim();
+      if (!s || _WIZ_STATIC_RE.test(s) || _WIZ_WHITE_MOOD_RE.test(s)) return false;
+      return true;
+    };
+    return { all: list, favorites, dynamic, whiteMood, customSlots, isDynamicEffect };
+  }
+
+  function mlrsBuildLightEffectsStudioHtml(opts) {
+    opts = opts || {};
+    const zh = Boolean(opts.isZh);
+    const cat = mlrsCategorizeLightEffects(opts.effectList);
+    const active = String(opts.activeEffect || '').trim();
+    const actLow = active.toLowerCase();
+    const hasActive = Boolean(active && !_WIZ_STATIC_RE.test(actLow));
+    const isDyn = hasActive && cat.isDynamicEffect(active);
+    const spdEid = String(opts.effectSpeedEntityId || '').trim();
+    const spdMin = Number.isFinite(Number(opts.effectSpeedMin)) ? Number(opts.effectSpeedMin) : 10;
+    const spdMax = Number.isFinite(Number(opts.effectSpeedMax)) ? Number(opts.effectSpeedMax) : 200;
+    const spdStep = Number.isFinite(Number(opts.effectSpeedStep)) && Number(opts.effectSpeedStep) > 0 ? Number(opts.effectSpeedStep) : 1;
+    const spdValRaw = opts.effectSpeedVal !== null && opts.effectSpeedVal !== undefined && opts.effectSpeedVal !== '' ? Number(opts.effectSpeedVal) : 100;
+    const spdVal = Math.max(spdMin, Math.min(spdMax, Number.isFinite(spdValRaw) ? Math.round(spdValRaw) : 100));
+    const showSpd = isDyn && (Boolean(opts.showSpeedAlways) || (Boolean(spdEid) && Boolean(opts.effectSpeedAvailable)));
+    const cls = opts.clsPrefix || 'ha-sheet-scene';
+    const activeRow = hasActive
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;border-radius:12px;background:linear-gradient(120deg,rgba(245,158,11,0.18),rgba(56,189,248,0.18));border:1px solid rgba(245,158,11,0.45);margin-bottom:7px;flex-wrap:wrap;" data-active-effect-banner="1">
+          <span style="font-size:11.5px;font-weight:800;color:#92400e;">✨ ${_wFxEsc(active)}</span>
+          <button type="button" class="${cls}" data-lt-fx-exit="1" style="min-height:28px;padding:0 9px;font-size:11px;font-weight:800;">⏹ ${zh ? '退出灯效' : 'Exit Effect'}</button>
+        </div>`
+      : '';
+    const chipsHtml = cat.favorites.length
+      ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:5px;margin-bottom:7px;" data-lt-fx-chips="1">
+          ${cat.favorites.map((f) => `<button type="button" class="${cls} ${actLow === f.name.toLowerCase() ? 'active sel' : ''}" data-lt-fx-chip="${_wFxEsc(f.name)}" style="min-height:36px;padding:4px 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.icon} ${_wFxEsc(zh ? f.labelZh : f.name)}</button>`).join('')}
+        </div>`
+      : '';
+    const optHtml = (arr) => arr.map((fx) => `<option value="${_wFxEsc(fx)}" ${actLow === fx.toLowerCase() ? 'selected' : ''}>${_wFxEsc(fx)}</option>`).join('');
+    const selHtml = `<select class="js-lt-fx-sel" data-lt-fx-sel="1" aria-label="${zh ? '全部灯光效果' : 'All Light Effects'}" style="width:100%;min-height:38px;border-radius:10px;padding:0 10px;font-size:12px;border:1px solid rgba(148,163,184,0.45);background:#fff;color:#0f172a;box-sizing:border-box;">
+      <option value="" ${!hasActive ? 'selected' : ''}>${zh ? '无（手动白光 / 彩光）' : 'None / Manual Color'}</option>
+      ${cat.dynamic.length ? `<optgroup label="${zh ? '✨ 动态动画灯效' : '✨ Dynamic Animated Effects'}">${optHtml(cat.dynamic)}</optgroup>` : ''}
+      ${cat.whiteMood.length ? `<optgroup label="${zh ? '☀️ 白光与氛围预设' : '☀️ White & Mood Presets'}">${optHtml(cat.whiteMood)}</optgroup>` : ''}
+      ${cat.customSlots.length ? `<optgroup label="${zh ? '📱 WiZ App 自定义槽位 (1-10)' : '📱 WiZ App Custom Slots (Custom 1–10)'}">${optHtml(cat.customSlots)}</optgroup>` : ''}
+    </select>`;
+    const customNote = cat.customSlots.length
+      ? `<div style="font-size:10.5px;opacity:0.74;margin-top:4px;line-height:1.3;">${zh ? '提示：Custom 1–10 槽位需先在 WiZ App 内设置后生效。' : 'Note: Custom 1–10 slots require setup in the WiZ app.'}</div>`
+      : '';
+    const spdHtml = showSpd
+      ? `<div data-lt-fx-speed-wrap="1" style="margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.22);">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;margin-bottom:4px;">
+            <span>⚡ ${zh ? '灯效速度' : 'Effect Speed'}</span>
+            <strong class="js-lt-fx-speed-val">${spdVal}</strong>
+          </div>
+          <input type="range" class="ha-sheet-range js-lt-fx-speed" data-lt-fx-speed="1" data-fx-speed-eid="${_wFxEsc(spdEid)}" min="${spdMin}" max="${spdMax}" step="${spdStep}" value="${spdVal}" style="width:100%;" aria-label="${zh ? '灯效速度' : 'Effect Speed'}"/>
+          <div style="display:flex;justify-content:space-between;font-size:10px;opacity:0.72;"><span>${zh ? '慢' : 'Slow'} (${spdMin})</span><span>${zh ? '快' : 'Fast'} (${spdMax})</span></div>
+        </div>`
+      : (isDyn && spdEid ? `<div data-lt-fx-speed-pending="1" style="margin-top:6px;font-size:10.5px;opacity:0.72;">${zh ? '⚡ 等待灯泡启用灯效速度滑块…' : '⚡ Waiting for bulb effect speed control…'}</div>` : '');
+    return `<div data-wiz-effects-studio="1" style="margin-top:4px;">
+      ${activeRow}
+      ${chipsHtml}
+      ${selHtml}
+      ${customNote}
+      ${spdHtml}
+    </div>`;
+  }
+
   function w26FormatActionSummary(a, zh) {
     if (!a) return '';
     const rk = mlrsResolveSceneDeviceKind(a);
@@ -18382,7 +18541,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (!a.on || (cap !== 'onoff' && !(Number(a.bri) > 0))) return zh ? '关闭' : 'OFF';
       if (cap === 'onoff') return zh ? '开启' : 'ON';
       if (cap === 'dimmer') return `${Number(a.bri || 85)}%`;
-      const lm = (cap === 'rgb_cct') ? (a.lightMode || (a.colorPreset === 'night' ? 'night' : (a.rgb || a.hue !== undefined ? 'rgb' : 'cct'))) : (a.colorPreset === 'night' ? 'night' : 'cct');
+      const lm = (cap === 'rgb_cct') ? (a.lightMode || (a.effect ? 'effect' : (a.colorPreset === 'night' ? 'night' : (a.rgb || a.hue !== undefined ? 'rgb' : 'cct')))) : (a.effect ? 'effect' : (a.colorPreset === 'night' ? 'night' : 'cct'));
+      if (lm === 'effect' && a.effect) {
+        const spTag = (a.effectSpeed !== undefined && a.effectSpeed !== null && Number.isFinite(Number(a.effectSpeed))) ? ` · ${a.effectSpeed}` : '';
+        return `✨ ${a.effect}${spTag}`;
+      }
       if (lm === 'night') return zh ? '夜灯 5%' : 'Night 5%';
       if (lm === 'rgb' && cap === 'rgb_cct') {
         const cname = a.colorName && !/#/.test(a.colorName)
@@ -18586,18 +18749,33 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     let body = '';
     if (kind === 'light') {
-      const lm = a.lightMode || (cap === 'rgb_cct' && (a.rgb || a.hue !== undefined) ? 'rgb' : 'cct');
+      const lCapSc = mlrsIntrospectDeviceCapabilities(a).light;
+      const lm = a.lightMode || (a.effect ? 'effect' : (cap === 'rgb_cct' && (a.rgb || a.hue !== undefined) ? 'rgb' : 'cct'));
       const bri = isOn ? Math.max(1, Number(a.bri || 85)) : 0;
       const hue = Number(a.hue !== undefined ? a.hue : 22);
       const sat = Number(a.sat !== undefined ? a.sat : 90);
       const kelvin = Number(a.colorTemp || 2700);
       body = `
-        ${cap === 'rgb_cct' ? `<div class="w27-mode-seg" data-w27-lmode-seg="1">
-          <button type="button" class="w27-mode-btn ${lm === 'rgb' ? 'sel' : ''}" data-act="lmode" data-val="rgb">🎨 ${zh ? '彩光' : 'Color'}</button>
-          <button type="button" class="w27-mode-btn ${lm === 'cct' ? 'sel' : ''}" data-act="lmode" data-val="cct">☀️ ${zh ? '色温' : 'White'}</button>
-          <button type="button" class="w27-mode-btn ${lm === 'night' ? 'sel' : ''}" data-act="lmode" data-val="night">🌙 ${zh ? '夜灯 5%' : 'Night 5%'}</button>
+        ${(cap === 'rgb_cct' || lCapSc.hasEffects) ? `<div class="w27-mode-seg" data-w27-lmode-seg="1" ${cap === 'rgb_cct' && lCapSc.hasEffects ? 'style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;"' : 'style="flex-wrap:wrap;"'}>
+          ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'rgb' ? 'sel' : ''}" data-act="lmode" data-val="rgb">🎨 ${zh ? '彩光' : 'Color'}</button>` : ''}
+          ${(cap === 'rgb_cct' || cap === 'cct') ? `<button type="button" class="w27-mode-btn ${lm === 'cct' ? 'sel' : ''}" data-act="lmode" data-val="cct">☀️ ${zh ? '色温' : 'White'}</button>` : ''}
+          ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'night' ? 'sel' : ''}" data-act="lmode" data-val="night">🌙 ${zh ? '夜灯 5%' : 'Night 5%'}</button>` : ''}
+          ${lCapSc.hasEffects ? `<button type="button" class="w27-mode-btn ${lm === 'effect' ? 'sel' : ''}" data-act="lmode" data-val="effect">✨ ${zh ? '灯效' : 'Effect'}</button>` : ''}
         </div>` : ''}
-        ${cap !== 'onoff' ? `<div class="w27-sl-row">
+        ${(lm === 'effect' && lCapSc.hasEffects) ? mlrsBuildLightEffectsStudioHtml({
+          effectList: lCapSc.effectList,
+          activeEffect: a.effect || '',
+          effectSpeedEntityId: lCapSc.effectSpeedEntityId || '',
+          effectSpeedVal: a.effectSpeed ?? lCapSc.effectSpeedVal ?? 100,
+          effectSpeedMin: lCapSc.effectSpeedMin,
+          effectSpeedMax: lCapSc.effectSpeedMax,
+          effectSpeedStep: lCapSc.effectSpeedStep,
+          effectSpeedAvailable: true,
+          isZh: zh,
+          clsPrefix: 'w26-mini-pill',
+          showSpeedAlways: Boolean(lCapSc.effectSpeedEntityId)
+        }) : ''}
+        ${(cap !== 'onoff' && lm !== 'effect') ? `<div class="w27-sl-row">
           <span class="w27-sl-lbl">${zh ? '亮度' : 'Brightness'}</span>
           <input type="range" class="w27-range" min="1" max="100" step="1" value="${Math.max(1, bri || 5)}" data-act="bri" aria-label="Brightness"/>
           <span class="w27-sl-val" data-w27-bri-val="1">${isOn ? bri : 0}%</span>
@@ -18823,6 +19001,34 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (typeof onChange === 'function') onChange(next, Boolean(rerender));
     };
 
+    if (kind === 'light') {
+      tile.querySelectorAll('[data-lt-fx-chip]').forEach((cb) => {
+        cb.onclick = () => {
+          const fx = cb.getAttribute('data-lt-fx-chip') || '';
+          applyPatch({ on: true, lightMode: 'effect', effect: fx, bri: Math.max(Number(a.bri || 80), 30) }, true);
+        };
+      });
+      const fxSelSc = tile.querySelector('[data-lt-fx-sel="1"]');
+      if (fxSelSc) {
+        fxSelSc.onchange = () => {
+          const fx = fxSelSc.value || '';
+          if (!fx) applyPatch({ on: true, lightMode: 'cct', effect: '' }, true);
+          else applyPatch({ on: true, lightMode: 'effect', effect: fx, bri: Math.max(Number(a.bri || 80), 30) }, true);
+        };
+      }
+      const fxExitSc = tile.querySelector('[data-lt-fx-exit="1"]');
+      if (fxExitSc) fxExitSc.onclick = () => applyPatch({ on: true, lightMode: 'cct', effect: '' }, true);
+      const fxSpdSc = tile.querySelector('[data-lt-fx-speed="1"]');
+      if (fxSpdSc) {
+        fxSpdSc.oninput = () => {
+          const sv = Number(fxSpdSc.value);
+          const lbl = tile.querySelector('.js-lt-fx-speed-val'); if (lbl) lbl.textContent = String(sv);
+          applyPatch({ effectSpeed: sv }, false);
+        };
+        fxSpdSc.onchange = () => applyPatch({ effectSpeed: Number(fxSpdSc.value) }, true);
+      }
+    }
+
     tile.querySelectorAll('[data-act]').forEach(el => {
       const act = el.getAttribute('data-act');
       if (el.tagName === 'INPUT') {
@@ -18888,17 +19094,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           else if (kind === 'light') applyPatch({ on: wantOn, bri: wantOn ? Math.max(30, Number(a.bri || 0)) : 0 }, true);
           else applyPatch({ on: wantOn, active: wantOn }, true);
         } else if (act === 'lmode') {
-          if (val === 'night') applyPatch({ on: true, lightMode: 'night', bri: 5, colorTemp: 2200 }, true);
-          else if (val === 'rgb') {
+          if (val === 'night') applyPatch({ on: true, lightMode: 'night', effect: '', bri: 5, colorTemp: 2200 }, true);
+          else if (val === 'effect') {
+            const lcFx = mlrsIntrospectDeviceCapabilities(a).light;
+            const firstFx = a.effect || (lcFx.effectList && lcFx.effectList.find((x) => /candlelight/i.test(x))) || (lcFx.effectList && lcFx.effectList[0]) || 'Candlelight';
+            applyPatch({ on: true, lightMode: 'effect', effect: firstFx, bri: Math.max(30, Number(a.bri || 80)) }, true);
+          } else if (val === 'rgb') {
             const h = a.hue !== undefined ? a.hue : 22;
             const s = a.sat !== undefined ? a.sat : 90;
-            applyPatch({ on: true, lightMode: 'rgb', bri: Math.max(30, Number(a.bri || 0)), hue: h, sat: s, rgb: w27HsvToRgb(h, s, 100), colorName: a.colorName || w27HueToName(h, false), colorNameZh: a.colorNameZh || w27HueToName(h, true) }, true);
-          } else applyPatch({ on: true, lightMode: 'cct', bri: Math.max(30, Number(a.bri || 0)), colorTemp: Number(a.colorTemp || 2700) }, true);
+            applyPatch({ on: true, lightMode: 'rgb', effect: '', bri: Math.max(30, Number(a.bri || 0)), hue: h, sat: s, rgb: w27HsvToRgb(h, s, 100), colorName: a.colorName || w27HueToName(h, false), colorNameZh: a.colorNameZh || w27HueToName(h, true) }, true);
+          } else applyPatch({ on: true, lightMode: 'cct', effect: '', bri: Math.max(30, Number(a.bri || 0)), colorTemp: Number(a.colorTemp || 2700) }, true);
         } else if (act === 'swatch') {
           const sw = W27_COLOR_SWATCHES.find(x => x.key === val);
-          if (sw) applyPatch({ on: true, bri: Math.max(30, Number(a.bri || 0)), lightMode: 'rgb', hue: sw.hue, sat: sw.sat, rgb: sw.rgb, colorName: sw.name, colorNameZh: sw.nameZh, colorPreset: sw.key }, true);
+          if (sw) applyPatch({ on: true, bri: Math.max(30, Number(a.bri || 0)), lightMode: 'rgb', effect: '', hue: sw.hue, sat: sw.sat, rgb: sw.rgb, colorName: sw.name, colorNameZh: sw.nameZh, colorPreset: sw.key }, true);
         } else if (act === 'kpreset') {
-          applyPatch({ on: true, bri: Math.max(30, Number(a.bri || 0)), lightMode: 'cct', colorTemp: Number(val) }, true);
+          applyPatch({ on: true, bri: Math.max(30, Number(a.bri || 0)), lightMode: 'cct', effect: '', colorTemp: Number(val) }, true);
         } else if (act === 'covcmd') {
           const nextPos = val === 'open' ? 100 : (val === 'close' ? 0 : 50);
           applyPatch({ coverAction: val, position: nextPos, on: val !== 'close' }, true);
@@ -19083,9 +19293,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             }
           } else if (a.kind === 'light') {
             const liveStL = (hass.states && hass.states[eid]) ? hass.states[eid] : null;
-            const lCap = mlrsIntrospectDeviceCapabilities(liveStL ? Object.assign({}, a, { supported_color_modes: liveStL.attributes && liveStL.attributes.supported_color_modes }) : a).light;
-            if (!a.on || (lCap.lightCap !== 'onoff' && !(Number(a.bri) > 0))) hass.callService('light', 'turn_off', { entity_id: eid });
-            else if (lCap.lightCap === 'onoff') hass.callService('light', 'turn_on', { entity_id: eid });
+            const lCap = mlrsIntrospectDeviceCapabilities(liveStL ? Object.assign({}, a, { supported_color_modes: liveStL.attributes && liveStL.attributes.supported_color_modes, effect_list: liveStL.attributes && liveStL.attributes.effect_list }) : a).light;
+            const fxStr = (a.effect && String(a.effect).trim().toLowerCase() !== 'none' && (!a.lightMode || a.lightMode === 'effect')) ? String(a.effect).trim() : '';
+            if (!a.on) hass.callService('light', 'turn_off', { entity_id: eid });
+            else if (fxStr) {
+              // WiZ-safe: ONLY entity_id + effect (zero brightness/color/Kelvin collision!)
+              hass.callService('light', 'turn_on', { entity_id: eid, effect: fxStr });
+              const fxSpd = a.effectSpeed ?? a.effect_speed;
+              if (fxSpd !== undefined && fxSpd !== null && Number.isFinite(Number(fxSpd))) {
+                const spdEid = a.effect_speed_entity_id || lCap.effectSpeedEntityId || ('number.' + eid.split('.')[1] + '_effect_speed');
+                if (spdEid && (!hass.states || hass.states[spdEid])) {
+                  const stSp = hass.states && hass.states[spdEid];
+                  if (!stSp || !/^(unavailable|unknown)$/i.test(String(stSp.state || ''))) {
+                    hass.callService('number', 'set_value', { entity_id: spdEid, value: Math.max(10, Math.min(200, Math.round(Number(fxSpd)))) });
+                  }
+                }
+              }
+            } else if (lCap.lightCap === 'onoff') hass.callService('light', 'turn_on', { entity_id: eid });
+            else if (!(Number(a.bri) > 0)) hass.callService('light', 'turn_off', { entity_id: eid });
             else {
               const svcData = { entity_id: eid, brightness_pct: Math.max(1, Math.min(100, Number(a.bri || 30))) };
               if (lCap.hasColor && a.lightMode === 'rgb' && a.hue !== undefined) {
@@ -19435,7 +19660,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       recipe: recipeKey,
       room: selectedRoom,
       inactiveMode,
-      actions: Array.from(selectedMap.values()).map(a => ({ id: a.id, on: a.on !== false, bri: a.bri, position: a.position, speed: a.speed, temp: a.temp, mode: a.mode, lightMode: a.lightMode, hue: a.hue, sat: a.sat, colorTemp: a.colorTemp })).sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      actions: Array.from(selectedMap.values()).map(a => ({ id: a.id, on: a.on !== false, bri: a.bri, position: a.position, speed: a.speed, temp: a.temp, mode: a.mode, lightMode: a.lightMode, hue: a.hue, sat: a.sat, colorTemp: a.colorTemp, effect: a.effect || '', effectSpeed: a.effectSpeed ?? null })).sort((a, b) => String(a.id).localeCompare(String(b.id)))
     });
     const isDraftDirty = () => step >= 1 && baselineSnapshot !== '' && serializeDraftState() !== baselineSnapshot;
     baselineSnapshot = serializeDraftState();
@@ -20289,6 +20514,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       mlrsIntrospectDeviceCapabilities,
       mlrsFormatFanSpeedStatus,
       mlrsDispatchFanCommand,
+      mlrsCategorizeLightEffects,
+      mlrsBuildLightEffectsStudioHtml,
       mlrsCoverProfileLabel,
       mlrsSaveCoverProfile,
       mlrsRenderAnimatedCoverSvg,
