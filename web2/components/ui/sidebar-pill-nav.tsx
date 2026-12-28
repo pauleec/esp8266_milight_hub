@@ -72,7 +72,13 @@ export function SidebarPillNav<T extends NavId>({
             );
           })}
         </nav>
-        <div aria-hidden="true" className="pointer-events-none lg:hidden absolute right-0 top-0 bottom-0 w-7 bg-gradient-to-l from-white/95 dark:from-slate-950/95 to-transparent rounded-r-2xl flex items-center justify-end pr-1 text-slate-400 text-xs font-bold">›</div>
+        <div
+          aria-hidden="true"
+          data-settings-tab-scroll-cue="1"
+          className="pointer-events-none lg:hidden absolute right-0 top-0 bottom-0 w-10 bg-gradient-to-l from-white via-white/85 dark:from-slate-950 dark:via-slate-950/85 to-transparent rounded-r-2xl flex items-center justify-end pr-1.5 text-slate-600 dark:text-slate-300 text-sm font-black"
+        >
+          ›
+        </div>
       </div>
       <div className="flex-1 min-w-0">
         {childrenArray.find(

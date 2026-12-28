@@ -221,6 +221,7 @@ export const SafeOtaModal: React.FC<SafeOtaModalProps> = ({ open, onClose }) => 
   const content = (
     <div
       data-safe-ota-modal="1"
+      data-safe-ota-uploading={phase === "uploading" ? "1" : undefined}
       className="fixed inset-0 z-[2147483634] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-4"
       onClick={phase === "uploading" ? undefined : onClose}
     >

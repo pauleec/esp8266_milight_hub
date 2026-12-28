@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export function useModalDismiss(
   open: boolean,
@@ -6,22 +6,31 @@ export function useModalDismiss(
   opts?: { blockDismiss?: boolean }
 ) {
   const blocked = Boolean(opts?.blockDismiss);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const openHashRef = useRef<string>("");
+
   useEffect(() => {
     if (!open || blocked) return;
+    openHashRef.current = typeof window !== "undefined" ? window.location.hash : "";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
-    const onHash = () => {
-      onClose();
+    const onRoute = () => {
+      if (typeof window !== "undefined" && window.location.hash !== openHashRef.current) {
+        onCloseRef.current();
+      }
     };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("popstate", onRoute);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("hashchange", onRoute);
+      window.removeEventListener("popstate", onRoute);
     };
-  }, [open, onClose, blocked]);
+  }, [open, blocked]);
 }

@@ -33,7 +33,8 @@ export default function App() {
         window.location.hash = "#/settings?tab=rf";
         return;
       }
-      const hash = rawHash.split("?")[0];
+      const baseHash = rawHash.split("?")[0];
+      const hash = (!baseHash || baseHash === "/" || baseHash === "/index.html") ? "/dashboard" : baseHash;
       setCurrentPage(hash as keyof typeof PAGES);
     };
 

@@ -61,7 +61,16 @@ export function MainNav({
   };
 
   useEffect(() => {
-    const sync = () => setHash(window.location.hash || "#/dashboard");
+    const sync = () => {
+      setHash(window.location.hash || "#/dashboard");
+      setToolsOpen(false);
+      setGuideOpen(false);
+      setResetModalOpen(false);
+      setBackupModalOpen(false);
+      setIdentityModalOpen(false);
+      setFut100ModalOpen(false);
+      if (!document.querySelector('[data-safe-ota-uploading="1"]')) setOtaModalOpen(false);
+    };
     const openReset = () => {
       setToolsOpen(false);
       setResetModalOpen(true);

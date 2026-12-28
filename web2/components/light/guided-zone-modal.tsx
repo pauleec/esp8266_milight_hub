@@ -1007,8 +1007,22 @@ export function GuidedZoneWizardModal(props: {
                       ? "自动无冲突分配"
                       : "Auto-Allocated RF Slot"}
                   </span>
-                  <span className="font-mono text-xs">
-                    {proto.toUpperCase()} · {deviceIdText} · {isZh ? `通道 ${groupId}` : `Channel ${groupId}`} (1–{maxChannels})
+                  <span className="text-xs">
+                    {(() => {
+                      const pl = String(proto || "").toLowerCase();
+                      const kindLbl = pl === "fut089" || pl === "rgb_cct"
+                        ? (isZh ? "五路全彩+双白" : "5-Channel Color + White")
+                        : pl === "cct"
+                        ? (isZh ? "双色温调光" : "Dual White CCT")
+                        : pl === "rgbw"
+                        ? (isZh ? "彩色+白光" : "Color + White")
+                        : pl === "rgb"
+                        ? (isZh ? "单色/彩色灯带" : "Color RGB")
+                        : pl === "fut020" || pl === "dim"
+                        ? (isZh ? "单色调光" : "Single-Color Dimmer")
+                        : (isZh ? "智能灯具分区" : "Smart Light Zone");
+                      return `${kindLbl} · ${isZh ? `分区 ${groupId}` : `Zone ${groupId}`}`;
+                    })()}
                   </span>
                 </div>
 
@@ -1030,6 +1044,9 @@ export function GuidedZoneWizardModal(props: {
 
               {showAdvanced && (
                 <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 rounded-lg px-2.5 py-1.5">
+                    {proto.toUpperCase()} · {deviceIdText} · {isZh ? `通道 ${groupId}` : `Channel ${groupId}`} (1–{maxChannels})
+                  </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                     {isZh
                       ? "说明：每个虚拟遥控器 ID (0x0001–0xFFFF) 拥有 4 个（如 RGB+CCT / CCT）或 8 个（FUT089 / B8）独立分组通道。Hub 支持创建不限数量的虚拟遥控器 ID，因此没有任何 4×8 的分区上限！仅当您的灯泡已经绑定在某个实体遥控器上且不想重新对码时，才需在此输入该遥控器的 ID 与通道。"

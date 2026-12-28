@@ -352,8 +352,18 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
 
   const loadRemotesAndMeta = React.useCallback(async () => {
     try {
-      const rmRes = await fetch("/api/remotes").then(r => r.ok ? r.json() : []).catch(() => []);
-      const list: RemoteItem[] = Array.isArray(rmRes) ? rmRes : (rmRes?.remotes || []);
+      let list: RemoteItem[] = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await fetch("/api/remotes", { cache: "no-store" });
+          if (r.ok) {
+            const rmRes = await r.json();
+            list = Array.isArray(rmRes) ? rmRes : (rmRes?.remotes || []);
+            break;
+          }
+        } catch (_) {}
+        if (attempt < 2) await new Promise((res) => setTimeout(res, attempt === 0 ? 450 : 1000));
+      }
       // Put real physical remotes first so the user lands immediately on their house remotes!
       const sorted = [...list].sort((a, b) => {
         const aVirt = Number(a.visual_model?.startsWith("CUST_") || a.name?.includes("[Showcase]"));
@@ -365,20 +375,29 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
         setSelectedHex(prev => (prev && sorted.some(x => x.hex_id === prev)) ? prev : sorted[0].hex_id);
       }
       const [ab, sm] = await Promise.all([
-        fetch("/about").then(r => r.ok ? r.json() : {}).catch(() => ({})),
-        fetch("/api/remotes/studio_meta").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch("/about", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch("/api/remotes/studio_meta", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
       ]);
       setAbout(ab || {});
       setStudioMeta(sm || {});
       if (liveGateways.length === 0) {
-        const gw = await fetch("/gateways").then(r => r.ok ? r.json() : []).catch(() => []);
+        const gw = await fetch("/gateways", { cache: "no-store" }).then(r => r.ok ? r.json() : []).catch(() => []);
         if (Array.isArray(gw) && gw.length > 0) setFallbackGateways(gw);
       }
       await (window as any).MiBoxerCatalog?.syncCustomModelsFromHub?.("");
     } catch (_) {}
   }, [liveGateways.length]);
 
-  React.useEffect(() => { loadRemotesAndMeta(); }, [loadRemotesAndMeta]);
+  React.useEffect(() => {
+    loadRemotesAndMeta();
+    const onRef = () => { void loadRemotesAndMeta(); };
+    window.addEventListener("mlrs-remotes-updated", onRef);
+    window.addEventListener("hashchange", onRef);
+    return () => {
+      window.removeEventListener("mlrs-remotes-updated", onRef);
+      window.removeEventListener("hashchange", onRef);
+    };
+  }, [loadRemotesAndMeta]);
 
   const gateways = liveGateways.length > 0 ? liveGateways : fallbackGateways;
   const L = isZh ? I18N_MAP.zh : I18N_MAP.en;
@@ -894,16 +913,25 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
           ) : (
             <div className={`p-5 rounded-2xl border border-cyan-500/30 bg-white/80 dark:bg-slate-900/75 text-center space-y-3`}>
               <div className={`text-xs font-bold ${txtMuted}`}>{L.emptyRemotes}</div>
-              <a
-                href="#/dashboard?guide=1"
-                onClick={() => {
-                  try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
-                  window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
-                }}
-                className="min-h-[44px] px-4 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold inline-flex items-center justify-center"
-              >
-                {isZh ? "启动新机引导向导" : "Launch Day-Zero Guided Setup"}
-              </a>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => { void loadRemotesAndMeta(); }}
+                  className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold cursor-pointer"
+                >
+                  {isZh ? "🔄 刷新列表" : "🔄 Refresh"}
+                </button>
+                <a
+                  href="#/dashboard?guide=1"
+                  onClick={() => {
+                    try { localStorage.removeItem("mlrs_day_zero_dismissed_v1"); } catch {}
+                    window.setTimeout(() => window.dispatchEvent(new CustomEvent("mlrs-hub-cmd", { detail: "open-day-zero" })), 140);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-extrabold inline-flex items-center justify-center"
+                >
+                  {isZh ? "启动新机引导向导" : "Launch Day-Zero Guided Setup"}
+                </a>
+              </div>
             </div>
           )}
         </div>

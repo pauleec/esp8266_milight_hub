@@ -486,11 +486,31 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
 
         # Minify CSS inside injectStudioStyles on ESP32 copy and drop HA/HB-only concierge/POD selectors
         text = minify_css_in_function(text, "function injectStudioStyles(")
+        # Also minify remaining inline <style> and .textContent = `...` CSS blocks on ESP32 copy
+        def _minify_css_str(css: str) -> str:
+            css = re.sub(r"/\*[\s\S]*?\*/", "", css)
+            css = re.sub(r"\s+", " ", css)
+            css = re.sub(r"\s*([{}:;,>+~])\s*", r"\1", css)
+            css = re.sub(r"\s*!important\b", "!important", css)
+            css = css.replace(";}", "}")
+            return css.strip()
+        text = re.sub(
+            r"(\.textContent\s*=\s*`)([^`$]{120,})(`)",
+            lambda m: m.group(1) + _minify_css_str(m.group(2)) + m.group(3) if "{" in m.group(2) and ":" in m.group(2) else m.group(0),
+            text,
+        )
+        text = re.sub(
+            r"(<style[^>]*>)([^<$]{120,})(</style>)",
+            lambda m: m.group(1) + _minify_css_str(m.group(2)) + m.group(3),
+            text,
+        )
         text = re.sub(r"\.w22-s4-(?:hwbox|warn|pills|pill|ctas)[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w22-(?:conc|fork|path|ql)[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w2[45679]-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w30-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w(?:3[4-9]|4[0-9]|5[0-7])-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.mlrs-(?:doc|ga|rep|wb|3d|sc)-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.mlrs-tour-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
 
         # Slice openDeviceRecommenderWizard up to mountWorkflowLauncher (nested template literals!)
         rw_s = text.find("function openDeviceRecommenderWizard(")

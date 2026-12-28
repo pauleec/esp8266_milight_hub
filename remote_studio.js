@@ -2232,10 +2232,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           overflow: hidden !important; border-bottom: 1px solid var(--mlrs-border);
         }
         .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"] {
-          display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important;
-          scrollbar-width: none; gap: 4px !important; padding: 3px 5px !important; margin: 0 0 4px 0 !important;
-          min-height: 34px !important; max-height: 36px !important; flex-shrink: 0 !important; box-sizing: border-box;
-          justify-content: flex-start !important; align-items: center !important; touch-action: pan-x;
+          display: flex !important; flex-wrap: wrap !important; overflow-x: visible !important;
+          gap: 4px !important; padding: 4px 5px !important; margin: 0 0 4px 0 !important;
+          max-width: 100% !important; min-height: 34px !important; height: auto !important; flex-shrink: 0 !important; box-sizing: border-box;
+          justify-content: center !important; align-items: center !important;
         }
         .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"]::-webkit-scrollbar { display: none; }
         .mlrs-body > .mlrs-stage-wrap > [data-stencil-stage-bar="1"] .mlrs-btn {
@@ -3926,7 +3926,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
           } else if (curGrp) {
             curGrp.nodes.push(el);
           } else {
-            curGrp = { id: `s${sIdx}_g${kIdx}`, titleHtml: sIdx === 1 ? 'Slot Link & Details' : 'Options', nodes: [el] };
+            curGrp = { id: `s${sIdx}_g${kIdx}`, titleHtml: sIdx === 1 ? (groups.some(x => x.id.startsWith('s1_')) ? 'Slot Link & Details' : 'Slot Overview') : 'Options', nodes: [el] };
             groups.push(curGrp);
           }
         });
@@ -6953,14 +6953,18 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
             <!-- RIGHT: Focused 3-Tab Selected Slot Inspector (Collapsible Bottom Thumb Sheet on Mobile) -->
             <div class="mlrs-col" data-mob-slot-sheet="1">
-              <div class="mlrs-mob-sheet-hdr">
-                <strong style="font-size:12px;">Selected Slot: <code>${selectedPadKey}</code></strong>
+              ${(() => {
+                const _hMap = { hue_ring: 'Color Wheel', bri_bar: 'Brightness Bar', cct_bar: 'Warmth Bar', sat_bar: 'Saturation Bar', center_cap: 'Center Dial', all_on: 'All On', all_off: 'All Off' };
+                const _hLbl = _hMap[selectedPadKey] || String(selectedPadKey || '').replace(/^zone_(\d+)$/i, 'Zone $1').replace(/^scene_(\d+)$/i, 'Scene $1').replace(/_/g, ' ');
+                return `<div class="mlrs-mob-sheet-hdr">
+                <strong style="font-size:12px;">Selected Slot: <span>${_hLbl}</span></strong>
                 <button type="button" class="mlrs-btn" id="mlrsMobCloseSheetBtn" style="padding:2px 9px;font-size:11px;border-radius:999px;">Done ▾</button>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                 <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg)">${isCutLabelV1 ? 'Skirt &amp; Cap Label Zone' : 'Selected Button / Bar'}</span>
-                <code style="padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:800;background:rgba(2,132,199,0.1);color:#0369a1">${selectedPadKey}</code>
-              </div>
+                <span data-slot-human-badge="1" style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:rgba(2,132,199,0.12);color:#0369a1">${_hLbl}</span>
+              </div>`;
+              })()}
               ${isCutLabelV1 ? `<div data-cut-label-slot-chips="1" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">
                 ${(baseModel.zonesMode ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', 'center_cap'] : ['scene_1', 'scene_2', 'scene_3', 'scene_4', 'center_cap']).map(ck => `<button type="button" class="mlrs-btn ${selectedPadKey === ck ? 'active-tab' : ''}" data-jump-pad="${ck}" style="padding:3px 7px;font-size:10.5px;font-weight:700">${ck === 'center_cap' ? '🎯 Cap Ø34' : ck.replace('_', ' ').toUpperCase()}</button>`).join('')}
               </div>` : ''}
@@ -8865,11 +8869,26 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
         if (wipAutoSaveTimer) { clearTimeout(wipAutoSaveTimer); wipAutoSaveTimer = null; }
         if (wipHasEdits) { commitWipSnapshotNow(true); }
         document.removeEventListener('fullscreenchange', onFsChange);
+        if (backdrop._w571OnKey) { window.removeEventListener('keydown', backdrop._w571OnKey); backdrop._w571OnKey = null; }
+        if (backdrop._w571OnHash) { window.removeEventListener('hashchange', backdrop._w571OnHash); backdrop._w571OnHash = null; }
         if (document.fullscreenElement === backdrop && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
         backdrop.remove();
       };
+      if (!backdrop._w571OnKey) {
+        backdrop._w571OpenHash = window.location.hash;
+        backdrop._w571OnKey = (ev) => {
+          if (ev.key === 'Escape' && backdrop.isConnected && !document.querySelector('.w22-bd[data-w57-blind-picker="1"]')) {
+            cleanClose();
+          }
+        };
+        backdrop._w571OnHash = () => {
+          if (backdrop.isConnected && window.location.hash !== backdrop._w571OpenHash) cleanClose();
+        };
+        window.addEventListener('keydown', backdrop._w571OnKey);
+        window.addEventListener('hashchange', backdrop._w571OnHash);
+      }
 
       if (!backdrop._autoSaveDelegated) {
         backdrop._autoSaveDelegated = true;
@@ -13129,7 +13148,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </details>
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <strong style="font-size:12px;">${showAll ? (zh ? `全部兼容型号 (${allNonSpi.length})` : `All Compatible Models (${allNonSpi.length})`) : (zh ? `自动匹配外观 (${observedMaxZone || 1}区+)` : `Auto-Matched Shells (${observedMaxZone || 1}Z+)`)}</strong>
+              <strong style="font-size:12px;">${showAll ? (zh ? `全部兼容型号 (${allNonSpi.length})` : `All Compatible Models (${allNonSpi.length})`) : (zh ? `自动匹配外观 (${observedMaxZone || 1}区+)` : `Auto-Matched Shells (${observedMaxZone || 1}+ Zones)`)}</strong>
               <button type="button" class="w24-filter-pill" data-w47b-sniff-show-all="1">${showAll ? (zh ? '仅看匹配' : 'Show Matched Only') : (zh ? '显示全部型号' : 'Show All Models')}</button>
             </div>
             <div class="w47b-sniff-grid" data-w47b-sniff-shells="1">${shellsHtml}</div>
@@ -13142,7 +13161,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ${isLinkMode
               ? `<button type="button" class="w22-btn pri" data-w47b-sniff-link-btn="1" style="flex:1;">📡 ${zh ? '关联该实体遥控器' : 'Link Physical Remote'}</button>`
               : `<button type="button" class="w22-btn" data-w47b-sniff-save="1">${zh ? '仅保存实体' : 'Save Physical Remote'}</button>
-                 <button type="button" class="w22-btn pri" data-w47b-sniff-promote="1" style="flex:1;">🚀 ${zh ? '升级为智能家居遥控 →' : 'Promote to Smart Home Remote →'}</button>`}
+                 <button type="button" class="w22-btn pri" data-w47b-sniff-promote="1" style="flex:1;">🚀 ${zh ? '升级为智能家居遥控 →' : 'Use in Smart Home Studio →'}</button>`}
           </div>
         </div>`;
 
@@ -13710,7 +13729,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   <div class="w47b-cand-name">${w47bEsc(c.name)}</div>
                   <div class="w47b-cand-meta" title="${w47bEsc(`${c.hex} · ${c.protocol}`)}">${w47bEsc(sub)}</div>
                   <span class="w47b-pill ${c.badge === 'studio_ready' ? 'is-ready' : ''}">${c.badge === 'studio_ready' ? (zh ? 'Studio 已就绪' : 'Studio Ready') : (c.badge === 'recent_rf' ? (zh ? '最近抓包' : 'Recent RF') : (zh ? '网关已存' : 'On RF Hub'))}</span>
-                  <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${w47bEsc(c.hex)}">🚀 ${zh ? '升级为智能家居遥控 →' : 'Promote to Smart Home Remote →'}</button>
+                  <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${w47bEsc(c.hex)}">🚀 ${zh ? '升级为智能家居遥控 →' : 'Use in Smart Home Studio →'}</button>
                   <details style="font-size:10px;opacity:.75;margin-top:1px;"><summary style="cursor:pointer;">${zh ? '高级射频信息' : 'Advanced RF Info'}</summary><span style="font-family:var(--mlrs-font-mono,monospace);">${w47bEsc(`${c.hex} · ${c.protocol}`)}</span></details>
                 </div>
               </div>`;
@@ -19894,7 +19913,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .mlrs-dual-cockpit { display:grid; grid-template-columns: 68px minmax(280px, 1fr) 138px minmax(310px, 1.15fr); gap:0; min-height:540px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; overflow:hidden; }
       @media (max-width: 980px) {
         .mlrs-dual-cockpit { grid-template-columns:1fr; min-height:auto; }
-        .mlrs-doc-tabs { flex-wrap:nowrap !important; overflow-x:auto !important; -webkit-overflow-scrolling:touch; gap:6px !important; padding:7px 10px !important; }
+        .mlrs-doc-tabs { flex-wrap:wrap !important; overflow-x:visible !important; gap:6px !important; padding:7px 10px !important; }
         .mlrs-doc-tab { white-space:nowrap !important; flex-shrink:0 !important; font-size:11.5px !important; padding:6px 11px !important; }
         .mlrs-doc-hdr { padding:10px 12px !important; }
         .mlrs-stage-pane { padding:10px !important; gap:8px !important; }
@@ -20654,7 +20673,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>
 
           <div class="mlrs-doc-tabs">
-            <button type="button" class="mlrs-doc-tab ${state.tab === 'pairs' ? 'active' : ''}" id="docTabPairs">${tr('tabPairs')} ${g ? `(${state.srcIdx + 1} / ${g.pairs.length})` : ''}</button>
+            <button type="button" class="mlrs-doc-tab ${state.tab === 'pairs' ? 'active' : ''}" id="docTabPairs">${tr('tabPairs')} ${(g && g.pairs && g.pairs.length) ? `(${state.srcIdx + 1} / ${g.pairs.length})` : ''}</button>
             <button type="button" class="mlrs-doc-tab ${state.tab === 'wizard' ? 'active' : ''}" id="docTabWizard">${tr('tabWizard')}</button>
             ${state.toast ? `<span style="font-size:12px;font-weight:800;color:#0369a1;background:#e0f2fe;padding:4px 10px;border-radius:999px;">ℹ️ ${state.toast}</span>` : ''}
             <button type="button" class="mlrs-btn" id="docRefreshBtn" style="margin-left:auto;">${tr('refresh')}</button>
@@ -23276,7 +23295,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                       <div class="w47b-cand-name">${esc(c.name)}</div>
                       <div class="w47b-cand-meta" title="${esc(`${c.hex} · ${c.protocol}`)}">${esc((typeof window !== 'undefined' && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.w551FriendlyPromoteSubtitle === 'function') ? window.MiLightRemoteStudio.w551FriendlyPromoteSubtitle(c, isZhWb) : `${c.modelId} · ${c.numZones || 4}-Zone`)}</div>
                       <span class="w47b-pill ${bCls}">${esc(bTxt)}</span>
-                      <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${esc(c.hex)}">🚀 ${esc(isZhWb ? "升级为智能家居遥控 →" : "Promote to Smart Home Remote →")}</button>
+                      <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${esc(c.hex)}">🚀 ${esc(isZhWb ? "升级为智能家居遥控 →" : "Use in Smart Home Studio →")}</button>
                     </div>
                   </div>`;
                 }).join("")}
