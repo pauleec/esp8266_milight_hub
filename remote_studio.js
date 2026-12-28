@@ -66,6 +66,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   const ASSISTANT_RE = /(echo|alexa|fire_?tv|firetv|bedside_dot|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications)/i;
   const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light|do_not_disturb|announcements)/i;
   const USEFUL_AUDIO_RE = /(loudness|crossfade|night_sound|speech_enhancement|surround_enabled)/i;
+  const GATEWAY_CONFIG_RE = /(?:2[._\s]?4g\s*gateway|rf\s*gateway|milight.*gateway|miboxer.*gateway|gateway\s*switch|bridge\s*config|hub\s*config|^(?:switch|light)\.(?:2_?4g_?gateway|.*_gateway)$)/i;
   const VIRT_RE = /(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|^(?:light|cover|fan|climate|switch|lock|humidifier|media_player)\.(?:ash|gsh|virtual)_|^virtual_)/i;
   const VIRT_NAME_RE = /(\[ASH\]|\[GSH\]|\[3D\]|\[Showcase\]|\[HB Showcase\]|\[Virtual\]|\[TwinCraft\]|Alexa Smart Home 3D|Google Smart Home\s*\(Bulk Group\)|^\[Try\]|^\[Sample\])/i;
   const EXCL_DOMS = new Set(["alarm_control_panel", "sensor", "binary_sensor", "update", "button", "number", "select", "person", "device_tracker", "sun", "weather", "zone", "automation", "camera"]);
@@ -112,33 +113,45 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const lowName = (cleaned.name + " " + eid + " " + devClass).toLowerCase();
     let effKind = dom;
     let typeLbl = "Device";
+    let typeLblZh = "设备";
+    let isBinaryFanSwitch = false;
+    const rawNameLow = cleaned.name.toLowerCase();
+    const hasFanSpeedAttr = Boolean(
+      (raw && (raw.speed !== undefined || raw.percentage !== undefined))
+      || (raw && raw.attributes && (raw.attributes.percentage !== undefined || raw.attributes.speed_list !== undefined || raw.attributes.preset_modes !== undefined))
+    );
     if (dom === "cover" || /\b(blind|blinds|shade|shades|curtain|curtains|shutter|roller|garage|gate)\b/.test(lowName)) {
-      if (/\bgarage\b/.test(lowName) || devClass === "garage") { effKind = "gate"; typeLbl = "Garage"; }
-      else if (/\bgate\b/.test(lowName) || devClass === "gate") { effKind = "gate"; typeLbl = "Gate"; }
-      else { effKind = "cover"; typeLbl = "Blind"; }
-    } else if (dom === "fan" || (/\b(fan|exhaust)\b/.test(lowName) && dom !== "light")) {
-      effKind = dom === "switch" ? "switch" : "fan";
-      typeLbl = dom === "switch" ? "Fan Switch" : "Fan";
+      if (/\bgarage\b/.test(lowName) || devClass === "garage") { effKind = "gate"; typeLbl = "Garage"; typeLblZh = "车库门"; }
+      else if (/\bgate\b/.test(lowName) || devClass === "gate") { effKind = "gate"; typeLbl = "Gate"; typeLblZh = "大门"; }
+      else { effKind = "cover"; typeLbl = "Blind"; typeLblZh = "窗帘"; }
+    } else if (dom === "fan" || (/\b(fan|ceiling fan|exhaust fan|exhaust)\b/.test(lowName) && !/\b(light|lamp|bulb|led|strip)\b/.test(rawNameLow))) {
+      effKind = "fan";
+      isBinaryFanSwitch = (dom === "switch" || dom === "light" || dom === "input_boolean") && !hasFanSpeedAttr;
+      typeLbl = isBinaryFanSwitch ? "Fan Switch" : "Fan";
+      typeLblZh = isBinaryFanSwitch ? "风扇开关" : "风扇";
     } else if (dom === "climate" || /\b(ac|aircon|thermostat|hvac|split|heater)\b/.test(lowName)) {
-      effKind = "climate"; typeLbl = "AC";
+      effKind = "climate"; typeLbl = "AC"; typeLblZh = "空调";
     } else if (dom === "valve" || /\b(fountain|pump|sprinkler|irrigation)\b/.test(lowName)) {
-      effKind = "water"; typeLbl = "Fountain";
+      effKind = "water"; typeLbl = "Fountain"; typeLblZh = "水景";
     } else if (dom === "lock") {
-      effKind = "lock"; typeLbl = "Lock";
+      effKind = "lock"; typeLbl = "Lock"; typeLblZh = "门锁";
     } else if (dom === "media_player") {
-      effKind = "media"; typeLbl = "Speaker";
+      effKind = "media"; typeLbl = "Speaker"; typeLblZh = "音响";
     } else if (dom === "switch" || dom === "input_boolean") {
-      effKind = "switch"; typeLbl = "Switch";
+      effKind = "switch"; typeLbl = "Switch"; typeLblZh = "开关";
     } else if (dom === "light") {
       effKind = "light";
       typeLbl = /\b(all lights|indoor lights|outdoor lights|group)\b/.test(lowName) ? "Light Group" : "Light";
+      typeLblZh = typeLbl === "Light Group" ? "灯光组" : "灯光";
     }
     const baseSub = Array.isArray(raw && raw.sub_controls) ? raw.sub_controls.slice() : (Array.isArray(raw && raw.subControls) ? raw.subControls.slice() : []);
     return Object.assign({}, raw, {
       entity_id: eid,
       name: cleaned.name,
       kind: effKind,
+      isBinaryFanSwitch,
       typeLabel: typeLbl,
+      typeLabelZh: typeLblZh,
       _normDom: dom,
       device_id: devId,
       entity_category: entCat,
@@ -231,13 +244,14 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const hay = it.entity_id + " " + (it.name || "");
     let otherReason = it.other_reason || null;
     if (!it.isMapped) {
-      if (it.entity_category === "config" || it.entity_category === "diagnostic") otherReason = otherReason || ("entity_category:" + it.entity_category);
+      if (GATEWAY_CONFIG_RE.test(hay)) otherReason = otherReason || "gateway_config";
+      else if (it.entity_category === "config" || it.entity_category === "diagnostic") otherReason = otherReason || ("entity_category:" + it.entity_category);
       else if (it.hidden_by || it.disabled_by) otherReason = otherReason || "hidden_or_disabled";
       else if (it._normDom === "switch" && (parentRec || (parentDoms && parentDoms.size > 0))) otherReason = otherReason || "child_sub_setting";
       else if (it.platform === "alexa_devices" || ASSISTANT_RE.test(hay)) otherReason = otherReason || "voice_assistant";
       else if (HELPER_RE.test(hay)) otherReason = otherReason || "helper_toggle";
     }
-    const isOther = !it.isMapped && Boolean(it.is_other_entity || otherReason);
+    const isOther = !it.isVirtual3d && !it.isMapped && Boolean(it.is_other_entity || otherReason);
     it.is_other_entity = isOther;
     it.other_reason = otherReason;
 
@@ -246,7 +260,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     else if (it.isMapped) rank = 0;
     else if (isOther) rank = 80;
     else if (it._normDom === "cover") rank = 1;
-    else if (it._normDom === "fan") rank = 2;
+    else if (it._normDom === "fan" || it.kind === "fan") rank = 2;
     else if (it._normDom === "climate") rank = 3;
     else if (it._normDom === "light") rank = 4;
     else if (it._normDom === "switch") rank = 5;
@@ -280,6 +294,30 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   });
   curated.length = 0;
   dedupeCur.forEach((x) => curated.push(x));
+  // Disambiguate duplicate display names in curated pool (e.g., Fan vs Fan Switch)
+  const dupGroups = new Map();
+  curated.forEach((x) => {
+    const dk = String(x.name || "").trim().toLowerCase();
+    if (!dk) return;
+    if (!dupGroups.has(dk)) dupGroups.set(dk, []);
+    dupGroups.get(dk).push(x);
+  });
+  dupGroups.forEach((arr) => {
+    if (arr.length <= 1) return;
+    arr.forEach((x) => {
+      if (x.isBinaryFanSwitch && /^fan$/i.test(String(x.name || "").trim())) {
+        x.name = "Fan Switch";
+        x.nameZh = "风扇开关";
+        x.disambigPill = x.typeLabel || "Fan Switch";
+      } else if (x._normDom === "light" && x.kind === "fan" && /^fan$/i.test(String(x.name || "").trim())) {
+        x.name = "Ceiling Fan";
+        x.nameZh = "吊扇";
+        x.disambigPill = x.typeLabel || "Fan Switch";
+      } else if (x.typeLabel) {
+        x.disambigPill = x.typeLabel;
+      }
+    });
+  });
   curated.sort(sorter);
   others.sort(sorter);
   virtual3d.sort(sorter);
@@ -17493,16 +17531,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   function mlrsCoverProfileLabel(prof, zh, isShort) {
     const p = prof || { subtype: 'roller', controlMode: 'up_stop_down' };
     const s = p.subtype || 'roller';
-    if (s === 'venetian') return zh ? (isShort ? '百叶帘' : '百叶帘 (升降 + 调叶)') : (isShort ? 'Venetian' : 'Venetian (Lift + Tilt)');
-    if (s === 'curtain') return zh ? (isShort ? '对开布帘' : '对开布帘 (开合)') : (isShort ? 'Curtain' : 'Curtain (Split Draw)');
+    const isCompact = isShort === 'compact';
+    if (s === 'venetian') return zh ? (isCompact ? '百叶帘' : (isShort ? '百叶帘' : '百叶帘 (升降 + 调叶)')) : (isCompact ? 'Venetian' : (isShort ? 'Venetian' : 'Venetian (Lift + Tilt)'));
+    if (s === 'curtain') return zh ? (isCompact ? '布帘' : (isShort ? '对开布帘' : '对开布帘 (开合)')) : (isCompact ? 'Curtain' : (isShort ? 'Curtain' : 'Curtain (Split Draw)'));
     if (s === 'shutter') return zh ? '卷闸' : 'Shutter';
     if (s === 'awning') return zh ? '遮阳棚' : 'Awning';
-    if (s === 'garage') return zh ? '车库门' : 'Garage Door';
-    if (s === 'gate') return zh ? '电动大门' : 'Gate';
+    if (s === 'garage') return zh ? '车库门' : 'Garage';
+    if (s === 'gate') return zh ? '大门' : 'Gate';
     if (p.controlMode === 'up_stop_down') {
-      return zh ? (isShort ? '卷帘 (上/停/下)' : '卷帘 (上 / 停 / 下)') : (isShort ? 'Roller (Up/Stop/Down)' : 'Roller (Up / Stop / Down)');
+      return zh ? (isCompact ? '卷帘' : (isShort ? '卷帘 (上/停/下)' : '卷帘 (上 / 停 / 下)')) : (isCompact ? 'Roller' : (isShort ? 'Roller (Up/Stop/Down)' : 'Roller (Up / Stop / Down)'));
     }
-    return zh ? (isShort ? '卷帘 (0–100%)' : '卷帘 (0–100% 位置)') : (isShort ? 'Roller (0–100%)' : 'Roller (0–100% Position)');
+    return zh ? (isCompact ? '卷帘(%)' : (isShort ? '卷帘 (0–100%)' : '卷帘 (0–100% 位置)')) : (isCompact ? 'Roller (%)' : (isShort ? 'Roller (0–100%)' : 'Roller (0–100% Position)'));
   }
 
   async function mlrsSaveCoverProfile(devOrList, profilePatch, opts) {
@@ -17543,18 +17582,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const sub = _w57NormSubtype(c.subtype) || 'roller';
     const mode = c.controlMode === 'up_stop_down' ? 'up_stop_down' : 'position';
     const rawAct = String(c.action || '').toLowerCase();
-    let openPct = Number.isFinite(Number(c.openPct)) ? Math.max(0, Math.min(100, Number(c.openPct))) : 0;
-    if (mode === 'up_stop_down' && rawAct) {
-      if (rawAct === 'open' || rawAct === 'up') openPct = 100;
-      else if (rawAct === 'stop') openPct = 50;
-      else if (rawAct === 'close' || rawAct === 'down') openPct = 0;
+    const rawSt = String(c.state || '').toLowerCase();
+    const effCmd = rawAct || rawSt;
+    const posIsNull = c.openPct === null || c.openPct === undefined || c.openPct === '' || !Number.isFinite(Number(c.openPct));
+    let openPct = posIsNull ? 0 : Math.max(0, Math.min(100, Number(c.openPct)));
+    if ((mode === 'up_stop_down' || posIsNull) && effCmd) {
+      if (/^(open|opening|up)$/.test(effCmd)) openPct = 100;
+      else if (/^(stop|stopped|partial)$/.test(effCmd)) openPct = 50;
+      else if (/^(close|closed|closing|down)$/.test(effCmd)) openPct = 0;
     }
     const tiltMode = String(c.tiltMode || c.tilt || 'view').toLowerCase();
     const px = Number(c.size || 34);
     const closedFrac = (100 - openPct) / 100;
     const isLit = openPct > 12;
     const paneFill = isLit ? '#bae6fd' : '#cbd5e1';
-    const arrowTxt = rawAct === 'open' || openPct >= 95 ? '▲' : (rawAct === 'stop' || (openPct > 5 && openPct < 95) ? '■' : '▼');
+    const arrowTxt = (/^(open|opening|up)$/.test(effCmd) || openPct >= 95) ? '▲' : ((/^(stop|stopped|partial)$/.test(effCmd) || (openPct > 5 && openPct < 95)) ? '■' : '▼');
 
     if (sub === 'venetian') {
       const stackH = Math.max(5, Math.round(closedFrac * 26));
