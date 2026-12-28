@@ -428,6 +428,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
                 "  function mlrsDispatchFanCommand(){return {service:'noop',payload:{}};}\n"
                 "  function mlrsCategorizeLightEffects(){return {all:[],favorites:[],dynamic:[],whiteMood:[],customSlots:[],isDynamicEffect:()=>false};}\n"
                 "  function mlrsBuildLightEffectsStudioHtml(){return '';}\n"
+                "  function mlrsResolveMediaNowPlaying(){return {};}\n"
+                "  function mlrsBuildMediaNowPlayingPillHtml(){return '';}\n"
+                "  function mlrsBuildMediaHeroHtml(){return '';}\n"
                 "/* === WAVE26_SMART_SCENES_END === */"
             )
             text = text[:w26_s] + w26_stub + text[w26_e + len("/* === WAVE26_SMART_SCENES_END === */"):]
