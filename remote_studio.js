@@ -60,8 +60,17 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     ? opts.mappedIds
     : new Set(Array.isArray(opts.mappedIds) ? opts.mappedIds.map((s) => String(s || "").trim()) : []);
   const entityRegMap = opts.entityRegMap instanceof Map ? opts.entityRegMap : null;
+  const deviceRegMap = opts.deviceRegMap instanceof Map ? opts.deviceRegMap : null;
   const includeLights = Boolean(opts.includeLights);
   const excludeMiboxerLights = opts.excludeMiboxerLights !== false;
+  const _shortDeviceModel = (m) => {
+    let s = String(m || "").trim();
+    if (!s) return "";
+    s = s.replace(/\s+(table\s+lamp|smart\s+bulb|smart\s+light|speaker|lamp|bulb|controller|light|gen\s*\d+)$/i, "").trim();
+    s = s.replace(/^google\s+/i, "").trim();
+    if (s.length > 18) s = s.slice(0, 17).trim();
+    return s;
+  };
 
   const ASSISTANT_RE = /(echo|alexa|fire_?tv|firetv|bedside_dot|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications)/i;
   const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light|do_not_disturb|announcements)/i;
@@ -103,6 +112,10 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const cleaned = cleanMbxPrefix(rawNm);
     const devClass = String((raw && (raw.device_class || (raw.attributes && raw.attributes.device_class))) || "").toLowerCase();
     const devId = (raw && raw.device_id) || (reg && reg.device_id) || null;
+    const devReg = deviceRegMap && devId ? deviceRegMap.get(devId) : null;
+    const deviceModel = String((raw && raw.device_model) || (devReg && devReg.model) || "").trim();
+    const deviceManufacturer = String((raw && raw.device_manufacturer) || (devReg && devReg.manufacturer) || "").trim();
+    const uniqueId = String((raw && raw.unique_id) || (reg && reg.unique_id) || "").trim();
     const entCat = (raw && raw.entity_category) || (reg && reg.entity_category) || null;
     const hiddenBy = (raw && raw.hidden_by) || (reg && reg.hidden_by) || null;
     const disabledBy = (raw && raw.disabled_by) || (reg && reg.disabled_by) || null;
@@ -125,9 +138,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (/\bgarage\b/.test(lowName) || devClass === "garage") { effKind = "gate"; typeLbl = "Garage"; typeLblZh = "车库门"; }
       else if (/\bgate\b/.test(lowName) || devClass === "gate") { effKind = "gate"; typeLbl = "Gate"; typeLblZh = "大门"; }
       else { effKind = "cover"; typeLbl = "Blind"; typeLblZh = "窗帘"; }
-    } else if (dom === "fan" || (/\b(fan|ceiling fan|exhaust fan|exhaust)\b/.test(lowName) && !/\b(light|lamp|bulb|led|strip)\b/.test(rawNameLow))) {
+    } else if (dom === "fan" || (dom !== "light" && /\b(fan|ceiling fan|exhaust fan|exhaust)\b/.test(lowName) && !/\b(light|lamp|bulb|led|strip)\b/.test(rawNameLow))) {
       effKind = "fan";
-      isBinaryFanSwitch = (dom === "switch" || dom === "light" || dom === "input_boolean") && !hasFanSpeedAttr;
+      isBinaryFanSwitch = (dom === "switch" || dom === "input_boolean") && !hasFanSpeedAttr;
       typeLbl = isBinaryFanSwitch ? "Fan Switch" : "Fan";
       typeLblZh = isBinaryFanSwitch ? "风扇开关" : "风扇";
     } else if (dom === "climate" || /\b(ac|aircon|thermostat|hvac|split|heater)\b/.test(lowName)) {
@@ -155,6 +168,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       typeLabelZh: typeLblZh,
       _normDom: dom,
       device_id: devId,
+      device_model: deviceModel,
+      device_manufacturer: deviceManufacturer,
+      unique_id: uniqueId,
       entity_category: entCat,
       hidden_by: hiddenBy,
       disabled_by: disabledBy,
@@ -171,6 +187,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   // Build parent device & media_player prefix maps
   const devParentDoms = new Map();
   const devMediaParent = new Map();
+  const fanDeviceIds = new Set();
   const mediaPrefixes = [];
   const byEid = new Map();
   items.forEach((it) => {
@@ -181,6 +198,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       if (it._normDom === "media_player" && !devMediaParent.has(it.device_id)) {
         devMediaParent.set(it.device_id, it);
       }
+      if (it._normDom === "fan") fanDeviceIds.add(it.device_id);
     }
     if (it._normDom === "media_player" && it.entity_id.includes(".")) {
       const obj = it.entity_id.split(".")[1].toLowerCase();
@@ -191,16 +209,71 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   });
   mediaPrefixes.sort((a, b) => b[0].length - a[0].length);
 
-  // Also include external parent entities from entityRegMap when present (e.g. camera.* devices not in smart_targets)
+  // Also detect sibling fan light kits (light.* sharing device_id with fan.* or unique_id ending in 'light')
   if (entityRegMap) {
     entityRegMap.forEach((reg, eid) => {
       const dom = String(eid).split(".")[0];
       if (reg && reg.device_id && PARENT_DOMS.has(dom)) {
         if (!devParentDoms.has(reg.device_id)) devParentDoms.set(reg.device_id, new Set());
         devParentDoms.get(reg.device_id).add(dom);
+        if (dom === "fan") fanDeviceIds.add(reg.device_id);
       }
     });
   }
+  items.forEach((it) => {
+    if (it._normDom === "light" && /^fan$/i.test(String(it.name || "").trim())) {
+      const sharesFan = Boolean(it.device_id && fanDeviceIds.has(it.device_id));
+      const uidLight = /light$/i.test(String(it.unique_id || "")) || /fan/i.test(String(it.entity_id || ""));
+      if (sharesFan || uidLight) {
+        it.name = "Fan Light";
+        it.nameZh = "风扇灯";
+        it.kind = "light";
+        it.typeLabel = "Fan Light";
+        it.typeLabelZh = "风扇灯";
+      }
+    }
+  });
+  // Fallback JS-side sibling select.*/number.* speed stitching when rawList came directly from hass.states
+  const _speedSibByDev = new Map();
+  list.forEach((raw0) => {
+    if (!raw0) return;
+    const eid0 = String(raw0.entity_id || raw0.key || raw0.id || "").trim();
+    const dom0 = eid0.includes(".") ? eid0.split(".")[0].toLowerCase() : "";
+    if (dom0 !== "select" && dom0 !== "number") return;
+    const reg0 = entityRegMap ? entityRegMap.get(eid0) : null;
+    const did0 = raw0.device_id || (reg0 && reg0.device_id) || null;
+    if (!did0 || !fanDeviceIds.has(did0)) return;
+    const attrs0 = (raw0.attributes && typeof raw0.attributes === "object") ? raw0.attributes : {};
+    let opts0 = [];
+    if (dom0 === "select") {
+      opts0 = (Array.isArray(raw0.options) ? raw0.options : (Array.isArray(attrs0.options) ? attrs0.options : [])).map((x) => String(x).trim()).filter(Boolean);
+    } else {
+      const mn = Number(raw0.min ?? attrs0.min ?? 1), mx = Number(raw0.max ?? attrs0.max ?? 6), sp = Number(raw0.step ?? attrs0.step ?? 1) || 1;
+      for (let v = mn; v <= mx + 1e-6 && opts0.length < 13; v += sp) opts0.push(String(Math.abs(v - Math.round(v)) < 1e-4 ? Math.round(v) : v));
+    }
+    if (opts0.length >= 2 && opts0.length <= 12) {
+      const specHit = /speed|level|gear|wind|breeze|airflow/i.test(eid0 + " " + String(raw0.name || attrs0.friendly_name || "")) ? 2 : 0;
+      const optHit = dom0 === "select" ? (opts0.filter((o) => /^(?:[1-9]|1[0-2]|speed[_\s-]*\d+|level[_\s-]*\d+|gear[_\s-]*\d+|low|med(?:ium)?|high|mid|turbo|max|quiet|silent|breeze|auto|off)$/i.test(o)).length >= Math.max(2, opts0.length - 1) ? 2 : 0) : 1;
+      const sc0 = specHit + optHit;
+      const prev0 = _speedSibByDev.get(did0);
+      if (sc0 > 0 && (!prev0 || sc0 > prev0.score || (sc0 === prev0.score && eid0 < prev0.entity_id))) {
+        _speedSibByDev.set(did0, { entity_id: eid0, domain: dom0, options: opts0, state: raw0.state, score: sc0 });
+      }
+    }
+  });
+  items.forEach((it) => {
+    if (it._normDom !== "fan" || it.speed_entity_id || !it.device_id) return;
+    const sf0 = Number(it.supported_features ?? (it.attributes && it.attributes.supported_features) ?? 0);
+    if (sf0 & 1) return;
+    const sib0 = _speedSibByDev.get(it.device_id);
+    if (sib0) {
+      it.speed_entity_id = sib0.entity_id;
+      it.speed_entity_domain = sib0.domain;
+      it.speed_options = sib0.options;
+      it.current_speed_value = sib0.state;
+      it.speed_count = sib0.options.length;
+    }
+  });
 
   const curated = [];
   const others = [];
@@ -295,7 +368,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   });
   curated.length = 0;
   dedupeCur.forEach((x) => curated.push(x));
-  // Disambiguate duplicate display names in curated pool (e.g., Fan vs Fan Switch)
+  // Disambiguate duplicate display names in curated pool (e.g., Sonos Living Room Play:1 vs SYMFONISK, Fan vs Fan Light)
   const dupGroups = new Map();
   curated.forEach((x) => {
     const dk = String(x.name || "").trim().toLowerCase();
@@ -305,17 +378,49 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   });
   dupGroups.forEach((arr) => {
     if (arr.length <= 1) return;
+    const models = arr.map((x) => _shortDeviceModel(x.device_model));
+    const distinctModels = new Set(models.filter(Boolean));
+    if (distinctModels.size >= 2) {
+      const seenLabels = new Map();
+      arr.forEach((x, idx) => {
+        const sm = models[idx] || x.typeLabel || "";
+        const base = String(x.name || "").trim();
+        const baseZh = String(x.nameZh || base).trim();
+        let nextNm = sm ? `${base} · ${sm}` : base;
+        let nextZh = sm ? `${baseZh} · ${sm}` : baseZh;
+        const cnt = (seenLabels.get(nextNm.toLowerCase()) || 0) + 1;
+        seenLabels.set(nextNm.toLowerCase(), cnt);
+        if (cnt > 1) { nextNm += ` #${cnt}`; nextZh += ` #${cnt}`; }
+        x.name = nextNm;
+        x.nameZh = nextZh;
+        x.disambigPill = sm || x.typeLabel || "";
+      });
+      return;
+    }
+    const distinctTypes = new Set(arr.map((x) => String(x.typeLabel || "")).filter(Boolean));
+    const seenFinal = new Map();
     arr.forEach((x) => {
-      if (x.isBinaryFanSwitch && /^fan$/i.test(String(x.name || "").trim())) {
+      const base = String(x.name || "").trim();
+      const baseZh = String(x.nameZh || base).trim();
+      if (x.isBinaryFanSwitch && /^fan$/i.test(base)) {
         x.name = "Fan Switch";
         x.nameZh = "风扇开关";
         x.disambigPill = x.typeLabel || "Fan Switch";
-      } else if (x._normDom === "light" && x.kind === "fan" && /^fan$/i.test(String(x.name || "").trim())) {
-        x.name = "Ceiling Fan";
-        x.nameZh = "吊扇";
-        x.disambigPill = x.typeLabel || "Fan Switch";
-      } else if (x.typeLabel) {
+      } else if (x._normDom === "light" && /^fan$/i.test(base)) {
+        x.name = "Fan Light";
+        x.nameZh = "风扇灯";
+        x.disambigPill = "Fan Light";
+      } else if (distinctTypes.size >= 2 && x.typeLabel && base.toLowerCase() !== String(x.typeLabel).toLowerCase()) {
+        x.name = `${base} · ${x.typeLabel}`;
+        x.nameZh = `${baseZh} · ${x.typeLabelZh || x.typeLabel}`;
         x.disambigPill = x.typeLabel;
+      }
+      const fk = String(x.name || "").trim().toLowerCase();
+      const cnt = (seenFinal.get(fk) || 0) + 1;
+      seenFinal.set(fk, cnt);
+      if (cnt > 1) {
+        x.name = `${String(x.name || "").trim()} #${cnt}`;
+        x.nameZh = `${String(x.nameZh || x.name || "").trim()} #${cnt}`;
       }
     });
   });
@@ -13549,7 +13654,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const fanSubLbl = (d) => {
             if (d.kind !== 'fan') return d.kind === 'cover' ? '0–100%' : 'Level';
             const fc = mlrsIntrospectDeviceCapabilities(d).fan;
-            if (fc.mode === 'preset_speeds' || fc.mode === 'stepped_speeds') return `Spd 1–${fc.speedCount}`;
+            if (fc.mode === 'preset_speeds' || fc.mode === 'stepped_speeds' || fc.mode === 'sibling_speeds') return `Spd 1–${fc.speedCount}`;
             if (fc.mode === 'preset_modes') return 'Modes';
             if (fc.mode === 'binary') return 'On/Off';
             return 'Spd';
@@ -13581,7 +13686,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const _fSub1 = (() => {
             if (d1.kind !== 'fan') return d1.kind === 'climate' ? '16–30°C' : 'Vol';
             const fc1 = mlrsIntrospectDeviceCapabilities(d1).fan;
-            if (fc1.mode === 'preset_speeds' || fc1.mode === 'stepped_speeds') return `Spd 1–${fc1.speedCount}`;
+            if (fc1.mode === 'preset_speeds' || fc1.mode === 'stepped_speeds' || fc1.mode === 'sibling_speeds') return `Spd 1–${fc1.speedCount}`;
             if (fc1.mode === 'preset_modes') return 'Modes';
             if (fc1.mode === 'binary') return 'On/Off';
             return 'Spd';
@@ -17500,7 +17605,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let dispatchService = 'turn_on';
     const steppedN = (pctStep > 1) ? Math.round(100 / pctStep) : 0;
 
-    if (isBinaryFanSwitch || (!supportsSetPercentage && !(supportsPresetMode && presetModes.length > 0))) {
+    const speedEntityId = d.speed_entity_id ? String(d.speed_entity_id) : null;
+    const speedEntityDomain = d.speed_entity_domain ? String(d.speed_entity_domain) : (speedEntityId && speedEntityId.includes('.') ? speedEntityId.split('.')[0].toLowerCase() : null);
+    const speedOptions = Array.isArray(d.speed_options) ? d.speed_options.map((x) => String(x ?? '').trim()).filter(Boolean) : [];
+    const hasSiblingSpeeds = !isBinaryFanSwitch && !supportsSetPercentage && Boolean(speedEntityId) && speedOptions.length >= 2 && speedOptions.length <= 12;
+
+    if (hasSiblingSpeeds) {
+      fanMode = 'sibling_speeds';
+      speedCount = speedOptions.length;
+      showPercent = false;
+      dispatchService = speedEntityDomain === 'number' ? 'number.set_value' : 'select.select_option';
+    } else if (isBinaryFanSwitch || (!supportsSetPercentage && !(supportsPresetMode && presetModes.length > 0))) {
       fanMode = 'binary';
       speedCount = 0;
       showPercent = false;
@@ -17548,6 +17663,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const activePreset = t.presetMode ?? t.preset_mode ?? ta.preset_mode ?? null;
       const pctRaw = t.percentage ?? ta.percentage ?? t.speed;
       const pctNum = (pctRaw !== null && pctRaw !== undefined && Number.isFinite(Number(pctRaw))) ? Number(pctRaw) : 0;
+      if (fanMode === 'sibling_speeds') {
+        if (t.speedIndex !== undefined && t.speedIndex !== null && Number(t.speedIndex) >= 0) return Math.min(speedCount, Number(t.speedIndex));
+        const sv = t.current_speed_value ?? t.siblingSpeedValue ?? null;
+        if (sv !== null && sv !== undefined && String(sv) !== '') {
+          const i = speedOptions.findIndex((o) => o.toLowerCase() === String(sv).toLowerCase() || (Number.isFinite(Number(o)) && Number.isFinite(Number(sv)) && Number(o) === Number(sv)));
+          if (i >= 0) return i + 1;
+        }
+        return pctNum > 0 ? Math.max(1, Math.min(speedCount, Math.round((pctNum / 100) * speedCount))) : 0;
+      }
       if (fanMode === 'preset_speeds') {
         if (t.speedIndex !== undefined && t.speedIndex !== null && Number(t.speedIndex) >= 0) return Math.min(speedCount, Number(t.speedIndex));
         if (activePreset) {
@@ -17566,6 +17690,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       return pctNum;
     };
     const speedButtonLabels = (() => {
+      if (fanMode === 'sibling_speeds') return speedOptions.map((opt, i) => ({ index: i + 1, option: opt, label: _w58CleanPresetLabel(opt) }));
       if (fanMode === 'preset_speeds') return speedPresets.map((p, i) => ({ index: i + 1, preset: p, label: _w58CleanPresetLabel(p) }));
       if (fanMode === 'stepped_speeds') {
         const arr = [];
@@ -17654,6 +17779,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         speedPresets,
         modePresets,
         speedCount,
+        speedEntityId,
+        speedEntityDomain,
+        speedOptions,
         percentageStep: pctStep,
         speedButtons: speedButtonLabels,
         speedIndexToPct,
@@ -17715,7 +17843,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     if (!isOn) return zh ? '已关' : 'Off';
     const osc = (d.oscillate || d.oscillating) ? (zh ? ' · 摇头' : ' · Osc') : '';
     if (f.mode === 'binary') return (f.isBinarySwitch ? (zh ? '风扇开关 · 已开' : 'Fan Switch · ON') : (zh ? '已开' : 'ON'));
-    if (f.mode === 'preset_speeds' || f.mode === 'stepped_speeds') {
+    if (f.mode === 'preset_speeds' || f.mode === 'stepped_speeds' || f.mode === 'sibling_speeds') {
       const idx = f.resolveCurrentSpeed(d);
       if (idx > 0) return (zh ? `运转 · ${idx}档` : `Spinning · Speed ${idx}`) + osc;
       return (zh ? '运转' : 'Spinning') + osc;
@@ -17759,6 +17887,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         dispatchFn('turn_off', {});
         return { service: 'turn_off', payload: {} };
       }
+      if (f.mode === 'sibling_speeds' && f.speedEntityId && f.speedOptions[idx - 1] !== undefined) {
+        const opt = f.speedOptions[idx - 1];
+        const svc = f.speedEntityDomain === 'number' ? 'sibling_number_set' : 'sibling_select_option';
+        const p = { speed_entity_id: f.speedEntityId, speed_entity_domain: f.speedEntityDomain, option: opt, value: Number(opt), ensure_fan_on: true };
+        dispatchFn(svc, p);
+        return { service: svc, payload: p };
+      }
       if (f.mode === 'preset_speeds' && f.speedPresets[idx - 1]) {
         const p = { preset_mode: f.speedPresets[idx - 1] };
         dispatchFn('set_preset_mode', p);
@@ -17783,6 +17918,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const p = { percentage: pct };
         dispatchFn('set_percentage', p);
         return { service: 'set_percentage', payload: p };
+      }
+      if (f.mode === 'sibling_speeds' && f.speedEntityId && f.speedOptions.length) {
+        const idx = Math.max(0, Math.min(f.speedOptions.length - 1, Math.round((pct / 100) * f.speedOptions.length - 0.5)));
+        const opt = f.speedOptions[idx];
+        const svc = f.speedEntityDomain === 'number' ? 'sibling_number_set' : 'sibling_select_option';
+        const p = { speed_entity_id: f.speedEntityId, speed_entity_domain: f.speedEntityDomain, option: opt, value: Number(opt), ensure_fan_on: true };
+        dispatchFn(svc, p);
+        return { service: svc, payload: p };
       }
       if (f.mode === 'preset_speeds' && f.speedPresets.length) {
         const idx = Math.max(0, Math.min(f.speedPresets.length - 1, Math.round((pct / 100) * f.speedPresets.length - 0.5)));
@@ -18216,7 +18359,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const fCap = mlrsIntrospectDeviceCapabilities(a).fan;
       if (a.on === false || (fCap.mode !== 'binary' && fCap.mode !== 'preset_modes' && !(Number(a.speedIndex || 0) > 0) && !(Number(a.speed) > 0) && !a.presetMode && !a.preset_mode)) return zh ? '关闭' : 'Off';
       if (fCap.mode === 'binary') return zh ? '开启' : 'ON';
-      if (fCap.mode === 'preset_speeds' || fCap.mode === 'stepped_speeds') {
+      if (fCap.mode === 'preset_speeds' || fCap.mode === 'stepped_speeds' || fCap.mode === 'sibling_speeds') {
         const idx = fCap.resolveCurrentSpeed(a);
         return idx > 0 ? (zh ? `${idx}档` : `Speed ${idx}`) : (zh ? '开启' : 'ON');
       }
@@ -18537,7 +18680,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <button type="button" class="w26-mini-pill ${!isOn ? 'sel' : ''}" data-act="pwr" data-val="0">⏹️ ${zh ? '关闭' : 'Off'}</button>
           </div>
         `;
-      } else if (fCap.mode === 'preset_speeds' || fCap.mode === 'stepped_speeds') {
+      } else if (fCap.mode === 'preset_speeds' || fCap.mode === 'stepped_speeds' || fCap.mode === 'sibling_speeds') {
         const curIdx = isOn ? Number(fCap.resolveCurrentSpeed(a) || 0) : 0;
         const nSpd = fCap.speedCount || fCap.speedButtons.length || 6;
         body = `
@@ -18780,7 +18923,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         } else if (act === 'fanidx') {
           const idx = Number(val);
           const fc = mlrsIntrospectDeviceCapabilities(a).fan;
-          if (idx <= 0) applyPatch({ on: false, active: false, speedIndex: 0, speed: 0, presetMode: null, preset_mode: null }, true);
+          if (idx <= 0) applyPatch({ on: false, active: false, speedIndex: 0, speed: 0, presetMode: null, preset_mode: null, current_speed_value: null }, true);
+          else if (fc.mode === 'sibling_speeds' && fc.speedOptions[idx - 1] !== undefined) applyPatch({ on: true, active: true, speedIndex: idx, current_speed_value: fc.speedOptions[idx - 1], speed: fc.speedIndexToPct(idx) }, true);
           else if (fc.mode === 'preset_speeds' && fc.speedPresets[idx - 1]) applyPatch({ on: true, active: true, speedIndex: idx, presetMode: fc.speedPresets[idx - 1], preset_mode: fc.speedPresets[idx - 1], speed: fc.speedIndexToPct(idx) }, true);
           else applyPatch({ on: true, active: true, speedIndex: idx, speed: fc.speedIndexToPct(idx) }, true);
         } else if (act === 'fanpreset') {
@@ -18919,7 +19063,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             const fCap = mlrsIntrospectDeviceCapabilities(liveStF ? Object.assign({}, a, { supported_features: liveStF.attributes && liveStF.attributes.supported_features, preset_modes: liveStF.attributes && liveStF.attributes.preset_modes, percentage_step: liveStF.attributes && liveStF.attributes.percentage_step }) : a).fan;
             const wantOff = a.on === false || (fCap.mode !== 'binary' && fCap.mode !== 'preset_modes' && !(Number(a.speedIndex || 0) > 0) && !(a.speed > 0) && !a.presetMode && !a.preset_mode);
             if (wantOff) hass.callService('fan', 'turn_off', { entity_id: eid });
-            else if (fCap.mode === 'preset_speeds' || fCap.mode === 'preset_modes') {
+            else if (fCap.mode === 'sibling_speeds' && fCap.speedEntityId) {
+              const idx = Math.max(1, Math.min(fCap.speedCount, Number(a.speedIndex || fCap.pctToSpeedIndex(a.speed || 33))));
+              const opt = fCap.speedOptions[idx - 1];
+              hass.callService('fan', 'turn_on', { entity_id: eid });
+              if (fCap.speedEntityDomain === 'number') hass.callService('number', 'set_value', { entity_id: fCap.speedEntityId, value: Number(opt) });
+              else hass.callService('select', 'select_option', { entity_id: fCap.speedEntityId, option: String(opt) });
+            } else if (fCap.mode === 'preset_speeds' || fCap.mode === 'preset_modes') {
               const pm = a.presetMode || a.preset_mode || (fCap.speedPresets[(Number(a.speedIndex || 1) - 1)] || fCap.modePresets[0]);
               if (pm) hass.callService('fan', 'set_preset_mode', { entity_id: eid, preset_mode: String(pm) });
               else hass.callService('fan', 'turn_on', { entity_id: eid });
