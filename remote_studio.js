@@ -72,19 +72,22 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     return s;
   };
 
-  const ASSISTANT_RE = /(echo|alexa|fire_?tv|firetv|bedside_dot|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications)/i;
+  const ASSISTANT_RE = /(fire_?tv|firetv|do_not_disturb|_wha\b|\bwha\b|everywhere|announcements|communications|this_device)/i;
   const HELPER_RE = /(security_camera|_(flip|motion|video|recording|infrared|night_vision|siren|privacy|osd|ptz|watermark|ungroup|autoplay|crossfade|loudness|child_lock|auto_update|schedule|status_light|touch_controls|surround_)|night_sound|speech_enhancement|tv_autoplay|ungroup_on_autoplay|touch_controls|status_light|do_not_disturb|announcements)/i;
   const USEFUL_AUDIO_RE = /(loudness|crossfade|night_sound|speech_enhancement|surround_enabled)/i;
   const GATEWAY_CONFIG_RE = /(?:2[._\s]?4g\s*gateway|rf\s*gateway|milight.*gateway|miboxer.*gateway|gateway\s*switch|bridge\s*config|hub\s*config|^(?:switch|light)\.(?:2_?4g_?gateway|.*_gateway)$)/i;
   const VIRT_RE = /(miboxer_3d_smart_home_twin|twincraft_|_virtual_z\d|(?:^|\.)virtual_)/i;
   const VIRT_NAME_RE = /(\[3D\]|\[Showcase\]|\[HB Showcase\]|\[Virtual\]|\[TwinCraft\]|^\[Try\]|^\[Sample\])/i;
-  const VOICE_BRIDGE_RE = /(\[ASH\]|\[GSH\]|\[Alexa\]|^(?:light|cover|fan|climate|switch|lock|humidifier|media_player)\.(?:ash|gsh|alexa)_)/i;
+  const VOICE_BRIDGE_RE = /(\[ASH\]|\[GSH\]|Alexa Smart Home 3D|Google Smart Home \(Bulk Group\)|^(?:light|cover|fan|climate|switch|lock|humidifier|media_player)\.(?:ash|gsh)_)/i;
   const EXCL_DOMS = new Set(["alarm_control_panel", "sensor", "binary_sensor", "update", "button", "number", "select", "person", "device_tracker", "sun", "weather", "zone", "automation", "camera"]);
   const PARENT_DOMS = new Set(["media_player", "media", "camera", "climate", "fan", "cover"]);
   const cleanMbxPrefix = (nm) => {
     const s = String(nm || "").trim();
-    const cleaned = s.replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, "").trim();
-    return { name: cleaned || s, stripped: cleaned.length > 0 && cleaned !== s };
+    const cleaned = s
+      .replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, "")
+      .replace(/^(?:Amazon\s+Alexa\s+Smart\s+Home\s*\(Bulk\s+Group\)\s*)?\[Alexa\]\s*/i, "")
+      .trim();
+    return { name: cleaned || s, stripped: cleaned.length > 0 && cleaned !== s && /^(?:milight|miboxer)/i.test(s) };
   };
 
   const shortSubLabel = (nm, eid) => {
@@ -107,7 +110,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const eid = String((raw && (raw.entity_id || raw.key || raw.id)) || "").trim();
     const reg = entityRegMap && eid ? entityRegMap.get(eid) : null;
     const domRaw = String((eid.includes(".") ? eid.split(".")[0] : "") || (raw && raw.kind) || "switch").toLowerCase();
-    const dom = domRaw === "media" ? "media_player" : domRaw;
+    const dom = domRaw === "media" ? "media_player" : ((domRaw === "thermostat" || domRaw === "heater_cooler") ? "climate" : domRaw);
     const rawNm = String((raw && (raw.name || raw.friendly_name)) || eid);
     const cleaned = cleanMbxPrefix(rawNm);
     const devClass = String((raw && (raw.device_class || (raw.attributes && raw.attributes.device_class))) || "").toLowerCase();
@@ -120,6 +123,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     const hiddenBy = (raw && raw.hidden_by) || (reg && reg.hidden_by) || null;
     const disabledBy = (raw && raw.disabled_by) || (reg && reg.disabled_by) || null;
     const platform = String((raw && raw.platform) || (reg && reg.platform) || "");
+    const mediaPlatform = dom === "media_player"
+      ? String((raw && raw.media_platform) || (platform === "sonos" ? "sonos" : ((platform === "alexa_devices" || platform === "alexa_media") ? "alexa" : (platform === "cast" ? "cast" : platform))) || "").toLowerCase()
+      : "";
     const isMapped = Boolean((raw && (raw.is_mapped || raw.isMapped)) || (eid && mappedIds.has(eid)));
     const isVirt = Boolean((raw && (raw.isVirtual3d || raw.is_virtual_3d || raw.isVirtual || raw.source === "twin_3d")) || VIRT_RE.test(eid) || VIRT_NAME_RE.test(rawNm));
     const isMiBoxerLight = Boolean(dom === "light" && ((raw && (raw.is_miboxer_light || raw.isMiBoxer)) || cleaned.stripped || eid.startsWith("light.milight_hub_") || (platform === "milight_remote_studio" && !isVirt) || /^light\.(all_lights|indoor_lights|outdoor_lights)$/.test(eid)));
@@ -175,6 +181,7 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       hidden_by: hiddenBy,
       disabled_by: disabledBy,
       platform,
+      media_platform: mediaPlatform || undefined,
       isMapped,
       isVirtual3d: isVirt,
       is_miboxer_light: isMiBoxerLight,
@@ -359,16 +366,26 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
 
     const parentDoms = it.device_id ? devParentDoms.get(it.device_id) : null;
     const hay = it.entity_id + " " + (it.name || "");
+    const stLowCur = String(it.state || "").toLowerCase();
+    const isWhaGroup = it._normDom === "media_player" && /(?:_wha\b|\bwha\b|\beverywhere\b|firetvwha|this_device)/i.test(hay);
+    const isVoiceClone = VOICE_BRIDGE_RE.test(hay) || (it.source === "google_sh" && it.platform !== "cast") || /^\[(?:ASH|GSH)\]/i.test(String(it.name || ""));
+    const isRealClimate = it._normDom === "climate" && !it.isVirtual3d && !isVoiceClone;
+    const isReachableSpeaker = it._normDom === "media_player" && (it.platform === "alexa_devices" || it.platform === "alexa_media" || it.platform === "cast") && !isWhaGroup && !isVoiceClone && stLowCur !== "unavailable" && stLowCur !== "unknown";
     let otherReason = it.other_reason || null;
     if (!it.isMapped) {
-      if (GATEWAY_CONFIG_RE.test(hay)) otherReason = otherReason || "gateway_config";
+      if (isRealClimate) otherReason = null;
+      else if (GATEWAY_CONFIG_RE.test(hay)) otherReason = otherReason || "gateway_config";
       else if (it.entity_category === "config" || it.entity_category === "diagnostic") otherReason = otherReason || ("entity_category:" + it.entity_category);
       else if (it.hidden_by || it.disabled_by) otherReason = otherReason || "hidden_or_disabled";
       else if (it._normDom === "switch" && (parentRec || (parentDoms && parentDoms.size > 0))) otherReason = otherReason || "child_sub_setting";
-      else if (it.platform === "alexa_devices" || it.source === "alexa_sh" || it.source === "google_sh" || VOICE_BRIDGE_RE.test(hay) || ASSISTANT_RE.test(hay)) otherReason = otherReason || "voice_assistant";
+      else if (isWhaGroup) otherReason = otherReason || "voice_assistant";
+      else if (it._normDom === "media_player" && (it.platform === "alexa_devices" || it.platform === "alexa_media" || it.platform === "cast") && (stLowCur === "unavailable" || stLowCur === "unknown")) otherReason = otherReason || "voice_assistant";
+      else if (isVoiceClone) otherReason = otherReason || "voice_assistant";
+      else if (isReachableSpeaker) otherReason = null;
+      else if ((it.source === "alexa_sh" && !it.isAlexaInbound && it._normDom !== "climate") || ASSISTANT_RE.test(hay)) otherReason = otherReason || "voice_assistant";
       else if (HELPER_RE.test(hay)) otherReason = otherReason || "helper_toggle";
     }
-    const isOther = !it.isVirtual3d && !it.isMapped && Boolean(it.is_other_entity || otherReason);
+    const isOther = !it.isVirtual3d && !it.isMapped && !isRealClimate && Boolean(it.is_other_entity || otherReason);
     it.is_other_entity = isOther;
     it.other_reason = otherReason;
 
@@ -400,18 +417,29 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
     return String(a.name || a.entity_id || "").localeCompare(String(b.name || b.entity_id || ""));
   };
   const dedupeCur = [];
-  const seenMbx = new Set();
+  const seenCurKeys = new Set();
   curated.forEach((it) => {
     if (it.isMiBoxer) {
-      const k = String(it.name || "").toLowerCase() + "::" + it._normDom;
-      if (seenMbx.has(k)) return;
-      seenMbx.add(k);
+      const k = "mbx::" + it._normDom + "::" + String(it.name || "").toLowerCase();
+      if (seenCurKeys.has(k)) return;
+      seenCurKeys.add(k);
+    } else if (it.entity_id) {
+      const k = it._normDom + "::" + String(it.entity_id).toLowerCase();
+      if (seenCurKeys.has(k)) return;
+      seenCurKeys.add(k);
     }
     dedupeCur.push(it);
   });
   curated.length = 0;
   dedupeCur.forEach((x) => curated.push(x));
-  // Disambiguate duplicate display names in curated pool (e.g., Sonos Living Room Play:1 vs SYMFONISK, Fan vs Fan Light)
+  // Disambiguate duplicate display names in curated pool (e.g., Sonos Living Room Play:1 vs SYMFONISK, Kitchen Echo vs Kitchen Sonos, Bedroom AC vs Bedroom Sonos)
+  const _mediaEcoLabel = (x) => {
+    const mp = String(x.media_platform || x.platform || "").toLowerCase();
+    if (mp === "sonos") return { en: "Sonos", zh: "Sonos" };
+    if (mp === "alexa" || mp === "alexa_devices" || mp === "alexa_media") return { en: "Echo", zh: "Echo" };
+    if (mp === "cast") return { en: "Google", zh: "Google" };
+    return { en: x.typeLabel || "Speaker", zh: x.typeLabelZh || "音响" };
+  };
   const dupGroups = new Map();
   curated.forEach((x) => {
     const dk = String(x.name || "").trim().toLowerCase();
@@ -421,6 +449,25 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
   });
   dupGroups.forEach((arr) => {
     if (arr.length <= 1) return;
+    const ecoTags = arr.map((x) => x._normDom === "media_player" ? _mediaEcoLabel(x) : { en: x.typeLabel || "", zh: x.typeLabelZh || x.typeLabel || "" });
+    const distinctEco = new Set(ecoTags.map((t) => t.en).filter(Boolean));
+    if (distinctEco.size >= 2) {
+      const seenLabels = new Map();
+      arr.forEach((x, idx) => {
+        const tag = ecoTags[idx];
+        const base = String(x.name || "").trim();
+        const baseZh = String(x.nameZh || base).trim();
+        let nextNm = tag.en ? `${base} · ${tag.en}` : base;
+        let nextZh = tag.zh ? `${baseZh} · ${tag.zh}` : baseZh;
+        const cnt = (seenLabels.get(nextNm.toLowerCase()) || 0) + 1;
+        seenLabels.set(nextNm.toLowerCase(), cnt);
+        if (cnt > 1) { nextNm += ` #${cnt}`; nextZh += ` #${cnt}`; }
+        x.name = nextNm;
+        x.nameZh = nextZh;
+        x.disambigPill = tag.en;
+      });
+      return;
+    }
     const models = arr.map((x) => _shortDeviceModel(x.device_model));
     const distinctModels = new Set(models.filter(Boolean));
     if (distinctModels.size >= 2) {
@@ -17793,10 +17840,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const hvacModes = rawHvac.length ? rawHvac.map((m) => String(m || '').toLowerCase()).filter(Boolean) : ['off', 'cool', 'heat'];
     const fanModes = Array.isArray(d.fan_modes) ? d.fan_modes.slice() : (Array.isArray(attrs.fan_modes) ? attrs.fan_modes.slice() : []);
     const swingModes = Array.isArray(d.swing_modes) ? d.swing_modes.slice() : (Array.isArray(attrs.swing_modes) ? attrs.swing_modes.slice() : []);
+    const swingHorizontalModes = Array.isArray(d.swing_horizontal_modes) ? d.swing_horizontal_modes.slice() : (Array.isArray(attrs.swing_horizontal_modes) ? attrs.swing_horizontal_modes.slice() : []);
+    const climatePresetModes = Array.isArray(d.preset_modes) ? d.preset_modes.slice() : (Array.isArray(attrs.preset_modes) ? attrs.preset_modes.slice() : []);
     const minTemp = Number(d.min_temp ?? attrs.min_temp ?? 16);
     const maxTemp = Number(d.max_temp ?? attrs.max_temp ?? 30);
-    const tempStep = Number(d.target_temp_step ?? attrs.target_temp_step ?? 0.5) || 0.5;
+    const tempStep = Number(d.target_temp_step ?? attrs.target_temp_step ?? (d.thTempIid ? 1 : 0.5)) || 0.5;
     const canTargetTemp = hasSf ? Boolean(sf & 1) : true;
+    const canFanMode = fanModes.length > 0 || Boolean(d.rotIid);
+    const canSwingMode = swingModes.length > 0 || Boolean(d.swingIid);
+    const canSwingHorizontal = swingHorizontalModes.length > 0;
+    const canClimatePresetMode = climatePresetModes.length > 0;
 
     // 5. MEDIA
     const mediaCanPause = hasSf ? Boolean(sf & 1) : true;
@@ -17873,6 +17926,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         hvacModes,
         fanModes,
         swingModes,
+        swingHorizontalModes,
+        presetModes: climatePresetModes,
+        canFanMode,
+        canSwingMode,
+        canSwingHorizontal,
+        canPresetMode: canClimatePresetMode,
         minTemp: Number.isFinite(minTemp) ? minTemp : 16,
         maxTemp: Number.isFinite(maxTemp) ? maxTemp : 30,
         tempStep,
@@ -18531,40 +18590,61 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const title = pick(liveAttrs.media_title, dev.media_title, baseAttrs.media_title, dev.track, coordAttrs.media_title);
     const artist = pick(liveAttrs.media_artist, dev.media_artist, baseAttrs.media_artist, coordAttrs.media_artist);
     const album = pick(liveAttrs.media_album_name, dev.media_album_name, baseAttrs.media_album_name, coordAttrs.media_album_name);
+    const seriesTitle = pick(liveAttrs.media_series_title, dev.media_series_title, baseAttrs.media_series_title, coordAttrs.media_series_title);
     const channel = pick(liveAttrs.media_channel, dev.media_channel, baseAttrs.media_channel, coordAttrs.media_channel);
+    const appName = pick(liveAttrs.app_name, dev.app_name, baseAttrs.app_name, coordAttrs.app_name);
+    const IDLE_APP_RE = /^(?:backdrop|default media receiver|ambient mode|none|idle|screensaver)$/i;
+    const activeAppName = (appName && !IDLE_APP_RE.test(appName)) ? appName : '';
     const contentType = pick(liveAttrs.media_content_type, dev.media_content_type, baseAttrs.media_content_type, coordAttrs.media_content_type).toLowerCase();
     const source = pick(liveAttrs.source, dev.source, dev.media_source, dev.source_active, baseAttrs.source, coordAttrs.source);
+    const rawQPos = liveAttrs.queue_position ?? dev.queue_position ?? baseAttrs.queue_position ?? coordAttrs.queue_position;
+    const rawQSize = liveAttrs.queue_size ?? dev.queue_size ?? baseAttrs.queue_size ?? coordAttrs.queue_size;
+    const queuePosition = (rawQPos !== undefined && rawQPos !== null && rawQPos !== '' && Number.isFinite(Number(rawQPos))) ? Number(rawQPos) : null;
+    const queueSize = (rawQSize !== undefined && rawQSize !== null && rawQSize !== '' && Number.isFinite(Number(rawQSize))) ? Number(rawQSize) : null;
+    const mediaPlaylist = pick(liveAttrs.media_playlist, dev.media_playlist, baseAttrs.media_playlist, coordAttrs.media_playlist);
     const rawPic = pick(
       liveAttrs.entity_picture_local,
       liveAttrs.entity_picture,
+      liveAttrs.media_image_url,
       dev.entity_picture_local,
       dev.entity_picture,
+      dev.media_image_url,
       baseAttrs.entity_picture_local,
       baseAttrs.entity_picture,
+      baseAttrs.media_image_url,
       coordAttrs.entity_picture_local,
-      coordAttrs.entity_picture
+      coordAttrs.entity_picture,
+      coordAttrs.media_image_url
     );
     const artUrl = _mlrsSanitizeArtUrl(rawPic, opts.origin);
     const isPlaying = stateLow === 'playing' || stateLow === 'buffering';
     const isPaused = stateLow === 'paused';
     const isIdle = !isPlaying && !isPaused;
+    const isIdleScreensaver = isIdle && !title && !artist && !channel && !activeAppName;
     const isTv = contentType === 'tvshow' || /\b(?:tv|optical|hdmi|arc|spdif|line[\s-]?in)\b/i.test(`${source} ${title} ${channel}`);
-    const hasMetadata = Boolean(title || artist || album || channel || artUrl);
-    const primaryText = title || channel || (source && !isIdle ? source : '') || (isPlaying ? (zh ? '正在播放' : 'Playing') : (isPaused ? (zh ? '已暂停' : 'Paused') : (zh ? '待机' : 'Idle')));
-    let secondaryText = '';
-    if (artist) {
-      secondaryText = artist;
-    } else if (album && album !== primaryText) {
-      secondaryText = album;
-    } else if (source && source !== primaryText) {
-      secondaryText = source;
-    } else if (isTv) {
-      secondaryText = zh ? '电视 / 光纤音频' : 'TV Audio';
-    } else if (isIdle) {
-      secondaryText = zh ? '就绪 · 点击控制' : 'Ready · Tap for controls';
-    } else {
-      secondaryText = isPlaying ? (zh ? '正在播放' : 'Now Playing') : (zh ? '已暂停' : 'Paused');
+    const hasMetadata = Boolean(title || artist || album || seriesTitle || channel || activeAppName || artUrl);
+    const hidePill = Boolean(isIdleScreensaver && (!artUrl || IDLE_APP_RE.test(appName) || /^(?:off|standby|idle)$/i.test(stateLow)));
+    const primaryText = title || channel || activeAppName || (source && !isIdle ? source : '') || (isPlaying ? (zh ? '正在播放' : 'Playing') : (isPaused ? (zh ? '已暂停' : 'Paused') : (zh ? '待机' : 'Idle')));
+    const subBits = [];
+    const mainSub = artist || seriesTitle || ((album && album !== primaryText) ? album : '');
+    if (mainSub) subBits.push(mainSub);
+    const ecoSrc = activeAppName || channel || (source && !isIdle ? source : '');
+    if (ecoSrc && ecoSrc !== primaryText && ecoSrc !== mainSub && !subBits.some((b) => b.toLowerCase() === ecoSrc.toLowerCase())) {
+      subBits.push(ecoSrc);
     }
+    let secondaryText = subBits.join(' · ');
+    if (!secondaryText) {
+      if (isTv) {
+        secondaryText = zh ? '电视 / 光纤音频' : 'TV Audio';
+      } else if (isIdle) {
+        secondaryText = zh ? '就绪 · 点击控制' : 'Ready · Tap for controls';
+      } else {
+        secondaryText = isPlaying ? (zh ? '正在播放' : 'Now Playing') : (zh ? '已暂停' : 'Paused');
+      }
+    }
+    const queueLabel = (queueSize && queueSize > 0)
+      ? (zh ? `队列 · 第 ${queuePosition || 1}/${queueSize} 首` : `Queue · Track ${queuePosition || 1} of ${queueSize}`)
+      : '';
 
     const groupSize = groupMembers.length;
     const extraRooms = Math.max(0, groupSize - 1);
@@ -18594,12 +18674,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       isPlaying,
       isPaused,
       isIdle,
+      isIdleScreensaver,
+      hidePill,
       isTv,
       title,
       artist,
       album,
+      seriesTitle,
       channel,
+      appName,
+      activeAppName,
       source,
+      queuePosition,
+      queueSize,
+      queueLabel,
+      mediaPlaylist,
       primaryText,
       secondaryText,
       artUrl,
@@ -18616,6 +18705,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
   function mlrsBuildMediaNowPlayingPillHtml(info, opts) {
     info = info || {};
+    if (info.hidePill) return '';
     opts = opts || {};
     const zh = Boolean(opts.isZh);
     const svg36 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 36);
@@ -18655,7 +18745,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" width="88" height="88" decoding="async" referrerpolicy="no-referrer" style="${heroImgLock}" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`
       : `<span class="mlrs-np-fb" style="display:inline-flex;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`;
     const albumParts = [];
-    if (info.album && info.album !== info.title) albumParts.push(info.album);
+    if (info.album && info.album !== info.title && (!info.artist || info.album.toLowerCase() !== info.artist.toLowerCase())) albumParts.push(info.album);
     if (info.source && info.source !== info.title && info.source !== info.album) albumParts.push(info.source);
     const albumLine = albumParts.join(' · ');
     const memberTip = Array.isArray(info.groupMemberNames) && info.groupMemberNames.length > 0 ? info.groupMemberNames.join(', ') : '';
