@@ -78,6 +78,7 @@ void MiLightHttpServer::begin() {
   {
     const char* collectKeys[] = { "If-None-Match" };
     server.collectHeaders(collectKeys, 1);
+    server.enableDelay(false);
   }
 #endif
   static char indexEtag[48];
@@ -324,6 +325,17 @@ void MiLightHttpServer::begin() {
     sendHttpOptions();
   });
   server.on("/api/radio/loopback_test", HTTP_POST, [this]() {
+    if (this->radioLoopbackHandler) {
+      String out = this->radioLoopbackHandler();
+      sendHttpJson(200, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
+  });
+  server.on("/api/radio/self_test", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/radio/self_test", HTTP_POST, [this]() {
     if (this->radioLoopbackHandler) {
       String out = this->radioLoopbackHandler();
       sendHttpJson(200, out.c_str());
@@ -887,9 +899,9 @@ void MiLightHttpServer::handleUpdateGroup(RequestContext& request) {
   String _deviceIds = request.pathVariables.get(GroupStateFieldNames::DEVICE_ID);
   String _groupIds = request.pathVariables.get(GroupStateFieldNames::GROUP_ID);
   String _remoteTypes = request.pathVariables.get("type");
-  char deviceIds[_deviceIds.length()];
-  char groupIds[_groupIds.length()];
-  char remoteTypes[_remoteTypes.length()];
+  char deviceIds[_deviceIds.length() + 1];
+  char groupIds[_groupIds.length() + 1];
+  char remoteTypes[_remoteTypes.length() + 1];
   strcpy(remoteTypes, _remoteTypes.c_str());
   strcpy(groupIds, _groupIds.c_str());
   strcpy(deviceIds, _deviceIds.c_str());

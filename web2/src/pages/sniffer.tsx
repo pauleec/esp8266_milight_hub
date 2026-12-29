@@ -502,9 +502,15 @@ export function PacketMessageDisplay() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
             <div data-doctor-check="radio" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-extrabold">{isZh ? "① 双射频信号与 CRC" : "① Dual-Radio & CRC"}</span>
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${r2?.dual_rx_active ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
-                  {r2?.dual_rx_active ? "ACTIVE" : "SINGLE"}
+                <span className="font-extrabold">
+                  {r2?.tdd_active || r2?.radio_topology === "single_tdd"
+                    ? (isZh ? "① 单射频信号与 CRC" : "① Single-Radio TDD & CRC")
+                    : (isZh ? "① 双射频信号与 CRC" : "① Dual-Radio & CRC")}
+                </span>
+                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${r2?.dual_rx_active || r2?.tdd_active || r2?.radio_topology === "single_tdd" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                  {r2?.tdd_active || r2?.radio_topology === "single_tdd"
+                    ? (isZh ? "单射频收发一体 ACTIVE" : "Single-Radio TDD ACTIVE")
+                    : r2?.dual_rx_active ? "ACTIVE" : "SINGLE"}
                 </span>
               </div>
               <div className="font-mono text-[11px] space-y-0.5 text-slate-600 dark:text-slate-300">
@@ -701,7 +707,9 @@ export function PacketMessageDisplay() {
         {r2 && (
           <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold">
-              {isZh ? "双射频监听：" : "Dual-RX: "}<b className="text-emerald-600 dark:text-emerald-400">{r2.dual_rx_active ? (isZh ? "已激活" : "ACTIVE") : (isZh ? "关闭" : "OFF")}</b> ({r2.patch_rev})
+              {r2.tdd_active || r2.radio_topology === "single_tdd"
+                ? (<>{isZh ? "单射频收发一体：" : "Single-Radio TDD: "}<b className="text-emerald-600 dark:text-emerald-400">ACTIVE</b></>)
+                : (<>{isZh ? "双射频监听：" : "Dual-RX: "}<b className="text-emerald-600 dark:text-emerald-400">{r2.dual_rx_active ? (isZh ? "已激活" : "ACTIVE") : (isZh ? "关闭" : "OFF")}</b> ({r2.patch_rev})</>)}
             </span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "开机累计 CRC 通过：" : "Since Boot CRC Pass: "}<b>{Math.max(Number(r2.crc_pass ?? 0), Number(r2.rx_packets_decoded ?? 0))}</b></span>
             <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{isZh ? "CRC失败：" : "CRC Fail: "}<b>{r2.crc_fail ?? 0}</b></span>

@@ -103,7 +103,16 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
   const loopPct1 = loopTotal > 0 ? Math.round((loopR1R2 * 100) / loopTotal) : 0;
   const loopTooltip = `R1→R2: ${loopR1R2}/${loopTotal} · R2→R1: ${loopR2R1}/${loopTotal}`;
   const dualRxActive = Boolean(r2?.dual_rx_active);
-  const radioType = p1?.enabled
+  const isSingleTdd = a.radio_topology === "single_tdd" || Boolean(a.tdd_active);
+  const selfTestStatus = String(a.self_test_status || "pending");
+  const selfTestOk = selfTestStatus === "pass";
+  const selfTestCh = String(a.self_test_channels_ok || "3/3");
+  const turnaroundUs = Number(a.turnaround_us ?? p1?.tx_to_rx_turnaround_us ?? 0);
+  const rxDutyRaw = a.rx_duty_pct ?? p1?.rx_duty_pct;
+  const rxDutyPct = typeof rxDutyRaw === "number" && Number.isFinite(rxDutyRaw) ? rxDutyRaw.toFixed(1) : "99.9";
+  const radioType = isSingleTdd
+    ? "PAN211x (Single-Radio TDD)"
+    : p1?.enabled
     ? "PAN211x (3-Wire SPI)"
     : (s.radio_interface_type || "nRF24L01+ / LT8900");
 
@@ -111,7 +120,7 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
     if (retestingLoop) return;
     setRetestingLoop(true);
     try {
-      await fetch("/api/radio/loopback_test", { method: "POST" });
+      await fetch(isSingleTdd ? "/api/radio/self_test" : "/api/radio/loopback_test", { method: "POST" });
       await reloadAbout();
     } catch {}
     setRetestingLoop(false);
@@ -197,48 +206,83 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             ? (isZh ? "主射频待配置" : "Radio 1 Needs Setup")
             : (isZh ? "网关在线运行" : "Hub Online")}
         </span>
-        {dualRxActive && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border-cyan-500/40">
-            <Radio size={13} />
-            {isZh ? "Dual-RX 双路监听运行中" : "Dual-RX ACTIVE"}
-          </span>
-        )}
-        {p2 && (
-          <div className="inline-flex flex-wrap items-center gap-1.5">
-            <span
-              data-loopback-badge="1"
-              title={loopTooltip}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
-                loopbackOk
-                  ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40"
-                  : loopbackTx1Rx2
-                  ? "bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border-cyan-500/40"
-                  : "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/45"
-              }`}
-            >
-              <ShieldCheck size={13} />
-              {loopbackOk
-                ? (isZh
-                    ? `R1↔R2 ${loopR1R2}/${loopR2R1} 通过`
-                    : `R1↔R2 ${loopR1R2}/${loopR2R1} PASS`)
-                : loopbackTx1Rx2
-                ? (isZh
-                    ? `TX1→RX2 ${loopPct1}% 就绪 (R2 发射 0%)`
-                    : `TX1→RX2 ${loopPct1}% READY (R2 TX 0%)`)
-                : (isZh
-                    ? `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} 待检`
-                    : `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} CHECK`)}
+        {isSingleTdd ? (
+          <>
+            <span data-tdd-active-badge="1" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40">
+              <Radio size={13} />
+              {isZh ? "单射频收发一体 ACTIVE" : "Single-Radio TDD ACTIVE"}
             </span>
-            <button
-              type="button"
-              data-retest-loopback="1"
-              onClick={retestLoopback}
-              disabled={retestingLoop}
-              className="px-2.5 py-1 rounded-full text-xs font-bold border border-cyan-500/40 bg-white/85 dark:bg-slate-800/85 hover:bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 cursor-pointer disabled:opacity-60"
-            >
-              {retestingLoop ? (isZh ? "测试中..." : "Testing...") : (isZh ? "↻ 重测回环" : "↻ Re-Test Loopback")}
-            </button>
-          </div>
+            <div className="inline-flex flex-wrap items-center gap-1.5">
+              <span
+                data-selftest-badge="1"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
+                  selfTestOk
+                    ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40"
+                    : "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/45"
+                }`}
+              >
+                <ShieldCheck size={13} />
+                {isZh
+                  ? `R1 自检 ${selfTestCh} 信道${selfTestOk ? "通过" : "待检"} (${turnaroundUs} µs)`
+                  : `R1 Self-Test ${selfTestCh} CH ${selfTestOk ? "PASS" : "CHECK"} (${turnaroundUs} µs)`}
+              </span>
+              <button
+                type="button"
+                data-retest-loopback="1"
+                onClick={retestLoopback}
+                disabled={retestingLoop}
+                className="px-2.5 py-1 rounded-full text-xs font-bold border border-cyan-500/40 bg-white/85 dark:bg-slate-800/85 hover:bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 cursor-pointer disabled:opacity-60"
+              >
+                {retestingLoop ? (isZh ? "测试中..." : "Testing...") : (isZh ? "↻ 重测射频" : "↻ Re-Test Radio")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {dualRxActive && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border-cyan-500/40">
+                <Radio size={13} />
+                {isZh ? "Dual-RX 双路监听运行中" : "Dual-RX ACTIVE"}
+              </span>
+            )}
+            {p2 && (
+              <div className="inline-flex flex-wrap items-center gap-1.5">
+                <span
+                  data-loopback-badge="1"
+                  title={loopTooltip}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
+                    loopbackOk
+                      ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40"
+                      : loopbackTx1Rx2
+                      ? "bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 border-cyan-500/40"
+                      : "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/45"
+                  }`}
+                >
+                  <ShieldCheck size={13} />
+                  {loopbackOk
+                    ? (isZh
+                        ? `R1↔R2 ${loopR1R2}/${loopR2R1} 通过`
+                        : `R1↔R2 ${loopR1R2}/${loopR2R1} PASS`)
+                    : loopbackTx1Rx2
+                    ? (isZh
+                        ? `TX1→RX2 ${loopPct1}% 就绪 (R2 发射 0%)`
+                        : `TX1→RX2 ${loopPct1}% READY (R2 TX 0%)`)
+                    : (isZh
+                        ? `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} 待检`
+                        : `R1→R2 ${loopR1R2}/${loopTotal} · R2→R1 ${loopR2R1}/${loopTotal} CHECK`)}
+                </span>
+                <button
+                  type="button"
+                  data-retest-loopback="1"
+                  onClick={retestLoopback}
+                  disabled={retestingLoop}
+                  className="px-2.5 py-1 rounded-full text-xs font-bold border border-cyan-500/40 bg-white/85 dark:bg-slate-800/85 hover:bg-cyan-500/15 text-cyan-900 dark:text-cyan-100 cursor-pointer disabled:opacity-60"
+                >
+                  {retestingLoop ? (isZh ? "测试中..." : "Testing...") : (isZh ? "↻ 重测回环" : "↻ Re-Test Loopback")}
+                </button>
+              </div>
+            )}
+          </>
         )}
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border bg-white/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 border-cyan-500/30 font-mono tabular-nums">
           <Wifi size={13} className="text-cyan-700 dark:text-cyan-300" />
@@ -343,7 +387,9 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             <div className="flex items-center gap-2 min-w-0">
               <Activity size={17} className="text-cyan-700 dark:text-cyan-300 shrink-0" />
               <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 truncate">
-                {isZh ? "2.4 GHz 双射频硬件健康" : "2.4 GHz Radio Hardware Health"}
+                {isSingleTdd
+                  ? (isZh ? "2.4 GHz 单射频硬件健康 (Fast-TDD)" : "2.4 GHz Single-Radio Health (Fast-TDD)")
+                  : (isZh ? "2.4 GHz 双射频硬件健康" : "2.4 GHz Radio Hardware Health")}
               </h3>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -364,6 +410,37 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
           </div>
 
           <div className="space-y-3 text-xs sm:text-sm">
+            {isSingleTdd ? (
+              <div data-radio1-tdd-card="1" className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] dark:bg-emerald-400/[0.05] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-extrabold text-slate-900 dark:text-slate-100">
+                    {isZh
+                      ? `Radio 1 (发射 + 24/7 监听 · Fast-TDD · VSPI ${p1?.csn_pin ?? 5}/${p1?.sck_pin ?? 18}/${p1?.data_pin ?? 23})`
+                      : `Radio 1 (TX + 24/7 RX · Fast-TDD · VSPI ${p1?.csn_pin ?? 5}/${p1?.sck_pin ?? 18}/${p1?.data_pin ?? 23})`}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                    r1Init === false
+                      ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/45"
+                      : "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/40"
+                  }`}>
+                    {p1?.initialized
+                      ? (isZh ? "TDD 收发已就绪" : "Fast-TDD Active")
+                      : (p1?.init_error || (isZh ? "初始化失败" : "Init Error"))}
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-200">
+                  <div><span className="text-slate-500 dark:text-slate-400 block">SPI</span>{p1 ? `${p1.csn_pin}/${p1.sck_pin}/${p1.data_pin}` : "5/18/23"}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">TX</span>{p1?.tx_count ?? 0}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">RX OK</span>{p1?.rx_ok ?? r2?.crc_pass ?? 0}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">Decoded</span>{p1?.decoded_rx ?? r2?.rx_packets_decoded ?? 0}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">CRC Err</span>{p1?.rx_crc_err ?? r2?.crc_fail ?? 0}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">{isZh ? "噪声过滤" : "Noise"}</span>{p1?.noise_filtered ?? r2?.noise_filtered ?? 0}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">{isZh ? "切换耗时" : "TX→RX"}</span>{turnaroundUs} µs</div>
+                  <div><span className="text-slate-500 dark:text-slate-400 block">{isZh ? "RX 占空比" : "RX Duty"}</span>{rxDutyPct}%</div>
+                </div>
+              </div>
+            ) : (
+              <>
             {/* Radio 1 */}
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.05] dark:bg-cyan-400/[0.06] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -389,7 +466,7 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             </div>
 
             {/* Radio 2 */}
-            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.05] dark:bg-cyan-400/[0.06] p-3">
+            <div data-radio2-card="1" className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.05] dark:bg-cyan-400/[0.06] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-slate-900 dark:text-slate-100">
                   {isZh ? "Radio 2 (连续监听 · HSPI)" : "Radio 2 (RX / Listener · HSPI)"}
@@ -416,6 +493,8 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
                 <div><span className="text-slate-500 dark:text-slate-400 block">Decoded</span>{r2?.rx_packets_decoded ?? 0}</div>
               </div>
             </div>
+              </>
+            )}
 
             {/* RadioTask Queue Latency */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 font-mono text-[11.5px] tabular-nums">

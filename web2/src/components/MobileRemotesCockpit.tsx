@@ -573,8 +573,11 @@ export const MobileRemotesCockpit: React.FC<Props> = ({ onOpenDesktopStudio }) =
   };
 
   const curRoute = getRoutingMode(activeRemote);
+  const isSingleTdd = Boolean((about as any)?.tdd_active || (about as any)?.radio_topology === "single_tdd");
   const dualActive = Boolean(about?.radio2?.dual_rx_active);
-  const radioBadge = dualActive ? L.dualRadio : L.singleRadio;
+  const radioBadge = isSingleTdd
+    ? (isZh ? "单射频收发一体" : "Single-Radio TDD")
+    : dualActive ? L.dualRadio : L.singleRadio;
   const zoneCount = Math.max(1, Math.min(8, Number(activeRemote?.num_zones || 8)));
 
   // Translucent Crystal Glass Tokens (Daylight & Midnight Dark)
