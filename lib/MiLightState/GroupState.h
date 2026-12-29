@@ -151,6 +151,8 @@ public:
 
   void load(Stream& stream);
   void dump(Stream& stream) const;
+  void getRawData(uint32_t out[2]) const { out[0] = state.rawData[0]; out[1] = state.rawData[1]; }
+  void setRawData(const uint32_t in[2]) { state.rawData[0] = in[0]; state.rawData[1] = in[1]; clearDirty(); }
 
   void debugState(char const *debugMessage) const;
 

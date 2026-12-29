@@ -1382,6 +1382,7 @@ void applySettings() {
     bulbStateUpdater = NULL;
   }
   if (stateStore) {
+    stateStore->flushAll();
     delete stateStore;
   }
   if (packetSender) {
@@ -1512,19 +1513,41 @@ void applySettings() {
   milightClient->onUpdateBegin(onUpdateBegin);
   milightClient->onUpdateEnd(onUpdateEnd);
 
+  auto onMqttConnected = []() {
+    RemoteRegistry::instance().publishDiscovery();
+    if (settings.homeAssistantDiscoveryPrefix.length() > 0) {
+      HomeAssistantDiscoveryClient discoveryClient(settings, mqttClient);
+      discoveryClient.sendDiscoverableDevices(settings.groupIdAliases);
+      discoveryClient.removeOldDevices(settings.deletedGroupIdAliases);
+      settings.deletedGroupIdAliases.clear();
+    }
+    if (mqttClient && mqttClient->isConnected() && stateStore) {
+      for (const auto& kv : settings.groupIdAliases) {
+        const BulbId& bulbId = kv.second.bulbId;
+        const MiLightRemoteConfig* cfg = MiLightRemoteConfig::fromType(bulbId.deviceType);
+        GroupState* st = stateStore->get(bulbId);
+        if (!cfg || !st) continue;
+        StaticJsonDocument<512> json;
+        JsonObject msg = json.to<JsonObject>();
+        st->applyState(msg, bulbId, settings.groupStateFields);
+        if (!msg.containsKey(GroupStateFieldNames::STATE)) {
+          msg[GroupStateFieldNames::STATE] = F("OFF");
+        }
+        String buf;
+        buf.reserve(192);
+        serializeJson(msg, buf);
+        mqttClient->sendState(*cfg, bulbId.deviceId, bulbId.groupId, buf.c_str());
+#ifdef ESP32
+        esp_task_wdt_reset();
+#endif
+      }
+    }
+  };
+
   if (initialized && settings.mqttServer().length() > 0) {
     mqttClient = new MqttClient(settings, milightClient);
     mqttClient->begin();
-    mqttClient->onConnect([]() {
-      RemoteRegistry::instance().publishDiscovery();
-      if (settings.homeAssistantDiscoveryPrefix.length() > 0) {
-        HomeAssistantDiscoveryClient discoveryClient(settings, mqttClient);
-        discoveryClient.sendDiscoverableDevices(settings.groupIdAliases);
-        discoveryClient.removeOldDevices(settings.deletedGroupIdAliases);
-
-        settings.deletedGroupIdAliases.clear();
-      }
-    });
+    mqttClient->onConnect(onMqttConnected);
 
     bulbStateUpdater = new BulbStateUpdater(settings, *mqttClient, *stateStore);
   }
@@ -1535,15 +1558,7 @@ void applySettings() {
     if (mqttClient == NULL && settings.mqttServer().length() > 0) {
     mqttClient = new MqttClient(settings, milightClient);
     mqttClient->begin();
-    mqttClient->onConnect([]() {
-      RemoteRegistry::instance().publishDiscovery();
-      if (settings.homeAssistantDiscoveryPrefix.length() > 0) {
-        HomeAssistantDiscoveryClient discoveryClient(settings, mqttClient);
-        discoveryClient.sendDiscoverableDevices(settings.groupIdAliases);
-        discoveryClient.removeOldDevices(settings.deletedGroupIdAliases);
-        settings.deletedGroupIdAliases.clear();
-      }
-    });
+    mqttClient->onConnect(onMqttConnected);
     if (bulbStateUpdater) {
       delete bulbStateUpdater;
     }
@@ -1929,12 +1944,8 @@ static uint32_t compactSpiffsPreservingConfig(bool* outFormatted = nullptr, uint
           (nm == "/remotes.bak" && hasValidRemotesJson)) {
         toRemove.push_back(nm);
       } else if (nm.startsWith("/group_states/")) {
-        uint32_t cid = (uint32_t)strtoul(nm.substring(14).c_str(), nullptr, 16);
-        if (isConfiguredCompactId(cid) && validCount < GroupStateStore::MAX_PERSISTED_STATES) {
-          validCount++;
-        } else {
-          toRemove.push_back(nm);
-        }
+        // Light states live in wear-leveled NVS ("ml_gstate") on ESP32; remove legacy SPIFFS files
+        toRemove.push_back(nm);
       }
       f = root.openNextFile();
     }
@@ -2132,6 +2143,7 @@ void postConnectSetup() {
 #endif
     bool fmt = false;
     uint32_t restored = 0;
+    if (stateStore) stateStore->flushAll();
     uint32_t removed = compactSpiffsPreservingConfig(&fmt, &restored);
 #ifdef ESP32
     g_pauseCore0Radio = false;
@@ -2365,6 +2377,7 @@ void loop() {
   esp_task_wdt_reset();
   if (ESP.getFreeHeap() < 24000) {
     Serial.println(F("[SELF-HEAL] Critical low heap (<24KB) — restarting cleanly..."));
+    if (stateStore) stateStore->flushAll();
     ESP.restart();
   }
   static unsigned long wifiLostSince = 0;
@@ -2382,6 +2395,7 @@ void loop() {
       }
       if (timeElapsedAtLeast(nowMs, (uint32_t)wifiLostSince, 90000UL)) {
         Serial.println(F("[SELF-HEAL] WiFi offline >90s — rebooting hub cleanly..."));
+        if (stateStore) stateStore->flushAll();
         ESP.restart();
       }
     }
@@ -2402,6 +2416,7 @@ void loop() {
 
   if (shouldRestart()) {
     Serial.println(F("Auto-restart triggered. Restarting..."));
+    if (stateStore) stateStore->flushAll();
     ESP.restart();
   }
 

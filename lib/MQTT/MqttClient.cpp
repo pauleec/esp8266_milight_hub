@@ -152,6 +152,13 @@ void MqttClient::handleClient() {
   reconnect();
   mqttClient.loop();
 
+  if (mqttClient.connected() && !pendingRetainedClears.empty()) {
+    for (const String& t : pendingRetainedClears) {
+      mqttClient.publish(t.c_str(), "", true);
+    }
+    pendingRetainedClears.clear();
+  }
+
   if (!connected && mqttClient.connected()) {
     this->connected = true;
     this->onConnectFn();
@@ -182,6 +189,8 @@ void MqttClient::subscribe() {
   printf_P(PSTR("MqttClient - subscribing to topic: %s\n"), topic.c_str());
 #endif
 
+  subscribedAtMs = millis();
+  ignoreRetainedBurst = true;
   mqttClient.subscribe(topic.c_str());
 }
 
@@ -236,6 +245,19 @@ void MqttClient::publish(
 }
 
 void MqttClient::publishCallback(char* topic, byte* payload, int length) {
+  if (length <= 0) {
+    return;
+  }
+  if (ignoreRetainedBurst) {
+    if ((uint32_t)(millis() - subscribedAtMs) < 2500UL) {
+      Serial.printf_P(PSTR("MqttClient - Ignoring/clearing retained burst cmd on %s\n"), topic);
+      if (pendingRetainedClears.size() < 16) {
+        pendingRetainedClears.push_back(String(topic));
+      }
+      return;
+    }
+    ignoreRetainedBurst = false;
+  }
   uint16_t deviceId = 0;
   uint8_t groupId = 0;
   const MiLightRemoteConfig* config = &FUT092Config;

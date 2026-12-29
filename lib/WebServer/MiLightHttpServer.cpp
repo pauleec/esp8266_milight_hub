@@ -461,6 +461,7 @@ void MiLightHttpServer::handleSystemPost(RequestContext& request) {
   if (requestBody.containsKey(GroupStateFieldNames::COMMAND)) {
     if (requestBody[GroupStateFieldNames::COMMAND] == "restart") {
       Serial.println(F("Restarting..."));
+      if (this->stateStore) this->stateStore->flushAll();
       server.send_P(200, TEXT_PLAIN, PSTR("{\"success\": true}"));
 
       delay(100);
@@ -470,6 +471,7 @@ void MiLightHttpServer::handleSystemPost(RequestContext& request) {
       handled = true;
     } else if (requestBody[GroupStateFieldNames::COMMAND] == "clear_wifi_config") {
       Serial.println(F("Resetting Wifi and then Restarting..."));
+      if (this->stateStore) this->stateStore->flushAll();
       server.send_P(200, TEXT_PLAIN, PSTR("{\"success\": true}"));
 
       delay(100);
@@ -606,6 +608,7 @@ void MiLightHttpServer::handleFirmwarePost() {
     );
   }
 
+  if (this->stateStore) this->stateStore->flushAll();
   delay(1000);
 
   ESP.restart();
@@ -765,6 +768,9 @@ void MiLightHttpServer::sendGroupState(bool allowAsync, BulbId& bulbId, RichHttp
       response.setCode(404);
     } else {
       state->applyState(obj, bulbId, normalizedFormat ? NORMALIZED_GROUP_STATE_FIELDS : settings.groupStateFields);
+      if (!obj.containsKey(GroupStateFieldNames::STATE)) {
+        obj[GroupStateFieldNames::STATE] = F("OFF");
+      }
     }
   } else {
     obj[F("success")] = true;
@@ -1551,7 +1557,9 @@ void MiLightHttpServer::handleCreateBackup(RequestContext &request) {
 void MiLightHttpServer::handleListGroups() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   // ESP32_ATOMIC_LIST_GROUPS: avoid lwIP RST from server.client().stop() on chunked sockets
+#ifndef ESP32
   this->stateStore->flush();
+#endif
 #ifdef ESP32
   DynamicJsonDocument outDoc(16384);
   JsonArray arr = outDoc.to<JsonArray>();
@@ -1567,6 +1575,9 @@ void MiLightHttpServer::handleListGroups() {
     JsonObject outputState = item.createNestedObject(F("state"));
     if (state != nullptr) {
       state->applyState(outputState, group.second.bulbId, NORMALIZED_GROUP_STATE_FIELDS);
+    }
+    if (!outputState.containsKey(GroupStateFieldNames::STATE)) {
+      outputState[GroupStateFieldNames::STATE] = F("OFF");
     }
   }
   String body;
@@ -2608,6 +2619,9 @@ void MiLightHttpServer::handleDayZeroReset(RequestContext& request) {
     if (this->stateStore != nullptr) {
       this->stateStore->clear(kv.second.bulbId);
     }
+  }
+  if (this->stateStore != nullptr) {
+    this->stateStore->clearAllPersisted();
   }
   clearGroupStateFiles();
 #ifdef ESP32

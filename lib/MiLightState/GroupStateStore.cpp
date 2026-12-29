@@ -4,7 +4,8 @@
 GroupStateStore::GroupStateStore(const size_t maxSize, const size_t flushRate)
   : cache(GroupStateCache(maxSize)),
     flushRate(flushRate),
-    lastFlush(0)
+    lastFlush(0),
+    lastChangeMs(0)
 { }
 
 void GroupStateStore::setPersistFilter(PersistFilterFn fn) {
@@ -44,20 +45,11 @@ GroupState* GroupStateStore::get(const uint16_t deviceId, const uint8_t groupId,
   return get(bulbId);
 }
 
-// Save state for a bulb.
-//
-// Notes:
-//
-// * For device types with groups, group 0 is a "virtual" group.  All devices paired with the same ID will
-//   respond to group 0.  When state for an individual (i.e., != 0) group is changed, the state for
-//   group 0 becomes out of sync and should be cleared.
-//
-// * If id.groupId == 0, will iterate across all groups and individually save each group (recursively)
-//
 GroupState* GroupStateStore::set(const BulbId &id, const GroupState& state) {
   BulbId otherId(id);
   GroupState* storedState = get(id);
   storedState->patch(state);
+  lastChangeMs = millis();
 
   if (id.groupId == 0) {
     const MiLightRemoteConfig* remote = MiLightRemoteConfig::fromType(id.deviceType);
@@ -94,7 +86,23 @@ void GroupStateStore::clear(const BulbId& bulbId) {
   if (state != NULL) {
     state->initFields();
     state->patch(GroupState::defaultState(bulbId.deviceType));
+    lastChangeMs = millis();
   }
+}
+
+void GroupStateStore::clearAllPersisted() {
+  ListNode<GroupCacheNode*>* curr = cache.getHead();
+  while (curr != NULL) {
+    curr->data->state.initFields();
+    curr->data->state.patch(GroupState::defaultState(curr->data->id.deviceType));
+    curr->data->state.clearDirty();
+    curr = curr->next;
+  }
+  while (evictedIds.size() > 0) {
+    evictedIds.shift();
+  }
+  lastChangeMs = 0;
+  persistence.clearAll();
 }
 
 void GroupStateStore::trackEviction() {
@@ -120,7 +128,6 @@ bool GroupStateStore::flush() {
   while (curr != NULL && !anythingFlushed) {
     if (curr->data->state.isDirty()) {
       if (persistFilter && !persistFilter(curr->data->id)) {
-        // Keep volatile/unconfigured remote states in RAM only (never bloat min_spiffs)
         curr->data->state.clearDirty();
         curr = curr->next;
         continue;
@@ -128,15 +135,6 @@ bool GroupStateStore::flush() {
       const bool wrote = persistence.set(curr->data->id, curr->data->state);
       curr->data->state.clearDirty();
 
-#ifdef STATE_DEBUG
-      BulbId bulbId = curr->data->id;
-      printf(
-        "Flushing dirty state for 0x%04X / %d / %s\n",
-        bulbId.deviceId,
-        bulbId.groupId,
-        MiLightRemoteConfig::fromType(bulbId.deviceType)->name.c_str()
-      );
-#endif
       if (wrote) {
         anythingFlushed = true;
         break;
@@ -150,20 +148,61 @@ bool GroupStateStore::flush() {
     anythingFlushed = true;
   }
 
+#ifdef ESP32
+  if (anythingFlushed) {
+    persistence.commit();
+  }
+#endif
   return anythingFlushed;
+}
+
+bool GroupStateStore::flushAll() {
+  ListNode<GroupCacheNode*>* curr = cache.getHead();
+  bool stagedAny = false;
+
+  while (curr != NULL) {
+    if (curr->data->state.isDirty()) {
+      if (persistFilter && !persistFilter(curr->data->id)) {
+        curr->data->state.clearDirty();
+      } else {
+        if (persistence.set(curr->data->id, curr->data->state)) {
+          stagedAny = true;
+        }
+        curr->data->state.clearDirty();
+      }
+    }
+    curr = curr->next;
+  }
+
+  while (evictedIds.size() > 0) {
+    persistence.clear(evictedIds.shift());
+    stagedAny = true;
+  }
+
+  lastChangeMs = 0;
+#ifdef ESP32
+  const bool committed = persistence.commit();
+  return stagedAny || committed;
+#else
+  return stagedAny;
+#endif
 }
 
 void GroupStateStore::limitedFlush() {
   unsigned long now = millis();
 #ifdef ESP32
-  const size_t effRate = flushRate < 10000 ? 10000 : flushRate;
+  if (lastChangeMs != 0 &&
+      (uint32_t)(now - lastChangeMs) >= 2000UL &&
+      (lastFlush == 0 || (uint32_t)(now - lastFlush) >= 2000UL)) {
+    if (flushAll()) {
+      lastFlush = now;
+    }
+  }
 #else
-  const size_t effRate = flushRate;
-#endif
-
-  if ((uint32_t)(now - lastFlush) >= effRate) {
+  if ((uint32_t)(now - lastFlush) >= flushRate) {
     if (flush()) {
       lastFlush = now;
     }
   }
+#endif
 }

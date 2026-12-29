@@ -8,7 +8,11 @@
 class GroupStateStore {
 public:
   typedef bool (*PersistFilterFn)(const BulbId&);
+#ifdef ESP32
+  static constexpr size_t MAX_PERSISTED_STATES = 48;
+#else
   static constexpr size_t MAX_PERSISTED_STATES = 24;
+#endif
 
   GroupStateStore(const size_t maxSize, const size_t flushRate);
 
@@ -32,16 +36,21 @@ public:
   GroupState* set(const uint16_t deviceId, const uint8_t groupId, const MiLightRemoteType deviceType, const GroupState& state);
 
   void clear(const BulbId& id);
+  void clearAllPersisted();
 
   /*
-   * Flushes all states to persistent storage.  Returns true iff anything was
-   * flushed.
+   * Flushes one dirty state (ESP8266) or commits pending changes. Returns true
+   * iff anything was flushed.
    */
   bool flush();
 
   /*
-   * Flushes at most one dirty state to persistent storage.  Rate limit
-   * specified by Settings.
+   * Flushes all dirty states and evicted IDs atomically.
+   */
+  bool flushAll();
+
+  /*
+   * Flushes at most one dirty state (or debounced batch on ESP32).
    */
   void limitedFlush();
 
@@ -52,6 +61,7 @@ private:
   PersistFilterFn persistFilter = nullptr;
   const size_t flushRate;
   unsigned long lastFlush;
+  unsigned long lastChangeMs;
 
   void trackEviction();
 };

@@ -5,6 +5,7 @@
 #include <MiLightRadioConfig.h>
 #include <ESPId.h>
 #include <map>
+#include <vector>
 #include <pgmspace.h>
 
 #ifndef MQTT_CONNECTION_ATTEMPT_FREQUENCY
@@ -88,6 +89,9 @@ private:
   char* domain;
   unsigned long lastConnectAttempt;
   uint8_t failedConnectStreak = 0;
+  unsigned long subscribedAtMs = 0;
+  bool ignoreRetainedBurst = false;
+  std::vector<String> pendingRetainedClears;
   OnConnectFn onConnectFn;
   bool connected;
 
