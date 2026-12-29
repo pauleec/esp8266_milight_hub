@@ -13,8 +13,13 @@
 #include <MiLightHttpServer.h>
 #include <Settings.h>
 #include <AboutHelper.h>
+#include <WrapTime.h>
 #ifdef ESP32
 #include <esp_task_wdt.h>
+extern char g_lastWdtBreadcrumb[24];
+extern void initWdtBreadcrumbOnBoot();
+extern void setWdtPhase(const char* p);
+static int8_t g_radioTaskCore = -1;
 #endif
 #include <MiLightUdpServer.h>
 #include <MqttClient.h>
@@ -327,7 +332,7 @@ static void drainSuperSniffFrames() {
 #endif // ENABLE_RF_LAB_SNIFFER
 #endif
 static volatile bool g_pendingApplySettings = false;
-static uint32_t g_pendingApplyAtMs = 0;
+static uint32_t g_pendingApplyStartMs = 0;
 static String g_lastAppliedHwSig = "";
 static String g_lastMdnsHost = "";
 
@@ -342,12 +347,12 @@ static String computeHwSettingsSig(Settings& s) {
 }
 
 struct PendingBridgeRelay {
-  bool pending = false;
-  uint16_t sourceDeviceId = 0;
-  MiLightRemoteType sourceType = REMOTE_TYPE_UNKNOWN;
-  uint8_t targetSourceGroup = 0;
-  bool fromMasterGroup0 = false;
-  char jsonPayload[192] = {0};
+  bool pending;
+  uint16_t sourceDeviceId;
+  MiLightRemoteType sourceType;
+  uint8_t targetSourceGroup;
+  bool fromMasterGroup0;
+  char jsonPayload[192];
 };
 static constexpr uint8_t BRIDGE_QUEUE_CAP = 64;
 static PendingBridgeRelay g_pendingBridgeQueue[BRIDGE_QUEUE_CAP];
@@ -791,7 +796,10 @@ static volatile uint32_t g_core0MaxLatencyMs = 0;
 static volatile uint32_t g_core0LastLatencyMs = 0;
 static volatile uint32_t g_core0LatencySumMs = 0;
 static volatile uint32_t g_core0LatencySamples = 0;
-static volatile uint32_t g_radioStatsWarmupUntilMs = 0;
+static volatile bool g_radioStatsWarmupActive = false;
+static volatile uint32_t g_radioStatsWarmupStartMs = 0;
+static volatile uint32_t g_radioStatsWarmupDurMs = 0;
+static inline void armRadioStatsWarmup(uint32_t durMs) { g_radioStatsWarmupStartMs = millis(); g_radioStatsWarmupDurMs = durMs; g_radioStatsWarmupActive = true; }
 static volatile uint32_t g_core0DroppedStale = 0;
 static volatile uint32_t g_core0QueueHighWater = 0;
 static volatile uint32_t g_core0QueueFullDrops = 0;
@@ -1105,7 +1113,8 @@ void pollRadioListenOnce() {
   }
 
   static uint32_t lastProtoSwitchMs = 0;
-  static uint32_t s_rxBurstHoldUntilMs = 0;
+  static bool s_rxBurstHoldActive = false;
+  static uint32_t s_rxBurstLastRxMs = 0;
   static uint32_t s_rxBurstHoldStartMs = 0;
   static size_t heldConfigIx = 2;
   size_t targetConfigIx = heldConfigIx;
@@ -1118,8 +1127,9 @@ void pollRadioListenOnce() {
 
     uint32_t nowMs = millis();
     uint32_t dwellMs = (heldConfigIx == v2Ix) ? 46 : 10;
-    const bool inBurstHold = ((int32_t)(nowMs - s_rxBurstHoldUntilMs) < 0) && ((nowMs - s_rxBurstHoldStartMs) < 250UL);
-    if (!inBurstHold && (nowMs - lastProtoSwitchMs >= dwellMs)) {
+    const bool inBurstHold = s_rxBurstHoldActive && timeElapsedWithin(nowMs, s_rxBurstLastRxMs, 25UL) && timeElapsedWithin(nowMs, s_rxBurstHoldStartMs, 250UL);
+    if (!inBurstHold) s_rxBurstHoldActive = false;
+    if (!inBurstHold && timeElapsedAtLeast(nowMs, lastProtoSwitchMs, dwellMs)) {
       lastProtoSwitchMs = nowMs;
       if ((scheduleStep & 1) == 0) {
         heldConfigIx = v2Ix;
@@ -1196,8 +1206,9 @@ void pollRadioListenOnce() {
       s_lastRxLen = (packetLen <= 16) ? packetLen : 16;
       memcpy(s_lastRxPkt, readPacket, s_lastRxLen);
       s_lastRxMs = rxNow;
-      if ((int32_t)(rxNow - s_rxBurstHoldUntilMs) >= 0) s_rxBurstHoldStartMs = rxNow;
-      s_rxBurstHoldUntilMs = rxNow + 25UL;
+      if (!s_rxBurstHoldActive || timeElapsedAtLeast(rxNow, s_rxBurstLastRxMs, 25UL)) s_rxBurstHoldStartMs = rxNow;
+      s_rxBurstLastRxMs = rxNow;
+      s_rxBurstHoldActive = true;
 
       if (g_core0EventQueue != nullptr && g_core0RadioTaskHandle != nullptr && xTaskGetCurrentTaskHandle() == g_core0RadioTaskHandle) {
         Core0RadioEvent ev = {};
@@ -1236,7 +1247,8 @@ void drainCore0RadioEvents() {
         continue;
       }
       g_core0LastLatencyMs = ageMs;
-      if ((int32_t)(millis() - g_radioStatsWarmupUntilMs) >= 0) {
+      if (!g_radioStatsWarmupActive || timeElapsedAtLeast(millis(), g_radioStatsWarmupStartMs, g_radioStatsWarmupDurMs)) {
+        g_radioStatsWarmupActive = false;
         if (ageMs > g_core0MaxLatencyMs) g_core0MaxLatencyMs = ageMs;
         g_core0LatencySumMs += ageMs;
         g_core0LatencySamples++;
@@ -1283,12 +1295,15 @@ extern volatile uint32_t g_wdtPhaseMs;
 extern volatile bool g_wdtStallPrinted;
 #endif
 void core0RadioTask(void* param) {
+  g_radioTaskCore = (int8_t)xPortGetCoreID();
+  esp_task_wdt_add(NULL);
   for (;;) {
+    esp_task_wdt_reset();
     const char* ph = (const char*)g_wdtPhase;
     __sync_synchronize();
     uint32_t phMs = g_wdtPhaseMs;
     uint32_t nowMs = millis();
-    if (ph != nullptr && strcmp(ph, "loop_idle") != 0 && !g_wdtStallPrinted && (int32_t)(nowMs - phMs) >= 4000) {
+    if (ph != nullptr && strcmp(ph, "loop_idle") != 0 && !g_wdtStallPrinted && timeElapsedAtLeast(nowMs, phMs, 4000UL)) {
       g_wdtStallPrinted = true;
       Serial.printf("[LOOP-STALL] phase=%s elapsed=%lu ms heap=%u\n",
         ph, (unsigned long)(nowMs - phMs), (unsigned)ESP.getFreeHeap());
@@ -1589,7 +1604,8 @@ bool shouldRestart() {
   if (! settings.isAutoRestartEnabled()) {
     return false;
   }
-  return settings.getAutoRestartPeriod()*60*1000 < millis();
+  const size_t p = settings.getAutoRestartPeriod();
+  return p <= 71582UL && millis() >= ((uint32_t)p * 60000UL);
 }
 
 void wifiExtraSettingsChange() {
@@ -1764,18 +1780,7 @@ void aboutHandler(JsonDocument& json) {
   r2["unknown_frames"] = g_rxUnknownFrames;
     r2["last_unknown_rf"] = (const char*)g_lastUnknownRf;
         r2["last_sniffed"] = g_lastSniffedSummary;
-  char safeCmdBuf[96] = {0};
-  portENTER_CRITICAL(&g_clientCmdMux);
-  size_t rawLen = strnlen(g_lastClientCmdSummary.c_str(), sizeof(safeCmdBuf) - 1);
-  size_t outIdx = 0;
-  for (size_t i = 0; i < rawLen && outIdx + 1 < sizeof(safeCmdBuf); i++) {
-    uint8_t ch = (uint8_t)g_lastClientCmdSummary.c_str()[i];
-    if (ch >= 0x20 && ch <= 0x7E) {
-      safeCmdBuf[outIdx++] = (char)ch;
-    }
-  }
-  safeCmdBuf[outIdx] = '\0';
-  portEXIT_CRITICAL(&g_clientCmdMux);
+
   {
     String cleanCmd;
     cleanCmd.reserve(g_lastClientCmdSummary.length());
@@ -1801,7 +1806,13 @@ void aboutHandler(JsonDocument& json) {
     wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
     esp_wifi_get_ps(&ps);
     r2["wifi_ps"] = (int)ps;
+    r2["wifi_sleep"] = (ps != WIFI_PS_NONE);
+    r2["radio_task_core"] = g_radioTaskCore;
     r2["wifi_rssi"] = WiFi.RSSI();
+    json["wifi_sleep"] = (ps != WIFI_PS_NONE);
+    json["radio_task_core"] = g_radioTaskCore;
+    json["last_wdt_breadcrumb"] = g_lastWdtBreadcrumb;
+    json["min_free_heap"] = ESP.getMinFreeHeap();
   }
 #endif
 }
@@ -1851,7 +1862,7 @@ void setupMdns() {
 static bool isConfiguredCompactId(uint32_t cid) {
   for (size_t i = 0; i < settings.deviceIds.size(); i++) {
     uint16_t did = settings.deviceIds[i];
-    for (int t = 0; t < 8; t++) {
+    for (int t = 0; t <= 10; t++) {
       for (uint8_t g = 1; g <= 8; g++) {
         if (BulbId(did, g, (MiLightRemoteType)t).getCompactId() == cid) return true;
       }
@@ -1863,19 +1874,59 @@ static bool isConfiguredCompactId(uint32_t cid) {
   return false;
 }
 
-static uint32_t compactSpiffsOnBootOrRequest() {
+static uint32_t compactSpiffsPreservingConfig(bool* outFormatted = nullptr, uint32_t* outRestored = nullptr) {
   uint32_t removed = 0;
+  if (outFormatted) *outFormatted = false;
+  if (outRestored) *outRestored = 0;
 #ifdef ESP32
+  esp_task_wdt_reset();
+  setWdtPhase("spiffs_audit");
+  AboutHelper::refreshFlashUsageCache();
+  const uint32_t initUsed = AboutHelper::getCachedFlashUsed();
+  const uint32_t initTotal = AboutHelper::getCachedFlashTotal();
+  const uint32_t initFree = (initTotal > initUsed) ? (initTotal - initUsed) : 0;
+
+  bool hasValidRemotesJson = false;
+  {
+    File rf = ProjectFS.open("/remotes.json", "r");
+    if (rf) {
+      hasValidRemotesJson = (rf.size() >= 2);
+      rf.close();
+    }
+  }
+
+  struct TopFile { char name[36]; uint32_t sz; };
+  TopFile top[6] = {};
+  uint32_t fileCount = 0;
+  uint32_t liveBytes = 0;
   std::vector<String> toRemove;
   size_t validCount = 0;
+
   File root = ProjectFS.open("/");
   if (root && root.isDirectory()) {
     File f = root.openNextFile();
     while (f) {
-      String nm = String(f.name());
+      const char* rawP = f.path();
+      if (!rawP || !rawP[0]) rawP = f.name();
+      String nm = String(rawP ? rawP : "");
       if (!nm.startsWith("/")) nm = String("/") + nm;
+      const uint32_t fsz = (uint32_t)f.size();
       f.close();
-      if (nm.endsWith(".tmp") || nm.endsWith(".log") || nm == "/backup.bin") {
+
+      fileCount++;
+      liveBytes += fsz;
+      int minIdx = 0;
+      for (int k = 1; k < 6; k++) {
+        if (top[k].sz < top[minIdx].sz) minIdx = k;
+      }
+      if (fsz > top[minIdx].sz || top[minIdx].name[0] == '\0') {
+        strncpy(top[minIdx].name, nm.c_str(), sizeof(top[minIdx].name) - 1);
+        top[minIdx].name[sizeof(top[minIdx].name) - 1] = '\0';
+        top[minIdx].sz = fsz;
+      }
+
+      if (nm.endsWith(".tmp") || nm.endsWith(".log") || nm == "/backup.bin" ||
+          (nm == "/remotes.bak" && hasValidRemotesJson)) {
         toRemove.push_back(nm);
       } else if (nm.startsWith("/group_states/")) {
         uint32_t cid = (uint32_t)strtoul(nm.substring(14).c_str(), nullptr, 16);
@@ -1889,11 +1940,128 @@ static uint32_t compactSpiffsOnBootOrRequest() {
     }
     root.close();
   }
+
+  String topStr;
+  topStr.reserve(160);
+  for (int k = 0; k < 6; k++) {
+    if (top[k].name[0] == '\0') continue;
+    if (topStr.length()) topStr += ",";
+    topStr += top[k].name;
+    topStr += ":";
+    topStr += String(top[k].sz);
+  }
+  Serial.printf("[SPIFFS-AUDIT] files=%lu live_bytes=%lu used=%lu/%lu (%u%% free) top=[%s]\n",
+    (unsigned long)fileCount, (unsigned long)liveBytes,
+    (unsigned long)initUsed, (unsigned long)initTotal,
+    (unsigned)AboutHelper::getCachedFlashPctFree(), topStr.c_str());
+
   for (size_t i = 0; i < toRemove.size(); i++) {
     if (ProjectFS.remove(toRemove[i].c_str())) removed++;
   }
+
+  AboutHelper::refreshFlashUsageCache();
+  const uint32_t beforeUsed = AboutHelper::getCachedFlashUsed();
+  const uint32_t total = AboutHelper::getCachedFlashTotal();
+  const uint32_t freeAfterRm = (total > beforeUsed) ? (total - beforeUsed) : 0;
+  const bool needFormat = (total > 0) &&
+    (((uint64_t)beforeUsed * 100ULL / total) >= 60ULL || freeAfterRm < 32768UL || initFree < 4096UL);
+
+  if (needFormat) {
+    const uint32_t freeHeap = ESP.getFreeHeap();
+    if (freeHeap <= 90000UL) {
+      Serial.printf("[SPIFFS-COMPACT] skip_low_heap=%lu\n", (unsigned long)freeHeap);
+    } else {
+      static const char* kWhitelist[6] = {
+        "/config.json", "/remotes.json", "/aliases.bin",
+        "/aliases.json", "/studio_meta.json", "/custom_models.json"
+      };
+      struct Snap { const char* path; uint8_t* data; size_t len; };
+      Snap snaps[6] = {};
+      size_t snapCount = 0;
+      size_t totalSnap = 0;
+      bool abortFmt = false;
+
+      for (size_t i = 0; i < 6; i++) {
+        const char* p = kWhitelist[i];
+        if (!ProjectFS.exists(p)) continue;
+        File sf = ProjectFS.open(p, "r");
+        if (!sf) {
+          abortFmt = true;
+          break;
+        }
+        const size_t sz = sf.size();
+        if (sz == 0) {
+          sf.close();
+          continue;
+        }
+        if (sz > 24576UL || (totalSnap + sz) > 49152UL) {
+          sf.close();
+          Serial.printf("[SPIFFS-COMPACT] abort_oversize %s (%u B)\n", p, (unsigned)sz);
+          abortFmt = true;
+          break;
+        }
+        uint8_t* buf = (uint8_t*)malloc(sz);
+        if (!buf) {
+          sf.close();
+          abortFmt = true;
+          break;
+        }
+        const size_t got = sf.read(buf, sz);
+        sf.close();
+        if (got != sz) {
+          free(buf);
+          abortFmt = true;
+          break;
+        }
+        snaps[snapCount++] = { p, buf, sz };
+        totalSnap += sz;
+      }
+
+      if (!abortFmt) {
+        esp_task_wdt_reset();
+        setWdtPhase("spiffs_fmt");
+        ProjectFS.end();
+        const bool fmtOk = SPIFFS.format();
+        esp_task_wdt_reset();
+        const bool mountOk = SPIFFS.begin(true);
+        uint32_t restored = 0;
+        if (mountOk) {
+          for (size_t i = 0; i < snapCount; i++) {
+            File wf = ProjectFS.open(snaps[i].path, "w");
+            if (wf) {
+              const size_t w = wf.write(snaps[i].data, snaps[i].len);
+              wf.flush();
+              wf.close();
+              if (w == snaps[i].len) {
+                File vf = ProjectFS.open(snaps[i].path, "r");
+                if (vf && vf.size() == snaps[i].len) restored++;
+                if (vf) vf.close();
+              }
+            }
+          }
+        }
+        esp_task_wdt_reset();
+        AboutHelper::refreshFlashUsageCache();
+        if (outFormatted) *outFormatted = fmtOk;
+        if (outRestored) *outRestored = restored;
+        Serial.printf("[SPIFFS-COMPACT] before=%lu/%lu after=%lu/%lu restored=%lu fmt=%d\n",
+          (unsigned long)beforeUsed, (unsigned long)total,
+          (unsigned long)AboutHelper::getCachedFlashUsed(),
+          (unsigned long)AboutHelper::getCachedFlashTotal(),
+          (unsigned long)restored, fmtOk ? 1 : 0);
+      } else {
+        Serial.println(F("[SPIFFS-COMPACT] aborted_snap_check"));
+      }
+      for (size_t i = 0; i < snapCount; i++) {
+        if (snaps[i].data) free(snaps[i].data);
+      }
+    }
+  }
 #endif
   AboutHelper::refreshFlashUsageCache();
+#ifdef ESP32
+  setWdtPhase("loop_idle");
+#endif
   Serial.printf("[SPIFFS-HEAL] rm=%lu %lu/%lu (%u%%)\n",
     (unsigned long)removed,
     (unsigned long)AboutHelper::getCachedFlashUsed(),
@@ -1929,12 +2097,12 @@ void postConnectSetup() {
     String nextSig = computeHwSettingsSig(settings);
     if (nextSig != g_lastAppliedHwSig) {
       g_lastAppliedHwSig = nextSig;
-      g_pendingApplyAtMs = millis() + 300UL;
+      g_pendingApplyStartMs = millis();
       g_pendingApplySettings = true;
     }
   });
   httpServer->onGroupDeleted(onGroupDeleted);
-  g_radioStatsWarmupUntilMs = millis() + 8000UL;
+  armRadioStatsWarmup(8000UL);
   httpServer->onAbout(aboutHandler);
   httpServer->onRadioResetStats([]() -> String {
     HspiNRF24MiLightRadio::rawFifoHits = 0;
@@ -1950,25 +2118,30 @@ void postConnectSetup() {
     g_core0DroppedStale = 0;
     g_core0QueueHighWater = 0;
     g_core0QueueFullDrops = 0;
-    g_radioStatsWarmupUntilMs = millis() + 1000UL;
+    armRadioStatsWarmup(1000UL);
     return String("{\"ok\":true}");
   });
   httpServer->onSystemCompactFs([]() -> String {
 #ifdef ESP32
     if (g_core0RadioTaskHandle != nullptr) {
+      g_core0RadioPausedAck = false;
       g_pauseCore0Radio = true;
       uint32_t ws = millis();
-      while (!g_core0RadioPausedAck && (millis() - ws < 300)) vTaskDelay(1);
+      while (!g_core0RadioPausedAck && timeElapsedWithin(millis(), ws, 400UL)) vTaskDelay(1);
     }
 #endif
-    uint32_t removed = compactSpiffsOnBootOrRequest();
+    bool fmt = false;
+    uint32_t restored = 0;
+    uint32_t removed = compactSpiffsPreservingConfig(&fmt, &restored);
 #ifdef ESP32
     g_pauseCore0Radio = false;
 #endif
-    char buf[160];
+    char buf[224];
     snprintf(buf, sizeof(buf),
-      "{\"ok\":true,\"removed\":%lu,\"flash_used\":%lu,\"flash_total\":%lu,\"flash_pct_free\":%u}",
+      "{\"ok\":true,\"removed\":%lu,\"formatted\":%s,\"restored\":%lu,\"flash_used\":%lu,\"flash_total\":%lu,\"flash_pct_free\":%u}",
       (unsigned long)removed,
+      fmt ? "true" : "false",
+      (unsigned long)restored,
       (unsigned long)AboutHelper::getCachedFlashUsed(),
       (unsigned long)AboutHelper::getCachedFlashTotal(),
       (unsigned)AboutHelper::getCachedFlashPctFree());
@@ -2070,11 +2243,20 @@ void postConnectSetup() {
 void setup() {
   Serial.begin(9600);
 #ifdef ESP32
+  initWdtBreadcrumbOnBoot();
+  Serial.printf("[BOOT] reset_reason=%d last_wdt_breadcrumb=%s\n", (int)esp_reset_reason(), g_lastWdtBreadcrumb);
+  WiFi.onEvent([](WiFiEvent_t ev) {
+    if (ev == ARDUINO_EVENT_WIFI_STA_CONNECTED || ev == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+      WiFi.setSleep(false);
+      esp_wifi_set_ps(WIFI_PS_NONE);
+      WiFi.setAutoReconnect(true);
+    }
+  });
   WiFi.mode(WIFI_STA); // init LwIP mbox before any Settings/HTTP/MQTT/WiFi calls
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);
-  esp_task_wdt_init(30, true);
+  esp_task_wdt_init(15, true);
   esp_task_wdt_add(NULL);
 #endif
   String ssid = "ESP" + String(getESPId());
@@ -2098,7 +2280,7 @@ void setup() {
   }
   Settings::load(settings);
   RemoteRegistry::instance().load();
-  compactSpiffsOnBootOrRequest();
+  compactSpiffsPreservingConfig();
   ESPMH_SETUP_WIFI(settings);
   // Radio 1 & Radio 2 (HSPI) init deferred to postConnectSetup() after Wi-Fi current spike settles!
 
@@ -2187,22 +2369,33 @@ void loop() {
   }
   static unsigned long wifiLostSince = 0;
   static unsigned long lastWifiRetry = 0;
-  if (WiFi.getMode() == WIFI_STA) {
-    if (WiFi.isConnected()) {
+  if (WiFi.getMode() == WIFI_STA && wifiManager == NULL) {
+    if (WiFi.status() == WL_CONNECTED) {
       wifiLostSince = 0;
     } else if (initialized) {
-      unsigned long nowMs = millis();
+      uint32_t nowMs = millis();
       if (wifiLostSince == 0) wifiLostSince = nowMs;
-      if (nowMs - lastWifiRetry >= 15000UL) {
+      if (timeElapsedAtLeast(nowMs, (uint32_t)lastWifiRetry, 15000UL)) {
         lastWifiRetry = nowMs;
         Serial.println(F("[SELF-HEAL] WiFi link dropped — triggering WiFi.reconnect()"));
         WiFi.reconnect();
       }
-      if (nowMs - wifiLostSince >= 90000UL) {
+      if (timeElapsedAtLeast(nowMs, (uint32_t)wifiLostSince, 90000UL)) {
         Serial.println(F("[SELF-HEAL] WiFi offline >90s — rebooting hub cleanly..."));
         ESP.restart();
       }
     }
+  }
+  static uint32_t s_lastHbMs = 0;
+  uint32_t hbNow = millis();
+  if (timeElapsedAtLeast(hbNow, s_lastHbMs, 60000UL)) {
+    s_lastHbMs = hbNow;
+    uint32_t r1Tx = 0, r2Rx = 0;
+    r2Rx = HspiNRF24MiLightRadio::crcPassCount;
+    Serial.printf("[HEARTBEAT] up=%lus heap=%u min_heap=%u spiffs_free=%u%% wifi_rssi=%d r1_tx=%lu r2_rx=%lu\n",
+      (unsigned long)(hbNow / 1000UL), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+      (unsigned)AboutHelper::getCachedFlashPctFree(), (int)WiFi.RSSI(),
+      (unsigned long)r1Tx, (unsigned long)r2Rx);
   }
 #endif
   ledStatus->handle();
@@ -2237,7 +2430,7 @@ void loop() {
     }
 #endif
 
-  if (g_pendingApplySettings && (int32_t)(millis() - g_pendingApplyAtMs) >= 0) {
+  if (g_pendingApplySettings && timeElapsedAtLeast(millis(), g_pendingApplyStartMs, 300UL)) {
     g_pendingApplySettings = false;
     applySettings();
     String curHost = settings.hostname.length() > 0 ? settings.hostname : "milight-hub";

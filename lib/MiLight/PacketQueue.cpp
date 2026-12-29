@@ -27,7 +27,10 @@ bool PacketQueue::push(const uint8_t* packet, const MiLightRemoteConfig* remoteC
   bool isV2 = extractV2CoalesceKey(packet, pktLen, newTargetKey, newCmd);
 
 #ifdef ESP32
-  lockQueue();
+  if (!lockQueue()) {
+    ++droppedPackets;
+    return false;
+  }
 #endif
   // Latest-Wins Slot Coalescing: overwrite unsent stale packet for same V2 (device, group, command)!
   if (isV2) {
@@ -63,7 +66,7 @@ bool PacketQueue::push(const uint8_t* packet, const MiLightRemoteConfig* remoteC
 
 bool PacketQueue::isEmpty() const {
 #ifdef ESP32
-  lockQueue();
+  if (!lockQueue()) return true;
 #endif
   bool empty = (queue.size() == 0);
 #ifdef ESP32
@@ -82,7 +85,7 @@ size_t PacketQueue::getCoalescedPacketCount() const {
 
 std::shared_ptr<QueuedPacket> PacketQueue::pop() {
 #ifdef ESP32
-  lockQueue();
+  if (!lockQueue()) return nullptr;
 #endif
   std::shared_ptr<QueuedPacket> item = (queue.size() > 0) ? queue.shift() : nullptr;
 #ifdef ESP32
@@ -107,7 +110,7 @@ void PacketQueue::checkinPacket(std::shared_ptr<QueuedPacket> packet) {
 
 size_t PacketQueue::size() const {
 #ifdef ESP32
-  lockQueue();
+  if (!lockQueue()) return 0;
 #endif
   size_t s = queue.size();
 #ifdef ESP32

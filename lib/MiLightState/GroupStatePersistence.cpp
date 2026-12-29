@@ -25,6 +25,13 @@ void GroupStatePersistence::get(const BulbId &id, GroupState& state) {
 }
 
 bool GroupStatePersistence::set(const BulbId &id, const GroupState& state) {
+#ifdef ESP32
+  const uint32_t tot = AboutHelper::getCachedFlashTotal();
+  const uint32_t used = AboutHelper::getCachedFlashUsed();
+  if (tot > 0 && (used >= tot || (tot - used) < 16384UL)) {
+    return false;
+  }
+#endif
   char path[30];
   memset(path, 0, 30);
   buildFilename(id, path);

@@ -5,14 +5,45 @@
 #include <esp_task_wdt.h>
 #include <lwip/sockets.h>
 #include <errno.h>
+#include <esp_system.h>
+static constexpr uint32_t WDT_BC_MAGIC = 0x57445436UL;
+__NOINIT_ATTR static uint32_t s_wdtBcMagic;
+__NOINIT_ATTR static char s_wdtBcBuf[24];
+char g_lastWdtBreadcrumb[24] = "none";
 volatile const char* g_wdtPhase = "loop_idle";
 volatile uint32_t g_wdtPhaseMs = 0;
 volatile bool g_wdtStallPrinted = false;
-static inline void setHttpWdtPhase(const char* p) {
+void initWdtBreadcrumbOnBoot() {
+  const esp_reset_reason_t reason = esp_reset_reason();
+  const bool isWdtOrPanic = (reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT || reason == ESP_RST_INT_WDT || reason == ESP_RST_PANIC);
+  if (isWdtOrPanic && s_wdtBcMagic == WDT_BC_MAGIC) {
+    size_t i = 0;
+    for (; i < sizeof(g_lastWdtBreadcrumb) - 1; ++i) {
+      const uint8_t ch = (uint8_t)s_wdtBcBuf[i];
+      if (ch == 0) break;
+      g_lastWdtBreadcrumb[i] = (ch >= 0x20 && ch <= 0x7E) ? (char)ch : '?';
+    }
+    g_lastWdtBreadcrumb[i] = '\0';
+    if (i == 0) strcpy(g_lastWdtBreadcrumb, "unknown");
+  } else {
+    strcpy(g_lastWdtBreadcrumb, "none");
+  }
+  s_wdtBcMagic = WDT_BC_MAGIC;
+  strncpy(s_wdtBcBuf, "boot", sizeof(s_wdtBcBuf) - 1);
+  s_wdtBcBuf[sizeof(s_wdtBcBuf) - 1] = '\0';
+}
+void setWdtPhase(const char* p) {
   g_wdtPhaseMs = millis();
   g_wdtStallPrinted = false;
   __sync_synchronize();
-  g_wdtPhase = p;
+  g_wdtPhase = p ? p : "none";
+  if (p != nullptr) {
+    strncpy(s_wdtBcBuf, p, sizeof(s_wdtBcBuf) - 1);
+    s_wdtBcBuf[sizeof(s_wdtBcBuf) - 1] = '\0';
+  }
+}
+static inline void setHttpWdtPhase(const char* p) {
+  setWdtPhase(p);
 }
 #endif
 #include "RemoteStudioAsset.h"
@@ -604,6 +635,8 @@ void MiLightHttpServer::handleFirmwareUpload() {
   extern volatile bool g_pauseCore0Radio;
   HTTPUpload &upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
+    esp_task_wdt_reset();
+    setWdtPhase("ota_start");
     Serial.printf("Update: %s\n", upload.filename.c_str());
     g_pauseCore0Radio = true;
     wsServer.disconnect();
@@ -613,6 +646,8 @@ void MiLightHttpServer::handleFirmwareUpload() {
       g_pauseCore0Radio = false;
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();
+    setWdtPhase("ota_write");
     if (upload.currentSize > 0) {
       if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
         Update.printError(Serial);
@@ -620,6 +655,8 @@ void MiLightHttpServer::handleFirmwareUpload() {
     }
     vTaskDelay(1); // Feed FreeRTOS IDLE watchdog during 1.82 MB flash sector erases
   } else if (upload.status == UPLOAD_FILE_END) {
+    esp_task_wdt_reset();
+    setWdtPhase("ota_end");
     if (Update.end(true)) {
       Serial.println("Update Success: Sending HTTP 200 before reboot...");
       // Let handleFirmwarePost() send 200 OK + Connection: close, then reboot cleanly!
@@ -628,6 +665,8 @@ void MiLightHttpServer::handleFirmwareUpload() {
       g_pauseCore0Radio = false;
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    esp_task_wdt_reset();
+    setWdtPhase("ota_abort");
     Update.abort();
     g_pauseCore0Radio = false;
     Serial.println("Update was aborted");

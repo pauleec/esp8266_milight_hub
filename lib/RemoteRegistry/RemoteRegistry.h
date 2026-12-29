@@ -93,7 +93,7 @@ struct PendingPairBurst {
   String remoteType = "fut089";
   uint8_t burstsRemaining = 0;
   uint16_t intervalMs = 360;
-  uint32_t nextBurstMs = 0;
+  uint32_t lastBurstMs = 0;
 };
 
 struct PendingTapTracker {

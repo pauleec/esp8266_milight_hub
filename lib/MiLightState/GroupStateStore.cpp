@@ -161,7 +161,7 @@ void GroupStateStore::limitedFlush() {
   const size_t effRate = flushRate;
 #endif
 
-  if ((lastFlush + effRate) < now) {
+  if ((uint32_t)(now - lastFlush) >= effRate) {
     if (flush()) {
       lastFlush = now;
     }

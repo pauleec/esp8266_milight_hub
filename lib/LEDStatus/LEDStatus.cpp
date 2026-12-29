@@ -88,10 +88,11 @@ void LEDStatus::LEDStatus::handle() {
     return;
   }
 
+  const unsigned long now = millis();
   // are we currently running a one-shot?
   if (_oneshotCountRemaining > 0) {
       if (_oneshotCurrentlyOn) {
-          if ((_timer + _oneshotOnMs) < millis()) {
+          if ((unsigned long)(now - _timer) >= _oneshotOnMs) {
               if (_oneshotOffMs > 0) {
                   digitalWrite(_ledPin, _pinState(LOW));
               }
@@ -100,34 +101,34 @@ void LEDStatus::LEDStatus::handle() {
               if (_oneshotCountRemaining == 0) {
                   _continuousCurrentlyOn = false;
               }
-              _timer += _oneshotOnMs;
+              _timer = now;
           }
       } else {
-          if ((_timer + _oneshotOffMs) < millis()) {
+          if ((unsigned long)(now - _timer) >= _oneshotOffMs) {
             if (_oneshotOnMs > 0) {
                 digitalWrite(_ledPin, _pinState(HIGH));
             }
             _oneshotCurrentlyOn = true;
-            _timer += _oneshotOffMs;
+            _timer = now;
           }
       }
   } else {
     // operate using continuous
     if (_continuousCurrentlyOn) {
-      if ((_timer + _continuousOnMs) < millis()) {
+      if ((unsigned long)(now - _timer) >= _continuousOnMs) {
         if (_continuousOffMs > 0) {
           digitalWrite(_ledPin, _pinState(LOW));
         }
         _continuousCurrentlyOn = false;
-        _timer += _continuousOnMs;
+        _timer = now;
       }
     } else {
-      if ((_timer + _continuousOffMs) < millis()) {
+      if ((unsigned long)(now - _timer) >= _continuousOffMs) {
         if (_continuousOnMs > 0) {
           digitalWrite(_ledPin, _pinState(HIGH));
         }
         _continuousCurrentlyOn = true;
-        _timer += _continuousOffMs;
+        _timer = now;
       }
     }
   }

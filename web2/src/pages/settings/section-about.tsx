@@ -70,6 +70,7 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
   const isZh = lang === "zh-CN";
   const [retestingLoop, setRetestingLoop] = React.useState(false);
   const [resettingStats, setResettingStats] = React.useState(false);
+  const [compactingFs, setCompactingFs] = React.useState(false);
   const a: any = about || {};
   const s: any = settings || {};
 
@@ -124,6 +125,16 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
       await reloadAbout();
     } catch {}
     setResettingStats(false);
+  };
+
+  const compactFlash = async () => {
+    if (compactingFs) return;
+    setCompactingFs(true);
+    try {
+      await fetch("/api/system/compact_fs", { method: "POST" });
+      await reloadAbout();
+    } catch {}
+    setCompactingFs(false);
   };
 
   const launchDayZero = () => {
@@ -284,15 +295,29 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             </div>
             <div>
               <dt className="text-slate-500 dark:text-slate-400 font-semibold">{isZh ? "可用闪存 / 栈" : "Flash Free / Stack"}</dt>
-              <dd className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {flashFreePct !== null ? `${flashFreePct}%` : "--"}
-                {typeof a.free_stack === "number" ? ` · ${a.free_stack} B` : ""}
+              <dd className="flex flex-wrap items-center gap-2 font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                <span>
+                  {flashFreePct !== null ? `${flashFreePct}%` : "--"}
+                  {typeof a.free_stack === "number" ? ` · ${a.free_stack} B` : ""}
+                </span>
+                {flashFreePct !== null && flashFreePct < 50 && (
+                  <button
+                    type="button"
+                    data-compact-fs="1"
+                    onClick={compactFlash}
+                    disabled={compactingFs}
+                    className="px-2 py-0.5 rounded-full font-sans text-[11px] font-bold border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 cursor-pointer disabled:opacity-60"
+                  >
+                    {compactingFs ? (isZh ? "整理中..." : "Compacting...") : (isZh ? "整理闪存" : "Compact Flash")}
+                  </button>
+                )}
               </dd>
             </div>
             <div>
               <dt className="text-slate-500 dark:text-slate-400 font-semibold">{isZh ? "上次复位原因" : "Reset Reason"}</dt>
               <dd className="font-bold text-slate-900 dark:text-slate-100">
                 {decodeResetReason(a.reset_reason, isZh)}
+                {a.last_wdt_breadcrumb && a.last_wdt_breadcrumb !== "none" ? ` · ${String(a.last_wdt_breadcrumb)}` : ""}
               </dd>
             </div>
             <div>

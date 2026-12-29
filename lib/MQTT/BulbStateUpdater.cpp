@@ -60,5 +60,6 @@ inline void BulbStateUpdater::flushGroup(BulbId bulbId, GroupState& state) {
 }
 
 inline bool BulbStateUpdater::canFlush() const {
-  return enabled && (millis() > (lastFlush + settings.mqttStateRateLimit) && millis() > (lastQueue + settings.mqttDebounceDelay));
+  const unsigned long now = millis();
+  return enabled && ((unsigned long)(now - lastFlush) >= settings.mqttStateRateLimit) && ((unsigned long)(now - lastQueue) >= settings.mqttDebounceDelay);
 }

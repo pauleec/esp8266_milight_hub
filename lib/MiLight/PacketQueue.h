@@ -24,6 +24,11 @@ struct QueuedPacket {
 class PacketQueue {
 public:
   PacketQueue();
+  ~PacketQueue() {
+#ifdef ESP32
+    if (queueMutex != nullptr) vSemaphoreDelete(queueMutex);
+#endif
+  }
 
   // Returns true if coalesced in-place over an existing unsent packet (queue length unchanged)
   bool push(const uint8_t* packet, const MiLightRemoteConfig* remoteConfig, const size_t repeatsOverride, bool isInternal = false);
@@ -38,8 +43,8 @@ private:
   size_t coalescedPackets;
 #ifdef ESP32
   mutable SemaphoreHandle_t queueMutex = nullptr;
-  inline void lockQueue() const {
-    if (queueMutex != nullptr) xSemaphoreTake(queueMutex, portMAX_DELAY);
+  inline bool lockQueue() const {
+    return (queueMutex == nullptr) || (xSemaphoreTake(queueMutex, pdMS_TO_TICKS(500)) == pdTRUE);
   }
   inline void unlockQueue() const {
     if (queueMutex != nullptr) xSemaphoreGive(queueMutex);

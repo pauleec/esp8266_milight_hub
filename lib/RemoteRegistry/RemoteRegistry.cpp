@@ -1,5 +1,6 @@
 #include <RemoteRegistry.h>
 #include <AboutHelper.h>
+#include <WrapTime.h>
 #include <FS.h>
 #ifdef ESP32
   #include <SPIFFS.h>
@@ -264,11 +265,11 @@ void RemoteRegistry::tick() {
   uint32_t now = millis();
 
   // 0. Process active non-blocking 2.4 GHz Link / Unlink multi-burst sequence
-  if (pairBurst.active && (int32_t)(now - pairBurst.nextBurstMs) >= 0) {
+  if (pairBurst.active && timeElapsedAtLeast(now, pairBurst.lastBurstMs, pairBurst.intervalMs)) {
     fireSinglePairStep(pairBurst);
     if (pairBurst.burstsRemaining > 1) {
       pairBurst.burstsRemaining--;
-      pairBurst.nextBurstMs = now + pairBurst.intervalMs;
+      pairBurst.lastBurstMs = now;
     } else {
       pairBurst.active = false;
       pairBurst.burstsRemaining = 0;
@@ -481,6 +482,16 @@ void RemoteRegistry::save() {
     ProjectFS.remove("/remotes.tmp");
   }
   AboutHelper::refreshFlashUsageCache();
+#ifdef ESP32
+  {
+    const uint32_t tot = AboutHelper::getCachedFlashTotal();
+    const uint32_t used = AboutHelper::getCachedFlashUsed();
+    if (tot > 0 && (used >= tot || (tot - used) < 32768UL) && ProjectFS.exists("/remotes.bak")) {
+      ProjectFS.remove("/remotes.bak");
+      AboutHelper::refreshFlashUsageCache();
+    }
+  }
+#endif
   publishDiscovery();
 }
 
@@ -1105,7 +1116,7 @@ bool RemoteRegistry::virtualSend(uint16_t deviceId, const String& remoteTypeName
     fireSinglePairStep(pairBurst);
     if (totalBursts > 1) {
       pairBurst.burstsRemaining = totalBursts - 1;
-      pairBurst.nextBurstMs = millis() + pairBurst.intervalMs;
+      pairBurst.lastBurstMs = millis();
     } else {
       pairBurst.active = false;
       pairBurst.burstsRemaining = 0;
