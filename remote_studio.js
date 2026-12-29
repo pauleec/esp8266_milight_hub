@@ -5624,6 +5624,9 @@ window.mlrsCurateSmartDevices = function mlrsCurateSmartDevices(rawList, opts) {
       const availW = Math.max(240, (r.width || window.innerWidth) - 12);
       const availH = Math.max(300, Math.min(r.height || 0, window.innerHeight - (hdr ? hdr.offsetHeight : 44) - (rd ? rd.offsetHeight : 34) - 24) || (window.innerHeight - 96));
       let scale = Math.min(availW / vbW, availH / vbH);
+      if (window.innerWidth <= 640 && vbH > 1.7 * vbW) {
+        scale = Math.min(scale, Math.min(window.innerHeight * 0.58, 470) / vbH, Math.min(window.innerWidth * 0.78, 230) / vbW);
+      }
       if (window.innerWidth >= 768) scale = Math.min(scale, 520 / vbW);
       svg.style.setProperty('max-width', 'none', 'important');
       svg.style.setProperty('max-height', 'none', 'important');
@@ -20842,6 +20845,359 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   }
 })(typeof window !== 'undefined' ? window : globalThis);
 
+/* === ESP32_SKIP_START === */
+;(function(g) {
+  'use strict';
+  const TRYOUT_KEY = 'mlrs_virtual_tryout_remotes_v1';
+  const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function deleteVirtualTryOutRemote(hexOrId) {
+    const key = String(hexOrId || '').trim().toUpperCase();
+    if (!key) return false;
+    try {
+      const raw = localStorage.getItem(TRYOUT_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return false;
+      const next = arr.filter((x) => {
+        if (!x || typeof x !== 'object') return false;
+        const xk = String(x.hex || x.hexId || x.hex_id || x.id || '').trim().toUpperCase();
+        return xk !== key;
+      });
+      localStorage.setItem(TRYOUT_KEY, JSON.stringify(next));
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('mlrs-virtual-tryout-saved', { detail: { deleted: key } }));
+      }
+      return next.length !== arr.length;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function clearVirtualTryOutRemotes() {
+    try {
+      localStorage.setItem(TRYOUT_KEY, '[]');
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('mlrs-virtual-tryout-saved', { detail: { cleared: true } }));
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function mlrsFriendlyRemoteSubtitle(rem, mod, isZh) {
+    const id = String((mod && mod.id) || (rem && (rem.visual_model || rem.model)) || 'FUT089').replace(/^CUST_/i, '').toUpperCase();
+    const z = Math.max(1, Math.min(100, Number((mod && mod.zones) || (rem && rem.num_zones) || 4)));
+    const shape = String((mod && (mod.formFactor || mod.category || mod.shape)) || '').toLowerCase();
+    let kindEn = 'Handheld Remote', kindZh = '手持遥控器';
+    if (/^(K0|K0S|K1|K2|K3|K5|K6|S1|S2|FUT087)/i.test(id) || /rotary|dial|knob/.test(shape)) {
+      kindEn = 'Rotary Dimmer'; kindZh = '旋钮调光器';
+    } else if (/^(B[0-8]|T[1-4]|U[1-3]|M4|K4|ESR2|PUSH3)/i.test(id) || /wall|panel|switch/.test(shape)) {
+      kindEn = 'Wall Panel'; kindZh = '墙面触控面板';
+    } else if (/^PUSH[12]/i.test(id) || /inwall|puck/.test(shape)) {
+      kindEn = 'In-Wall Module'; kindZh = '暗装开关模块';
+    }
+    return isZh ? `${id} · ${z}区${kindZh}` : `${id} · ${z}-Zone ${kindEn}`;
+  }
+
+  function mlrsIsSyntheticShowcaseRemote(r) {
+    if (!r || typeof r !== 'object') return false;
+    const hx = String(r.hex || r.hex_id || r.hexId || '').trim().toUpperCase();
+    const nm = String(r.name || '');
+    return Boolean(
+      r.isSample || r.isSampleCatalog ||
+      /\[(?:HB\s+)?Showcase\]/i.test(nm) ||
+      /^0X3D[0-9A-F]*$/i.test(hx) ||
+      /^0X4BB[0-9A-F]*$/i.test(hx)
+    );
+  }
+
+  function mlrsMountLiveInteractiveFaceplate(container, remoteEntry, opts) {
+    if (!container || !remoteEntry) return null;
+    const o = opts || {};
+    const Studio = g.MiLightRemoteStudio || {};
+    const Cat = g.MiBoxerCatalog;
+    if (!Cat || typeof Studio.mountInteractiveStage !== 'function') return null;
+
+    if (container._mlrsLiveFpCtrl && typeof container._mlrsLiveFpCtrl.destroy === 'function') {
+      try { container._mlrsLiveFpCtrl.destroy(); } catch (_) {}
+      container._mlrsLiveFpCtrl = null;
+    }
+
+    const platform = o.platform || 'ha';
+    const isZh = Boolean(o.isZh);
+    const tier = o.tier === 'lighting' || o.tier === 'smarthome' || o.tier === 'virtual' ? o.tier : (remoteEntry.isVirtualTryOut ? 'virtual' : 'smarthome');
+    const hexId = String(remoteEntry.hex || remoteEntry.hex_id || remoteEntry.hexId || ('0x' + Number(remoteEntry.device_id || 0).toString(16).toUpperCase().padStart(4, '0'))).toUpperCase();
+    const devId = Number(remoteEntry.device_id || 0) || (hexId.startsWith('0X') ? (parseInt(hexId.slice(2), 16) || 0) : 0);
+    const rawVm = String(remoteEntry.visual_model || remoteEntry.base_model || remoteEntry.model || 'FUT089');
+    const baseId = /^CUST_/i.test(rawVm) ? String(remoteEntry.base_model || rawVm.replace(/^CUST_/i, '').split('_')[0] || 'B8') : rawVm;
+    const mod = (Cat.MODELS && (Cat.MODELS.find((m) => m.id === baseId && !m.isCustom) || Cat.MODELS.find((m) => m.id === baseId) || Cat.MODELS.find((m) => m.id === rawVm) || Cat.MODELS.find((m) => m.proto === (remoteEntry.remote_type || remoteEntry.protocol)))) || { id: baseId, zones: Number(remoteEntry.num_zones || 8), proto: remoteEntry.remote_type || remoteEntry.protocol || 'fut089' };
+    const rtype = String(remoteEntry.remote_type || remoteEntry.protocol || mod.proto || 'fut089').toLowerCase();
+    const canSt = Boolean(Cat.isStencilEditable ? Cat.isStencilEditable(mod) : false);
+    const effFacia = canSt ? (remoteEntry.facia || null) : null;
+    const effTz = canSt ? (remoteEntry.touch_zones || remoteEntry.touchZones || null) : null;
+    const rules = Array.isArray(o.rules) ? o.rules : [];
+    const maxZ = Math.max(1, Math.min(8, Number(mod.zones || remoteEntry.num_zones || 8)));
+    let activeZone = Math.max(1, Math.min(maxZ, Number(o.activeZone || 1)));
+    let destroyed = false;
+
+    const badgeTxt = tier === 'virtual'
+      ? (isZh ? '🧪 试用草稿 · 未部署' : '🧪 Try-Out / Not Deployed')
+      : (isZh ? '🟢 实时按键已激活' : '🟢 Live Controls Active');
+    const badgeCls = tier === 'virtual' ? 'is-virt' : 'is-live';
+    const cueEng = g.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine) || null;
+    const cueIcon = (cueEng && cueEng.getProfileMeta) ? cueEng.getProfileMeta(undefined, false).icon : '🔊';
+
+    container.innerHTML = `
+      <div class="mlrs-live-fp" data-live-faceplate="1" data-live-tier="${_esc(tier)}" data-live-hex="${_esc(hexId)}">
+        <div class="mlrs-live-fp-hdr">
+          <div style="min-width:0;flex:1;display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow:hidden;">
+            <span class="mlrs-live-badge ${badgeCls}" data-live-badge="1">${_esc(badgeTxt)}</span>
+            <span class="mlrs-live-meta">${_esc(mod.id)} · ${_esc(hexId)} · <span data-live-zone-lbl="1">Z${activeZone}</span></span>
+          </div>
+          <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+            <button type="button" class="shwb-btn mlrs-live-cue-btn" data-cue-profile-btn="1" data-cue-compact="1" title="${isZh ? '音效与触觉反馈' : 'Audio & Haptics'}">${_esc(cueIcon)}</button>
+            ${o.showClose ? `<button type="button" class="shwb-btn mlrs-live-close-btn" data-live-close="1" aria-label="${isZh ? '收起' : 'Collapse'}">✕</button>` : ''}
+          </div>
+        </div>
+        <div class="mlrs-live-fp-stage" data-live-stage="1"></div>
+        <div class="mlrs-live-fp-hud" data-live-hud="1"></div>
+        <div class="mlrs-live-fp-status" data-live-faceplate-status="1">${_esc(tier === 'virtual' ? (isZh ? '仅本地预览，关联实体或部署后控制真实设备' : 'Preview only — link a physical remote or deploy for live control') : (isZh ? '点击任意按键、分区、滑条或旋转旋钮即时控制' : 'Tap any button, zone, slider, or twist knob for live control'))}</div>
+      </div>`;
+
+    const stageEl = container.querySelector('[data-live-stage="1"]');
+    const hudEl = container.querySelector('[data-live-hud="1"]');
+    const statusEl = container.querySelector('[data-live-faceplate-status="1"]');
+    const zLblEl = container.querySelector('[data-live-zone-lbl="1"]');
+    const cueBtn = container.querySelector('.mlrs-live-cue-btn');
+    const closeBtn = container.querySelector('[data-live-close="1"]');
+    if (cueBtn && cueEng && typeof cueEng.openAuditionPopover === 'function') {
+      cueBtn.onclick = (ev) => { ev.stopPropagation(); cueEng.openAuditionPopover(cueBtn, {}); };
+    }
+    if (closeBtn && typeof o.onClose === 'function') {
+      closeBtn.onclick = (ev) => { ev.stopPropagation(); o.onClose(); };
+    }
+
+    function setStatus(txt) {
+      if (!destroyed && statusEl) statusEl.textContent = String(txt || '');
+    }
+
+    function applyTallHandheldClamp() {
+      const svg = stageEl && stageEl.querySelector('svg');
+      if (!svg) return;
+      const parts = String(svg.getAttribute('viewBox') || '0 0 220 310').trim().split(/[\s,]+/).map(Number);
+      const vbW = parts[2] > 0 ? parts[2] : 220;
+      const vbH = parts[3] > 0 ? parts[3] : 310;
+      const isTall = vbH > 1.7 * vbW;
+      const isMob = typeof window !== 'undefined' && window.innerWidth <= 640;
+      if (isTall && isMob) {
+        stageEl.style.setProperty('max-height', 'min(60dvh, 480px)', 'important');
+        svg.style.setProperty('max-height', 'min(58dvh, 470px)', 'important');
+        svg.style.setProperty('max-width', 'min(78vw, 230px)', 'important');
+        svg.style.setProperty('width', 'auto', 'important');
+        svg.style.setProperty('height', 'auto', 'important');
+        svg.style.setProperty('min-height', '0px', 'important');
+      } else if (isTall) {
+        svg.style.setProperty('max-height', o.maxHeight || '360px', 'important');
+        svg.style.setProperty('width', 'auto', 'important');
+        svg.style.setProperty('height', 'auto', 'important');
+        svg.style.setProperty('min-height', '0px', 'important');
+      }
+    }
+
+    async function dispatchLiveAction(act, val, z, badgeTxtMsg, meta) {
+      if (destroyed) return;
+      const gTag = (meta && meta.gesture === 'double_tap') ? '_double' : ((meta && meta.gesture === 'triple_tap') ? '_triple' : ((meta && meta.gesture === 'long_hold') ? '_hold' : ''));
+      const effAct = gTag ? (act + gTag) : String(act || 'on');
+      const effZ = (effAct === 'all_on' || effAct === 'all_off') ? 0 : Math.max(0, Math.min(8, Number(z !== undefined ? z : activeZone)));
+      if (zLblEl && effZ >= 1) zLblEl.textContent = 'Z' + effZ;
+
+      if (tier === 'virtual') {
+        setStatus(`🧪 ${isZh ? '试用预览' : 'Try-Out preview'} [${hexId} Z${effZ}] ${effAct}${val !== undefined && val !== '' ? '=' + val : ''} (${isZh ? '未部署' : 'not deployed'})`);
+        if (typeof o.onVirtualPreview === 'function') o.onVirtualPreview(effAct, val, effZ, meta);
+        return;
+      }
+
+      if (tier === 'lighting') {
+        const lightPayload = {
+          device_id: devId,
+          device_type: rtype,
+          remote_type: rtype,
+          group_id: effZ,
+          zone: effZ,
+          hex: hexId,
+          action: effAct,
+          value: val
+        };
+        if (effAct === 'on' || effAct === 'zone_on' || effAct === 'all_on' || effAct === 'btn_on') lightPayload.command = { state: 'ON' };
+        else if (effAct === 'off' || effAct === 'zone_off' || effAct === 'all_off' || effAct === 'btn_off') lightPayload.command = { state: 'OFF' };
+        else if (effAct === 'set_white' || effAct === 'btn_w') lightPayload.command = { state: 'ON', command: 'set_white' };
+        else if (effAct === 'night_mode' || effAct === 'btn_60s') lightPayload.command = { command: 'night_mode' };
+        else if (effAct === 'brightness' && val !== undefined) lightPayload.command = Number(val) <= 0 ? { state: 'OFF' } : { state: 'ON', level: Math.max(0, Math.min(100, Math.round(Number(val)))) };
+        else if ((effAct === 'kelvin' || effAct === 'color_temp') && val !== undefined) {
+          const fv = Number(val);
+          const mired = fv >= 1000 ? Math.max(153, Math.min(370, Math.round(1000000 / Math.max(2700, Math.min(6500, fv))))) : Math.max(153, Math.min(370, Math.round(370 - (Math.max(0, Math.min(100, fv)) / 100) * 217)));
+          lightPayload.command = { state: 'ON', color_temp: mired };
+        } else if (effAct === 'hue' && val !== undefined) lightPayload.command = { state: 'ON', hue: ((Math.round(Number(val)) % 360) + 360) % 360 };
+        else if (effAct === 'saturation' && val !== undefined) lightPayload.command = { state: 'ON', saturation: Math.max(0, Math.min(100, Math.round(Number(val)))) };
+        else lightPayload.command = { command: effAct };
+
+        setStatus(`TX RF [${hexId} Z${effZ}] -> ${effAct}${val !== undefined && val !== '' ? '=' + val : ''}`);
+        try {
+          if (typeof o.onLightingCommand === 'function') {
+            await o.onLightingCommand(remoteEntry, lightPayload);
+          } else if (platform === 'ha' && o.hass && typeof o.hass.callApi === 'function') {
+            await o.hass.callApi('POST', 'milight_remote_studio/hub_light_cmd', lightPayload);
+          } else if (platform === 'ha') {
+            await fetch('/api/milight_remote_studio/hub_light_cmd', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(lightPayload)
+            });
+          } else if (typeof o.onStageAction === 'function') {
+            o.onStageAction(remoteEntry, effAct, val, effZ, meta);
+          }
+          setStatus(`✓ RF [${hexId} Z${effZ}] ${effAct}${val !== undefined && val !== '' ? '=' + val : ''}`);
+        } catch (err) {
+          setStatus(`⚠ RF error: ${(err && err.message) || 'unreachable'}`);
+        }
+        if (typeof o.onDispatched === 'function') o.onDispatched(lightPayload, 'lighting');
+        return;
+      }
+
+      // tier === 'smarthome': exact /twin twin_act parity
+      const pads = (remoteEntry.facia && remoteEntry.facia.pads && typeof remoteEntry.facia.pads === 'object') ? remoteEntry.facia.pads : {};
+      const padKey = (meta && meta.padKey) || effAct;
+      const padCfg = pads[padKey] || pads[effAct] || null;
+      const matchRule = rules.find((ru) => {
+        if (!ru || ru.enabled === false) return false;
+        const rh = String(ru.remoteHex || '').toUpperCase();
+        if (rh && rh !== hexId) return false;
+        if (ru.zone !== '*' && Number(ru.zone) !== effZ) return false;
+        const rc = String(ru.control || '').toLowerCase();
+        return rc === '*' || rc === effAct || rc === String(act || '').toLowerCase();
+      }) || null;
+
+      const targetId = (padCfg && padCfg.smartBind && (padCfg.smartBind.entity_id || padCfg.smartBind.id))
+        || (matchRule && (matchRule.entity_id || (matchRule.hapTarget && (matchRule.hapTarget.key || matchRule.hapTarget.aid)) || (matchRule.ruleSpec && matchRule.ruleSpec.entity_id)))
+        || '';
+      const targetHint = (padCfg && (padCfg.label || (padCfg.smartBind && padCfg.smartBind.deviceName)))
+        || (matchRule && (matchRule.name || (matchRule.ruleSpec && matchRule.ruleSpec.deviceName)))
+        || '';
+
+      const twinPayload = {
+        remote: remoteEntry.id || hexId,
+        hexId: remoteEntry.linked_hex_id || hexId,
+        device_id: devId,
+        remote_type: rtype,
+        group_id: effZ,
+        zone: effZ,
+        action: effAct,
+        value: val
+      };
+      if (targetId) twinPayload.targetId = String(targetId);
+      if (targetHint) twinPayload.targetHint = String(targetHint);
+      if (matchRule && Array.isArray(matchRule.acceptGroups)) twinPayload.acceptGroups = matchRule.acceptGroups;
+      else if (padCfg && Array.isArray(padCfg.acceptGroups)) twinPayload.acceptGroups = padCfg.acceptGroups;
+
+      if (padCfg && ((padCfg.smartBind && padCfg.smartBind.kind === 'scene') || String(padCfg.targetPreset || '').startsWith('scene:')) && typeof Studio.mlrsExecuteSmartSceneBinding === 'function') {
+        try {
+          const sRes = await Studio.mlrsExecuteSmartSceneBinding(padCfg, { hass: o.hass || null, sceneList: remoteEntry.smartScenes || undefined });
+          if (sRes && sRes.hudText) setStatus(sRes.hudText);
+        } catch (_) {}
+      }
+
+      setStatus(`TX [${hexId} Z${effZ}] -> ${effAct}${val !== undefined && val !== '' ? '=' + val : ''}`);
+      try {
+        if (platform === 'ha') {
+          let tok = '';
+          if (typeof Studio.mlrsWarmTwinToken === 'function') {
+            try { tok = (await Studio.mlrsWarmTwinToken({ platform: 'ha', hass: o.hass || null })) || ''; } catch (_) {}
+          }
+          const actUrl = '/api/milight_remote_studio/twin_act' + (tok ? ('?token=' + encodeURIComponent(tok)) : '');
+          const hdrs = { 'Content-Type': 'application/json' };
+          if (tok) hdrs['X-Twin-Token'] = tok;
+          const resp = await fetch(actUrl, { method: 'POST', headers: hdrs, body: JSON.stringify(twinPayload) });
+          const data = await resp.json().catch(() => null);
+          if (data && data.ok) setStatus(`✓ ${data.dispatched || (effAct + ' Z' + effZ)}`);
+          else if (!resp.ok && typeof o.onStageAction === 'function') {
+            o.onStageAction(remoteEntry, effAct, val, effZ, meta);
+            setStatus(`✓ ${badgeTxtMsg || (effAct + ' Z' + effZ)}`);
+          } else {
+            setStatus(`✓ ${effAct} Z${effZ}`);
+          }
+        } else {
+          if (typeof o.onSmartAction === 'function') {
+            const res = await o.onSmartAction(remoteEntry, twinPayload, matchRule);
+            setStatus(`✓ ${(res && res.dispatched) || badgeTxtMsg || (effAct + ' Z' + effZ)}`);
+          } else if (typeof o.onStageAction === 'function') {
+            o.onStageAction(remoteEntry, effAct, val, effZ, meta);
+            setStatus(`✓ ${badgeTxtMsg || (effAct + ' Z' + effZ)}`);
+          }
+        }
+      } catch (_) {
+        if (typeof o.onStageAction === 'function') o.onStageAction(remoteEntry, effAct, val, effZ, meta);
+        setStatus(`⚠ Dispatch error (${effAct} Z${effZ})`);
+      }
+      if (typeof o.onDispatched === 'function') o.onDispatched(twinPayload, 'smarthome');
+    }
+
+    const stageCtrl = Studio.mountInteractiveStage(stageEl, {
+      model: mod,
+      hexId,
+      uid: o.uid || ('live_fp_' + hexId.replace(/[^A-Z0-9]/gi, '') + '_' + Math.floor(Math.random() * 9999)),
+      maxHeight: o.maxHeight || ((typeof window !== 'undefined' && window.innerWidth <= 640) ? 'min(58dvh, 470px)' : '340px'),
+      squareHeight: o.squareHeight || ((typeof window !== 'undefined' && window.innerWidth <= 640) ? 'min(50dvh, 320px)' : '300px'),
+      mobileCompact: typeof window !== 'undefined' && window.innerWidth <= 640,
+      allowShrink: true,
+      facia: effFacia,
+      touchZones: effTz,
+      calibration: remoteEntry.calibration || null,
+      activeZone,
+      editMode: false,
+      actionHudHost: hudEl,
+      showHudProfileBtn: false,
+      onZoneChange: (z) => {
+        activeZone = Math.max(1, Math.min(maxZ, Number(z) || 1));
+        if (zLblEl) zLblEl.textContent = 'Z' + activeZone;
+        if (typeof o.onZoneChange === 'function') o.onZoneChange(activeZone);
+      },
+      onAction: (act, val, z, badgeTxtMsg, meta) => {
+        void dispatchLiveAction(act, val, z, badgeTxtMsg, meta);
+      }
+    });
+    applyTallHandheldClamp();
+    const onResize = () => { if (!destroyed) applyTallHandheldClamp(); };
+    if (typeof window !== 'undefined') window.addEventListener('resize', onResize);
+
+    const ctrl = {
+      destroy() {
+        destroyed = true;
+        if (typeof window !== 'undefined') window.removeEventListener('resize', onResize);
+        if (stageCtrl && typeof stageCtrl.destroy === 'function') {
+          try { stageCtrl.destroy(); } catch (_) {}
+        }
+      },
+      setZone(z) {
+        activeZone = Math.max(1, Math.min(maxZ, Number(z) || 1));
+        if (zLblEl) zLblEl.textContent = 'Z' + activeZone;
+      },
+      triggerAction: dispatchLiveAction,
+      getStageCtrl: () => stageCtrl
+    };
+    container._mlrsLiveFpCtrl = ctrl;
+    return ctrl;
+  }
+
+  g.MiLightRemoteStudio = Object.assign(g.MiLightRemoteStudio || {}, {
+    deleteVirtualTryOutRemote,
+    clearVirtualTryOutRemotes,
+    mlrsFriendlyRemoteSubtitle,
+    mlrsIsSyntheticShowcaseRemote,
+    mlrsMountLiveInteractiveFaceplate
+  });
+})(typeof window !== 'undefined' ? window : globalThis);
+/* === ESP32_SKIP_END === */
+
 })();
 
 /* === MLRS_REMOTE_DOCTOR_WIZARD_START === */
@@ -23633,7 +23989,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       expandedZoneCards: new Set(),
       hubInboxCandidates: [],
       hubInboxLoaded: false,
-      hubInboxFetching: false
+      hubInboxFetching: false,
+      virtualExpanded: false,
+      liveControlHex: null,
+      confirmClearTryOuts: false,
+      confirmDeleteHex: null,
+      liveDrawerCtrl: null,
+      stageFpCtrl: null
     };
     const getRemotes = () => {
       const base = (adapter.getRemotes && adapter.getRemotes()) || [];
@@ -23666,13 +24028,41 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       window.MiLightRemoteStudio.mlrsWarmTwinToken({ platform, hass: getHass() }).catch(() => {});
     }
 
-    let lastCounts = { total: 0, smart: 0, lighting: 0, wip: 0, samples: 0, stencilsTotal: 0, stencilsActive: 0, stencilsWip: 0, stencilsSamples: 0 };
+    let lastCounts = { total: 0, smart: 0, lighting: 0, wip: 0, samples: 0, virtual: 0, stencilsTotal: 0, stencilsActive: 0, stencilsWip: 0, stencilsSamples: 0 };
+
+    function isSyntheticFixture(r) {
+      if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.mlrsIsSyntheticShowcaseRemote === "function") {
+        return window.MiLightRemoteStudio.mlrsIsSyntheticShowcaseRemote(r);
+      }
+      const hx = String((r && (r.hex || r.hex_id)) || "").toUpperCase();
+      const nm = String((r && r.name) || "");
+      return Boolean((r && (r.isSample || r.isSampleCatalog)) || /\[(?:HB\s+)?Showcase\]/i.test(nm) || /^0X3D/i.test(hx) || /^0X4BB/i.test(hx));
+    }
+
+    function isVirtualOrTryOutEntry(e) {
+      const r = e.rem || {};
+      const m = e.meta || {};
+      const hx = String(e.hx || r.hex || "").toUpperCase();
+      const nm = String(r.name || "");
+      const hasPhysLink = Boolean(r.linked_hex_id && String(r.linked_hex_id).trim());
+      if (isSyntheticFixture(r)) return true;
+      if (m.isVirtualTryOut || r.isVirtualTryOut === true || r.virtual_tryout === true || (r.facia && r.facia.isVirtualTryOut)) return true;
+      if (r.world === "3d" || (!hasPhysLink && (/^0XFE/i.test(hx) || hx === "0X4B80"))) return true;
+      if (!hasPhysLink && (r.is_virtual_base || (m.isDraft && /my smart remote|\[virtual\]|try.?out/i.test(nm)))) return true;
+      if (!hasPhysLink && m.isDraft && m.totalBindings === 0) return true;
+      return false;
+    }
 
     function computeAllMeta() {
       const allRems = getRemotes(), rules = getRules(), topo = getTopology();
       const entries = allRems.map((r) => ({ rem: r, hx: String(r.hex || "").toUpperCase(), meta: classifyRemoteLifecycleBucket(r, rules, topo, platform) }));
       const byBucket = { smart: [], lighting: [], wip: [], samples: [] };
       const stencilsBySub = { active: [], wip: [], samples: [] };
+      const lightingTier = [];
+      const smartTier = [];
+      const virtualTier = [];
+      const seenTierHex = new Set();
+
       entries.forEach((e) => {
         byBucket[e.meta.bucket].push(e);
         if (e.meta.isStencil || (e.meta.canStencil && e.meta.isSample)) {
@@ -23680,22 +24070,67 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           else if (e.meta.isDraft) stencilsBySub.wip.push(e);
           else stencilsBySub.active.push(e);
         }
+        const hx = e.hx;
+        if (!hx || seenTierHex.has(hx)) return;
+        seenTierHex.add(hx);
+        const r = e.rem || {};
+        const purpose = String(r.purpose || "").toLowerCase();
+        const hasSmart = Boolean(
+          e.meta.totalBindings > 0 ||
+          (r.facia && r.facia.managed_by === "smarthome" && e.meta.isStencil) ||
+          (purpose === "hybrid" && e.meta.totalBindings > 0) ||
+          (purpose === "smart_home" && e.meta.totalBindings > 0)
+        );
+        if (isVirtualOrTryOutEntry(e)) {
+          virtualTier.push(e);
+        } else if (hasSmart && e.meta.bucket === "smart") {
+          smartTier.push(e);
+        } else if (purpose === "lighting_only" || purpose === "hub_lights" || e.meta.bucket === "lighting" || !hasSmart) {
+          lightingTier.push(e);
+        } else {
+          smartTier.push(e);
+        }
       });
+
+      // Merge real unpromoted Hub remotes into Section 1 (excluding synthetic [Showcase] / 0x3D* / 0x4BB*)
+      (st.hubInboxCandidates || []).forEach((cand) => {
+        if (!cand || isSyntheticFixture(cand)) return;
+        const hx = String(cand.hex || "").toUpperCase();
+        if (!hx || seenTierHex.has(hx)) return;
+        seenTierHex.add(hx);
+        const synRem = {
+          device_id: cand.deviceId || (parseInt(hx.replace(/^0X/i, ""), 16) || 0),
+          hex: hx,
+          name: cand.name || (cand.modelId + " Remote"),
+          protocol: cand.protocol || "fut089",
+          remote_type: cand.protocol || "fut089",
+          visual_model: cand.modelId || "FUT089",
+          num_zones: cand.numZones || 8,
+          purpose: "lighting_only",
+          _fromHubInbox: true
+        };
+        const m = classifyRemoteLifecycleBucket(synRem, rules, topo, platform);
+        m.bucket = "lighting";
+        m.hostType = "hub";
+        lightingTier.push({ rem: synRem, hx, meta: m, isHubCandidate: true, cand });
+      });
+
       ["smart", "lighting", "wip", "samples"].forEach((k) => {
         byBucket[k].sort((a, b) => (a.meta.bucketSort - b.meta.bucketSort) || (a.meta.cls.sortRank - b.meta.cls.sortRank));
       });
       const counts = {
         total: entries.length,
-        smart: byBucket.smart.length,
-        lighting: byBucket.lighting.length,
+        smart: smartTier.length,
+        lighting: lightingTier.length,
         wip: byBucket.wip.length,
         samples: byBucket.samples.length,
+        virtual: virtualTier.length,
         stencilsActive: stencilsBySub.active.length,
         stencilsWip: stencilsBySub.wip.length,
         stencilsSamples: stencilsBySub.samples.length,
         stencilsTotal: stencilsBySub.active.length + stencilsBySub.wip.length + stencilsBySub.samples.length
       };
-      return { allRems, rules, topo, entries, byBucket, stencilsBySub, counts };
+      return { allRems, rules, topo, entries, byBucket, stencilsBySub, lightingTier, smartTier, virtualTier, counts };
     }
 
     function setViewMode(mode) {
@@ -23733,11 +24168,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     }
 
     function render() {
-      const { allRems, rules, topo, byBucket, stencilsBySub, counts } = computeAllMeta();
+      if (st.liveDrawerCtrl && typeof st.liveDrawerCtrl.destroy === "function") {
+        try { st.liveDrawerCtrl.destroy(); } catch (_) {}
+        st.liveDrawerCtrl = null;
+      }
+      if (st.stageFpCtrl && typeof st.stageFpCtrl.destroy === "function") {
+        try { st.stageFpCtrl.destroy(); } catch (_) {}
+        st.stageFpCtrl = null;
+      }
+      const { allRems, rules, topo, byBucket, stencilsBySub, lightingTier, smartTier, virtualTier, counts } = computeAllMeta();
       lastCounts = counts;
       if (typeof adapter.onCountsChanged === "function") {
         try { adapter.onCountsChanged(counts, st.viewMode); } catch (_) {}
       }
+
+      const rawHubUrl = String((adapter && typeof adapter.getHubUrl === "function" ? adapter.getHubUrl() : "") || "").trim().replace(/\/+$/, "");
+      const hubBaseUrl = /^https?:\/\//i.test(rawHubUrl) ? rawHubUrl : "http://192.168.7.121";
+      const hubManageUrl = hubBaseUrl + "/#/remotes";
 
       // Deterministic auto-selection of initial bucket (once)
       if (!st.activeBucket && counts.total > 0) {
@@ -23880,23 +24327,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const effFacia = rCanStencil ? (m.effFacia || (r.facia || null)) : null;
         const effTz = rCanStencil ? (r.touch_zones || r.touchZones || null) : null;
         const showStencilArt = Boolean(m.isStencil && effFacia && rCanStencil);
+        const stripOuterDims = (rawSvg) => String(rawSvg || "").replace(/<svg\b([^>]*)>/i, (_all, attrs) => `<svg${attrs.replace(/\s(?:width|height)="[^"]*"/gi, "")}>`);
         if (Cat && Cat.renderModelSvg) {
           if (showStencilArt && isPeel) {
-            const rawSvg = Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: null });
-            const stSvg = Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: effFacia, touchZones: effTz, luminousPreview: isNight });
+            const rawSvg = stripOuterDims(Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: null }));
+            const stSvg = stripOuterDims(Cat.renderModelSvg(rMod.id, { activeZone: 1, scale: 0.34, facia: effFacia, touchZones: effTz, luminousPreview: isNight }));
             return `<div class="mlrs-peel-stage" data-card-peel="1" data-card-night="${isNight ? "1" : "0"}">
               <div class="mlrs-peel-layer mlrs-peel-raw">${rawSvg}</div>
               <div class="mlrs-peel-layer mlrs-peel-top">${stSvg}</div>
               <div class="mlrs-peel-seam" aria-hidden="true"></div>
             </div>`;
           }
-          const mainSvg = Cat.renderModelSvg(rMod.id, {
+          const mainSvg = stripOuterDims(Cat.renderModelSvg(rMod.id, {
             activeZone: 1,
             scale: 0.34,
             facia: showStencilArt ? effFacia : null,
             touchZones: showStencilArt ? effTz : null,
             luminousPreview: showStencilArt ? isNight : false
-          });
+          }));
           return `<div class="mlrs-preview-inner" data-card-peel="0" data-card-night="${(showStencilArt && isNight) ? "1" : "0"}">${mainSvg}</div>`;
         }
         return `<span style="font-family:monospace;font-size:11px;font-weight:800;">${esc(rMod.id)}</span>`;
@@ -23914,18 +24362,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <button type="button" role="tab" aria-selected="${st.activeStencilSub === "wip"}" class="mlrs-seg-btn ${st.activeStencilSub === "wip" ? "active" : ""}" data-sten-sub="wip"><span class="mlrs-seg-ico">\uD83D\uDEE0\uFE0F</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u8349\u7A3F" : "WIP Drafts")}</span><span class="mlrs-seg-cnt">${counts.stencilsWip}</span></button>
             <button type="button" role="tab" aria-selected="${st.activeStencilSub === "samples"}" class="mlrs-seg-btn ${st.activeStencilSub === "samples" ? "active" : ""}" data-sten-sub="samples"><span class="mlrs-seg-ico">\uD83C\uDFE1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "3D \u793A\u4F8B" : "3D Samples")}</span><span class="mlrs-seg-cnt">${counts.stencilsSamples}</span></button>
           </div>`
-        : `<div class="mlrs-seg-bar cols-4" data-remotes-seg-bar="1" role="tablist">
-            <button type="button" role="tab" aria-selected="${st.activeBucket === "smart"}" class="mlrs-seg-btn ${st.activeBucket === "smart" ? "active" : ""}" data-rem-bucket="smart"><span class="mlrs-seg-ico">\uD83C\uDFE0</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u667A\u80FD" : "Smart")}</span><span class="mlrs-seg-cnt">${counts.smart}</span></button>
-            <button type="button" role="tab" aria-selected="${st.activeBucket === "lighting"}" class="mlrs-seg-btn ${st.activeBucket === "lighting" ? "active" : ""}" data-rem-bucket="lighting"><span class="mlrs-seg-ico">\uD83D\uDCA1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u7167\u660E" : "Lighting")}</span><span class="mlrs-seg-cnt">${counts.lighting}</span></button>
-            <button type="button" role="tab" aria-selected="${st.activeBucket === "wip"}" class="mlrs-seg-btn ${st.activeBucket === "wip" ? "active" : ""}" data-rem-bucket="wip"><span class="mlrs-seg-ico">\uD83D\uDEE0\uFE0F</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u8349\u7A3F" : "WIP")}</span><span class="mlrs-seg-cnt">${counts.wip}</span></button>
-            <button type="button" role="tab" aria-selected="${st.activeBucket === "samples"}" class="mlrs-seg-btn ${st.activeBucket === "samples" ? "active" : ""}" data-rem-bucket="samples"><span class="mlrs-seg-ico">\uD83C\uDFE1</span><span class="mlrs-seg-lbl">${esc(isZhWb ? "\u793A\u4F8B" : "Samples")}</span><span class="mlrs-seg-cnt">${counts.samples}</span></button>
-          </div>`;
+        : "";
 
-      const samplesBannerHtml = ((st.viewMode === "remotes" && st.activeBucket === "samples") || (st.viewMode === "stencils" && st.activeStencilSub === "samples"))
+      const samplesBannerHtml = (st.viewMode === "stencils" && st.activeStencilSub === "samples")
         ? `<div class="mlrs-samples-banner" data-samples-banner="1">\uD83C\uDFE1 ${esc(isZhWb ? "\u9884\u7F6E\u6620\u5C04\u793A\u8303\u9065\u63A7\u5668\uFF0C\u53EF\u76F4\u63A5\u64CD\u63A7 3D \u865A\u62DF\u7A7A\u95F4" : "Pre-mapped showcase remotes operating the 3D Virtual Home")}</div>`
         : "";
 
-      const chipsHtml = visibleEntries.map((entryObj) => {
+      const renderTierCardHtml = (entryObj, tierOverride) => {
         const r = entryObj.rem;
         const m = entryObj.meta;
         const hx = entryObj.hx;
@@ -23936,6 +24379,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const isStencilCard = Boolean(m.isStencil || (st.viewMode === "stencils" && m.canStencil));
         const isNight = Boolean(st.cardNight[hx]);
         const isPeel = Boolean(st.cardPeel[hx]);
+        const isLiveOpen = st.liveControlHex === hx;
+        const tier = tierOverride || (isVirtualOrTryOutEntry(entryObj) ? "virtual" : (m.bucket === "lighting" ? "lighting" : "smarthome"));
+        const friendlySub = (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.mlrsFriendlyRemoteSubtitle === "function")
+          ? window.MiLightRemoteStudio.mlrsFriendlyRemoteSubtitle(r, rMod, isZhWb)
+          : (isZhWb ? `${mId} · ${zCnt}区遥控器` : `${mId} · ${zCnt}-Zone Remote`);
         const twinUrl = (window.MiLightRemoteStudio && window.MiLightRemoteStudio.buildUniversalRemoteTwinUrlSync)
           ? window.MiLightRemoteStudio.buildUniversalRemoteTwinUrlSync(r, { platform, hass: getHass() })
           : "";
@@ -23953,109 +24401,153 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const zLive = rawZonesTopo.find((bz) => Number(bz.device_id) === effIntCard && Number(bz.group_id || bz.zone || 0) === zi)
             || rawZonesTopo.find((bz) => Number(bz.group_id || bz.zone || 0) === zi);
           const zOn = zLive ? Boolean(zLive.isOn) : false;
-          const zIcon = inferDomainIconForTarget(zLabel);
-          zNames.push({ z: zi, name: zLabel, isOn: zOn, icon: zIcon });
+          zNames.push({ z: zi, name: zLabel, isOn: zOn, icon: inferDomainIconForTarget(zLabel) });
         }
         window.__mlrsWbAllZonesMap = window.__mlrsWbAllZonesMap || {};
-        const popKey = "wbz_" + hx + "_" + zCnt;
-        window.__mlrsWbAllZonesMap[popKey] = { title: r.name || hx, items: zNames };
+        window.__mlrsWbAllZonesMap["wbz_" + hx + "_" + zCnt] = { title: r.name || hx, items: zNames };
 
         let chipsRowHtml = "";
         if (isExpanded && zCnt > 0) {
           chipsRowHtml = `<div class="mlrs-zexp-grid" data-expanded-zones-grid="${esc(hx)}">` +
-            zNames.map((item) => {
-              const onCls = item.isOn ? " is-on" : "";
-              return `<div class="mlrs-zexp-tile${onCls}" title="${esc(item.name)}">
-                <span class="mlrs-zexp-dot${onCls}"></span>
-                <span class="mlrs-zexp-num">Z${item.z}</span>
-                <span class="mlrs-zexp-ico">${item.icon}</span>
-                <span class="mlrs-zexp-nm">${esc(item.name)}</span>
-              </div>`;
-            }).join("") +
-          `</div>` +
-          `<button type="button" class="shwb-zchip shwb-zmore is-expanded" data-wb-expand-zones="${esc(hx)}" aria-expanded="true">\u25B4 ${esc(isZhWb ? "\u6536\u8D77" : "Show Less")}</button>`;
-        } else if (m.domainChips.length > 0 && !isStencilCard) {
+            zNames.map((item) => `<div class="mlrs-zexp-tile${item.isOn ? " is-on" : ""}" title="${esc(item.name)}">
+              <span class="mlrs-zexp-dot${item.isOn ? " is-on" : ""}"></span>
+              <span class="mlrs-zexp-num">Z${item.z}</span>
+              <span class="mlrs-zexp-ico">${item.icon}</span>
+              <span class="mlrs-zexp-nm">${esc(item.name)}</span>
+            </div>`).join("") +
+          `</div><button type="button" class="shwb-zchip shwb-zmore is-expanded" data-wb-expand-zones="${esc(hx)}" aria-expanded="true">\u25B4 ${esc(isZhWb ? "收起" : "Show Less")}</button>`;
+        } else if (m.domainChips.length > 0 && tier !== "lighting") {
           const domShow = m.domainChips.slice(0, 3);
-          const extraCnt = m.domainChips.length - domShow.length;
-          chipsRowHtml = domShow.map((dc) =>
-            `<span class="shwb-zchip" title="${esc(dc.full)}">${dc.icon} ${esc(dc.label)}</span>`
-          ).join("") + (extraCnt > 0 ? `<span class="shwb-zchip">+${extraCnt}</span>` : "") +
-          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
-        } else if (isStencilCard && m.domainChips.length > 0) {
-          chipsRowHtml = m.domainChips.slice(0, 2).map((dc) =>
-            `<span class="shwb-zchip" title="${esc(dc.full)}">${dc.icon} ${esc(dc.label)}</span>`
-          ).join("") + (m.domainChips.length > 2 ? `<span class="shwb-zchip">+${m.domainChips.length - 2}</span>` : "") +
-          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
-        } else if (m.isDraft) {
-          chipsRowHtml = `<span class="shwb-zchip" style="border-style:dashed!important;">${esc(isZhWb ? "\u5C1A\u672A\u7ED1\u5B9A\u667A\u80FD\u8BBE\u5907" : "No smart mappings yet")}</span>` +
-          (zCnt > 4 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>` : "");
+          chipsRowHtml = domShow.map((dc) => `<span class="shwb-zchip" title="${esc(dc.full)}">${dc.icon} ${esc(dc.label)}</span>`).join("")
+            + (m.domainChips.length > 3 ? `<span class="shwb-zchip">+${m.domainChips.length - 3}</span>` : "");
+        } else if (tier === "lighting") {
+          const previewZ = zNames.slice(0, 3);
+          chipsRowHtml = previewZ.map((item) => `<span class="shwb-zchip" title="${esc(item.name)}">${esc(item.name)}</span>`).join("")
+            + (zCnt > 3 ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">••• ${esc(isZhWb ? `全部 ${zCnt}` : `All ${zCnt}`)}</button>` : "");
         } else {
-          const previewZones = zNames.slice(0, 4);
-          const extraZones = zNames.slice(4);
-          chipsRowHtml = previewZones.map((item) =>
-            `<span class="shwb-zchip" title="${esc(item.name)}">${esc(item.name)}</span>`
-          ).join("") + (extraZones.length
-            ? `<button type="button" class="shwb-zchip shwb-zmore" data-wb-expand-zones="${esc(hx)}" aria-expanded="false">\u2022\u2022\u2022 ${esc(isZhWb ? ("\u5168\u90E8 " + zCnt) : ("All " + zCnt))}</button>`
-            : "");
+          chipsRowHtml = `<span class="shwb-zchip" style="border-style:dashed!important;">${esc(isZhWb ? "未关联实体 · 试用草稿" : "Try-Out Draft · Not Deployed")}</span>`;
         }
 
-        const roleMetaPill = isStencilCard
-          ? `<span class="mlrs-stencil-tag">${esc(m.isDraft ? (isZhWb ? "\uD83C\uDFA8 \u8D34\u819C\u8349\u7A3F" : "\uD83C\uDFA8 Stencil Draft") : (isZhWb ? "\uD83C\uDFA8 \u667A\u80FD\u8D34\u819C" : "\uD83C\uDFA8 Smart Stencil"))}</span>` + (m.isVirtualTryOut ? `<span class="mlrs-stencil-tag" data-virtual-tryout-badge="1" style="background:rgba(2,132,199,0.16);color:#0369a1;border:1px solid rgba(2,132,199,0.42);">\uD83E\uDDEA ${esc(isZhWb ? "\u865A\u62DF\u8BD5\u7528" : "Virtual Try-Out")}</span>` : "") + (zCnt > 1 ? `<button type="button" class="shwb-role-pill mlrs-zone-toggle-pill" data-wb-expand-zones="${esc(hx)}" aria-expanded="${isExpanded ? "true" : "false"}">${esc(isZhWb ? (zCnt + "\u533A") : (zCnt + " Zones"))}</button>` : "")
-          : (m.isVirtualTryOut ? `<span class="mlrs-stencil-tag" data-virtual-tryout-badge="1" style="background:rgba(2,132,199,0.16);color:#0369a1;border:1px solid rgba(2,132,199,0.42);">\uD83E\uDDEA ${esc(isZhWb ? "\u865A\u62DF\u8BD5\u7528" : "Virtual Try-Out")}</span>` : "") + `<button type="button" class="shwb-role-pill mlrs-zone-toggle-pill" data-wb-expand-zones="${esc(hx)}" aria-expanded="${isExpanded ? "true" : "false"}">${esc(c.role === "phys_relay" ? (isZhWb ? ("RF \u4E2D\u7EE7 \u2192 " + (c.relayTgtHex || "")) : ("RF Relay \u2192 " + (c.relayTgtHex || ""))) : (isZhWb ? (zCnt + "\u533A") : (zCnt + " Zones")))}</button>`;
+        const livePillHtml = tier === "virtual"
+          ? `<span class="mlrs-tier-pill is-tryout" data-virtual-tryout-badge="1">🧪 ${esc(isZhWb ? "试用 / 未部署" : "Try-Out / Not Deployed")}</span>`
+          : `<span class="mlrs-tier-pill is-live" data-live-status-pill="1">🟢 ${esc(isZhWb ? "在线" : "Live")}</span>`;
 
-        const stencilTogglesHtml = isStencilCard
+        const stencilTogglesHtml = (isStencilCard && tier !== "lighting")
           ? `<div class="mlrs-micro-row">
-              <button type="button" class="mlrs-micro-toggle ${isNight ? "active" : ""}" data-card-night-toggle="${esc(hx)}" aria-pressed="${isNight ? "true" : "false"}" title="${esc(isZhWb ? "\u5207\u6362\u591C\u5149\u9884\u89C8" : "Toggle luminous night preview")}">\uD83C\uDF19 ${esc(isZhWb ? "\u591C\u5149" : "Night")}</button>
-              <button type="button" class="mlrs-micro-toggle ${isPeel ? "active" : ""}" data-card-peel-toggle="${esc(hx)}" aria-pressed="${isPeel ? "true" : "false"}" title="${esc(isZhWb ? "\u63ED\u819C\u900F\u89C6\u5BF9\u6BD4" : "Toggle 55% X-Ray peel")}">\u25EB ${esc(isZhWb ? "\u63ED\u819C" : "Peel")}</button>
+              <button type="button" class="mlrs-micro-toggle ${isNight ? "active" : ""}" data-card-night-toggle="${esc(hx)}" aria-pressed="${isNight ? "true" : "false"}">🌙 ${esc(isZhWb ? "夜光" : "Night")}</button>
+              <button type="button" class="mlrs-micro-toggle ${isPeel ? "active" : ""}" data-card-peel-toggle="${esc(hx)}" aria-pressed="${isPeel ? "true" : "false"}">◫ ${esc(isZhWb ? "揭膜" : "Peel")}</button>
             </div>`
           : "";
 
-        let rightCtaHtml = "";
-        if (m.isVirtualTryOut) {
-          rightCtaHtml = `<div class="mlrs-cta-grp" style="flex-wrap:wrap;">
-            <button type="button" class="shwb-btn mlrs-act-pill" data-w47b-link-card="${esc(hx)}" data-w47b-link-phys-btn="1">📡 ${esc(isZhWb ? "关联实体" : "Link Physical")}</button>
-            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-order-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>
-            <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u7F16\u8F91" : "Edit")}</button>
+        let actionsHtml = "";
+        if (tier === "lighting") {
+          actionsHtml = `<div class="mlrs-rem-actions mlrs-rem-actions--lighting">
+            <div class="mlrs-act-row-top">
+              <button type="button" class="shwb-btn mlrs-act-pill ${isLiveOpen ? "primary-role" : ""}" data-live-control-btn="${esc(hx)}" data-live-tier="lighting" aria-expanded="${isLiveOpen ? "true" : "false"}">🎛️ ${esc(isLiveOpen ? (isZhWb ? "收起按键" : "Hide Controls") : (isZhWb ? "实时控制" : "Control"))}</button>
+              <button type="button" class="shwb-btn mlrs-act-pill" data-card-qr="${esc(hx)}">📱 QR</button>
+              <button type="button" class="shwb-btn mlrs-act-pill" data-promote-lighting-rem="${esc(hx)}">＋ ${esc(isZhWb ? "添加智能动作" : "Add Smart Home Actions")}</button>
+            </div>
+            <a class="shwb-btn primary-teal mlrs-hub-manage-cta" data-hub-manage-link="1" href="${esc(hubManageUrl)}" target="_blank" rel="noopener noreferrer">${esc(isZhWb ? "在 RF 网关中管理 ↗" : "Manage on RF Hub ↗")}</a>
           </div>`;
-        } else if (m.isSample) {
-          rightCtaHtml = `<div class="mlrs-cta-grp">
-            <button type="button" class="shwb-btn mlrs-act-pill is-3d" data-card-open3d="${esc(hx)}">\uD83C\uDFE0 3D</button>
-            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u7F16\u8F91" : "Edit")}</button>
-          </div>`;
-        } else if (m.isDraft) {
-          rightCtaHtml = `<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-resume="${esc(hx)}">${esc(isZhWb ? "\u7EE7\u7EED \u2192" : "Resume \u2192")}</button>`;
-        } else if (st.viewMode === "stencils" && m.canStencil) {
-          rightCtaHtml = `<div class="mlrs-cta-grp">
-            <button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-edit-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>
-            <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u914D\u7F6E" : "Config")}</button>
+        } else if (tier === "smarthome") {
+          actionsHtml = `<div class="mlrs-rem-actions">
+            <div class="mlrs-act-left">
+              <button type="button" class="shwb-btn mlrs-act-pill ${isLiveOpen ? "primary-role" : ""}" data-live-control-btn="${esc(hx)}" data-live-tier="smarthome" aria-expanded="${isLiveOpen ? "true" : "false"}">🎛️ ${esc(isLiveOpen ? (isZhWb ? "收起" : "Hide") : (isZhWb ? "实时使用" : "Use Live"))}</button>
+              <button type="button" class="shwb-btn mlrs-act-pill" data-card-qr="${esc(hx)}">📱 QR</button>
+              <button type="button" class="shwb-btn mlrs-act-pill" data-card-web="${esc(hx)}" data-twin-url="${esc(twinUrl)}">↗ Web</button>
+            </div>
+            <div class="mlrs-cta-grp">
+              ${m.canStencil ? `<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-card-edit-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>` : ""}
+              <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "编辑" : "Edit")}</button>
+            </div>
           </div>`;
         } else {
-          rightCtaHtml = `<button type="button" class="shwb-btn primary-role shwb-cfg-btn" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "\u914D\u7F6E" : "Configure")}</button>`;
+          const isConfirmDel = st.confirmDeleteHex === hx;
+          actionsHtml = `<div class="mlrs-rem-actions">
+            <div class="mlrs-act-left">
+              <button type="button" class="shwb-btn mlrs-act-pill" data-w47b-link-card="${esc(hx)}" data-w47b-link-phys-btn="1">🪄 ${esc(isZhWb ? "关联实体" : "Link Physical")}</button>
+              ${m.canStencil ? `<button type="button" class="shwb-btn mlrs-act-pill" data-card-order-stencil="${esc(hx)}">🎨 ${esc(isZhWb ? "自定义" : "Customize")}</button>` : ""}
+              <button type="button" class="shwb-btn mlrs-act-pill" data-wb-configure="${esc(hx)}">${esc(isZhWb ? "编辑" : "Edit")}</button>
+            </div>
+            <div class="mlrs-cta-grp">
+              ${isConfirmDel
+                ? `<button type="button" class="shwb-btn danger mlrs-act-pill" data-delete-tryout-confirm="${esc(hx)}">${esc(isZhWb ? "确认删除" : "Confirm")}</button>
+                   <button type="button" class="shwb-btn mlrs-act-pill" data-delete-tryout-cancel="${esc(hx)}">${esc(isZhWb ? "取消" : "Cancel")}</button>`
+                : `<button type="button" class="shwb-btn danger mlrs-act-pill" data-delete-tryout-rem="${esc(hx)}" aria-label="${esc(isZhWb ? "删除" : "Delete")}">🗑️ ${esc(isZhWb ? "删除" : "Delete")}</button>`}
+            </div>
+          </div>`;
         }
 
-        const cardCls = `shwb-deck-card shwb-rchip ${isStencilCard ? "mlrs-rem-card--stencil" : "mlrs-rem-card--hardware"} role-${c.role}${hx === st.selHex ? " active" : ""}`;
-        return `<div class="${cardCls}" data-wb-rem="${esc(hx)}" data-remote-hex="${esc(hx)}" data-bucket="${esc(m.bucket)}">
+        const drawerHtml = isLiveOpen ? `<div class="mlrs-live-drawer" data-live-faceplate-drawer="${esc(hx)}" data-live-tier="${esc(tier)}"></div>` : "";
+        const cardCls = `shwb-deck-card shwb-rchip mlrs-tier-card mlrs-tier-card--${tier} ${isStencilCard ? "mlrs-rem-card--stencil" : "mlrs-rem-card--hardware"} role-${c.role}${hx === st.selHex ? " active" : ""}`;
+        return `<div class="${cardCls}" data-wb-rem="${esc(hx)}" data-remote-hex="${esc(hx)}" data-remote-tier="${esc(tier)}" data-bucket="${esc(m.bucket)}">
           <div class="shwb-deck-top mlrs-rem-title-row">
             <div class="shwb-rname mlrs-rem-title">${esc(r.name || hx)}</div>
+            ${livePillHtml}
           </div>
           <div class="mlrs-rem-main-row">
-            <div class="shwb-deck-thumb ${isStencilCard ? "mlrs-rem-thumb--stencil" : "mlrs-rem-thumb--hw"}">${renderCardPreviewHtml(entryObj, isNight, isPeel)}</div>
+            <button type="button" class="shwb-deck-thumb mlrs-thumb-tap ${isStencilCard ? "mlrs-rem-thumb--stencil" : "mlrs-rem-thumb--hw"}" data-live-control-btn="${esc(hx)}" data-live-tier="${esc(tier)}" aria-label="${esc(isZhWb ? `控制 ${r.name || hx}` : `Control ${r.name || hx}`)}">${renderCardPreviewHtml(entryObj, isNight, isPeel)}</button>
             <div class="shwb-deck-body">
-              <div class="mlrs-badge-row">${roleMetaPill}${hostPillHtml(m.hostType)}</div>
+              <div class="mlrs-friendly-sub">${esc(friendlySub)}</div>
+              <div class="mlrs-badge-row">${hostPillHtml(m.hostType)}<span class="shwb-role-pill">${esc(hx)}</span></div>
               ${stencilTogglesHtml}
               <div class="shwb-deck-zones">${chipsRowHtml}</div>
-              <div class="shwb-deck-meta">${esc(mId)} \u00B7 ${esc(hx)}</div>
             </div>
           </div>
-          <div class="shwb-deck-foot mlrs-rem-actions">
-            <div class="mlrs-act-left">
-              <button type="button" class="shwb-btn mlrs-act-pill" data-card-qr="${esc(hx)}">\uD83D\uDCF1 QR</button>
-              <button type="button" class="shwb-btn mlrs-act-pill" data-card-web="${esc(hx)}" data-twin-url="${esc(twinUrl)}">\u2197 Web</button>
-            </div>
-            ${rightCtaHtml}
-          </div>
+          ${actionsHtml}
+          ${drawerHtml}
         </div>`;
-      }).join("");
+      };
+
+      const chipsHtml = visibleEntries.map((entryObj) => renderTierCardHtml(entryObj)).join("");
+
+      const threeTierDeckHtml = st.viewMode === "remotes"
+        ? (() => {
+            const sec1Cards = lightingTier.length
+              ? `<div class="shwb-deck-grid" data-remote-deck="lighting">${lightingTier.map((e) => renderTierCardHtml(e, "lighting")).join("")}</div>`
+              : `<div class="mlrs-empty-deck"><div>${esc(isZhWb ? "暂无来自 RF 网关的在线照明遥控器" : "No live lighting-only remotes reported from the RF Hub yet.")}</div><a class="shwb-btn primary-teal mlrs-hub-manage-cta" style="margin-top:8px;max-width:260px;" data-hub-manage-link="1" href="${esc(hubManageUrl)}" target="_blank" rel="noopener noreferrer">${esc(isZhWb ? "在 RF 网关中管理 ↗" : "Manage on RF Hub ↗")}</a></div>`;
+
+            const sec2Cards = smartTier.length
+              ? `<div class="shwb-deck-grid" data-remote-deck="smarthome">${smartTier.map((e) => renderTierCardHtml(e, "smarthome")).join("")}</div>`
+              : `<div class="mlrs-empty-deck"><div style="font-weight:800;margin-bottom:4px;">${esc(isZhWb ? "尚未部署智能家居遥控器" : "No deployed Smart Home remotes yet")}</div><div style="font-size:12px;opacity:.8;margin-bottom:8px;">${esc(isZhWb ? "从上方在线照明遥控器点击“+ 添加智能动作”，或运行引导向导。" : "Tap \"+ Add Smart Home Actions\" on a Live Lighting Remote above, or launch Guided Setup.")}</div><button type="button" class="shwb-btn primary-role" id="wbEmptyCreateBtn">＋ ${esc(isZhWb ? "添加智能遥控" : "Add Smart Remote")}</button></div>`;
+
+            const sec3Html = virtualTier.length
+              ? `<section class="mlrs-tier-sec mlrs-tier-sec--virtual" data-remotes-sec="virtual">
+                  <button type="button" class="mlrs-virt-acc-btn" data-virtual-accordion-toggle="1" aria-expanded="${st.virtualExpanded ? "true" : "false"}">
+                    <span>${st.virtualExpanded ? "▾" : "▶"} 🧪 ${esc(isZhWb ? `虚拟与试用遥控器 (${virtualTier.length})` : `Virtual & Try-Out Remotes (${virtualTier.length})`)}</span>
+                    <span class="mlrs-virt-acc-hint">${esc(st.virtualExpanded ? (isZhWb ? "点击收起" : "tap to hide") : (isZhWb ? "点击展开" : "tap to show"))}</span>
+                  </button>
+                  <div class="mlrs-virt-acc-body" data-virtual-accordion-body="1" style="${st.virtualExpanded ? "" : "display:none;"}">
+                    <div class="mlrs-virt-acc-tools">
+                      <span style="font-size:11.5px;opacity:.82;">${esc(isZhWb ? "仅草稿/沙盒遥控器，不会影响线上真实设备。" : "Drafts and 3D sandbox remotes only. Live devices are unaffected.")}</span>
+                      ${st.confirmClearTryOuts
+                        ? `<div style="display:inline-flex;gap:6px;align-items:center;"><span style="font-size:11px;font-weight:800;color:#b91c1c;">${esc(isZhWb ? "确认清空？" : "Confirm Clear?")}</span><button type="button" class="shwb-btn danger" data-cleanup-tryouts-confirm="1">${esc(isZhWb ? "确认删除草稿" : "Yes, Delete Drafts")}</button><button type="button" class="shwb-btn" data-cleanup-tryouts-cancel="1">${esc(isZhWb ? "取消" : "Cancel")}</button></div>`
+                        : `<button type="button" class="shwb-btn" data-cleanup-tryouts="1">🧹 ${esc(isZhWb ? "清理试用草稿" : "Clean Up Try-Out Drafts")}</button>`}
+                    </div>
+                    <div class="shwb-deck-grid" data-remote-deck="virtual">${virtualTier.map((e) => renderTierCardHtml(e, "virtual")).join("")}</div>
+                  </div>
+                </section>`
+              : "";
+
+            return `<div class="mlrs-tier-stack" data-remotes-three-tier="1">
+              <section class="mlrs-tier-sec" data-remotes-sec="lighting">
+                <div class="mlrs-tier-hdr">
+                  <div class="mlrs-tier-title">💡 ${esc(isZhWb ? "在线照明遥控器" : "Live Lighting Remotes")} <span class="mlrs-tier-cnt">${lightingTier.length}</span></div>
+                  <a class="mlrs-tier-link" href="${esc(hubManageUrl)}" target="_blank" rel="noopener noreferrer">${esc(isZhWb ? "RF 网关 ↗" : "RF Hub ↗")}</a>
+                </div>
+                ${sec1Cards}
+              </section>
+              <section class="mlrs-tier-sec" data-remotes-sec="smarthome">
+                <div class="mlrs-tier-hdr">
+                  <div class="mlrs-tier-title">🏠 ${esc(isZhWb ? "智能家居遥控器" : "Smart Home Remotes")} <span class="mlrs-tier-cnt">${smartTier.length}</span></div>
+                  <button type="button" class="shwb-btn mlrs-act-pill" id="wbTopAddVirtBtn">＋ ${esc(isZhWb ? "新建" : "New")}</button>
+                </div>
+                ${sec2Cards}
+              </section>
+              ${sec3Html}
+            </div>`;
+          })()
+        : "";
 
       const emptyDeckHtml = !visibleEntries.length
         ? `<div class="mlrs-empty-deck" data-empty-bucket="${esc(st.viewMode === "stencils" ? st.activeStencilSub : st.activeBucket)}">
@@ -24418,48 +24910,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         }).catch(() => { st.hubInboxLoaded = true; st.hubInboxFetching = false; });
       };
       wbRefreshInbox(false);
-      const wbInboxHtml = (st.viewMode === "remotes" && st.hubInboxCandidates.length > 0)
-        ? (() => {
-            if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openLiveRfSniffModal) {
-              try {
-                if (!document.getElementById('w47bWbInboxCss')) {
-                  const _st = document.createElement('style'); _st.id = 'w47bWbInboxCss';
-                  _st.textContent = '.w47b-inbox{margin:8px 0 10px;padding:10px 11px;border-radius:14px;background:linear-gradient(145deg,rgba(224,242,254,.88),rgba(240,249,255,.94));border:1.5px solid rgba(2,132,199,.38);box-sizing:border-box;width:100%}.theme-evening .w47b-inbox,.mlrs-dark .w47b-inbox{background:linear-gradient(145deg,rgba(12,35,58,.92),rgba(15,41,66,.92));border-color:rgba(56,189,248,.42);color:#e0f2fe}.w47b-inbox-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.w47b-inbox-title{font-size:12.5px;font-weight:900;color:#0c4a6e;display:inline-flex;align-items:center;gap:6px}.theme-evening .w47b-inbox-title,.mlrs-dark .w47b-inbox-title{color:#bae6fd}.w47b-inbox-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:8px}.w47b-cand{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:12px;background:rgba(255,255,255,.9);border:1px solid rgba(14,165,233,.3);min-width:0;box-sizing:border-box}.theme-evening .w47b-cand,.mlrs-dark .w47b-cand{background:rgba(15,23,42,.72);border-color:rgba(125,211,252,.28)}.w47b-cand-thumb{width:46px;height:60px;flex-shrink:0;border-radius:8px;background:rgba(241,245,249,.9);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px;box-sizing:border-box}.w47b-cand-thumb svg{width:100%;height:100%;max-width:42px;max-height:56px;display:block}.w47b-cand-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.w47b-cand-name{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a}.theme-evening .w47b-cand-name,.mlrs-dark .w47b-cand-name{color:#f8fafc}.w47b-cand-meta{font-size:10.5px;font-family:var(--mlrs-font-mono,ui-monospace,monospace);color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.theme-evening .w47b-cand-meta,.mlrs-dark .w47b-cand-meta{color:#cbd5e1}.w47b-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:800;border:1px solid rgba(2,132,199,.38);background:rgba(2,132,199,.12);color:#0369a1;width:fit-content}.w47b-pill.is-ready{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#047857}.theme-evening .w47b-pill.is-ready,.mlrs-dark .w47b-pill.is-ready{color:#6ee7b7}.w47b-promote-btn{appearance:none;border:none;border-radius:9px;min-height:36px;padding:5px 9px;background:#0284c7;color:#fff;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;margin-top:3px}.w47b-promote-btn:hover{background:#0369a1}@media(max-width:520px){.w47b-inbox-list{grid-template-columns:1fr}.w47b-promote-btn{width:100%;min-height:42px}}';
-                  document.head.appendChild(_st);
-                }
-              } catch (_) {}
-            }
-            const _wbThumb = (mid, uid) => {
-              try {
-                const mod = Cat && Array.isArray(Cat.MODELS) && Cat.MODELS.find((x) => x && String(x.id || "").toUpperCase() === String(mid || "").toUpperCase());
-                if (!mod || !Cat.renderModelSvg) return "";
-                return String(Cat.renderModelSvg(mod, { size: "thumb", uid, facia: null }) || "").replace(/<svg\b([^>]*)>/i, (_all, attrs) => `<svg${attrs.replace(/\s(?:width|height)="[^"]*"/gi, '')}>`);
-              } catch (_) { return ""; }
-            };
-            return `<div class="w47b-inbox" data-w47b-hub-inbox="1">
-              <div class="w47b-inbox-hdr">
-                <span class="w47b-inbox-title">✨ ${esc(isZhWb ? `RF 网关待升级遥控器 (${st.hubInboxCandidates.length})` : `Remotes Ready on RF Hub (${st.hubInboxCandidates.length})`)}</span>
-                <button type="button" class="shwb-btn" data-w47b-inbox-refresh="1" style="min-height:30px!important;padding:3px 9px!important;font-size:10.5px!important;">↻ ${esc(isZhWb ? "刷新" : "Refresh")}</button>
-              </div>
-              <div class="w47b-inbox-list">
-                ${st.hubInboxCandidates.slice(0, 6).map((c) => {
-                  const svg = _wbThumb(c.modelId, "wb_p_" + String(c.hex || "").slice(2));
-                  const bCls = c.badge === "studio_ready" ? "is-ready" : "";
-                  const bTxt = c.badge === "studio_ready" ? (isZhWb ? "Studio 已就绪" : "Studio Ready") : (c.badge === "recent_rf" ? (isZhWb ? "最近抓包" : "Recent RF") : (isZhWb ? "网关已存" : "On RF Hub"));
-                  return `<div class="w47b-cand" data-w47b-cand="${esc(c.hex)}">
-                    <div class="w47b-cand-thumb">${svg || `<span>${esc(c.modelId)}</span>`}</div>
-                    <div class="w47b-cand-body">
-                      <div class="w47b-cand-name">${esc(c.name)}</div>
-                      <div class="w47b-cand-meta" title="${esc(`${c.hex} · ${c.protocol}`)}">${esc((typeof window !== 'undefined' && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.w551FriendlyPromoteSubtitle === 'function') ? window.MiLightRemoteStudio.w551FriendlyPromoteSubtitle(c, isZhWb) : `${c.modelId} · ${c.numZones || 4}-Zone`)}</div>
-                      <span class="w47b-pill ${bCls}">${esc(bTxt)}</span>
-                      <button type="button" class="w47b-promote-btn" data-w47b-promote-btn="${esc(c.hex)}">🚀 ${esc(isZhWb ? "升级为智能家居遥控 →" : "Use in Smart Home Studio →")}</button>
-                    </div>
-                  </div>`;
-                }).join("")}
-              </div>
-            </div>`;
-          })()
-        : "";
+      const wbInboxHtml = "";
       hostEl.innerHTML =
         "<style>" +
           ".shwb-wrap{display:flex;flex-direction:column;gap:8px;font-family:var(--mlrs-font-sans);color:#0f172a;width:100%;box-sizing:border-box}" +
@@ -24636,11 +25087,56 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .theme-evening .mlrs-zexp-num { color: #7dd3fc; }
       .mlrs-zexp-ico { font-size: 11px; flex-shrink: 0; }
       .mlrs-zexp-nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+      /* === WAVE 62: SHADOW-DOM-SAFE 3-TIER REMOTES, BOUNDED 76x108 THUMBS & LIVE DRAWER === */
+      .mlrs-tier-stack { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+      .mlrs-tier-sec { display: flex; flex-direction: column; gap: 9px; width: 100%; }
+      .mlrs-tier-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+      .mlrs-tier-title { font-size: 13.5px; font-weight: 800; color: #0f172a; display: inline-flex; align-items: center; gap: 6px; }
+      .theme-evening .mlrs-tier-title { color: #f8fafc; }
+      .mlrs-tier-cnt { font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: rgba(2,132,199,0.14); color: #0369a1; border: 1px solid rgba(2,132,199,0.28); font-variant-numeric: tabular-nums; }
+      .theme-evening .mlrs-tier-cnt { background: rgba(56,189,248,0.2); color: #bae6fd; border-color: rgba(125,211,252,0.36); }
+      .mlrs-tier-link { font-size: 11.5px; font-weight: 800; color: #0e7490; text-decoration: none; white-space: nowrap; }
+      .theme-evening .mlrs-tier-link { color: #67e8f9; }
+      .shwb-wrap .shwb-deck-card.mlrs-tier-card { padding: 12px 13px !important; border-radius: 18px !important; background: rgba(255,255,255,0.78) !important; backdrop-filter: blur(22px) saturate(190%); -webkit-backdrop-filter: blur(22px) saturate(190%); border: 1.5px solid rgba(2,132,199,0.28) !important; box-shadow: 0 10px 24px -10px rgba(15,23,42,0.16), inset 0 1.5px 1px rgba(255,255,255,0.92) !important; cursor: default; }
+      .theme-evening .shwb-wrap .shwb-deck-card.mlrs-tier-card { background: rgba(15,32,56,0.82) !important; border-color: rgba(125,211,252,0.32) !important; color: #f8fafc !important; }
+      .shwb-wrap button.mlrs-thumb-tap { width: 76px !important; min-width: 76px !important; max-width: 76px !important; height: 108px !important; max-height: 108px !important; flex: 0 0 76px !important; overflow: hidden !important; cursor: pointer !important; padding: 4px !important; border-radius: 12px !important; display: flex !important; align-items: center !important; justify-content: center !important; background: linear-gradient(160deg, #f8fafc 0%, #e2eef9 100%) !important; border: 1px solid rgba(148,163,184,0.38) !important; }
+      .shwb-wrap button.mlrs-thumb-tap.mlrs-rem-thumb--stencil { background: linear-gradient(155deg, #0b1628 0%, #162b47 100%) !important; border: 1.5px solid rgba(56,189,248,0.52) !important; }
+      .theme-evening .shwb-wrap button.mlrs-thumb-tap { background: rgba(15,23,42,0.78) !important; border-color: rgba(125,211,252,0.3) !important; }
+      .shwb-wrap button.mlrs-thumb-tap svg, .mlrs-preview-inner svg, .mlrs-peel-layer svg { width: auto !important; height: auto !important; max-width: 68px !important; max-height: 98px !important; display: block !important; }
+      .mlrs-friendly-sub { font-size: 11.5px; font-weight: 700; color: #334155; line-height: 1.25; }
+      .theme-evening .mlrs-friendly-sub { color: #cbd5e1; }
+      .mlrs-tier-pill { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+      .mlrs-tier-pill.is-live { background: rgba(16,185,129,0.16); color: #047857; border: 1px solid rgba(16,185,129,0.42); }
+      .theme-evening .mlrs-tier-pill.is-live { color: #6ee7b7; border-color: rgba(52,211,153,0.48); }
+      .mlrs-tier-pill.is-tryout { background: rgba(2,132,199,0.12); color: #0369a1; border: 1px dashed rgba(2,132,199,0.45); }
+      .theme-evening .mlrs-tier-pill.is-tryout { color: #bae6fd; border-color: rgba(125,211,252,0.45); }
+      .mlrs-rem-actions--lighting { flex-direction: column; align-items: stretch !important; gap: 7px !important; }
+      .mlrs-act-row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .shwb-wrap a.mlrs-hub-manage-cta { display: inline-flex !important; align-items: center !important; justify-content: center !important; min-height: 42px !important; padding: 8px 14px !important; border-radius: 12px !important; background: linear-gradient(135deg, #0e7490 0%, #0284c7 100%) !important; color: #ffffff !important; border: 1px solid rgba(125,211,252,0.5) !important; font-size: 12px !important; font-weight: 800 !important; text-decoration: none !important; width: 100%; box-sizing: border-box; }
+      .shwb-wrap button.mlrs-virt-acc-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 10px 14px; border-radius: 16px; background: rgba(241,245,249,0.78); border: 1px dashed rgba(2,132,199,0.42); color: #0f172a; font-size: 13px; font-weight: 800; cursor: pointer; text-align: left; }
+      .theme-evening .shwb-wrap button.mlrs-virt-acc-btn { background: rgba(15,32,56,0.72); border-color: rgba(125,211,252,0.36); color: #e0f2fe; }
+      .mlrs-virt-acc-hint { font-size: 11px; font-weight: 700; opacity: 0.72; }
+      .mlrs-virt-acc-body { display: flex; flex-direction: column; gap: 9px; padding-top: 4px; }
+      .mlrs-virt-acc-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 11px; border-radius: 12px; background: rgba(2,132,199,0.08); border: 1px solid rgba(2,132,199,0.22); }
+      .mlrs-live-drawer { margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(2,132,199,0.26); width: 100%; }
+      .mlrs-live-fp { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; border-radius: 16px; background: rgba(248,252,255,0.92); border: 1px solid rgba(2,132,199,0.3); width: 100%; box-sizing: border-box; }
+      .theme-evening .mlrs-live-fp { background: rgba(7,19,34,0.88); border-color: rgba(125,211,252,0.32); color: #f8fafc; }
+      .mlrs-live-fp-hdr { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+      .mlrs-live-badge { font-size: 10.5px; font-weight: 800; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+      .mlrs-live-badge.is-live { background: rgba(16,185,129,0.16); color: #047857; border: 1px solid rgba(16,185,129,0.44); }
+      .theme-evening .mlrs-live-badge.is-live { color: #6ee7b7; }
+      .mlrs-live-badge.is-virt { background: rgba(2,132,199,0.14); color: #0369a1; border: 1px dashed rgba(2,132,199,0.44); }
+      .mlrs-live-meta { font-size: 10px; font-family: var(--mlrs-font-mono, monospace); opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+      .mlrs-live-fp-stage { width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .mlrs-live-fp-hud { width: 100%; max-width: 420px; }
+      .mlrs-live-fp-status { width: 100%; font-size: 11px; font-family: var(--mlrs-font-mono, monospace); padding: 6px 9px; border-radius: 10px; background: rgba(15,23,42,0.06); color: #0f172a; text-align: center; word-break: break-word; }
+      .theme-evening .mlrs-live-fp-status { background: rgba(255,255,255,0.08); color: #bae6fd; }
+      .shwb-wrap button.mlrs-live-cue-btn, .shwb-wrap button.mlrs-live-close-btn { min-height: 32px !important; padding: 4px 9px !important; border-radius: 999px !important; font-size: 11px !important; }
       </style>` +
         '<div class="shwb-wrap ' + (st.mobileFocused ? "mob-focused" : "mob-deck") + '">' +
           '<div class="shwb-keybar" style="' + (st.showColorKey ? "" : "display:none") + '"><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><strong style="font-size:10px;color:#64748b;margin-right:2px">' + esc(tr("COLOR KEY:")) + "</strong>" + keyPillsHtml + "</div></div>" +
 
-          '<div class="shwb-strip-card">' + segBarHtml + wbInboxHtml + samplesBannerHtml + (emptyDeckHtml || ('<div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + '</div>')) + "</div>" +
+          '<div class="shwb-strip-card">' + segBarHtml + wbInboxHtml + samplesBannerHtml + (st.viewMode === "remotes" ? threeTierDeckHtml : (emptyDeckHtml || ('<div class="shwb-deck-grid" data-remote-deck="1">' + chipsHtml + '</div>'))) + "</div>" +
 
           '<div class="shwb-mob-back-bar">' +
             '<button type="button" class="shwb-btn" id="wbMobBackDeckBtn" style="min-height:36px!important;padding:4px 11px!important;border-radius:999px!important;">← ' + esc(isZhWb ? "全部遥控器" : "All Remotes") + '</button>' +
@@ -24682,7 +25178,30 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (window.MLRS_I18N && window.MLRS_I18N.apply) window.MLRS_I18N.apply(hostEl);
 
       const svgMount = hostEl.querySelector("#wbSvgMount");
-      if (svgMount && curRem && window.MiLightRemoteStudio && MiLightRemoteStudio.mountInteractiveStage) {
+      if (svgMount && curRem && window.MiLightRemoteStudio && typeof MiLightRemoteStudio.mlrsMountLiveInteractiveFaceplate === "function") {
+        const curEntry = { rem: curRem, hx: st.selHex, meta: classifyRemoteLifecycleBucket(curRem, rules, topo, platform) };
+        const curTier = isVirtualOrTryOutEntry(curEntry) ? "virtual" : (curEntry.meta.bucket === "lighting" ? "lighting" : "smarthome");
+        st.stageFpCtrl = MiLightRemoteStudio.mlrsMountLiveInteractiveFaceplate(svgMount, curRem, {
+          tier: curTier,
+          platform,
+          hass: getHass(),
+          isZh: isZhWb,
+          rules,
+          activeZone: st.activeZone,
+          maxHeight: "320px",
+          uid: "shwb_stage_svg",
+          onLightingCommand: adapter.onLightingCommand,
+          onSmartAction: adapter.onSmartAction,
+          onStageAction: adapter.onStageAction,
+          onZoneChange: (z) => { st.activeZone = Number(z) || 1; render(); },
+          onDispatched: (payload) => {
+            const feed = hostEl.querySelector("#wbLiveFeed");
+            if (feed && payload) feed.textContent = "✓ TX [" + st.selHex + " Z" + (payload.group_id ?? payload.zone ?? st.activeZone) + "] " + (payload.action || "");
+            const rowEl = payload && hostEl.querySelector('[data-slot-row="' + payload.action + '"]');
+            if (rowEl) { rowEl.classList.remove("mbx-slot-ping"); void rowEl.offsetWidth; rowEl.classList.add("mbx-slot-ping"); }
+          }
+        });
+      } else if (svgMount && curRem && window.MiLightRemoteStudio && MiLightRemoteStudio.mountInteractiveStage) {
         MiLightRemoteStudio.mountInteractiveStage(svgMount, {
           model: mod, hexId: st.selHex, uid: "shwb_stage_svg", maxHeight: "320px",
           facia: canStencil ? (curRem.facia || null) : null, touchZones: canStencil ? (curRem.touch_zones || null) : null, calibration: curRem.calibration || null,
@@ -24699,6 +25218,116 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
         });
       }
+
+      // Mount inline live faceplate drawer when user taps Control / Use Live or thumbnail
+      if (st.liveControlHex && window.MiLightRemoteStudio && typeof MiLightRemoteStudio.mlrsMountLiveInteractiveFaceplate === "function") {
+        const dEl = hostEl.querySelector(`[data-live-faceplate-drawer="${st.liveControlHex}"]`);
+        if (dEl) {
+          const tier = dEl.getAttribute("data-live-tier") || "smarthome";
+          const allCombined = lightingTier.concat(smartTier, virtualTier);
+          const matchE = allCombined.find((e) => e.hx === st.liveControlHex);
+          if (matchE) {
+            st.liveDrawerCtrl = MiLightRemoteStudio.mlrsMountLiveInteractiveFaceplate(dEl, matchE.rem, {
+              tier,
+              platform,
+              hass: getHass(),
+              isZh: isZhWb,
+              rules,
+              showClose: true,
+              uid: "drawer_fp_" + st.liveControlHex.replace(/[^A-Z0-9]/gi, ""),
+              onClose: () => { st.liveControlHex = null; render(); },
+              onLightingCommand: adapter.onLightingCommand,
+              onSmartAction: adapter.onSmartAction,
+              onStageAction: adapter.onStageAction
+            });
+          }
+        }
+      }
+
+      hostEl.querySelectorAll("[data-virtual-accordion-toggle='1']").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          st.virtualExpanded = !st.virtualExpanded;
+          st.confirmClearTryOuts = false;
+          st.confirmDeleteHex = null;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-live-control-btn]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-live-control-btn") || "").toUpperCase();
+          if (!hx) return;
+          st.liveControlHex = st.liveControlHex === hx ? null : hx;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-promote-lighting-rem]").forEach((pb) => {
+        pb.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(pb.getAttribute("data-promote-lighting-rem") || "").toUpperCase();
+          const match = lightingTier.find((e) => e.hx === hx);
+          if (!match) return;
+          const cand = match.cand || {
+            hex: hx,
+            deviceId: match.rem.device_id || (parseInt(hx.replace(/^0X/i, ""), 16) || 0),
+            name: match.rem.name || hx,
+            protocol: match.rem.protocol || match.rem.remote_type || "fut089",
+            modelId: String(match.rem.visual_model || match.rem.model || "FUT089").replace(/^CUST_/i, ""),
+            numZones: Number(match.meta.baseMod.zones || match.rem.num_zones || 8),
+            badge: "on_hub"
+          };
+          if (typeof adapter.onPromoteHubRemote === "function") {
+            adapter.onPromoteHubRemote(cand, () => {
+              st.hubInboxCandidates = st.hubInboxCandidates.filter((c) => String(c.hex || "").toUpperCase() !== hx);
+              if (hostEl.isConnected) render();
+            });
+          }
+        };
+      });
+      hostEl.querySelectorAll("[data-delete-tryout-rem]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          st.confirmDeleteHex = String(b.getAttribute("data-delete-tryout-rem") || "").toUpperCase();
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-delete-tryout-cancel]").forEach((b) => {
+        b.onclick = (ev) => { ev.stopPropagation(); st.confirmDeleteHex = null; render(); };
+      });
+      hostEl.querySelectorAll("[data-delete-tryout-confirm]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const hx = String(b.getAttribute("data-delete-tryout-confirm") || "").toUpperCase();
+          if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.deleteVirtualTryOutRemote === "function") {
+            window.MiLightRemoteStudio.deleteVirtualTryOutRemote(hx);
+          }
+          if (typeof adapter.onDeleteVirtualTryOut === "function") adapter.onDeleteVirtualTryOut(hx);
+          st.confirmDeleteHex = null;
+          if (st.liveControlHex === hx) st.liveControlHex = null;
+          render();
+        };
+      });
+      hostEl.querySelectorAll("[data-cleanup-tryouts]").forEach((b) => {
+        b.onclick = (ev) => { ev.stopPropagation(); st.confirmClearTryOuts = true; render(); };
+      });
+      hostEl.querySelectorAll("[data-cleanup-tryouts-cancel]").forEach((b) => {
+        b.onclick = (ev) => { ev.stopPropagation(); st.confirmClearTryOuts = false; render(); };
+      });
+      hostEl.querySelectorAll("[data-cleanup-tryouts-confirm]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.clearVirtualTryOutRemotes === "function") {
+            window.MiLightRemoteStudio.clearVirtualTryOutRemotes();
+          }
+          if (typeof adapter.onDeleteVirtualTryOut === "function") {
+            virtualTier.forEach((e) => adapter.onDeleteVirtualTryOut(e.hx));
+          }
+          st.confirmClearTryOuts = false;
+          st.liveControlHex = null;
+          render();
+        };
+      });
 
       hostEl.querySelectorAll("[data-rem-bucket]").forEach((b) => {
         b.onclick = (ev) => {
@@ -24819,7 +25448,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       });
       hostEl.querySelectorAll("[data-wb-rem]").forEach((b) => {
         b.onclick = (ev) => {
-          if (ev.target && ev.target.closest && ev.target.closest("button,[data-wb-allz],[data-wb-expand-zones]")) return;
+          if (ev.target && ev.target.closest && ev.target.closest("button,a,[data-wb-allz],[data-wb-expand-zones],[data-live-faceplate-drawer],[data-live-control-btn]")) return;
           st.mobileFocused = true;
           selectRemote(b.dataset.wbRem, true);
         };
@@ -25065,9 +25694,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             targetRemote: target,
             isZh: isZhWb,
             onLinkPhysical: async (remObj, physHex, meta) => {
-              if (remObj && physHex) remObj.linked_hex_id = physHex;
-              if (remObj && remObj.isVirtualTryOut && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.saveVirtualTryOutRemote === "function") {
-                try { window.MiLightRemoteStudio.saveVirtualTryOutRemote(remObj); } catch (_) {}
+              if (remObj && physHex) {
+                remObj.linked_hex_id = physHex;
+                remObj.isVirtualTryOut = false;
+                remObj.virtual_tryout = false;
+                if (remObj.facia && typeof remObj.facia === "object") {
+                  remObj.facia.isVirtualTryOut = false;
+                  remObj.facia.managed_by = "smarthome";
+                }
+              }
+              if (remObj && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.deleteVirtualTryOutRemote === "function") {
+                try { window.MiLightRemoteStudio.deleteVirtualTryOutRemote(remObj.hex || remObj.id); } catch (_) {}
               }
               if (adapter.onLinkPhysical) await adapter.onLinkPhysical(remObj, physHex, meta);
               render();
