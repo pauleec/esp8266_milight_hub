@@ -2,6 +2,19 @@ const fs = require("fs");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const path = require("path");
+const { execFileSync } = require("child_process");
+
+function gzipBest(content) {
+  try {
+    return execFileSync(
+      "python",
+      ["-c", "import sys,zopfli.gzip; sys.stdout.buffer.write(zopfli.gzip.compress(sys.stdin.buffer.read(), numiterations=15))"],
+      { input: content, maxBuffer: 10 * 1024 * 1024 }
+    );
+  } catch (_) {
+    return zlib.gzipSync(content, { level: 9 });
+  }
+}
 
 const html = `
 <!DOCTYPE html>
@@ -46,7 +59,7 @@ const html = `
 
 function generateGzippedHeader(inputFile, variableName) {
   const content = fs.readFileSync(inputFile);
-  const gzipped = zlib.gzipSync(content, { level: 9 });
+  const gzipped = gzipBest(content);
   const gzippedLength = gzipped.length;
 
   // Calculate hash of the content

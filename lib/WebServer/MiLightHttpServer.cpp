@@ -365,6 +365,22 @@ void MiLightHttpServer::begin() {
       sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
     }
   });
+  server.on("/api/system/test_button_hold", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/system/test_button_hold", HTTP_POST, [this]() {
+    if (this->testButtonHoldHandler) {
+      StaticJsonDocument<192> doc;
+      String body = server.arg("plain");
+      if (body.length() > 0) {
+        deserializeJson(doc, body);
+      }
+      String out = this->testButtonHoldHandler(doc.as<JsonObject>());
+      sendHttpJson(200, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
+  });
 
   server
     .buildHandler("/api/system/day-zero-reset")
@@ -439,6 +455,10 @@ void MiLightHttpServer::onRadioResetStats(RadioActionHandler handler) {
 
 void MiLightHttpServer::onSystemCompactFs(RadioActionHandler handler) {
   this->systemCompactFsHandler = handler;
+}
+
+void MiLightHttpServer::onTestButtonHold(ButtonTestHandler handler) {
+  this->testButtonHoldHandler = handler;
 }
 
 void MiLightHttpServer::handleClient() {

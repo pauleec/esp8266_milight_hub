@@ -114,6 +114,9 @@ namespace SettingsKeys {
   static const char CSN_PIN[] PROGMEM = "csn_pin";
   static const char RESET_PIN[] PROGMEM = "reset_pin";
   static const char LED_PIN[] PROGMEM = "led_pin";
+  static const char LED_INVERT[] PROGMEM = "led_invert";
+  static const char WIFI_RESET_BUTTON_PIN[] PROGMEM = "wifi_reset_button_pin";
+  static const char WIFI_RESET_BUTTON_ACTIVE_LOW[] PROGMEM = "wifi_reset_button_active_low";
   static const char PACKET_REPEATS[] PROGMEM = "packet_repeats";
   static const char HTTP_REPEAT_FACTOR[] PROGMEM = "http_repeat_factor";
   static const char AUTO_RESTART_PERIOD[] PROGMEM = "auto_restart_period";
@@ -169,7 +172,18 @@ public:
     cePin(4),
     csnPin(CSN_DEFAULT_PIN),
     resetPin(0),
+#ifdef DEFAULT_STATUS_LED_PIN
+    ledPin(DEFAULT_STATUS_LED_PIN),
+#else
     ledPin(-2),
+#endif
+    ledInvert(false),
+#ifdef DEFAULT_WIFI_RESET_BUTTON_PIN
+    wifiResetButtonPin(DEFAULT_WIFI_RESET_BUTTON_PIN),
+#else
+    wifiResetButtonPin(-1),
+#endif
+    wifiResetButtonActiveLow(true),
     radioInterfaceType(nRF24),
     packetRepeats(50),
     httpRepeatFactor(1),
@@ -242,6 +256,9 @@ public:
   uint8_t csnPin;
   uint8_t resetPin;
   int8_t ledPin;
+  bool ledInvert;
+  int8_t wifiResetButtonPin;
+  bool wifiResetButtonActiveLow;
   RadioInterfaceType radioInterfaceType;
   size_t packetRepeats;
   size_t httpRepeatFactor;

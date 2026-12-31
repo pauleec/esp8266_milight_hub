@@ -117,6 +117,9 @@ void Settings::patch(JsonObject parsedSettings) {
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::CSN_PIN), csnPin);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::RESET_PIN), resetPin);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::LED_PIN), ledPin);
+  this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::LED_INVERT), ledInvert);
+  this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::WIFI_RESET_BUTTON_PIN), wifiResetButtonPin);
+  this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::WIFI_RESET_BUTTON_ACTIVE_LOW), wifiResetButtonActiveLow);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::PACKET_REPEATS), packetRepeats);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::HTTP_REPEAT_FACTOR), httpRepeatFactor);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::AUTO_RESTART_PERIOD), _autoRestartPeriod);
@@ -361,6 +364,9 @@ void Settings::serialize(Print& stream, const bool prettyPrint) const {
   root[FPSTR(SettingsKeys::CSN_PIN)] = this->csnPin;
   root[FPSTR(SettingsKeys::RESET_PIN)] = this->resetPin;
   root[FPSTR(SettingsKeys::LED_PIN)] = this->ledPin;
+  root[FPSTR(SettingsKeys::LED_INVERT)] = this->ledInvert;
+  root[FPSTR(SettingsKeys::WIFI_RESET_BUTTON_PIN)] = this->wifiResetButtonPin;
+  root[FPSTR(SettingsKeys::WIFI_RESET_BUTTON_ACTIVE_LOW)] = this->wifiResetButtonActiveLow;
   root[FPSTR(SettingsKeys::RADIO_INTERFACE_TYPE)] = typeToString(this->radioInterfaceType);
   root[FPSTR(SettingsKeys::PACKET_REPEATS)] = this->packetRepeats;
   root[FPSTR(SettingsKeys::HTTP_REPEAT_FACTOR)] = this->httpRepeatFactor;
@@ -529,6 +535,9 @@ void Settings::copyHardwarePinsFrom(const Settings& src) {
   this->csnPin = src.csnPin;
   this->resetPin = src.resetPin;
   this->ledPin = src.ledPin;
+  this->ledInvert = src.ledInvert;
+  this->wifiResetButtonPin = src.wifiResetButtonPin;
+  this->wifiResetButtonActiveLow = src.wifiResetButtonActiveLow;
   this->wifiStaticIP = src.wifiStaticIP;
   this->wifiStaticIPNetmask = src.wifiStaticIPNetmask;
   this->wifiStaticIPGateway = src.wifiStaticIPGateway;

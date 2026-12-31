@@ -667,12 +667,20 @@ def verify_studio_vm_load(js_bytes: bytes, label: str):
     print(f"[pack_studio_assets] {label}: {res.stdout.strip()}")
 
 
+def compress_gzip_best(payload: bytes) -> bytes:
+    try:
+        import zopfli.gzip as zgzip
+        return zgzip.compress(payload, numiterations=15)
+    except Exception:
+        return gzip.compress(payload, compresslevel=9, mtime=0)
+
+
 def pack_js(src_path: Path, header_path: Path, var_name: str, strip_ha_hb_workbench: bool = False, strip_certified_profiles: bool = False):
     raw = src_path.read_bytes()
     payload = minify_js_bytes(src_path, strip_ha_hb_workbench=strip_ha_hb_workbench, strip_certified_profiles=strip_certified_profiles)
     if strip_ha_hb_workbench:
         verify_studio_vm_load(payload, src_path.name)
-    gz = gzip.compress(payload, compresslevel=9, mtime=0)
+    gz = compress_gzip_best(payload)
     hex_lines = []
     for i in range(0, len(gz), 20):
         chunk = ", ".join(f"0x{b:02x}" for b in gz[i:i + 20])

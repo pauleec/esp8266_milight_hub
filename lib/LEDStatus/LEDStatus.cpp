@@ -1,40 +1,59 @@
 #include <LEDStatus.h>
 
+#ifdef ESP32
+#include <esp_task_wdt.h>
+#endif
+
 // constructor defines which pin the LED is attached to
-LEDStatus::LEDStatus(int8_t ledPin) {
-  // if pin negative, reverse and set inverse on pin outputs
-  if (ledPin < 0) {
-    ledPin = -ledPin;
+LEDStatus::LEDStatus(int8_t ledPin, bool invert) {
+  if (ledPin == -1 || ledPin == 0) {
+    _enabled = false;
+    _ledPin = 0;
+    _inverse = invert;
+  } else if (ledPin < -1) {
+    // Legacy negative-pin convention (e.g. -2 => GPIO 2 active-low)
+    _ledPin = (uint8_t)(-ledPin);
     _inverse = true;
+    _enabled = true;
   } else {
-    _inverse = false;
+    _ledPin = (uint8_t)ledPin;
+    _inverse = invert;
+    _enabled = true;
   }
-  // set up the pin
-  _ledPin = ledPin;
-  pinMode(_ledPin, OUTPUT);
-  digitalWrite(_ledPin, _pinState(LOW));
+  if (_enabled) {
+    pinMode(_ledPin, OUTPUT);
+    digitalWrite(_ledPin, _pinState(LOW));
+  }
   _timer = millis();
 }
 
 // change pin at runtime
-void LEDStatus::changePin(int8_t ledPin) {
-  bool inverse;
-  // if pin negative, reverse and set inverse on pin outputs
-  if (ledPin < 0) {
-    ledPin = -ledPin;
-    inverse = true;
-  } else {
-    inverse = false;
+void LEDStatus::changePin(int8_t ledPin, bool invert) {
+  bool nextEnabled = false;
+  uint8_t nextPin = 0;
+  bool nextInverse = invert;
+
+  if (ledPin < -1) {
+    nextPin = (uint8_t)(-ledPin);
+    nextInverse = true;
+    nextEnabled = true;
+  } else if (ledPin >= 1) {
+    nextPin = (uint8_t)ledPin;
+    nextInverse = invert;
+    nextEnabled = true;
   }
 
-  if ((ledPin != _ledPin) || (inverse != _inverse)) {
-    // make sure old pin is off
-    digitalWrite(_ledPin, _pinState(LOW));
-    _ledPin = ledPin;
-    _inverse = inverse;
-    // and make sure new pin is also off
-    pinMode(_ledPin, OUTPUT);
-    digitalWrite(_ledPin, _pinState(LOW));
+  if ((nextEnabled != _enabled) || (nextPin != _ledPin) || (nextInverse != _inverse)) {
+    if (_enabled) {
+      digitalWrite(_ledPin, _pinState(LOW));
+    }
+    _enabled = nextEnabled;
+    _ledPin = nextPin;
+    _inverse = nextInverse;
+    if (_enabled) {
+      pinMode(_ledPin, OUTPUT);
+      digitalWrite(_ledPin, _pinState(LOW));
+    }
   }
 }
 
@@ -52,7 +71,7 @@ void LEDStatus::continuous(uint16_t ledOffMs, uint16_t ledOnMs) {
   _continuousOnMs = ledOnMs;
   _continuousCurrentlyOn = false;
   // reset LED to off
-  if (_ledPin > 0) {
+  if (_enabled) {
     digitalWrite(_ledPin, _pinState(LOW));
   }
   // restart timer
@@ -73,18 +92,42 @@ void LEDStatus::oneshot(uint16_t ledOffMs, uint16_t ledOnMs, uint8_t count) {
   _oneshotCountRemaining = count;
   _oneshotCurrentlyOn = false;
   // reset LED to off
-  if (_ledPin > 0) {
+  if (_enabled) {
     digitalWrite(_ledPin, _pinState(LOW));
   }
   // restart timer
   _timer = millis();
 }
 
+uint8_t LEDStatus::blinkBlocking(uint8_t count, uint16_t onMs, uint16_t offMs, uint16_t preGapMs) {
+  auto sleepFeed = [](uint16_t ms) {
+    uint32_t t0 = millis();
+    while ((uint32_t)(millis() - t0) < ms) {
+#ifdef ESP32
+      esp_task_wdt_reset();
+#endif
+      delay(10);
+    }
+  };
+  if (_enabled) {
+    digitalWrite(_ledPin, _pinState(LOW));
+  }
+  if (preGapMs > 0) sleepFeed(preGapMs);
+  for (uint8_t i = 0; i < count; ++i) {
+    if (_enabled) digitalWrite(_ledPin, _pinState(HIGH));
+    sleepFeed(onMs);
+    if (_enabled) digitalWrite(_ledPin, _pinState(LOW));
+    sleepFeed(offMs);
+  }
+  _timer = millis();
+  return count;
+}
+
 // call this function in your loop - it will return quickly after calculating if any changes need to
 // be made to the pin to flash the LED
 void LEDStatus::LEDStatus::handle() {
   // is a pin defined?
-  if (_ledPin == 0) {
+  if (!_enabled || _ledPin == 0) {
     return;
   }
 

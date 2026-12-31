@@ -69,10 +69,24 @@ export const HardwareSettings: React.FC<NavChildProps<"hardware">> = () => {
           }}
         />
       )}
+      <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-950 dark:text-cyan-100">
+        {isZh
+          ? "长按 Wi-Fi 重置键 10 秒 -> 状态 LED 闪烁 3 次 -> 清除 Wi-Fi 并进入 AP 配网模式（保留全部已配对灯具与遥控器）。"
+          : "Hold Reset Button 10s -> Status LED blinks 3x -> Clears Wi-Fi & enters AP Setup Mode (keeps all lights & remotes)."}
+      </div>
       <FieldSection
-        title="💡 LED"
+        title={isZh ? "🔘 Wi-Fi 重置按键" : "🔘 Wi-Fi Reset Button"}
+        fields={["wifi_reset_button_pin", "wifi_reset_button_active_low"]}
+        fieldNames={{
+          wifi_reset_button_pin: isZh ? "重置按键 GPIO（0 = BOOT，-1 = 禁用）" : "Reset Button GPIO (0 = BOOT, -1 = Off)",
+          wifi_reset_button_active_low: isZh ? "低电平有效上拉（按下接地）" : "Active-Low Pull-Up (Press to GND)",
+        }}
+      />
+      <FieldSection
+        title={isZh ? "💡 状态指示灯 (LED)" : "💡 Status LED"}
         fields={[
           "led_pin",
+          "led_invert",
           "led_mode_operating",
           "led_mode_packet",
           "led_mode_wifi_config",
@@ -80,7 +94,8 @@ export const HardwareSettings: React.FC<NavChildProps<"hardware">> = () => {
           "led_mode_packet_count",
         ]}
         fieldNames={{
-          led_pin: "LED Pin",
+          led_pin: isZh ? "状态 LED GPIO（默认 2，-1 = 禁用）" : "Status LED GPIO (default 2, -1 = Off)",
+          led_invert: isZh ? "反转 LED 极性（低电平点亮）" : "Invert LED Polarity (Active-Low)",
           led_mode_operating: "LED Mode: Idle",
           led_mode_packet: "LED Mode: Packet Sent/Received",
           led_mode_wifi_config: "LED Mode: WiFi in Config Mode",

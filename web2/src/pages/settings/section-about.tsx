@@ -167,9 +167,13 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             {isZh ? "关于网关与实时健康状态" : "About & Live Hub Health"}
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-            {isZh
-              ? "实时读取 ESP32 固件信息、双射频 PAN211x 链路状态与内存健康度。"
-              : "Live telemetry from the ESP32 firmware, dual 2.4 GHz radio hardware, and memory subsystem."}
+            {isSingleTdd
+              ? (isZh
+                  ? "实时读取 ESP32 固件信息、单射频 PAN211x Fast-TDD 链路状态与内存健康度。"
+                  : "Live telemetry from the ESP32 firmware, single-radio PAN211x Fast-TDD transceiver, and memory subsystem.")
+              : (isZh
+                  ? "实时读取 ESP32 固件信息、双射频 2.4 GHz 链路状态与内存健康度。"
+                  : "Live telemetry from the ESP32 firmware, dual 2.4 GHz radio hardware, and memory subsystem.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -378,21 +382,27 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
                   : (isZh ? "独立离线模式（未配置）" : "Standalone (Not configured)")}
               </dd>
             </div>
+            <div>
+              <dt className="text-slate-500 dark:text-slate-400 font-semibold">{isZh ? "重置键 / 状态灯" : "Reset Btn / LED"}</dt>
+              <dd className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                GPIO {a.reset_button_pin ?? s.wifi_reset_button_pin ?? 0} · GPIO {a.led_pin ?? s.led_pin ?? 2}
+              </dd>
+            </div>
           </dl>
         </section>
 
         {/* Card 2: 2.4 GHz Radio Hardware Health */}
         <section data-radio-health-card="1" className={cardCls}>
-          <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 min-w-0">
               <Activity size={17} className="text-cyan-700 dark:text-cyan-300 shrink-0" />
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100 truncate">
+              <h3 data-radio-health-heading="1" className="text-base font-extrabold text-slate-900 dark:text-slate-100 leading-snug">
                 {isSingleTdd
                   ? (isZh ? "2.4 GHz 单射频硬件健康 (Fast-TDD)" : "2.4 GHz Single-Radio Health (Fast-TDD)")
                   : (isZh ? "2.4 GHz 双射频硬件健康" : "2.4 GHz Radio Hardware Health")}
               </h3>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 data-reset-rf-stats="1"

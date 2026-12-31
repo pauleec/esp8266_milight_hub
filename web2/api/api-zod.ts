@@ -273,10 +273,10 @@ const Settings = z
       .number()
       .int()
       .default(0),
-    led_pin: z
-      .number()
-      .int()
-      .default(-2),
+    led_pin: z.number().int().default(2),
+    led_invert: z.boolean().default(false),
+    wifi_reset_button_pin: z.number().int().default(0),
+    wifi_reset_button_active_low: z.boolean().default(true),
     packet_repeats: z
       .number()
       .int()

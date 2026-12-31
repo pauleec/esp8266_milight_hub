@@ -17,6 +17,7 @@ typedef std::function<void(const BulbId& id)> GroupDeletedHandler;
 typedef std::function<void(void)> THandlerFunction;
 typedef std::function<void(JsonDocument& response)> AboutHandler;
 typedef std::function<String(void)> RadioActionHandler;
+typedef std::function<String(const JsonObject& body)> ButtonTestHandler;
 
 using RichHttpConfig = RichHttp::Generics::Configs::EspressifBuiltin;
 using RequestContext = RichHttpConfig::RequestContextType;
@@ -66,6 +67,7 @@ public:
   void onRadioLoopbackTest(RadioActionHandler handler);
   void onRadioResetStats(RadioActionHandler handler);
   void onSystemCompactFs(RadioActionHandler handler);
+  void onTestButtonHold(ButtonTestHandler handler);
   void on(const char* path, HTTPMethod method, THandlerFunction handler);
   void handlePacketSent(uint8_t* packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result);
   void broadcastWsText(const char* txt);
@@ -165,6 +167,7 @@ protected:
   RadioActionHandler radioLoopbackHandler;
   RadioActionHandler radioResetStatsHandler;
   RadioActionHandler systemCompactFsHandler;
+  ButtonTestHandler testButtonHoldHandler;
 
 
 };

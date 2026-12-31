@@ -14,6 +14,7 @@
 #include <Settings.h>
 #include <AboutHelper.h>
 #include <WrapTime.h>
+#include <WifiResetButton.h>
 #ifdef ESP32
 #include <esp_task_wdt.h>
 extern char g_lastWdtBreadcrumb[24];
@@ -338,12 +339,104 @@ static String g_lastMdnsHost = "";
 
 static String computeHwSettingsSig(Settings& s) {
   String sig;
-  sig.reserve(128);
+  sig.reserve(144);
   sig += String(s.cePin) + ":" + String(s.csnPin) + ":" + String((int)s.rf24PowerLevel) + ":";
   sig += String((int)s.rf24ListenChannel) + ":" + s._mqttServer + ":" + s.mqttUsername + ":";
   sig += s.hostname + ":" + String(s.discoveryPort) + ":" + String(s.gatewayConfigs.size()) + ":";
-  sig += String(s.rf24Channels.size());
+  sig += String(s.rf24Channels.size()) + ":" + String(s.ledPin) + ":" + String(s.ledInvert ? 1 : 0);
+  sig += ":" + String(s.wifiResetButtonPin) + ":" + String(s.wifiResetButtonActiveLow ? 1 : 0);
   return sig;
+}
+
+static WifiResetButtonController g_wifiResetBtn;
+static bool g_apProvisioningActive = false;
+static volatile bool g_pendingWifiResetTrigger = false;
+static uint32_t g_pendingWifiResetAtMs = 0;
+static bool g_wifiResetExecuting = false;
+static String g_serialProvBuf = "";
+
+static String simulateButtonHoldTest(const JsonObject& body) {
+  const uint32_t durMs = body["duration_ms"] | 0;
+  const uint8_t glitches = body["bounce_glitches"] | 0;
+  const char* confirm = body["confirm"] | "";
+
+  WifiResetButtonController sim;
+  sim.pin = settings.wifiResetButtonPin >= 0 ? settings.wifiResetButtonPin : 0;
+  sim.activeLow = settings.wifiResetButtonActiveLow;
+  uint32_t held = 0;
+  // Pass boot lockout & 250ms unpressed arm window
+  sim.step(3000, false, held);
+  sim.step(3260, false, held);
+  const uint32_t tStart = 3500;
+  bool trig = false;
+  uint32_t lastHeld = 0;
+  uint32_t stepMs = 15;
+  for (uint32_t t = 0; ; t += stepMs) {
+    if (t > durMs) t = durMs;
+    bool raw = true;
+    // Inject brief 20ms chatter releases (< 35ms ignore window)
+    if (glitches > 0 && t >= 1000 && t < 1020) raw = false;
+    if (glitches > 1 && t >= 3000 && t < 3020) raw = false;
+    if (glitches > 2 && t >= 6000 && t < 6020) raw = false;
+    if (sim.step(tStart + t, raw, held)) {
+      trig = true;
+      lastHeld = held;
+      break;
+    }
+    lastHeld = held;
+    if (t == durMs) break;
+  }
+  if (!trig) {
+    // Release cleanly for 100ms
+    sim.step(tStart + durMs + 10, false, held);
+    sim.step(tStart + durMs + 110, false, held);
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+      "{\"ok\":true,\"triggered\":false,\"held_ms\":%lu,\"blink_count\":0,\"canceled\":true}",
+      (unsigned long)lastHeld);
+    return String(buf);
+  }
+  if (strcmp(confirm, "TEST_BTN") != 0) {
+    return String("{\"ok\":false,\"error\":\"confirm TEST_BTN required\"}");
+  }
+  g_pendingWifiResetTrigger = true;
+  g_pendingWifiResetAtMs = millis() + 200UL;
+  char buf[160];
+  snprintf(buf, sizeof(buf),
+    "{\"ok\":true,\"triggered\":true,\"held_ms\":%lu,\"blink_count\":3,\"entering_ap\":true}",
+    (unsigned long)lastHeld);
+  return String(buf);
+}
+
+static void executeWifiResetToApProvisioning(int8_t pin) {
+  if (g_wifiResetExecuting) return;
+  g_wifiResetExecuting = true;
+#ifdef ESP32
+  extern TaskHandle_t g_core0RadioTaskHandle;
+  extern volatile bool g_pauseCore0Radio;
+  extern volatile bool g_core0RadioPausedAck;
+  if (g_core0RadioTaskHandle != nullptr) {
+    g_core0RadioPausedAck = false;
+    g_pauseCore0Radio = true;
+    uint32_t ws = millis();
+    while (!g_core0RadioPausedAck && timeElapsedWithin(millis(), ws, 400UL)) {
+      vTaskDelay(1);
+    }
+  }
+#endif
+  extern GroupStateStore* stateStore;
+  if (stateStore) stateStore->flushAll();
+  uint8_t blinks = ledStatus ? ledStatus->blinkBlocking(3, 250, 250, 150) : 3;
+  Serial.printf("[BTN-WIFI-RESET] 10s hold confirmed on GPIO %d -> 3x LED blink (blink_count=%u) -> clearing Wi-Fi STA & entering AP provisioning\n",
+    (int)pin, (unsigned)blinks);
+#ifdef ESP32
+  WiFi.disconnect(true, true);
+  esp_wifi_restore();
+#else
+  ESP.eraseConfig();
+#endif
+  delay(250);
+  ESP.restart();
 }
 
 struct PendingBridgeRelay {
@@ -1567,9 +1660,10 @@ void applySettings() {
   initMilightUdpServers();
 
   if (ledStatus) {
-    ledStatus->changePin(settings.ledPin);
+    ledStatus->changePin(settings.ledPin, settings.ledInvert);
     ledStatus->continuous(settings.ledModeOperating);
   }
+  g_wifiResetBtn.configure(settings.wifiResetButtonPin, settings.wifiResetButtonActiveLow);
 
 #ifdef ESP32
   if (!WiFi.isConnected()) {
@@ -1828,6 +1922,11 @@ void aboutHandler(JsonDocument& json) {
     json["radio_task_core"] = g_radioTaskCore;
     json["last_wdt_breadcrumb"] = g_lastWdtBreadcrumb;
     json["min_free_heap"] = ESP.getMinFreeHeap();
+    json["reset_button_pin"] = settings.wifiResetButtonPin;
+    json["reset_button_active_low"] = settings.wifiResetButtonActiveLow;
+    json["led_pin"] = settings.ledPin;
+    json["led_invert"] = settings.ledInvert;
+    json["ap_provisioning_active"] = g_apProvisioningActive;
   }
 #endif
 }
@@ -2132,6 +2231,7 @@ void postConnectSetup() {
     armRadioStatsWarmup(1000UL);
     return String("{\"ok\":true}");
   });
+  httpServer->onTestButtonHold(simulateButtonHoldTest);
   httpServer->onSystemCompactFs([]() -> String {
 #ifdef ESP32
     if (g_core0RadioTaskHandle != nullptr) {
@@ -2296,8 +2396,9 @@ void setup() {
   ESPMH_SETUP_WIFI(settings);
   // Radio 1 & Radio 2 (HSPI) init deferred to postConnectSetup() after Wi-Fi current spike settles!
 
-  ledStatus = new LEDStatus(settings.ledPin);
+  ledStatus = new LEDStatus(settings.ledPin, settings.ledInvert);
   ledStatus->continuous(settings.ledModeWifiConfig);
+  g_wifiResetBtn.configure(settings.wifiResetButtonPin, settings.wifiResetButtonActiveLow);
 
   wifiManager = new WiFiManager();
   wifiManager->setBreakAfterConfig(true);
@@ -2365,10 +2466,16 @@ void setup() {
   esp_task_wdt_reset();
 #endif
   if (wmConnected) {
+    g_apProvisioningActive = false;
     ledStatus->continuous(settings.ledModeOperating);
     Serial.println(F("Wifi connected succesfully\n"));
     WiFi.mode(WIFI_STA);
     postConnectSetup();
+  } else {
+    g_apProvisioningActive = true;
+    ledStatus->continuous(800, 800);
+    Serial.printf("[WIFI-AP] CAPTIVE_AP SSID=%s PASS=milightHub IP=192.168.4.1\n", ssid.c_str());
+    Serial.println(F("[LED-AP-MODE] slow_blink=800ms/800ms"));
   }
 }
 
@@ -2413,6 +2520,56 @@ void loop() {
   }
 #endif
   ledStatus->handle();
+
+  if (g_pendingWifiResetTrigger && timeElapsedAtLeast(millis(), g_pendingWifiResetAtMs, 0UL)) {
+    g_pendingWifiResetTrigger = false;
+    executeWifiResetToApProvisioning(settings.wifiResetButtonPin);
+  }
+  {
+    uint32_t heldMs = 0;
+    if (!g_wifiResetExecuting && g_wifiResetBtn.pollHardware(millis(), heldMs)) {
+      executeWifiResetToApProvisioning(settings.wifiResetButtonPin);
+    }
+  }
+  if (g_apProvisioningActive && wifiManager != NULL) {
+    while (Serial.available() > 0) {
+      char c = (char)Serial.read();
+      if (c == '\r') continue;
+      if (c == '\n') {
+        if (g_serialProvBuf.startsWith("WIFI_CONNECT ")) {
+          String creds = g_serialProvBuf.substring(13);
+          int sep = creds.indexOf('|');
+          if (sep > 0) {
+            String newSsid = creds.substring(0, sep);
+            String newPass = creds.substring(sep + 1);
+            Serial.printf("[WIFI-SERIAL-PROV] CONNECTING SSID=%s\n", newSsid.c_str());
+            wifiManager->stopConfigPortal();
+            WiFi.mode(WIFI_STA);
+            WiFi.persistent(true);
+            WiFi.begin(newSsid.c_str(), newPass.c_str());
+            uint32_t wt0 = millis();
+            while (WiFi.status() != WL_CONNECTED && timeElapsedWithin(millis(), wt0, 12000UL)) {
+#ifdef ESP32
+              esp_task_wdt_reset();
+#endif
+              delay(200);
+            }
+            if (WiFi.status() == WL_CONNECTED) {
+              g_apProvisioningActive = false;
+              ledStatus->continuous(settings.ledModeOperating);
+              Serial.printf("[WIFI-SERIAL-PROV] CONNECTED IP=%s\n", WiFi.localIP().toString().c_str());
+              postConnectSetup();
+            } else {
+              Serial.println(F("[WIFI-SERIAL-PROV] FAILED"));
+            }
+          }
+        }
+        g_serialProvBuf = "";
+      } else if (g_serialProvBuf.length() < 160) {
+        g_serialProvBuf += c;
+      }
+    }
+  }
 
   if (shouldRestart()) {
     Serial.println(F("Auto-restart triggered. Restarting..."));
