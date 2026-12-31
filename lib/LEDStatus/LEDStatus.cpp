@@ -4,21 +4,36 @@
 #include <esp_task_wdt.h>
 #endif
 
+bool LEDStatus::isSafeOutputPin(int8_t absPin) {
+  if (absPin <= 0) return false;
+#ifdef ESP32
+  // Disallow UART0 (1, 3), SPI flash (6..11), and input-only pins (34..39)
+  if (absPin == 1 || absPin == 3 || (absPin >= 6 && absPin <= 11) || absPin >= 34) {
+    return false;
+  }
+#endif
+  return true;
+}
+
 // constructor defines which pin the LED is attached to
 LEDStatus::LEDStatus(int8_t ledPin, bool invert) {
-  if (ledPin == -1 || ledPin == 0) {
+  int8_t candidate = 0;
+  bool candInverse = invert;
+  if (ledPin < -1) {
+    // Legacy negative-pin convention (e.g. -2 => GPIO 2 active-low)
+    candidate = (int8_t)(-ledPin);
+    candInverse = true;
+  } else if (ledPin >= 1) {
+    candidate = ledPin;
+  }
+  if (isSafeOutputPin(candidate)) {
+    _ledPin = (uint8_t)candidate;
+    _inverse = candInverse;
+    _enabled = true;
+  } else {
     _enabled = false;
     _ledPin = 0;
     _inverse = invert;
-  } else if (ledPin < -1) {
-    // Legacy negative-pin convention (e.g. -2 => GPIO 2 active-low)
-    _ledPin = (uint8_t)(-ledPin);
-    _inverse = true;
-    _enabled = true;
-  } else {
-    _ledPin = (uint8_t)ledPin;
-    _inverse = invert;
-    _enabled = true;
   }
   if (_enabled) {
     pinMode(_ledPin, OUTPUT);
@@ -32,14 +47,17 @@ void LEDStatus::changePin(int8_t ledPin, bool invert) {
   bool nextEnabled = false;
   uint8_t nextPin = 0;
   bool nextInverse = invert;
+  int8_t candidate = 0;
 
   if (ledPin < -1) {
-    nextPin = (uint8_t)(-ledPin);
+    candidate = (int8_t)(-ledPin);
     nextInverse = true;
-    nextEnabled = true;
   } else if (ledPin >= 1) {
-    nextPin = (uint8_t)ledPin;
+    candidate = ledPin;
     nextInverse = invert;
+  }
+  if (isSafeOutputPin(candidate)) {
+    nextPin = (uint8_t)candidate;
     nextEnabled = true;
   }
 

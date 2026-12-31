@@ -12,6 +12,7 @@ struct WifiResetButtonController {
 
   int8_t pin = -1;
   bool activeLow = true;
+  bool bootLockoutDone = false;
   bool armed = false;
   bool unpressedTracking = false;
   uint32_t unpressedSinceMs = 0;
@@ -26,6 +27,7 @@ struct WifiResetButtonController {
   void configure(int8_t gpioPin, bool isActiveLow) {
     pin = gpioPin;
     activeLow = isActiveLow;
+    bootLockoutDone = (millis() >= BOOT_LOCKOUT_MS);
     armed = false;
     unpressedTracking = false;
     unpressedSinceMs = 0;
@@ -56,11 +58,14 @@ struct WifiResetButtonController {
   bool step(uint32_t nowMs, bool rawPressed, uint32_t& outHeldMs) {
     outHeldMs = 0;
     if (pin < 0 || triggered) return false;
-    if (nowMs < BOOT_LOCKOUT_MS) {
-      unpressedTracking = false;
-      holding = false;
-      releaseTracking = false;
-      return false;
+    if (!bootLockoutDone) {
+      if (nowMs < BOOT_LOCKOUT_MS) {
+        unpressedTracking = false;
+        holding = false;
+        releaseTracking = false;
+        return false;
+      }
+      bootLockoutDone = true;
     }
     if (!armed) {
       if (!rawPressed) {

@@ -73,6 +73,7 @@ import {
   CustomZoneGroupDef,
   inferAreaStyleFromName,
   normalizeHouseOrg,
+  deriveDefaultLedMode,
   formatZoneCountLabel,
   stackHasMultiModeController,
   getReceiverLedMeta,
@@ -582,27 +583,76 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
   const [dashLinkTarget, setDashLinkTarget] = useState<GatewayItem | null>(null);
   const [dashLinkInitialMode, setDashLinkInitialMode] = useState<"pair" | "unpair">("pair");
   const [hbSyncModalOpen, setHbSyncModalOpen] = useState<boolean>(false);
-  const triggerSmartHomeDiscoverySync = async (silent = false) => {
+  const [hbMqttStatus, setHbMqttStatus] = useState<{ configured: boolean; connected: boolean; prefix: string }>({
+    configured: false,
+    connected: false,
+    prefix: "homeassistant/",
+  });
+  const [rebroadcastingHa, setRebroadcastingHa] = useState<boolean>(false);
+  const refreshHbMqttStatus = async () => {
     try {
-      const sRes = await fetch("/settings", { cache: "no-store" });
-      if (sRes.ok) {
-        const cur = await sRes.json();
-        const cleanPrefix = String(cur.home_assistant_discovery_prefix || "homeassistant").replace(/\/+$/, "") || "homeassistant";
-        await fetch("/settings", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            home_assistant_discovery_prefix: cleanPrefix,
-          }),
-        });
+      const [abRes, sRes] = await Promise.all([
+        fetch("/about", { cache: "no-store" }),
+        fetch("/settings", { cache: "no-store" }),
+      ]);
+      const ab = abRes.ok ? await abRes.json() : {};
+      const st = sRes.ok ? await sRes.json() : {};
+      setHbMqttStatus({
+        configured: Boolean(ab?.mqtt?.configured || String(st?.mqtt_server || "").trim()),
+        connected: Boolean(ab?.mqtt?.connected),
+        prefix: String(st?.home_assistant_discovery_prefix ?? "homeassistant/"),
+      });
+    } catch {}
+  };
+  useEffect(() => {
+    if (hbSyncModalOpen) {
+      refreshHbMqttStatus();
+    }
+  }, [hbSyncModalOpen]);
+  const triggerSmartHomeDiscoverySync = async (silent = false) => {
+    setRebroadcastingHa(true);
+    try {
+      const res = await fetch("/api/mqtt/discovery/rebroadcast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      let data: any = null;
+      try { data = await res.json(); } catch {}
+      if (!res.ok || !data?.success) {
+        const errCode = String(data?.error || "");
+        if (!silent) {
+          toast.toast({
+            variant: "destructive",
+            title: isZh ? "无法重发 HA 自动发现" : "Cannot Re-Broadcast HA Discovery",
+            description:
+              errCode === "mqtt_disconnected"
+                ? (isZh ? "MQTT 已配置但当前未连接，请先在设置 → MQTT 检查 Broker 状态。" : "MQTT broker is configured but disconnected. Check Settings → MQTT first.")
+                : (isZh ? "请先在设置 → MQTT 配置并连接 MQTT Broker 后再重发自动发现。" : "Configure and connect an MQTT broker in Settings → MQTT before broadcasting discovery."),
+          });
+        }
+        refreshHbMqttStatus();
+        return;
       }
       if (!silent) {
         toast.toast({
           title: isZh ? "已重发 MQTT / HA 自动发现" : "Re-broadcasted HA & HB Discovery",
-          description: isZh ? "Home Assistant 与 Mi-Light Studio Hub 已收到最新分区名称" : "Updated zone names published to broker",
+          description: isZh
+            ? `已向 Broker 发布 ${data.lights ?? lights.length} 个分区（前缀 ${data.prefix || hbMqttStatus.prefix}）`
+            : `Published ${data.lights ?? lights.length} zones to broker (prefix ${data.prefix || hbMqttStatus.prefix})`,
         });
       }
-    } catch {}
+      refreshHbMqttStatus();
+    } catch {
+      if (!silent) {
+        toast.toast({
+          variant: "destructive",
+          title: isZh ? "重发 HA 自动发现失败" : "HA Discovery Re-Broadcast Failed",
+          description: isZh ? "无法连接网关接口，请检查网络后重试。" : "Could not reach hub discovery endpoint. Check network and retry.",
+        });
+      }
+    } finally {
+      setRebroadcastingHa(false);
+    }
   };
   const openDashLinkWizard = (lightItem: GatewayItem, mode: "pair" | "unpair" = "pair") => {
     setDashLinkInitialMode(mode);
@@ -2084,7 +2134,9 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
   };
   const setDashZoneProfile = (devId: number, groupId: number, patch: { mode?: ReceiverLedMode; area_id?: string }) => {
     const zk = `${devId}:${groupId}`;
-    const cur = dashHouseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+    const matchLight = lights.find((l) => Number(l.device.device_id) === devId && Number(l.device.group_id) === groupId);
+    const defaultMode = deriveDefaultLedMode(String(matchLight?.device?.device_type || "rgb_cct"));
+    const cur = dashHouseOrg.zone_profiles[zk] || { mode: defaultMode, area_id: "" };
     persistDashHouseOrg({
       ...dashHouseOrg,
       zone_profiles: { ...dashHouseOrg.zone_profiles, [zk]: { ...cur, ...patch } },
@@ -4003,21 +4055,22 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
           })),
           zones: lights.map((l) => {
             const zk = `${l.device.device_id}:${l.device.group_id}`;
-            const zp = dashHouseOrg.zone_profiles[zk] || { mode: "rgb_cct", area_id: "" };
+            const defaultMode = deriveDefaultLedMode(String(l.device.device_type || "rgb_cct"));
+            const zp = dashHouseOrg.zone_profiles[zk] || { mode: defaultMode, area_id: "" };
             const arObj = dashHouseOrg.areas.find((a) => a.id === zp.area_id);
             return {
               name: l.device.alias,
               device_id: formatHexId(l.device.device_id),
               remote_type: l.device.device_type,
               zone: l.device.group_id,
-              led_mode: zp.mode || "rgb_cct",
+              led_mode: zp.mode || defaultMode,
               area: arObj ? arObj.name : undefined,
             };
           }),
         };
         const jsonText = JSON.stringify(hbPlatformConfig, null, 2);
         return (
-          <div onClick={() => setHbSyncModalOpen(false)} className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
+          <div data-hb-sync-modal="1" onClick={() => setHbSyncModalOpen(false)} className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3">
             <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-4 space-y-3 text-xs">
               <div className="flex items-start justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
                 <div>
@@ -4026,8 +4079,8 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {isZh
-                      ? "分区名称与通道已自动发布至 MQTT (Home Assistant)，并生成 @you-automate/homebridge-milight-studio 配置。"
-                      : "Zone names auto-publish via MQTT Discovery to Home Assistant & sync directly with @you-automate/homebridge-milight-studio."}
+                      ? "分区名称与通道可通过 MQTT 发布至 Home Assistant，并生成 @you-automate/homebridge-milight-studio 配置。"
+                      : "Zone names publish via MQTT Discovery to Home Assistant & sync directly with @you-automate/homebridge-milight-studio."}
                   </div>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setHbSyncModalOpen(false)} className="h-7 px-2.5 text-xs cursor-pointer">
@@ -4035,15 +4088,33 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                 </Button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
-                <div className="text-[11px] font-bold text-emerald-950 dark:text-emerald-100">
-                  📡 {isZh ? `已就绪：${lights.length} 个灯光分区名称同步` : `Ready: ${lights.length} Hub Light Zones & Names`}
+              <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                hbMqttStatus.connected
+                  ? "border-emerald-500/40 bg-emerald-500/10"
+                  : "border-amber-500/45 bg-amber-500/10"
+              }`}>
+                <div className={`text-[11px] font-bold ${
+                  hbMqttStatus.connected
+                    ? "text-emerald-950 dark:text-emerald-100"
+                    : "text-amber-950 dark:text-amber-100"
+                }`}>
+                  {hbMqttStatus.connected
+                    ? (isZh ? `MQTT 已连接 · ${lights.length} 个分区可重发发现` : `MQTT Connected · ${lights.length} Light Zones Ready`)
+                    : hbMqttStatus.configured
+                    ? (isZh ? "MQTT 未连接 · 请检查 Broker 后再重发 HA 发现" : "MQTT Disconnected · Check broker before re-broadcasting")
+                    : (isZh ? "未配置 MQTT · HA 发现需先配置 Broker（Homebridge JSON 可直接复制）" : "MQTT Not Configured · Set broker for HA Discovery (HB JSON ready)")}
                 </div>
                 <div className="flex gap-1.5">
                   <Button
                     size="sm"
+                    data-rebroadcast-ha-btn="1"
+                    disabled={rebroadcastingHa}
                     onClick={() => triggerSmartHomeDiscoverySync(false)}
-                    className="h-7 px-2.5 text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    className={`h-7 px-2.5 text-[11px] font-extrabold text-white cursor-pointer ${
+                      hbMqttStatus.connected
+                        ? "bg-emerald-600 hover:bg-emerald-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                    }`}
                   >
                     {isZh ? "立即重发 HA MQTT 发现" : "Re-Broadcast HA Discovery"}
                   </Button>
@@ -4064,7 +4135,7 @@ export function SmartLightingStudio({ embeddedCockpit = false, sectionMode }: { 
                 </div>
               </div>
 
-              <pre className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-emerald-300 p-3 font-mono text-[10.5px] overflow-x-auto max-h-[300px]">
+              <pre data-hb-sync-json="1" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-emerald-300 p-3 font-mono text-[10.5px] overflow-x-auto max-h-[300px]">
                 {jsonText}
               </pre>
             </div>

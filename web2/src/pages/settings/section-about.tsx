@@ -384,8 +384,24 @@ export const AboutHubSection: React.FC<NavChildProps<"about">> = () => {
             </div>
             <div>
               <dt className="text-slate-500 dark:text-slate-400 font-semibold">{isZh ? "重置键 / 状态灯" : "Reset Btn / LED"}</dt>
-              <dd className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                GPIO {a.reset_button_pin ?? s.wifi_reset_button_pin ?? 0} · GPIO {a.led_pin ?? s.led_pin ?? 2}
+              <dd data-about-btn-led="1" className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {(() => {
+                  const btnPin = Number(a.reset_button_pin ?? s.wifi_reset_button_pin ?? 0);
+                  const ledPin = Number(a.led_pin ?? s.led_pin ?? 2);
+                  const ledInv = Boolean(a.led_invert ?? s.led_invert ?? false);
+                  const btnTxt = btnPin < 0 ? (isZh ? "已禁用" : "Disabled") : `GPIO ${btnPin}`;
+                  let ledTxt = "";
+                  if (ledPin === -1 || ledPin === 0) {
+                    ledTxt = isZh ? "已禁用" : "Disabled";
+                  } else if (ledPin < -1) {
+                    ledTxt = isZh ? `GPIO ${Math.abs(ledPin)} (低电平有效)` : `GPIO ${Math.abs(ledPin)} (Active-Low)`;
+                  } else if (ledInv) {
+                    ledTxt = isZh ? `GPIO ${ledPin} (低电平有效)` : `GPIO ${ledPin} (Active-Low)`;
+                  } else {
+                    ledTxt = `GPIO ${ledPin}`;
+                  }
+                  return `${btnTxt} · ${ledTxt}`;
+                })()}
               </dd>
             </div>
           </dl>

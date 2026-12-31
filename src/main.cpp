@@ -351,7 +351,7 @@ static String computeHwSettingsSig(Settings& s) {
 static WifiResetButtonController g_wifiResetBtn;
 static bool g_apProvisioningActive = false;
 static volatile bool g_pendingWifiResetTrigger = false;
-static uint32_t g_pendingWifiResetAtMs = 0;
+static uint32_t g_pendingWifiResetScheduledAtMs = 0;
 static bool g_wifiResetExecuting = false;
 static String g_serialProvBuf = "";
 
@@ -360,8 +360,11 @@ static String simulateButtonHoldTest(const JsonObject& body) {
   const uint8_t glitches = body["bounce_glitches"] | 0;
   const char* confirm = body["confirm"] | "";
 
+  if (settings.wifiResetButtonPin < 0) {
+    return String("{\"ok\":false,\"triggered\":false,\"error\":\"wifi_reset_button_disabled\"}");
+  }
   WifiResetButtonController sim;
-  sim.pin = settings.wifiResetButtonPin >= 0 ? settings.wifiResetButtonPin : 0;
+  sim.pin = settings.wifiResetButtonPin;
   sim.activeLow = settings.wifiResetButtonActiveLow;
   uint32_t held = 0;
   // Pass boot lockout & 250ms unpressed arm window
@@ -400,7 +403,7 @@ static String simulateButtonHoldTest(const JsonObject& body) {
     return String("{\"ok\":false,\"error\":\"confirm TEST_BTN required\"}");
   }
   g_pendingWifiResetTrigger = true;
-  g_pendingWifiResetAtMs = millis() + 200UL;
+  g_pendingWifiResetScheduledAtMs = millis();
   char buf[160];
   snprintf(buf, sizeof(buf),
     "{\"ok\":true,\"triggered\":true,\"held_ms\":%lu,\"blink_count\":3,\"entering_ap\":true}",
@@ -1926,6 +1929,7 @@ void aboutHandler(JsonDocument& json) {
     json["reset_button_active_low"] = settings.wifiResetButtonActiveLow;
     json["led_pin"] = settings.ledPin;
     json["led_invert"] = settings.ledInvert;
+    json["esp32_led_pin_migrated"] = settings.esp32LedPinMigrated;
     json["ap_provisioning_active"] = g_apProvisioningActive;
   }
 #endif
@@ -2232,6 +2236,27 @@ void postConnectSetup() {
     return String("{\"ok\":true}");
   });
   httpServer->onTestButtonHold(simulateButtonHoldTest);
+  httpServer->onMqttDiscoveryRebroadcast([](String& outJson) -> int {
+    if (settings.mqttServer().length() == 0 || mqttClient == NULL) {
+      outJson = F("{\"success\":false,\"error\":\"mqtt_not_configured\"}");
+      return 409;
+    }
+    if (!mqttClient->isConnected()) {
+      outJson = F("{\"success\":false,\"error\":\"mqtt_disconnected\"}");
+      return 409;
+    }
+    RemoteRegistry::instance().publishDiscovery();
+    if (settings.homeAssistantDiscoveryPrefix.length() > 0) {
+      HomeAssistantDiscoveryClient discoveryClient(settings, mqttClient);
+      discoveryClient.sendDiscoverableDevices(settings.groupIdAliases);
+    }
+    DynamicJsonDocument resp(256);
+    resp[F("success")] = true;
+    resp[F("lights")] = settings.groupIdAliases.size();
+    resp[F("prefix")] = settings.homeAssistantDiscoveryPrefix;
+    serializeJson(resp, outJson);
+    return 200;
+  });
   httpServer->onSystemCompactFs([]() -> String {
 #ifdef ESP32
     if (g_core0RadioTaskHandle != nullptr) {
@@ -2521,7 +2546,7 @@ void loop() {
 #endif
   ledStatus->handle();
 
-  if (g_pendingWifiResetTrigger && timeElapsedAtLeast(millis(), g_pendingWifiResetAtMs, 0UL)) {
+  if (g_pendingWifiResetTrigger && timeElapsedAtLeast(millis(), g_pendingWifiResetScheduledAtMs, 200UL)) {
     g_pendingWifiResetTrigger = false;
     executeWifiResetToApProvisioning(settings.wifiResetButtonPin);
   }

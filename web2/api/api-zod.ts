@@ -275,6 +275,7 @@ const Settings = z
       .default(0),
     led_pin: z.number().int().default(2),
     led_invert: z.boolean().default(false),
+    esp32_led_pin_migrated: z.boolean().optional(),
     wifi_reset_button_pin: z.number().int().default(0),
     wifi_reset_button_active_low: z.boolean().default(true),
     packet_repeats: z

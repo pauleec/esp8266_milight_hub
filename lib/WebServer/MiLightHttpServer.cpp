@@ -376,9 +376,22 @@ void MiLightHttpServer::begin() {
         deserializeJson(doc, body);
       }
       String out = this->testButtonHoldHandler(doc.as<JsonObject>());
-      sendHttpJson(200, out.c_str());
+      int code = (out.indexOf("\"ok\":false") >= 0) ? 400 : 200;
+      sendHttpJson(code, out.c_str());
     } else {
       sendHttpJson(501, "{\"ok\":false,\"error\":\"not_supported\"}");
+    }
+  });
+  server.on("/api/mqtt/discovery/rebroadcast", HTTP_OPTIONS, [this]() {
+    sendHttpOptions();
+  });
+  server.on("/api/mqtt/discovery/rebroadcast", HTTP_POST, [this]() {
+    if (this->mqttDiscoveryRebroadcastHandler) {
+      String out;
+      int code = this->mqttDiscoveryRebroadcastHandler(out);
+      sendHttpJson(code, out.c_str());
+    } else {
+      sendHttpJson(501, "{\"success\":false,\"error\":\"not_supported\"}");
     }
   });
 
@@ -459,6 +472,49 @@ void MiLightHttpServer::onSystemCompactFs(RadioActionHandler handler) {
 
 void MiLightHttpServer::onTestButtonHold(ButtonTestHandler handler) {
   this->testButtonHoldHandler = handler;
+}
+
+void MiLightHttpServer::onMqttDiscoveryRebroadcast(JsonStatusHandler handler) {
+  this->mqttDiscoveryRebroadcastHandler = handler;
+}
+
+static int hexNibble(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+String MiLightHttpServer::urlDecodePathSegment(const String& raw) {
+  String out;
+  out.reserve(raw.length());
+  const size_t n = raw.length();
+  for (size_t i = 0; i < n; ++i) {
+    char c = raw[i];
+    if (c == '%' && (i + 2) < n) {
+      int hi = hexNibble(raw[i + 1]);
+      int lo = hexNibble(raw[i + 2]);
+      if (hi >= 0 && lo >= 0) {
+        out += static_cast<char>((hi << 4) | lo);
+        i += 2;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return out;
+}
+
+std::map<String, GroupAlias>::iterator MiLightHttpServer::findGroupAlias(const String& rawParam) {
+  const String decoded = urlDecodePathSegment(rawParam);
+  auto it = settings.groupIdAliases.find(decoded);
+  if (it != settings.groupIdAliases.end()) {
+    return it;
+  }
+  if (decoded != rawParam) {
+    return settings.groupIdAliases.find(rawParam);
+  }
+  return it;
 }
 
 void MiLightHttpServer::handleClient() {
@@ -814,9 +870,7 @@ void MiLightHttpServer::_handleGetGroup(bool allowAsync, BulbId bulbId, RequestC
 }
 
 void MiLightHttpServer::handleGetGroupAlias(RequestContext& request) {
-  const String alias = request.pathVariables.get("device_alias");
-
-  auto it = settings.groupIdAliases.find(alias);
+  auto it = findGroupAlias(request.pathVariables.get("device_alias"));
 
   if (it == settings.groupIdAliases.end()) {
     request.response.setCode(404);
@@ -863,9 +917,7 @@ void MiLightHttpServer::handleDeleteGroup(RequestContext& request) {
 }
 
 void MiLightHttpServer::handleDeleteGroupAlias(RequestContext& request) {
-  const String alias = request.pathVariables.get("device_alias");
-
-  auto it = settings.groupIdAliases.find(alias);
+  auto it = findGroupAlias(request.pathVariables.get("device_alias"));
 
   if (it == settings.groupIdAliases.end()) {
     request.response.setCode(404);
@@ -887,9 +939,7 @@ void MiLightHttpServer::_handleDeleteGroup(BulbId bulbId, RequestContext& reques
 }
 
 void MiLightHttpServer::handleUpdateGroupAlias(RequestContext& request) {
-  const String alias = request.pathVariables.get("device_alias");
-
-  auto it = settings.groupIdAliases.find(alias);
+  auto it = findGroupAlias(request.pathVariables.get("device_alias"));
 
   if (it == settings.groupIdAliases.end()) {
     request.response.setCode(404);

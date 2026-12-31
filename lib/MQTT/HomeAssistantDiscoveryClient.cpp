@@ -151,13 +151,15 @@ void HomeAssistantDiscoveryClient::addConfig(const char* alias, const BulbId& bu
 // source: https://www.home-assistant.io/docs/mqtt/discovery/
 String HomeAssistantDiscoveryClient::buildTopic(const BulbId& bulbId) {
   String topic = settings.homeAssistantDiscoveryPrefix;
-
-  // Don't require the user to entier a "/" (or break things if they do)
-  if (! topic.endsWith("/")) {
-    topic += "/";
+  topic.trim();
+  while (topic.endsWith("/")) {
+    topic.remove(topic.length() - 1);
+  }
+  if (topic.length() == 0) {
+    topic = "homeassistant";
   }
 
-  topic += "light/";
+  topic += "/light/";
   // Use a static ID that doesn't depend on configuration.
   topic += "milight_hub_" + String(getESPId());
 

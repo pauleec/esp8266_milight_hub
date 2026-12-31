@@ -11,6 +11,9 @@ export const HardwareSettings: React.FC<NavChildProps<"hardware">> = () => {
   const { lang } = useI18n();
   const isZh = lang === "zh-CN";
   const radioType = form.watch("radio_interface_type");
+  const watchedLedPin = Number(form.watch("led_pin") ?? 2);
+  const absLedPin = watchedLedPin < -1 ? Math.abs(watchedLedPin) : watchedLedPin;
+  const isUnsafeLedPin = absLedPin === 1 || absLedPin === 3 || (absLedPin >= 6 && absLedPin <= 11) || absLedPin >= 34;
   const isPan211 =
     radioType === "pan211" ||
     Boolean((about as any)?.pan211?.enabled && radioType !== "nRF24" && radioType !== "LT8900");
@@ -74,6 +77,16 @@ export const HardwareSettings: React.FC<NavChildProps<"hardware">> = () => {
           ? "长按 Wi-Fi 重置键 10 秒 -> 状态 LED 闪烁 3 次 -> 清除 Wi-Fi 并进入 AP 配网模式（保留全部已配对灯具与遥控器）。"
           : "Hold Reset Button 10s -> Status LED blinks 3x -> Clears Wi-Fi & enters AP Setup Mode (keeps all lights & remotes)."}
       </div>
+      {isUnsafeLedPin && (
+        <div
+          data-unsafe-led-warning="1"
+          className="rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-amber-100"
+        >
+          {isZh
+            ? `GPIO ${absLedPin} 不能作为 ESP32 状态 LED 输出（避开串口 1/3、Flash 6-11 及仅输入 34-39），固件将自动禁用 LED 输出。`
+            : `GPIO ${absLedPin} is unsafe for ESP32 LED output (avoid UART 1/3, Flash 6-11, and input-only 34-39). Firmware automatically disables it.`}
+        </div>
+      )}
       <FieldSection
         title={isZh ? "🔘 Wi-Fi 重置按键" : "🔘 Wi-Fi Reset Button"}
         fields={["wifi_reset_button_pin", "wifi_reset_button_active_low"]}

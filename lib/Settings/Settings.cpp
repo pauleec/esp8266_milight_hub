@@ -118,6 +118,7 @@ void Settings::patch(JsonObject parsedSettings) {
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::RESET_PIN), resetPin);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::LED_PIN), ledPin);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::LED_INVERT), ledInvert);
+  this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::ESP32_LED_PIN_MIGRATED), esp32LedPinMigrated);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::WIFI_RESET_BUTTON_PIN), wifiResetButtonPin);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::WIFI_RESET_BUTTON_ACTIVE_LOW), wifiResetButtonActiveLow);
   this->setIfPresent(parsedSettings, FPSTR(SettingsKeys::PACKET_REPEATS), packetRepeats);
@@ -322,6 +323,22 @@ bool Settings::load(Settings& settings) {
     shouldInit = true;
   }
 
+#ifdef ESP32
+  if (!settings.esp32LedPinMigrated) {
+    if (settings.ledPin == -2) {
+      Serial.println(F("[MIGRATE] Legacy ESP32 led_pin=-2 -> 2 (active-HIGH)"));
+#ifdef DEFAULT_STATUS_LED_PIN
+      settings.ledPin = DEFAULT_STATUS_LED_PIN;
+#else
+      settings.ledPin = 2;
+#endif
+      settings.ledInvert = false;
+    }
+    settings.esp32LedPinMigrated = true;
+    shouldInit = true;
+  }
+#endif
+
   if (shouldInit) {
     settings.save();
   }
@@ -365,6 +382,7 @@ void Settings::serialize(Print& stream, const bool prettyPrint) const {
   root[FPSTR(SettingsKeys::RESET_PIN)] = this->resetPin;
   root[FPSTR(SettingsKeys::LED_PIN)] = this->ledPin;
   root[FPSTR(SettingsKeys::LED_INVERT)] = this->ledInvert;
+  root[FPSTR(SettingsKeys::ESP32_LED_PIN_MIGRATED)] = this->esp32LedPinMigrated;
   root[FPSTR(SettingsKeys::WIFI_RESET_BUTTON_PIN)] = this->wifiResetButtonPin;
   root[FPSTR(SettingsKeys::WIFI_RESET_BUTTON_ACTIVE_LOW)] = this->wifiResetButtonActiveLow;
   root[FPSTR(SettingsKeys::RADIO_INTERFACE_TYPE)] = typeToString(this->radioInterfaceType);
@@ -536,6 +554,7 @@ void Settings::copyHardwarePinsFrom(const Settings& src) {
   this->resetPin = src.resetPin;
   this->ledPin = src.ledPin;
   this->ledInvert = src.ledInvert;
+  this->esp32LedPinMigrated = src.esp32LedPinMigrated;
   this->wifiResetButtonPin = src.wifiResetButtonPin;
   this->wifiResetButtonActiveLow = src.wifiResetButtonActiveLow;
   this->wifiStaticIP = src.wifiStaticIP;

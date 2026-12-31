@@ -26,6 +26,7 @@ class LEDStatus {
 
     static String LEDModeToString(LEDMode mode);
     static LEDMode stringToLEDMode(String mode);
+    static bool isSafeOutputPin(int8_t absPin);
 
     void handle();
 

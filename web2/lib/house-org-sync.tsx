@@ -246,6 +246,15 @@ export function resolveStackForZone(
   return { key: matchedKey, entries };
 }
 
+export function deriveDefaultLedMode(deviceType: string): ReceiverLedMode {
+  const dt = String(deviceType || "").toLowerCase();
+  if (dt === "cct" || dt === "fut091") return "cct";
+  if (dt === "rgbw") return "rgbw";
+  if (dt === "rgb") return "rgb";
+  if (dt === "fut020") return "dimmer";
+  return "rgb_cct";
+}
+
 export function normalizeHouseOrg(
   rawOrg: any,
   aliases: Array<{ alias: string; device_id: number; zone: number; device_type: string }>,
@@ -285,15 +294,7 @@ export function normalizeHouseOrg(
         : "";
     const inferredMode: ReceiverLedMode =
       existing.mode ||
-      (isFenceRgbwHint
-        ? "rgbw"
-        : item.device_type === "cct" || item.device_type === "fut091"
-        ? "cct"
-        : item.device_type === "rgb"
-        ? "rgb"
-        : item.device_type === "fut020"
-        ? "dimmer"
-        : "rgb_cct");
+      (isFenceRgbwHint ? "rgbw" : deriveDefaultLedMode(item.device_type));
     zone_profiles[zk] = { mode: inferredMode, area_id: inferredArea };
   }
 

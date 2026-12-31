@@ -115,6 +115,7 @@ namespace SettingsKeys {
   static const char RESET_PIN[] PROGMEM = "reset_pin";
   static const char LED_PIN[] PROGMEM = "led_pin";
   static const char LED_INVERT[] PROGMEM = "led_invert";
+  static const char ESP32_LED_PIN_MIGRATED[] PROGMEM = "esp32_led_pin_migrated";
   static const char WIFI_RESET_BUTTON_PIN[] PROGMEM = "wifi_reset_button_pin";
   static const char WIFI_RESET_BUTTON_ACTIVE_LOW[] PROGMEM = "wifi_reset_button_active_low";
   static const char PACKET_REPEATS[] PROGMEM = "packet_repeats";
@@ -178,6 +179,7 @@ public:
     ledPin(-2),
 #endif
     ledInvert(false),
+    esp32LedPinMigrated(false),
 #ifdef DEFAULT_WIFI_RESET_BUTTON_PIN
     wifiResetButtonPin(DEFAULT_WIFI_RESET_BUTTON_PIN),
 #else
@@ -257,6 +259,7 @@ public:
   uint8_t resetPin;
   int8_t ledPin;
   bool ledInvert;
+  bool esp32LedPinMigrated;
   int8_t wifiResetButtonPin;
   bool wifiResetButtonActiveLow;
   RadioInterfaceType radioInterfaceType;

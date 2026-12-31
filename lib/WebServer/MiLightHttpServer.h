@@ -18,6 +18,7 @@ typedef std::function<void(void)> THandlerFunction;
 typedef std::function<void(JsonDocument& response)> AboutHandler;
 typedef std::function<String(void)> RadioActionHandler;
 typedef std::function<String(const JsonObject& body)> ButtonTestHandler;
+typedef std::function<int(String& outJson)> JsonStatusHandler;
 
 using RichHttpConfig = RichHttp::Generics::Configs::EspressifBuiltin;
 using RequestContext = RichHttpConfig::RequestContextType;
@@ -68,6 +69,7 @@ public:
   void onRadioResetStats(RadioActionHandler handler);
   void onSystemCompactFs(RadioActionHandler handler);
   void onTestButtonHold(ButtonTestHandler handler);
+  void onMqttDiscoveryRebroadcast(JsonStatusHandler handler);
   void on(const char* path, HTTPMethod method, THandlerFunction handler);
   void handlePacketSent(uint8_t* packet, const MiLightRemoteConfig& config, const BulbId& bulbId, const JsonObject& result);
   void broadcastWsText(const char* txt);
@@ -147,6 +149,8 @@ protected:
   void handleWsEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length);
 
   void saveSettings();
+  static String urlDecodePathSegment(const String& raw);
+  std::map<String, GroupAlias>::iterator findGroupAlias(const String& rawParam);
 
   File updateFile;
 
@@ -168,6 +172,7 @@ protected:
   RadioActionHandler radioResetStatsHandler;
   RadioActionHandler systemCompactFsHandler;
   ButtonTestHandler testButtonHoldHandler;
+  JsonStatusHandler mqttDiscoveryRebroadcastHandler;
 
 
 };
