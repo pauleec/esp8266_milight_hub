@@ -8096,8 +8096,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var mode = u.mode !== undefined ? u.mode : (packet.mode !== undefined ? packet.mode : null);
     var evId = Number(packet.event_id !== undefined ? packet.event_id : (packet.seq !== undefined ? packet.seq : 0)) || 0;
     var ageMs = (packet.age_ms !== undefined && packet.age_ms !== null && packet.age_ms !== '' && !isNaN(Number(packet.age_ms))) ? Math.max(0, Number(packet.age_ms)) : null;
+    var hwTs = (packet.ts !== undefined && packet.ts !== null && packet.ts !== '' && !isNaN(Number(packet.ts))) ? (Number(packet.ts) >>> 0) : null;
     var hex = _mbxNormHexDisplay(d.hex_id || d.hex || packet.hex_id || packet.hex || (packet.device_id ? ('0x' + Number(packet.device_id).toString(16).toUpperCase().padStart(4, '0')) : ''));
-    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, longPress: longPress, mode: mode, v2Dec: v2Dec, rfSeq: rfSeq, rawCmd: rawCmd, rawArg: rawArg, rawGrp: rawGrp, eventId: evId, ageMs: ageMs, hex: hex, source: String(packet.source || '') };
+    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, longPress: longPress, mode: mode, v2Dec: v2Dec, rfSeq: rfSeq, rawCmd: rawCmd, rawArg: rawArg, rawGrp: rawGrp, eventId: evId, ageMs: ageMs, ts: hwTs, hex: hex, source: String(packet.source || '') };
   }
 
   function describeRfPacketHuman(packet, lang, ctx) {
@@ -8214,14 +8215,17 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
   function formatClockAngle(deg, lang) {
     var norm = ((Number(deg) || 0) % 360 + 360) % 360;
+    var zh = String(lang || '').toLowerCase().startsWith('zh');
+    if (norm < 0.5 || norm > 359.5) {
+      return (zh ? '旋钮指向 12:00 (0°)' : 'Knob Pointer: 12:00 (0°)');
+    }
     var signed = norm > 180 ? norm - 360 : norm;
     var totalMin = Math.round((norm / 360) * 720) % 720;
     var hr = Math.floor(totalMin / 60);
     if (hr === 0) hr = 12;
     var mn = totalMin % 60;
     var mnStr = mn < 10 ? ('0' + mn) : String(mn);
-    var signStr = signed === 0 ? '0°' : ((signed > 0 ? '+' : '') + Math.round(signed) + '°');
-    var zh = String(lang || '').toLowerCase().startsWith('zh');
+    var signStr = Math.round(signed) === 0 ? '0°' : ((signed > 0 ? '+' : '') + Math.round(signed) + '°');
     return (zh ? '旋钮指向 ' : 'Knob Pointer: ') + hr + ':' + mnStr + ' (' + signStr + ')';
   }
 
@@ -8270,7 +8274,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       thetaDeg: 0, degPerPct: defDpp, degPerStep: defDps,
       lastBri: null, lastKelv: null, lastHue: null, lastSat: null, lastVal: null,
       pendingBriDelta: 0, pendingKelvDelta: 0,
-      emaStepsPerPkt: 1.0, lastMidValSteps: 1, inRailFastAcc: 0, lastTurnTs: 0, lastTurnDir: 0,
+      lastEvTs: null, lastTurnEvTs: null, lastMidValSteps: 1, lastTurnTs: 0, lastTurnDir: 0,
       lastV2Dec: '', lastV2Ts: 0, lastRfSeq: null, lastRfSeqTs: 0,
       endStopCount: 0, lastEndStopSig: '', lastEndStopTs: 0,
       armedZero: false, scaleCalStart: null, calActive: false, calClicks: 0, calStartVal: null, calLastVal: null,
@@ -8321,8 +8325,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     st.userRotated = true;
     st.pendingBriDelta = 0;
     st.pendingKelvDelta = 0;
-    st.inRailFastAcc = 0;
-    st.emaStepsPerPkt = 1.0;
+    st.lastTurnEvTs = null;
     st.lastMidValSteps = 1;
     st.lastTurnTs = 0;
     st.lastTurnDir = 0;
@@ -8415,12 +8418,23 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var isHoldCctRot = isK0Face || isK1Face;
     var effScene = p.scene > 0 ? p.scene : ((isK0Face && p.mode !== null && p.mode !== '' && Number(p.mode) >= 1 && Number(p.mode) <= 4) ? Number(p.mode) : 0);
 
-    // Strict hardware rf_seq burst-repeat dedupe (NEVER drop a distinct rf_seq, even at 0%/100% rails!)
+    // Strict hardware rf_seq burst-repeat dedupe using ESP32 millis() ev.ts whenever present
     var nowDedTs = Date.now();
-    var hwTs = (p.ageMs !== null) ? (nowDedTs - p.ageMs) : nowDedTs;
+    var hasEvTs = (p.ts !== null);
+    var hwTs = hasEvTs ? p.ts : ((p.ageMs !== null) ? (nowDedTs - p.ageMs) : nowDedTs);
+    var calcTsGap = function (prevTs, curTs) {
+      if (prevTs === null || curTs === null) return 9999;
+      if (hasEvTs) {
+        var d = (curTs - prevTs) >>> 0;
+        return d > 0x7FFFFFFF ? 9999 : d;
+      }
+      return Math.max(0, curTs - prevTs);
+    };
     var seqSteps = 1;
     if (p.rfSeq !== null) {
-      if (st.lastRfSeq !== null && st.lastRfSeq === p.rfSeq && Math.abs(hwTs - st.lastRfSeqTs) < 1000) {
+      var prevSeqTs = hasEvTs ? st.lastEvTs : st.lastRfSeqTs;
+      var seqGapMs = calcTsGap(prevSeqTs, hwTs);
+      if (st.lastRfSeq !== null && st.lastRfSeq === p.rfSeq && seqGapMs < 1000) {
         return {
           matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
           humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
@@ -8430,11 +8444,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         };
       }
       if (st.lastRfSeq !== null) {
-        var gapMs = Math.max(0, hwTs - st.lastRfSeqTs);
         var rawDiff = (p.rfSeq - st.lastRfSeq) & 0xFF;
-        if (gapMs <= 120000 && rawDiff >= 1 && rawDiff <= 6) {
+        if (seqGapMs <= 120000 && rawDiff >= 1 && rawDiff <= 6) {
           seqSteps = rawDiff;
-        } else if (gapMs <= 5000 && rawDiff >= 1 && rawDiff <= 12) {
+        } else if (seqGapMs <= 5000 && rawDiff >= 1 && rawDiff <= 12) {
           seqSteps = rawDiff;
         } else {
           seqSteps = 1;
@@ -8442,7 +8455,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       }
       st.lastRfSeq = p.rfSeq;
       st.lastRfSeqTs = hwTs;
-    } else if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec && Math.abs(hwTs - st.lastV2Ts) < 750) {
+      if (hasEvTs) st.lastEvTs = p.ts;
+    } else if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec && calcTsGap(st.lastV2Ts, hwTs) < 750) {
       return {
         matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
         humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
@@ -8649,11 +8663,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           dB = -5;
           deltaDeg = hasSeq ? (-seqSteps * st.degPerStep) : (dB * st.degPerPct);
         } else if (bp !== null) {
-          var dtMs = st.lastTurnTs ? Math.max(1, hwTs - st.lastTurnTs) : 9999;
-          st.lastTurnTs = hwTs;
+          var dtMs = hasEvTs ? calcTsGap(st.lastTurnEvTs, p.ts) : (st.lastTurnTs ? Math.max(1, hwTs - st.lastTurnTs) : 9999);
+          if (hasEvTs) st.lastTurnEvTs = p.ts;
+          else st.lastTurnTs = hwTs;
           if (dtMs > 15000) {
-            st.inRailFastAcc = 0;
-            st.emaStepsPerPkt = 1.0;
             st.lastMidValSteps = 1;
           }
           var pendKey = isK0CctTurn ? 'pendingKelvDelta' : 'pendingBriDelta';
@@ -8667,16 +8680,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             st[pendKey] = 0;
             if (hasSeq && (bp >= 99 || bp <= 1)) {
               var rDir = bp >= 99 ? 1 : -1;
-              if (st.lastTurnDir && st.lastTurnDir !== rDir) st.inRailFastAcc = 0;
               st.lastTurnDir = rDir;
-              var railSteps = seqSteps;
-              if (dtMs >= 50 && dtMs <= 125) {
-                if (st.emaStepsPerPkt >= 1.45) st.inRailFastAcc += (st.emaStepsPerPkt - 1.0);
-                else if (dtMs >= 70 && dtMs <= 120) st.inRailFastAcc += (dtMs <= 105 ? 0.34 : 0.26);
-                while (st.inRailFastAcc >= 1.0) { railSteps += 1; st.inRailFastAcc -= 1.0; }
-              }
+              st.lastMidValSteps = 1;
               dB = rDir * 5;
-              deltaDeg = rDir * railSteps * st.degPerStep;
+              deltaDeg = rDir * seqSteps * st.degPerStep;
               isRailHit = true;
             } else {
               dB = 0;
@@ -8689,17 +8696,12 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               st[pendKey] = 0;
             }
             var dirS = dB > 0 ? 1 : -1;
-            if (st.lastTurnDir && st.lastTurnDir !== dirS) st.inRailFastAcc = 0;
             st.lastTurnDir = dirS;
             var valSteps = Math.max(1, Math.round(Math.abs(dB) / 5));
-            if (((bp === 100 && prevB > 90 && prevB < 100) || (bp === 0 && prevB > 0 && prevB < 10)) && dtMs >= 50 && dtMs <= 125 && (st.lastMidValSteps >= 2 || st.emaStepsPerPkt >= 1.45)) {
+            if (((bp === 100 && prevB > 90 && prevB < 100) || (bp === 0 && prevB > 0 && prevB < 10)) && dtMs >= 50 && dtMs <= 125 && st.lastMidValSteps >= 2) {
               valSteps = Math.max(valSteps, 2);
             }
-            if (prevB >= 5 && prevB <= 95 && bp >= 5 && bp <= 95) {
-              st.lastMidValSteps = valSteps;
-              if (dtMs >= 50 && dtMs <= 125) st.emaStepsPerPkt = st.emaStepsPerPkt * 0.6 + valSteps * 0.4;
-              else if (dtMs > 160 && valSteps === 1) st.emaStepsPerPkt = st.emaStepsPerPkt * 0.5 + 1.0 * 0.5;
-            }
+            st.lastMidValSteps = (prevB >= 5 && prevB <= 95 && bp >= 5 && bp <= 95) ? valSteps : 1;
             var detents = hasSeq ? Math.max(seqSteps, valSteps) : valSteps;
             deltaDeg = dirS * detents * st.degPerStep;
           }
@@ -9114,7 +9116,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         var pill = formatEventPill(ev, cfg.lang, { modelId: cfg.modelId, dir: res.dir });
         if (typeof cfg.onEvent === 'function') cfg.onEvent(ev, res, pill);
       }
-      if (latest > lastId) lastId = latest;
+      if (!data.has_more && latest > lastId) lastId = latest;
     };
     var tick = function () {
       if (!alive) return;
@@ -9179,6 +9181,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       '<div data-knob-cal-endstop="1" class="mkc-e">' + (zh ? '已到达端位。若指针偏移，请拖动旋钮或轻点「对齐 12 点」。' : 'Reached end-stop. Drag knob or tap Align 12:00 to re-align.') + '</div>';
     host.innerHTML = '';
     host.appendChild(wrap);
+    var initSvg = getSvg();
+    if (initSvg) {
+      var initDial = _mbxGetRotaryEl(initSvg);
+      if (initDial) {
+        var initSt = _mbxEnsureKinState(initSvg, getKey(), modelId);
+        _mbxApplyKnobDom(initSvg, initDial, initSt.thetaDeg, 1, false);
+      }
+    }
 
     var readoutEl = wrap.querySelector('[data-knob-cal-readout="1"]');
     var zeroBtn = wrap.querySelector('[data-knob-cal-zero-btn="1"]');

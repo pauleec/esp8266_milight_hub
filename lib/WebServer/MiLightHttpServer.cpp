@@ -2626,14 +2626,14 @@ void MiLightHttpServer::handleRemoteEvents(RequestContext& request) {
     sinceId = (uint32_t)strtoul(sArg.c_str(), nullptr, 10);
   }
 #ifdef ESP32
-  DynamicJsonDocument doc(20480);
+  DynamicJsonDocument doc(14336);
 #else
   DynamicJsonDocument doc(4096);
 #endif
   JsonObject obj = doc.to<JsonObject>();
   RemoteRegistry::instance().serializeEventsSince(sinceId, obj);
   String out;
-  out.reserve(4096);
+  out.reserve(6144);
   serializeJson(doc, out);
   server.sendHeader("Connection", "close");
   sendHttpJson(200, out.c_str());

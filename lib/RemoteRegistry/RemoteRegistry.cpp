@@ -539,7 +539,8 @@ void RemoteRegistry::serializeLastSeen(JsonObject obj) const {
   char hexBuf[10];
   snprintf(hexBuf, sizeof(hexBuf), "0x%04X", lastSeen.deviceId);
   obj["seq"] = lastSeen.seq;
-  obj["age_ms"] = (lastSeen.seq > 0) ? (millis() - lastSeen.timestampMs) : 0;
+  obj["ts"] = lastSeen.timestampMs;
+  obj["age_ms"] = (lastSeen.seq > 0) ? (uint32_t)(millis() - lastSeen.timestampMs) : 0;
   obj["device_id"] = lastSeen.deviceId;
   obj["hex_id"] = hexBuf;
   obj["group_id"] = lastSeen.groupId;
@@ -601,20 +602,23 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
     if (ev.seq > sinceId) matchCount++;
   }
 #ifdef ESP32
-  static constexpr size_t MAX_EVENTS_PER_RESP = 48;
-#else
   static constexpr size_t MAX_EVENTS_PER_RESP = 28;
+#else
+  static constexpr size_t MAX_EVENTS_PER_RESP = 20;
 #endif
-  size_t skip = (matchCount > MAX_EVENTS_PER_RESP) ? (matchCount - MAX_EVENTS_PER_RESP) : 0;
+  size_t emitted = 0;
+  bool hasMore = false;
   for (size_t i = 0; i < ringCount; i++) {
     const auto& ev = recentRing[(start + i) % RING_CAP];
     if (ev.seq <= sinceId) continue;
-    if (skip > 0) { skip--; continue; }
+    if (emitted >= MAX_EVENTS_PER_RESP) { hasMore = true; break; }
     JsonObject eo = arr.createNestedObject();
+    if (eo.isNull()) { hasMore = true; break; }
     char hb[10];
     snprintf(hb, sizeof(hb), "0x%04X", ev.deviceId);
     eo["event_id"] = ev.seq;
     eo["seq"] = ev.seq;
+    eo["ts"] = ev.timestampMs;
     eo["device_id"] = ev.deviceId;
     eo["hex_id"] = hb;
     eo["device_type"] = ev.remoteType;
@@ -645,8 +649,10 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
     }
     if (ev.v2Dec.length() > 0) eo["v2_dec"] = ev.v2Dec;
     eo["source"] = ev.source;
-    eo["age_ms"] = (now >= ev.timestampMs) ? (now - ev.timestampMs) : 0;
+    eo["age_ms"] = (uint32_t)(now - ev.timestampMs);
+    emitted++;
   }
+  obj["has_more"] = hasMore || (matchCount > emitted);
 }
 
 bool RemoteRegistry::checkAndRecordRfSeq(uint16_t deviceId, const String& remoteTypeName, int16_t rfSeq, uint32_t nowMs) {
