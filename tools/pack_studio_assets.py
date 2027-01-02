@@ -312,6 +312,8 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function buildDynamicFaciaArtwork(", "function buildDynamicFaciaArtwork(){return '';}"),
             ("function buildAiPromptForLayout(", "function buildAiPromptForLayout(){return '';}"),
             ("function renderDynamicStencilThemeSvg(", "function renderDynamicStencilThemeSvg(id,lm){var x=lm&&lm.gx||0,y=lm&&lm.gy||0,w=lm&&lm.gw||200,h=lm&&lm.gh||200;return '<rect x=\"'+x+'\" y=\"'+y+'\" width=\"'+w+'\" height=\"'+h+'\" fill=\"#0f172a\"/>';}"),
+            ("function extractStencilLayoutMetrics(", "function extractStencilLayoutMetrics(){return {gx:0,gy:0,gw:200,gh:200,cx:100,cy:100,padBoxes:[],safeZones:[]};}"),
+            ("function radialPetalPath(", "function radialPetalPath(){return '';}"),
             ("function getCutStickerSheet(", "function getCutStickerSheet(){return null;}"),
             ("function renderCutStickerSheetSvg(", "function renderCutStickerSheetSvg(){return '';}"),
             ("function getModelHardwareTruth(", "function getModelHardwareTruth(x){var r=typeof x==='string'?(MODELS.find(function(y){return y.id===x;})||FACTORY_MODELS[0]):(x||FACTORY_MODELS[0]),m=resolveBaseModel(r)||r;return{silentZoneLatchPads:Boolean(m.silentZoneLatchPads),zones:Number(m.zones||1),proto:String(m.proto||'fut089')};}"),
@@ -345,6 +347,13 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = re.sub(r'desc:"[^"]{25,}"', 'desc:""', text)
         text = re.sub(r"sub:'[^']{22,}'", "sub:''", text)
         text = re.sub(r"note:'[^']{20,}'", "note:''", text)
+        text = re.sub(r",?\s*regions:\s*\[[^\]]*\]", "", text)
+        text = re.sub(r'\s*data-label="[^"]+"', "", text)
+        text = re.sub(r'\s*title="[^"]{8,}"', "", text)
+        # Safely remove only strictly empty return filterTier([]) if-blocks using non-greedy no-brace-cross matching
+        text = re.sub(r"if \(m\.proto === 'fut020' \|\| m\.kind === 'dim' \|\| m\.kind === 'y1'\) \{[^{}]*(?:\{[^{}]*\}[^{}]*)*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
+        text = re.sub(r"if \(m\.layout === 'b0'\) \{\s*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
+        text = re.sub(r"if \(m\.kind === 'k6' \|\| m\.layout === 'k6' \|\| /\^K6\(-B\)\?/i\.test\(String\(m\.id \|\| ''\)\)\) \{\s*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
         text = strip_svg_noise(text)
         text = collapse_svg_template_ws(text)
 
@@ -512,6 +521,8 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function attachSmartHomeRemoteWorkbench(", "function attachSmartHomeRemoteWorkbench(){return null;}"),
             ("function mountSmartHomeWorkbench(", "function mountSmartHomeWorkbench(){return null;}"),
             ("function openStencilTestActivateModal(", "function openStencilTestActivateModal(){return null;}"),
+            ("function openPrintSheetWindow(", "function openPrintSheetWindow(){return null;}"),
+            ("function mlrsMountLiveInteractiveFaceplate(", "function mlrsMountLiveInteractiveFaceplate(){return null;}"),
         ]
         for hdr, stb in stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
@@ -546,6 +557,7 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = re.sub(r"\.mlrs-qr-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.mlrs-(?:doc|ga|rep|wb|3d|sc)-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.mlrs-tour-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.mlrs-(?:wf|launcher)[^{]*\{[^}]*\}", "", text)
         text = text.replace(" !important", "!important")
         text = strip_svg_noise(text)
 
@@ -699,7 +711,7 @@ def verify_studio_vm_load(js_bytes: bytes, label: str):
 def compress_gzip_best(payload: bytes) -> bytes:
     try:
         import zopfli.gzip as zgzip
-        return zgzip.compress(payload, numiterations=40)
+        return zgzip.compress(payload, numiterations=60)
     except Exception:
         return gzip.compress(payload, compresslevel=9, mtime=0)
 

@@ -13277,6 +13277,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let lastRenderedNarrowKey = '';
     let lastRenderedShowAll = false;
     let signalCount = 0;
+    let sniffCalCtrl = null;
 
     const syncAutoNameForModel = (modId) => {
       if (!modId) return;
@@ -13327,6 +13328,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       if (closed) return;
       closed = true;
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (sniffCalCtrl && typeof sniffCalCtrl.destroy === 'function') {
+        try { sniffCalCtrl.destroy(); } catch (_) {}
+        sniffCalCtrl = null;
+      }
       try { document.removeEventListener('keydown', onKey); } catch (_) {}
       bd.remove();
     };
@@ -13418,14 +13423,23 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const stageSvg = dlg.querySelector('[data-w69-sniff-stage="1"] svg');
       const CatSn2 = root.MiBoxerCatalog;
       let res = null;
+      const sniffCalKey = detectedHex ? ('rf:' + detectedHex) : ('model:' + String(selectedModel || 'K0').toUpperCase());
       if (ev && stageSvg && CatSn2 && typeof CatSn2.applyLiveRfPacketToSvg === 'function') {
         try {
-          res = CatSn2.applyLiveRfPacketToSvg(stageSvg, ev, { modelId: selectedModel, lang: zh ? 'zh-CN' : 'en', holdMs: 1400 });
+          res = CatSn2.applyLiveRfPacketToSvg(stageSvg, ev, {
+            modelId: selectedModel,
+            remoteKey: sniffCalKey,
+            lang: zh ? 'zh-CN' : 'en',
+            holdMs: 1400,
+            onCalibrated: (ci) => { if (sniffCalCtrl) sniffCalCtrl.update(ci); },
+            onEndStopDrift: () => { if (sniffCalCtrl) sniffCalCtrl.showEndStopDrift(); }
+          });
           if (res && res.humanText) lastCmd = res.humanText;
+          if (res && sniffCalCtrl) sniffCalCtrl.update(res);
         } catch (_) {}
       }
       const heardTxt = detectedHex
-        ? (zh ? `实时信号 (${signalCount}) · 点击匹配外观` : `Live Signal (${signalCount}) · tap your matching remote`)
+        ? (zh ? `实时射频已验证 · ${lastCmd || '已收到信号'} — 点击匹配外观` : `Live RF Verified · ${lastCmd || 'Signal Detected'} — tap your matching remote`)
         : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
       const tele = dlg.querySelector('[data-w47b-sniff-telemetry="1"]');
       if (tele) {
@@ -13459,7 +13473,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       lastRenderedNarrowKey = narrowed.map(m => m.id).join(',') + (rotaryCadenceDetected ? '|rot' : '');
       lastRenderedShowAll = showAll;
       const heardTxt = detectedHex
-        ? (zh ? `实时信号 (${signalCount}) · 点击匹配外观` : `Live Signal (${signalCount}) · tap your matching remote`)
+        ? (zh ? `实时射频已验证 · ${lastCmd || '已收到信号'} — 点击匹配外观` : `Live RF Verified · ${lastCmd || 'Signal Detected'} — tap your matching remote`)
         : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
       const stageSvgHtml = selectedModel ? renderBareStageSvg(selectedModel) : '';
       const shellsHtml = narrowed.map(m => {
@@ -13468,13 +13482,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const svg = w47bRenderBareThumbSvg(up, `w47b_sn_${up}`);
         const zN = Number(m.zones || 1);
         const hType = /panel|b[0-8]|t[1-4]|u[1-3]|m4|k4|esr|push/i.test(up) ? 'Wall Panel' : (/^k[0-356]|^s[12]|fut087/i.test(up) ? 'Rotary / Puck' : 'Handheld');
+        const shellSub = /^K0(-B|-W)?$/i.test(up) ? (zh ? '4场景旋钮面板' : '4-Scene Rotary Panel') : `${zN}-Zone ${hType}`;
         const rotBadge = (rotaryCadenceDetected && /^(K0|K1)$/i.test(up))
           ? `<div data-w69-rotary-badge="1" style="font-size:9px;font-weight:900;color:#0284c7;background:rgba(14,165,233,.14);border-radius:999px;padding:1px 5px;margin-top:2px;">${zh ? '✨ 检测到旋钮转动' : '✨ Rotary Turn Detected'}</div>`
           : '';
         return `<button type="button" class="w47b-shell-card ${isSel ? 'sel' : ''}" data-w47b-shell="${w47bEsc(up)}">
           <div class="w47b-shell-thumb">${svg || `<span>${w47bEsc(up)}</span>`}</div>
           <div style="font-size:11px;font-weight:900;line-height:1.1;">${w47bEsc(up)}</div>
-          <div style="font-size:9.5px;opacity:.75;">${zN}-Zone ${hType}</div>
+          <div style="font-size:9.5px;opacity:.75;">${w47bEsc(shellSub)}</div>
           ${rotBadge}
         </button>`;
       }).join('');
@@ -13496,6 +13511,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             </div>
             <div data-w69-sniff-stage="1" style="width:100%;height:${stageH}px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(15,23,42,.08);padding:6px;box-sizing:border-box;overflow:hidden;">${stageSvgHtml}</div>
             <div data-w69-sniff-telemetry="1" style="min-height:28px;padding:4px 10px;border-radius:9px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;">${w47bEsc(lastCmd || (zh ? '操作实体遥控器即可看到按键/旋钮真实动作' : 'Move your physical remote to watch it respond live'))}</div>
+            <div data-w70-sniff-cal="1" style="width:100%;"></div>
           </div>` : ''}
           <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
             <span>${zh ? '遥控器名称' : 'Remote Name'}</span>
@@ -13540,6 +13556,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         stageSvgMounted.style.width = 'auto';
         stageSvgMounted.style.height = '100%';
         stageSvgMounted.style.overflow = 'visible';
+      }
+      if (sniffCalCtrl && typeof sniffCalCtrl.destroy === 'function') {
+        try { sniffCalCtrl.destroy(); } catch (_) {}
+        sniffCalCtrl = null;
+      }
+      const sniffCalHost = dlg.querySelector('[data-w70-sniff-cal="1"]');
+      const MirSn = root.MiBoxerLivePhysicalMirror;
+      if (sniffCalHost && MirSn && typeof MirSn.mountKnobCalibrationBar === 'function' && MirSn.isRotaryModel(selectedModel)) {
+        sniffCalCtrl = MirSn.mountKnobCalibrationBar({
+          container: sniffCalHost,
+          getSvgEl: () => dlg.querySelector('[data-w69-sniff-stage="1"] svg'),
+          modelId: selectedModel,
+          remoteKey: detectedHex ? ('rf:' + detectedHex) : ('model:' + String(selectedModel || 'K0').toUpperCase()),
+          lang: zh ? 'zh-CN' : 'en'
+        });
       }
 
       dlg.querySelectorAll('[data-w47b-close="1"]').forEach(b => {
@@ -14609,6 +14640,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const shortFn = (CatS && CatS.mlrsSmartShortLabel) ? CatS.mlrsSmartShortLabel : (s => String(s || ''));
         if (!opts._w30SurfacePads) opts._w30SurfacePads = {};
         const isK0sModel = /^K0S(-B|-W)?$/i.test(activeRec.id);
+        const isK0SceneModel = /^K0(-B|-W)?$/i.test(activeRec.id);
         const isRotM = /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
         const maxZonesS = Math.max(1, Math.min(8, Number(activeRec.zones || (activeRec.mod && activeRec.mod.zones) || 1)));
         const isMultiZoneS = maxZonesS >= 2;
@@ -14638,9 +14670,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         for (let _zi = 1; _zi <= maxZonesS; _zi++) nonK0sZoneKeys.push(`zone_${_zi}`);
         const surfKeys = isK0sModel
           ? [`zone_${k0sAz}`, ...k0sActiveKnobKeys]
-          : (isRotM
-            ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
-            : [...nonK0sZoneKeys, ...sharedSurfaceKeysNonK0s]);
+          : (isK0SceneModel
+            ? ['scene_1', 'scene_2', 'scene_3', 'scene_4', 'rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+            : (isRotM
+              ? ['rotary_turn_free', 'rotary_turn_pushed', 'rotary_push_1x', 'rotary_push_2x', 'rotary_hold']
+              : [...nonK0sZoneKeys, ...sharedSurfaceKeysNonK0s]));
         const allK0sKeys = isK0sModel
           ? ['zone_1', 'zone_2', 'zone_3', 'zone_4', ...k0sSharedKnobKeys, ...k0sKnobKeysFor(1), ...k0sKnobKeysFor(2), ...k0sKnobKeysFor(3), ...k0sKnobKeysFor(4)]
           : surfKeys;
@@ -14744,6 +14778,25 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             if (holdScInit && !(opts._w30SurfacePads[holdSlotInit] && opts._w30SurfacePads[holdSlotInit].targetPreset)) {
               opts._w30SurfacePads[holdSlotInit] = { targetPreset: `scene:${holdScInit.id}`, label: shortFn(holdScInit.name || holdScInit.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: holdScInit.inactiveMode || 'quiet_off' };
             }
+          } else if (isK0SceneModel) {
+            ['scene_1', 'scene_2', 'scene_3', 'scene_4'].forEach((sk, idx) => {
+              const scIt = pickedScenes[idx];
+              if (scIt) {
+                opts._w30SurfacePads[sk] = { targetPreset: `scene:${scIt.id}`, label: shortFn(scIt.name || scIt.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: scIt.inactiveMode || 'quiet_off' };
+              } else if (picked[idx]) {
+                opts._w30SurfacePads[sk] = { targetPreset: `dev:${picked[idx].id}`, label: shortFn(picked[idx].name || picked[idx].id, 12), aspect: domDefaultAsp(picked[idx], false) };
+              }
+            });
+            const k0Cont = picked.find(d => isContinuousDev(d)) || picked[0] || null;
+            if (k0Cont) {
+              opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${k0Cont.id}`, label: shortFn(k0Cont.name || k0Cont.id, 12), aspect: domDefaultAsp(k0Cont, true) };
+              opts._w30SurfacePads.rotary_turn_pushed = { targetPreset: `dev:${k0Cont.id}`, label: shortFn(k0Cont.name || k0Cont.id, 12), aspect: k0Cont.kind === 'light' ? 'kelvin' : domDefaultAsp(k0Cont, true) };
+              opts._w30SurfacePads.rotary_push_1x = { targetPreset: `dev:${k0Cont.id}`, label: shortFn(k0Cont.name || k0Cont.id, 12), aspect: 'toggle' };
+            }
+            if (pickedScenes[0]) {
+              opts._w30SurfacePads.rotary_push_2x = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: pickedScenes[0].inactiveMode || 'quiet_off' };
+              opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: pickedScenes[0].inactiveMode || 'quiet_off' };
+            }
           } else if (picked[0]) {
             surfKeys.forEach((sk, idx) => {
               if (sk === 'rotary_hold' && pickedScenes[0]) {
@@ -14758,6 +14811,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
         }
         const surfNames = {
+          scene_1: zh ? '场景 1（左上）' : 'Scene 1 (Top-Left)',
+          scene_2: zh ? '场景 2（右上）' : 'Scene 2 (Top-Right)',
+          scene_3: zh ? '场景 3（左下）' : 'Scene 3 (Bottom-Left)',
+          scene_4: zh ? '场景 4（右下）' : 'Scene 4 (Bottom-Right)',
           rotary_turn_free: zh ? '○↻ 轻转调节' : '○↻ No-Push Turn',
           rotary_turn_pushed: zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn',
           rotary_push_1x: zh ? '👆 单击 1×' : '👆 Short Push 1×',
@@ -15077,6 +15134,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             </div>
             <div id="w34SurfLiveStage" data-w34-live-stage="1" data-stencil-mode="${opts._w68StencilMode === 'custom' ? 'custom' : 'none'}" style="width:100%;max-width:220px;height:206px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;"></div>
             <div class="w36-live-hud" data-surfaces-live-hud="1" data-virtual-action-hud="1">${/^K0(-B|-W)?$/i.test(activeRec.id) ? (zh ? '旋转旋钮、按住旋转或点击测试 — 或直接操作实体 K0 实时查看' : 'Twist knob, push+twist, or click to test — or move your physical K0 live') : (isRotM && !/^K0S/i.test(activeRec.id) ? (zh ? `旋转旋钮、按住旋转或点击测试 — 或直接操作实体 ${activeRec.id} 实时查看` : `Twist knob, push+twist, or click to test — or move your physical ${activeRec.id} live`) : (isRotM ? (zh ? '点击面板分区或旋转拨盘实时测试' : 'Tap a quadrant or twist the dial to test') : (zh ? '点击分区、滑条、色环或按键实时测试' : 'Tap a zone, slider, wheel, or button to test')))}</div>
+            <div data-w70-surf-cal="1" style="width:100%;"></div>
           </div>
           <div class="w23-card" data-w30-surface-matrix="1" style="margin:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
@@ -15715,6 +15773,11 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           savedTryOutResult.virtRem.facia.groupAcceptMap = groupAcceptMapSv;
           savedTryOutResult.virtRem.facia.pads = stampedPadsSv;
           savedTryOutResult.virtRem.surfaceBindings = stampedPadsSv;
+          const _MirSv = root.MiBoxerLivePhysicalMirror;
+          if (_MirSv && typeof _MirSv.getKnobCalibration === 'function' && _MirSv.isRotaryModel(activeRec.id)) {
+            const _cKeySv = (promotedRemote && promotedRemote.hex) ? ('rf:' + w47bNormHex(promotedRemote.hex)) : ('model:' + String(activeRec.id || '').toUpperCase());
+            savedTryOutResult.virtRem.knobCalibration = _MirSv.getKnobCalibration(_cKeySv);
+          }
           if (scRefs.length) savedTryOutResult.virtRem.smartScenes = scRefs;
           if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedTryOutResult.virtRem);
           if (typeof buildUniversalRemotePubRec === 'function' && typeof savePublishedRemoteRecord === 'function') {
@@ -15961,13 +16024,38 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             const svInit = liveHost.querySelector('svg');
             if (svInit) mlrsHighlightSurfaceOnSvg(svInit, opts._w34ActiveSurfKey);
           } catch (_) {}
-          // Wave 52: Live Physical-to-Virtual RF Mirror on 4. Surfaces (#w34SurfLiveStage)
+          // Wave 52 / 70: Live Physical-to-Virtual RF Mirror + Rotary Calibration on 4. Surfaces (#w34SurfLiveStage)
+          const _w70CalHost = dlg.querySelector('[data-w70-surf-cal="1"]');
+          const _MirW70 = root.MiBoxerLivePhysicalMirror;
+          const _w70CalKey = (promotedRemote && promotedRemote.hex) ? ('rf:' + w47bNormHex(promotedRemote.hex)) : ('model:' + String(activeRec.id || '').toUpperCase());
+          if (typeof window !== 'undefined' && window.__mlrsW70SurfCalCtrl && typeof window.__mlrsW70SurfCalCtrl.destroy === 'function') {
+            try { window.__mlrsW70SurfCalCtrl.destroy(); } catch (_) {}
+            window.__mlrsW70SurfCalCtrl = null;
+          }
+          const _w70SurfCalCtrl = (_w70CalHost && _MirW70 && typeof _MirW70.mountKnobCalibrationBar === 'function' && _MirW70.isRotaryModel(activeRec.id))
+            ? _MirW70.mountKnobCalibrationBar({
+                container: _w70CalHost,
+                getSvgEl: () => liveHost.querySelector('svg'),
+                modelId: activeRec.id,
+                remoteKey: _w70CalKey,
+                lang: zh ? 'zh-CN' : 'en'
+              })
+            : null;
+          if (typeof window !== 'undefined') window.__mlrsW70SurfCalCtrl = _w70SurfCalCtrl;
           const applyW52SurfRf = (pkt) => {
             if (!liveHost.isConnected) return;
             const sv = liveHost.querySelector('svg');
             const CatW52 = root.MiBoxerCatalog;
             if (!sv || !CatW52 || typeof CatW52.applyLiveRfPacketToSvg !== 'function') return;
-            const res = CatW52.applyLiveRfPacketToSvg(sv, pkt, { lang: zh ? 'zh-CN' : 'en', holdMs: 1500 });
+            const res = CatW52.applyLiveRfPacketToSvg(sv, pkt, {
+              modelId: activeRec.id,
+              remoteKey: _w70CalKey,
+              lang: zh ? 'zh-CN' : 'en',
+              holdMs: 1500,
+              onCalibrated: (ci) => { if (_w70SurfCalCtrl) _w70SurfCalCtrl.update(ci); },
+              onEndStopDrift: () => { if (_w70SurfCalCtrl) _w70SurfCalCtrl.showEndStopDrift(); }
+            });
+            if (res && _w70SurfCalCtrl) _w70SurfCalCtrl.update(res);
             let pill = liveHost.parentElement ? liveHost.parentElement.querySelector('[data-w52-surf-live-pill="1"]') : null;
             if (!pill && liveHost.parentElement) {
               pill = document.createElement('div');
@@ -16346,6 +16434,22 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const hs = picked.length > 0 ? pickedScenes[0] : (pickedScenes.length > 4 ? pickedScenes[4] : null);
           const z1IsScA = String((opts._w30SurfacePads.zone_1 && opts._w30SurfacePads.zone_1.targetPreset) || '').startsWith('scene:');
           if (hs) opts._w30SurfacePads[z1IsScA ? 'rotary_hold' : 'z1_rotary_hold'] = { targetPreset: `scene:${hs.id}`, label: shortFnA(hs.name || hs.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: hs.inactiveMode || 'quiet_off' };
+        } else if (/^K0(-B|-W)?$/i.test(activeRec.id)) {
+          ['scene_1', 'scene_2', 'scene_3', 'scene_4'].forEach((sk, idx) => {
+            const scIt = pickedScenes[idx];
+            if (scIt) opts._w30SurfacePads[sk] = { targetPreset: `scene:${scIt.id}`, label: shortFnA(scIt.name || scIt.id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: scIt.inactiveMode || 'quiet_off' };
+            else if (picked[idx]) opts._w30SurfacePads[sk] = { targetPreset: `dev:${picked[idx].id}`, label: shortFnA(picked[idx].name || picked[idx].id, 12), aspect: domAspA(picked[idx], false) };
+          });
+          const cd0 = picked.find(d => isContA(d)) || picked[0] || null;
+          if (cd0) {
+            opts._w30SurfacePads.rotary_turn_free = { targetPreset: `dev:${cd0.id}`, label: shortFnA(cd0.name || cd0.id, 12), aspect: domAspA(cd0, true) };
+            opts._w30SurfacePads.rotary_turn_pushed = { targetPreset: `dev:${cd0.id}`, label: shortFnA(cd0.name || cd0.id, 12), aspect: cd0.kind === 'light' ? 'kelvin' : domAspA(cd0, true) };
+            opts._w30SurfacePads.rotary_push_1x = { targetPreset: `dev:${cd0.id}`, label: shortFnA(cd0.name || cd0.id, 12), aspect: 'toggle' };
+          }
+          if (pickedScenes[0]) {
+            opts._w30SurfacePads.rotary_push_2x = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFnA(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: pickedScenes[0].inactiveMode || 'quiet_off' };
+            opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFnA(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'toggle_scene', actionMode: 'toggle_scene', offMode: pickedScenes[0].inactiveMode || 'quiet_off' };
+          }
         } else {
           const maxZonesA = Math.max(1, Math.min(8, Number(activeRec.zones || 4)));
           const keysA = isRotAuto
@@ -21237,6 +21341,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         </div>
         <div class="mlrs-live-fp-stage" data-live-stage="1"></div>
         <div class="mlrs-live-fp-hud" data-live-hud="1"></div>
+        <div data-w70-live-fp-cal="1" style="width:100%;"></div>
         <div class="mlrs-live-fp-status" data-live-faceplate-status="1">${_esc(tier === 'virtual' ? (isZh ? '仅本地预览，关联实体或部署后控制真实设备' : 'Preview only — link a physical remote or deploy for live control') : (isZh ? '点击任意按键、分区、滑条或旋转旋钮即时控制' : 'Tap any button, zone, slider, or twist knob for live control'))}</div>
       </div>`;
 
@@ -21441,12 +21546,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
     });
     applyTallHandheldClamp();
+    const fpCalHost = container.querySelector('[data-w70-live-fp-cal="1"]');
+    const MirFp = g.MiBoxerLivePhysicalMirror;
+    const fpCalCtrl = (fpCalHost && MirFp && typeof MirFp.mountKnobCalibrationBar === 'function' && MirFp.isRotaryModel(mod.id))
+      ? MirFp.mountKnobCalibrationBar({
+          container: fpCalHost,
+          getSvgEl: () => stageEl && stageEl.querySelector('svg'),
+          modelId: mod.id,
+          remoteKey: hexId && hexId !== '0X0000' ? ('rf:' + hexId.replace(/^0X/i, '0x')) : ('model:' + String(mod.id || '').toUpperCase()),
+          lang: isZh ? 'zh-CN' : 'en'
+        })
+      : null;
     const onResize = () => { if (!destroyed) applyTallHandheldClamp(); };
     if (typeof window !== 'undefined') window.addEventListener('resize', onResize);
 
     const ctrl = {
       destroy() {
         destroyed = true;
+        if (fpCalCtrl && typeof fpCalCtrl.destroy === 'function') { try { fpCalCtrl.destroy(); } catch (_) {} }
         if (typeof window !== 'undefined') window.removeEventListener('resize', onResize);
         if (stageCtrl && typeof stageCtrl.destroy === 'function') {
           try { stageCtrl.destroy(); } catch (_) {}

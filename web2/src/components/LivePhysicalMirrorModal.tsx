@@ -26,6 +26,8 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
   const [stepIdx, setStepIdx] = useState<number>(0);
   const [catReady, setCatReady] = useState<boolean>(() => Boolean((window as any).MiBoxerCatalog?.renderModelSvg && (window as any).MiBoxerLivePhysicalMirror));
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const calRef = useRef<HTMLDivElement | null>(null);
+  const calCtrlRef = useRef<any>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -89,19 +91,45 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
     if (!open || !catReady) return;
     const mir = (window as any).MiBoxerLivePhysicalMirror;
     if (!mir || typeof mir.attachLiveMirror !== "function") return;
+    const calKey = hexFilter.trim() ? `rf:${hexFilter.trim().toUpperCase().replace(/^0X/, "0x")}` : `model:${modelId.toUpperCase()}`;
+    if (calCtrlRef.current?.destroy) {
+      try { calCtrlRef.current.destroy(); } catch {}
+      calCtrlRef.current = null;
+    }
+    if (calRef.current && typeof mir.mountKnobCalibrationBar === "function" && mir.isRotaryModel?.(modelId)) {
+      calCtrlRef.current = mir.mountKnobCalibrationBar({
+        container: calRef.current,
+        getSvgEl: () => stageRef.current?.querySelector("svg") || null,
+        modelId,
+        remoteKey: calKey,
+        lang: isZh ? "zh-CN" : "en",
+      });
+    } else if (calRef.current) {
+      calRef.current.innerHTML = "";
+    }
     const ctrl = mir.attachLiveMirror({
       container: stageRef.current,
       getSvgEl: () => stageRef.current?.querySelector("svg") || null,
       modelId,
+      remoteKey: calKey,
       filterHex: hexFilter.trim() || undefined,
       pollUrl: "/api/remotes/events",
       pollMs: 200,
       lang: isZh ? "zh-CN" : "en",
-      onEvent: (_ev: any, _res: any, pillText: string) => {
+      onCalibrated: (info: any) => { calCtrlRef.current?.update?.(info); },
+      onEndStopDrift: () => { calCtrlRef.current?.showEndStopDrift?.(); },
+      onEvent: (_ev: any, res: any, pillText: string) => {
         setPill(pillText);
+        if (res) calCtrlRef.current?.update?.(res);
       },
     });
-    return () => { ctrl?.stop?.(); };
+    return () => {
+      ctrl?.stop?.();
+      if (calCtrlRef.current?.destroy) {
+        try { calCtrlRef.current.destroy(); } catch {}
+        calCtrlRef.current = null;
+      }
+    };
   }, [open, catReady, modelId, hexFilter, isZh]);
 
   if (!open) return null;
@@ -183,6 +211,8 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
           className="h-[230px] rounded-xl border border-cyan-500/30 bg-sky-50/70 dark:bg-slate-800/70 flex items-center justify-center overflow-hidden p-2"
           dangerouslySetInnerHTML={{ __html: bareSvg }}
         />
+
+        <div ref={calRef} data-w70-web2-cal="1" className="w-full" />
 
         <div
           data-live-mirror-pill="1"
