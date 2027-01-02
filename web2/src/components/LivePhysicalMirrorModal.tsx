@@ -95,7 +95,7 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
       modelId,
       filterHex: hexFilter.trim() || undefined,
       pollUrl: "/api/remotes/events",
-      pollMs: 500,
+      pollMs: 200,
       lang: isZh ? "zh-CN" : "en",
       onEvent: (_ev: any, _res: any, pillText: string) => {
         setPill(pillText);
@@ -114,11 +114,12 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
     if (!surfs.length) return;
     const sf = surfs[stepIdx % surfs.length];
     setStepIdx((v) => v + 1);
-    mir.applyPacket(sv, sf.sampleEvent, { lang: isZh ? "zh-CN" : "en", holdMs: 1600 });
+    mir.applyPacket(sv, sf.sampleEvent, { modelId, lang: isZh ? "zh-CN" : "en", holdMs: 1400 });
     setPill(
       mir.formatEventPill(
-        { event_id: stepIdx + 1, hex_id: hexFilter || "0xTEST", ...sf.sampleEvent },
-        isZh ? "zh-CN" : "en"
+        { event_id: stepIdx + 1, hex_id: (hexFilter || "0xTEST").replace(/^0X/i, "0x"), ...sf.sampleEvent },
+        isZh ? "zh-CN" : "en",
+        { modelId }
       )
     );
   };

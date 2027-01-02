@@ -202,7 +202,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     }
     wedges += '</g>';
     const hitAttrs = extraAttrs || 'data-act="hue" data-val="0"';
-    wedges += `<circle class="mbx-hit" ${hitAttrs} data-rin="${rIn.toFixed(1)}" data-rout="${rOut.toFixed(1)}" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(0,0,0,0.001)" stroke-width="${sw}" pointer-events="stroke" style="cursor:pointer"/>`;
+    wedges += `<circle class="mbx-hit" ${hitAttrs} data-color-wheel="1" data-wheel-cx="${cx}" data-wheel-cy="${cy}" data-wheel-r="${r}" data-wheel-dir="-1" data-wheel-angle-offset="232" data-rin="${rIn.toFixed(1)}" data-rout="${rOut.toFixed(1)}" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(0,0,0,0.001)" stroke-width="${sw}" pointer-events="stroke" style="cursor:pointer"/>`;
     return wedges;
   }
 
@@ -890,7 +890,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         <rect x="94.6" y="29.6" width="2" height="2.4" fill="#1e293b"/>
 
         <!-- LCD Left Column: Giant 7-Seg Zone + Mode 8 + Save 3 -->
-        <text x="27.5" y="44" fill="#0f172a" font-family="monospace" font-size="16" font-weight="900" letter-spacing="-0.8">${zDisp}</text>
+        <text data-seven-seg="1" x="27.5" y="44" fill="#0f172a" font-family="monospace" font-size="16" font-weight="900" letter-spacing="-0.8">${zDisp}</text>
         <text x="27.5" y="53.5" fill="#1e293b" font-size="5" font-weight="700">Mode <tspan font-family="monospace" font-size="6.8" font-weight="800">8</tspan></text>
         <text x="27.5" y="62.5" fill="#1e293b" font-size="5" font-weight="700">Save <tspan font-family="monospace" font-size="6.8" font-weight="800">3</tspan></text>
 
@@ -1447,7 +1447,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
             <stop offset="100%" stop-color="#10141c"/>
           </radialGradient>
         </defs>
-        <g data-k6-outer-ring="1" data-rotary-ring="outer" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Metallic Silver Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
+        <g data-k6-outer-ring="1" data-rotary-ring="1" class="mbx-hit" data-pad-key="rotary_ring" data-act="rotary_ring" data-label="Outer Metallic Silver Rotary Ring" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
           <title>Outer Silver Rotary Ring — Turn CW/CCW to adjust active mode (Bri / CCT${isK6 ? ' / Hue 0–359° / Col Sat' : ''})</title>
           <circle cx="100" cy="100" r="91.5" fill="none" stroke="url(#ksil_${uRing})" stroke-width="7.8"/>
           <circle cx="100" cy="100" r="95.4" fill="none" stroke="#7c879b" stroke-width="1" pointer-events="none"/>
@@ -1457,8 +1457,9 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         </g>
         <g data-rotary-face="stationary" style="transform:rotate(0deg);transform-origin:100px 100px;">
           <circle cx="100" cy="100" r="84" fill="url(#dial_${uRing})" stroke="#475569" stroke-width="1.2" pointer-events="none"/>
+          <circle data-led-indicator="1" cx="100" cy="19.5" r="2.2" fill="#475569" stroke="#1e293b" stroke-width="0.6" pointer-events="none"/>
           <g data-k6-digital-screen="1" pointer-events="none" style="transition:opacity 0.24s ease;">
-            <rect data-k6-halo="1" x="70" y="25" width="60" height="31" rx="6" fill="#090c12" stroke="#ff8c1a" stroke-width="0.85" opacity="0.96"/>
+            <rect data-k6-halo="1" data-status-led-bar="1" x="70" y="25" width="60" height="31" rx="6" fill="#090c12" stroke="#ff8c1a" stroke-width="0.85" opacity="0.96"/>
             <g data-led-screen="1" style="transition:opacity 0.22s ease;">
               <text data-k6-digits="1" x="100" y="43.5" text-anchor="middle" fill="#ff8c1a" font-family="ui-monospace,'SF Mono',Consolas,monospace" font-size="14.2" font-weight="800" letter-spacing="0.35" style="font-variant-numeric:tabular-nums;">100%</text>
               <text data-k6-unit="1" x="126.5" y="43" text-anchor="end" fill="#ff8c1a" font-family="ui-monospace,Consolas,monospace" font-size="4.4" font-weight="800"></text>
@@ -5649,15 +5650,27 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return svgStr.replace(/viewBox="[^"]+"/, `viewBox="${nx} ${ny} ${nw} ${nh}"`);
   }
 
+  function _mbxEnsureLedIndicator(svgStr) {
+    if (!svgStr || svgStr.indexOf('data-led-indicator="1"') >= 0) return svgStr;
+    const vb = svgStr.match(/viewBox="([0-9.\-]+)[\s,]+([0-9.\-]+)[\s,]+([0-9.\-]+)[\s,]+([0-9.\-]+)"/);
+    const vx = vb ? Number(vb[1]) : 0, vy = vb ? Number(vb[2]) : 0;
+    const vw = vb ? Number(vb[3]) : 124, vh = vb ? Number(vb[4]) : 200;
+    const cx = (vx + vw / 2).toFixed(1);
+    const cy = (vy + Math.max(8, Math.min(18, vh * 0.05))).toFixed(1);
+    const r = Math.max(1.8, Math.min(2.8, Math.min(vw, vh) * 0.018)).toFixed(1);
+    const dot = `<circle data-led-indicator="1" cx="${cx}" cy="${cy}" r="${r}" fill="#475569" stroke="#1e293b" stroke-width="0.6" pointer-events="none"/>`;
+    return svgStr.replace(/<\/svg>\s*$/, dot + '</svg>');
+  }
+
   function renderStudioSvg(modelOrId, opts) {
     const o = opts || {};
     const m = (typeof modelOrId === 'string') ? (getModel(modelOrId) || MODELS[0]) : (modelOrId || MODELS[0]);
     const effFacia = o.facia || m.facia || null;
     const effTz = o.touchZones || m.touchZones || null;
     if (isStencilCapable(m) && ((effFacia && effFacia.enabled) || o.editorMode)) {
-      return renderCapacitiveStencilSvg(m, Object.assign({}, o, { facia: effFacia, touchZones: effTz }));
+      return _mbxEnsureLedIndicator(renderCapacitiveStencilSvg(m, Object.assign({}, o, { facia: effFacia, touchZones: effTz })));
     }
-    return _baseRenderModelSvg(m, o);
+    return _mbxEnsureLedIndicator(_baseRenderModelSvg(m, o));
   }
 
   // Built-in Custom Showcase Remotes demonstrating Segmented Arc Sliders + Straight Bar Sliders
@@ -6092,7 +6105,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var mc = String(o.modelId || (o.vsm && o.vsm.model) || '').toUpperCase();
     var isOuter = /^(K5|K6)(-B|-W)?$/.test(mc);
     var rotEl = isOuter
-      ? svgEl.querySelector('[data-rotary-ring="outer"], [data-k6-outer-ring="1"]')
+      ? svgEl.querySelector('[data-rotary-ring="1"], [data-rotary-ring="outer"], [data-k6-outer-ring="1"]')
       : svgEl.querySelector('[data-rotary-knob="cap"], [data-rotary-knob-puck="1"]');
     if (!rotEl) return null;
     var faceEl = svgEl.querySelector('[data-rotary-face="stationary"]');
@@ -7184,7 +7197,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       if (modesG) modesG.style.opacity = patch.sleep ? '0' : '1';
     }
     if (patch.ringDeg !== undefined && patch.ringDeg !== null) {
-      const ringEl = svgEl.querySelector('[data-rotary-ring="outer"], [data-k6-outer-ring="1"]');
+      const ringEl = svgEl.querySelector('[data-rotary-ring="1"], [data-rotary-ring="outer"], [data-k6-outer-ring="1"]');
       if (ringEl) ringEl.style.transform = `rotate(${Math.round(Number(patch.ringDeg))}deg)`;
       const faceEl = svgEl.querySelector('[data-rotary-face="stationary"]');
       if (faceEl) faceEl.style.transform = 'rotate(0deg)';
@@ -8009,6 +8022,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     };
   }
 
+  function _mbxNormHexDisplay(h) {
+    if (!h) return '';
+    var s = String(h).trim();
+    if (/^0x/i.test(s)) return '0x' + s.slice(2).toUpperCase();
+    return /^[0-9a-f]{1,6}$/i.test(s) ? ('0x' + s.toUpperCase()) : s;
+  }
+
   function _mbxNormalizeRfPkt(packet) {
     if (!packet || typeof packet !== 'object') return {};
     var d = (packet.d && typeof packet.d === 'object') ? packet.d : packet;
@@ -8018,16 +8038,24 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var st = u.state !== undefined ? String(u.state).toLowerCase() : (packet.state !== undefined ? String(packet.state).toLowerCase() : '');
     var cmd = u.command !== undefined ? String(u.command).toLowerCase() : (packet.command !== undefined ? String(packet.command).toLowerCase() : (packet.cmd !== undefined ? String(packet.cmd).toLowerCase() : (packet.action !== undefined ? String(packet.action).toLowerCase() : '')));
     var briRaw = u.brightness !== undefined ? u.brightness : (u.level !== undefined ? u.level : (packet.brightness !== undefined ? packet.brightness : packet.level));
-    var bri = briRaw !== undefined && briRaw !== null && briRaw !== '' ? Math.round(Number(briRaw) > 100 ? (Number(briRaw) / 255) * 100 : Number(briRaw)) : null;
-    if (bri !== null && !isNaN(bri)) bri = Math.max(0, Math.min(100, bri)); else bri = null;
+    var bri = (briRaw !== undefined && briRaw !== null && briRaw !== '' && !isNaN(Number(briRaw))) ? Math.round(Number(briRaw) > 100 ? (Number(briRaw) / 255) * 100 : Number(briRaw)) : null;
+    if (bri !== null) bri = Math.max(0, Math.min(100, bri));
     var ctRaw = u.kelvin !== undefined ? u.kelvin : (packet.kelvin !== undefined ? packet.kelvin : (u.color_temp !== undefined ? u.color_temp : packet.color_temp));
-    var kelvin = null;
-    if (ctRaw !== undefined && ctRaw !== null && ctRaw !== '') {
+    var kelvin = null, kelvinPct = null;
+    if (ctRaw !== undefined && ctRaw !== null && ctRaw !== '' && !isNaN(Number(ctRaw))) {
       var nct = Number(ctRaw);
-      if (!isNaN(nct)) {
-        kelvin = nct > 1000 ? Math.round(nct) : (nct >= 153 && nct <= 500 ? Math.round(1000000 / nct) : Math.round(2700 + (Math.max(0, Math.min(100, nct)) / 100) * 3800));
-        kelvin = Math.max(1800, Math.min(10000, kelvin));
+      if (nct > 1000) {
+        kelvin = Math.round(nct);
+        kelvinPct = Math.round(((kelvin - 2700) / 3800) * 100);
+      } else if (nct >= 153 && nct <= 500) {
+        kelvin = Math.round(1000000 / nct);
+        kelvinPct = Math.round(((370 - nct) / (370 - 153)) * 100);
+      } else {
+        kelvinPct = Math.round(Math.max(0, Math.min(100, nct)));
+        kelvin = Math.round(2700 + (kelvinPct / 100) * 3800);
       }
+      kelvin = Math.max(1800, Math.min(10000, kelvin));
+      kelvinPct = Math.max(0, Math.min(100, kelvinPct));
     }
     var hueRaw = u.hue !== undefined ? u.hue : (packet.hue !== undefined ? packet.hue : (u.color && u.color.h !== undefined ? u.color.h : undefined));
     var hue = (hueRaw !== undefined && hueRaw !== null && !isNaN(Number(hueRaw))) ? ((Math.round(Number(hueRaw)) % 360) + 360) % 360 : null;
@@ -8039,63 +8067,118 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var mode = u.mode !== undefined ? u.mode : (packet.mode !== undefined ? packet.mode : null);
     var gesture = String(packet.gesture || u.gesture || '').toLowerCase();
     var evId = Number(packet.event_id !== undefined ? packet.event_id : (packet.seq !== undefined ? packet.seq : 0)) || 0;
-    var hex = String(d.hex_id || d.hex || packet.hex_id || packet.hex || (packet.device_id ? ('0x' + Number(packet.device_id).toString(16).toUpperCase().padStart(4, '0')) : '')).toUpperCase();
-    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, hue: hue, sat: sat, scene: scene, mode: mode, eventId: evId, hex: hex, source: String(packet.source || '') };
+    var hex = _mbxNormHexDisplay(d.hex_id || d.hex || packet.hex_id || packet.hex || (packet.device_id ? ('0x' + Number(packet.device_id).toString(16).toUpperCase().padStart(4, '0')) : ''));
+    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, mode: mode, eventId: evId, hex: hex, source: String(packet.source || '') };
   }
 
-  function describeRfPacketHuman(packet, lang) {
+  function describeRfPacketHuman(packet, lang, ctx) {
     var zh = String(lang || '').toLowerCase().startsWith('zh');
+    ctx = ctx || {};
     var p = _mbxNormalizeRfPkt(packet);
+    var mId = String(ctx.modelId || '').toUpperCase();
+    var isRot = Boolean(ctx.isRotary || /^(K[01356]|S[12]|FUT087)(-B|-W)?$/i.test(mId));
+    var dir = ctx.dir || (p.cmd === 'brightness_up' || p.cmd === 'temperature_up' ? 'cw' : (p.cmd === 'brightness_down' || p.cmd === 'temperature_down' ? 'ccw' : ''));
     var zLbl = p.zone > 0 ? (zh ? ('分区 ' + p.zone + ' ') : ('Zone ' + p.zone + ' ')) : (zh ? '总控 ' : 'Master ');
-    if (p.cmd === 'rotary_turn_free' || (p.gesture === 'turn' && p.bri !== null)) return (zh ? '轻转旋钮 (亮度 ' : 'No-Push Turn (Brightness ') + (p.bri !== null ? p.bri : 50) + '%)';
-    if (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn') return (zh ? '按住旋转 (色温 ' : 'Push & Turn (CCT ') + (p.kelvin !== null ? p.kelvin + 'K' : 'Shift') + ')';
-    if (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short') return zh ? '短按 1次' : 'Short Push 1x';
-    if (p.cmd === 'rotary_push_2x' || p.cmd === 'double_click' || p.gesture === 'double') return zh ? '双击 2次' : 'Double-Push 2x';
-    if (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || p.gesture === 'long') return zh ? '长按 3秒' : 'Long-Hold 3s';
-    if (p.scene > 0) return zh ? ('场景 ' + p.scene + ' 已触发') : ('Scene ' + p.scene + ' Activated');
-    if (p.cmd === 'night_mode' || p.cmd === 'night') return zLbl + (zh ? '夜灯模式' : 'Night Light');
-    if (p.cmd === 'set_white' || p.cmd === 'white_mode' || p.cmd === 'white') return zLbl + (zh ? '白光模式' : 'White Mode');
-    if (p.cmd === 'pair' || p.cmd === 'link') return zLbl + (zh ? '配对信号' : 'Link Signal');
-    if (p.cmd === 'unpair' || p.cmd === 'unlink') return zLbl + (zh ? '解绑信号' : 'Unlink Signal');
-    if (p.cmd === 'brightness_up' || p.cmd === 'bri_up') return zLbl + (zh ? '亮度调亮' : 'Brightness Up');
-    if (p.cmd === 'brightness_down' || p.cmd === 'bri_down') return zLbl + (zh ? '亮度调暗' : 'Brightness Down');
-    if (p.cmd === 'temperature_up' || p.cmd === 'cct_up' || p.cmd === 'color_temp_up') return zLbl + (zh ? '色温偏冷' : 'Color Temp Cooler');
-    if (p.cmd === 'temperature_down' || p.cmd === 'cct_down' || p.cmd === 'color_temp_down') return zLbl + (zh ? '色温偏暖' : 'Color Temp Warmer');
-    if (p.cmd === 'next_mode' || p.cmd === 'mode_next' || p.cmd === 'mode') return zLbl + (zh ? '切换动态模式' : 'Mode Next');
-    if (p.cmd === 'previous_mode' || p.cmd === 'mode_prev') return zLbl + (zh ? '上一动态模式' : 'Mode Previous');
-    if (p.cmd === 'speed_up' || p.cmd === 'mode_speed_up') return zLbl + (zh ? '动态加速' : 'Speed Up');
-    if (p.cmd === 'speed_down' || p.cmd === 'mode_speed_down') return zLbl + (zh ? '动态减速' : 'Speed Down');
-    if (p.bri !== null) return zLbl + (zh ? ('亮度 ' + p.bri + '%') : ('Brightness ' + p.bri + '%'));
-    if (p.kelvin !== null) return zLbl + (zh ? ('色温 ' + p.kelvin + 'K') : ('Warm-Cool ' + p.kelvin + 'K'));
-    if (p.hue !== null) return zLbl + (zh ? '色彩调节' : 'Color Hue');
-    if (p.sat !== null) return zLbl + (zh ? ('饱和度 ' + p.sat + '%') : ('Saturation ' + p.sat + '%'));
-    if (p.mode !== null && p.mode !== '') return zLbl + (zh ? ('模式 ' + p.mode) : ('Mode ' + p.mode));
-    if (p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on') return p.zone > 0 ? (zLbl + (zh ? '已开' : 'On')) : (zh ? '总控全开' : 'Master All On');
-    if (p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off') return p.zone > 0 ? (zLbl + (zh ? '已关' : 'Off')) : (zh ? '总控全关' : 'Master All Off');
-    if (p.cmd === 'toggle') return zLbl + (zh ? '开关切换' : 'Toggle');
-    return p.zone > 0 ? (zLbl + (zh ? '信号响应' : 'Signal')) : (zh ? '遥控信号响应' : 'Button Pressed');
+    var isPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn' || (isRot && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')));
+    var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRot && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down')));
+    if (isPushTurn) {
+      var cwP = dir !== 'ccw';
+      var kTxt = p.kelvin !== null ? ((p.kelvin >= 4500 ? (zh ? '冷白 ' : 'Cool ') : (zh ? '暖白 ' : 'Warm ')) + p.kelvin + 'K') : (cwP ? (zh ? '偏冷白' : 'Cooler') : (zh ? '偏暖白' : 'Warmer'));
+      return (cwP ? '⬇↻ ' : '⬇↺ ') + (zh ? (cwP ? '按住顺时针旋转 · ' : '按住逆时针旋转 · ') : (cwP ? 'Push & Turn Clockwise · ' : 'Push & Turn Counter-Clockwise · ')) + kTxt;
+    }
+    if (isFreeTurn) {
+      var cwF = dir !== 'ccw';
+      var bTxt = p.bri !== null ? ((zh ? '亮度 ' : 'Brightness ') + p.bri + '%') : (cwF ? (zh ? '调亮' : 'Brighter') : (zh ? '调暗' : 'Dimmer'));
+      return (cwF ? '↻ ' : '↺ ') + (zh ? (cwF ? '旋钮顺时针 · ' : '旋钮逆时针 · ') : (cwF ? 'Knob Turned Clockwise · ' : 'Knob Turned Counter-Clockwise · ')) + bTxt;
+    }
+    if (p.cmd === 'rotary_push_2x' || p.cmd === 'double_click' || p.gesture === 'double') return zh ? '●● 中心旋钮双击' : '●● Center Knob Double-Pressed';
+    if (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || p.gesture === 'long') return zh ? '⏱ 中心旋钮长按 · 夜灯' : '⏱ Center Knob Held · Night Light';
+    if (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short') {
+      return zh ? ('● 中心旋钮短按' + (p.state === 'off' ? ' · 关' : (p.state === 'on' ? ' · 开' : ''))) : ('● Center Knob Pressed' + (p.state === 'off' ? ' · OFF' : (p.state === 'on' ? ' · ON' : '')));
+    }
+    if (p.scene > 0) return zh ? ('▣ 场景 ' + p.scene + ' 按键按下') : ('▣ Scene ' + p.scene + ' Pressed');
+    if (p.cmd === 'night_mode' || p.cmd === 'night') return '▣ ' + zLbl + (zh ? '夜灯按键按下' : 'Night Light Pressed');
+    if (p.cmd === 'set_white' || p.cmd === 'white_mode' || p.cmd === 'white') return '▣ ' + zLbl + (zh ? '白光按键按下' : 'White Mode Pressed');
+    if (p.cmd === 'pair' || p.cmd === 'link') return '▣ ' + zLbl + (zh ? '配对键' : 'Link Signal');
+    if (p.cmd === 'unpair' || p.cmd === 'unlink') return '▣ ' + zLbl + (zh ? '解绑键' : 'Unlink Signal');
+    if (p.cmd === 'brightness_up' || p.cmd === 'bri_up') return '━●━━ ' + zLbl + (zh ? '亮度调高' : 'Brightness Up');
+    if (p.cmd === 'brightness_down' || p.cmd === 'bri_down') return '━●━━ ' + zLbl + (zh ? '亮度调低' : 'Brightness Down');
+    if (p.cmd === 'temperature_up' || p.cmd === 'cct_up' || p.cmd === 'color_temp_up') return '━●━━ ' + zLbl + (zh ? '色温偏冷' : 'Color Temp Cooler');
+    if (p.cmd === 'temperature_down' || p.cmd === 'cct_down' || p.cmd === 'color_temp_down') return '━●━━ ' + zLbl + (zh ? '色温偏暖' : 'Color Temp Warmer');
+    if (p.cmd === 'next_mode' || p.cmd === 'mode_next' || p.cmd === 'mode') return '▣ ' + zLbl + (zh ? '动态模式切换' : 'Mode Next Pressed');
+    if (p.cmd === 'previous_mode' || p.cmd === 'mode_prev') return '▣ ' + zLbl + (zh ? '上一动态模式' : 'Mode Previous Pressed');
+    if (p.cmd === 'speed_up' || p.cmd === 'mode_speed_up') return '▣ ' + zLbl + (zh ? '动态加速 (S+)' : 'Speed Up Pressed');
+    if (p.cmd === 'speed_down' || p.cmd === 'mode_speed_down') return '▣ ' + zLbl + (zh ? '动态减速 (S-)' : 'Speed Down Pressed');
+    if (p.bri !== null) return '━●━━ ' + (zh ? ('亮度滑条 · ' + p.bri + '%') : ('Brightness Slider · ' + p.bri + '%'));
+    if (p.kelvin !== null) return '━●━━ ' + (zh ? ('色温滑条 · ' + p.kelvin + 'K') : ('Color Temp Slider · ' + p.kelvin + 'K'));
+    if (p.hue !== null) return '🎨 ' + (zh ? ('色轮触控 · 色相 ' + p.hue + '°') : ('Color Wheel · Hue ' + p.hue + '°'));
+    if (p.sat !== null) return '━●━━ ' + (zh ? ('饱和度滑条 · ' + p.sat + '%') : ('Saturation Slider · ' + p.sat + '%'));
+    if (p.mode !== null && p.mode !== '') return '▣ ' + zLbl + (zh ? ('模式 ' + p.mode) : ('Mode ' + p.mode));
+    if (p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on') {
+      if (isRot && p.zone <= 1 && mId === 'K0') return zh ? '● 中心旋钮短按 · 开' : '● Center Knob Pressed · ON';
+      return p.zone > 0 ? ('▣ ' + zLbl + (zh ? 'ON 按下' : 'ON Pressed')) : (zh ? '▣ 总控全开 (ON) 按下' : '▣ Master All ON Pressed');
+    }
+    if (p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off') {
+      if (isRot && p.zone <= 1 && mId === 'K0') return zh ? '● 中心旋钮短按 · 关' : '● Center Knob Pressed · OFF';
+      return p.zone > 0 ? ('▣ ' + zLbl + (zh ? 'OFF 按下' : 'OFF Pressed')) : (zh ? '▣ 总控全关 (OFF) 按下' : '▣ Master All OFF Pressed');
+    }
+    if (p.cmd === 'toggle') return isRot ? (zh ? '● 中心旋钮短按 · 切换' : '● Center Knob Pressed · Toggle') : ('▣ ' + zLbl + (zh ? '开关切换' : 'Toggle Pressed'));
+    return p.zone > 0 ? ('▣ ' + zLbl + (zh ? '按键响应' : 'Button Pressed')) : (zh ? '▣ 遥控按键响应' : '▣ Button Pressed');
+  }
+
+  function _mbxBaseCenter(el) {
+    if (!el) return { cx: 100, cy: 100, b: null };
+    if (el.__mbxBaseCenter) return el.__mbxBaseCenter;
+    var b = null;
+    try { if (typeof el.getBBox === 'function') b = el.getBBox(); } catch (_) {}
+    var info = (b && b.width > 0 && b.height > 0) ? { cx: b.x + b.width / 2, cy: b.y + b.height / 2, b: b } : { cx: 100, cy: 100, b: null };
+    el.__mbxBaseCenter = info;
+    return info;
+  }
+
+  function _mbxEnsureLayer(svgEl, attr) {
+    var g = svgEl.querySelector('[' + attr + '="1"]');
+    if (!g) {
+      g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute(attr, '1');
+      g.setAttribute('pointer-events', 'none');
+      svgEl.appendChild(g);
+    }
+    return g;
+  }
+
+  function _mbxArcPath(cx, cy, r, a0Deg, a1Deg) {
+    var r0 = (a0Deg - 90) * Math.PI / 180, r1 = (a1Deg - 90) * Math.PI / 180;
+    var x0 = cx + r * Math.cos(r0), y0 = cy + r * Math.sin(r0);
+    var x1 = cx + r * Math.cos(r1), y1 = cy + r * Math.sin(r1);
+    var lg = Math.abs(a1Deg - a0Deg) > 180 ? 1 : 0;
+    var sw = a1Deg >= a0Deg ? 1 : 0;
+    return 'M ' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' A ' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 ' + lg + ' ' + sw + ' ' + x1.toFixed(1) + ' ' + y1.toFixed(1);
   }
 
   function applyLiveRfPacketToSvg(svgEl, packet, opts) {
     opts = opts || {};
-    var humanText = describeRfPacketHuman(packet, opts.lang);
     var p = _mbxNormalizeRfPkt(packet);
     if (!svgEl || typeof svgEl.querySelector !== 'function') {
-      return { matched: false, targetKey: '', humanText: humanText, zone: p.zone };
+      return { matched: false, targetKey: '', humanText: describeRfPacketHuman(packet, opts.lang, opts), zone: p.zone };
     }
-    var target = null;
-    var targetKey = '';
+    var ns = 'http://www.w3.org/2000/svg';
+    var st = svgEl.__mbxKinState || (svgEl.__mbxKinState = { thetaDeg: 0, lastBri: null, lastKelv: null, lastHue: null, lastSat: null, pushT: null, pressT: null, ledT: null, trT: null, btnEl: null, btnT: null });
+    var outerRingEl = svgEl.querySelector('[data-rotary-ring="1"], [data-rotary-ring="outer"], [data-k6-outer-ring="1"]');
+    var dialEl = !outerRingEl ? (svgEl.querySelector('[data-rotary-dial="1"]') || svgEl.querySelector('[data-rotary-knob="cap"]')) : null;
+    var rotEl = outerRingEl || dialEl;
+    var isK6Outer = Boolean(outerRingEl);
+    var isRotaryHw = Boolean(rotEl);
+
+    var target = null, targetKey = '';
     var pick = function (sel, key) {
       if (target) return;
-      try {
-        var el = svgEl.querySelector(sel);
-        if (el) { target = el; targetKey = key; }
-      } catch (_) {}
+      try { var el = svgEl.querySelector(sel); if (el) { target = el; targetKey = key; } } catch (_) {}
     };
     var isOn = p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on';
     var isOff = p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off';
-    var isPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn');
-    var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn');
+    var isPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn' || (isRotaryHw && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')));
+    var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRotaryHw && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down' || (isK6Outer && (p.kelvinPct !== null || p.hue !== null || p.sat !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')))));
     var isDouble = (p.cmd === 'rotary_push_2x' || p.cmd === 'double_click' || p.gesture === 'double');
     var isLong = (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || p.gesture === 'long');
     var isShort = (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short');
@@ -8104,34 +8187,18 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       pick('[data-pad-key="' + p.cmd + '"]', p.cmd);
       pick('[data-act="' + p.cmd + '"]', p.cmd);
     }
-    if (isPushTurn) pick('[data-pad-key="rotary_turn_pushed"]', 'rotary_turn_pushed');
-    if (isFreeTurn) pick('[data-pad-key="rotary_turn_free"]', 'rotary_turn_free');
-    if (isDouble) pick('[data-pad-key="rotary_push_2x"]', 'rotary_push_2x');
-    if (isLong) pick('[data-pad-key="rotary_hold"],[data-act="night_mode"],[data-act="night"]', 'rotary_hold');
+    if (isPushTurn) pick('[data-pad-key="rotary_turn_pushed"],[data-rotary-dial="1"]', 'rotary_turn_pushed');
+    if (isFreeTurn) pick('[data-pad-key="rotary_turn_free"],[data-rotary-ring="1"],[data-rotary-dial="1"]', 'rotary_turn_free');
+    if (isDouble) pick('[data-pad-key="rotary_push_2x"],[data-rotary-dial="1"]', 'rotary_push_2x');
+    if (isLong) pick('[data-pad-key="rotary_hold"],[data-act="night_mode"],[data-act="night"],[data-rotary-dial="1"]', 'rotary_hold');
     if (isShort) pick('[data-pad-key="rotary_push_1x"],[data-rotary-knob="cap"]', 'rotary_push_1x');
     if (p.scene > 0) {
-      pick('[data-scene="' + p.scene + '"]', 'scene_' + p.scene);
-      pick('[data-pad-key="scene_' + p.scene + '"]', 'scene_' + p.scene);
-      pick('[data-act="scene_' + p.scene + '"]', 'scene_' + p.scene);
+      pick('[data-scene="' + p.scene + '"],[data-pad-key="scene_' + p.scene + '"],[data-act="scene_' + p.scene + '"]', 'scene_' + p.scene);
     }
     if (p.zone > 0) {
-      if (isOn) {
-        pick('[data-zone="' + p.zone + '"][data-act="zone_on"]', 'zone_' + p.zone);
-        pick('[data-zone="' + p.zone + '"][data-act="on"]', 'zone_' + p.zone);
-        pick('[data-pad-key="z' + p.zone + '_on"]', 'zone_' + p.zone);
-      }
-      if (isOff) {
-        pick('[data-zone="' + p.zone + '"][data-act="zone_off"]', 'zone_' + p.zone);
-        pick('[data-zone="' + p.zone + '"][data-act="off"]', 'zone_' + p.zone);
-        pick('[data-pad-key="z' + p.zone + '_off"]', 'zone_' + p.zone);
-      }
-      pick('[data-pad-key="zone_' + p.zone + '"]', 'zone_' + p.zone);
-      pick('[data-pad-key="z' + p.zone + '"]', 'zone_' + p.zone);
-      pick('[data-zone="' + p.zone + '"]', 'zone_' + p.zone);
-      pick('[data-pad-key="s' + p.zone + '"]', 's' + p.zone);
-      pick('[data-pad-key="paddle_' + p.zone + '"]', 'zone_' + p.zone);
-      pick('[data-act="s' + p.zone + '"]', 's' + p.zone);
-      pick('[data-act="zone_' + p.zone + '"]', 'zone_' + p.zone);
+      if (isOn) pick('[data-zone="' + p.zone + '"][data-act="zone_on"],[data-zone="' + p.zone + '"][data-act="on"],[data-pad-key="z' + p.zone + '_on"]', 'zone_' + p.zone + '_on');
+      if (isOff) pick('[data-zone="' + p.zone + '"][data-act="zone_off"],[data-zone="' + p.zone + '"][data-act="off"],[data-pad-key="z' + p.zone + '_off"]', 'zone_' + p.zone + '_off');
+      pick('[data-pad-key="zone_' + p.zone + '"],[data-pad-key="z' + p.zone + '"],[data-zone="' + p.zone + '"],[data-pad-key="s' + p.zone + '"],[data-pad-key="paddle_' + p.zone + '"],[data-act="s' + p.zone + '"],[data-act="zone_' + p.zone + '"]', 'zone_' + p.zone);
     }
     if (p.cmd === 'night_mode' || p.cmd === 'night') pick('[data-act="night_mode"],[data-act="night"]', 'night_mode');
     if (p.cmd === 'set_white' || p.cmd === 'white' || p.cmd === 'white_mode') pick('[data-act="set_white"],[data-act="white"],[data-pad-key="white"]', 'white');
@@ -8140,60 +8207,161 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (p.cmd === 'speed_down' || p.cmd === 'mode_speed_down') pick('[data-act="mode_speed_down"],[data-act="speed_down"],[data-pad-key="speed_down"]', 'speed_down');
     if (p.cmd === 'brightness_up' || p.cmd === 'bri_up') pick('[data-act="brightness_up"],[data-act="ring_bri_up"],[data-pad-key="bri_up"]', 'bri_up');
     if (p.cmd === 'brightness_down' || p.cmd === 'bri_down') pick('[data-act="brightness_down"],[data-act="ring_bri_down"],[data-pad-key="bri_down"]', 'bri_down');
-    if (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down') pick('[data-act="kelvin"],[data-act="color_temp"],[data-act="ring_cct_plus"],[data-act="ring_cct_minus"],[data-act="cct_key"],[data-dual-slider="1"]', 'kelvin');
-    if (p.hue !== null) pick('[data-act="hue"],[data-act="color_wheel"],[data-wheel="1"]', 'hue');
-    if (p.sat !== null) pick('[data-act="saturation"],[data-act="sat"],[data-act="mode_rgb_sat"]', 'sat');
-    if (p.bri !== null) pick('[data-act="brightness"],[data-act="bri"],[data-act="bri_key"],[data-act="mode_bri"]', 'bri');
+    if (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down') {
+      pick('[data-slider-track="kelvin"]', 'kelvin');
+      pick('[data-act="kelvin"],[data-act="color_temp"],[data-act="ring_cct_plus"],[data-act="ring_cct_minus"],[data-act="cct_key"],[data-dual-slider="1"]', 'kelvin');
+    }
+    if (p.hue !== null) {
+      pick('[data-color-wheel="1"]', 'hue');
+      pick('[data-wheel="1"]', 'hue');
+      pick('[data-act="hue"],[data-act="color_wheel"]', 'hue');
+    }
+    if (p.sat !== null) {
+      pick('[data-slider-track="saturation"]', 'sat');
+      pick('[data-act="saturation"],[data-act="sat"],[data-act="mode_rgb_sat"]', 'sat');
+    }
+    if (p.bri !== null) {
+      pick('[data-slider-track="brightness"]', 'bri');
+      pick('[data-act="brightness"],[data-act="bri"],[data-act="bri_key"],[data-act="mode_bri"]', 'bri');
+    }
     if (isOn) pick('[data-act="all_on"],[data-act="on"],[data-pad-key="master_on"],[data-pad-key="btn_power"],[data-pad-key="center_on"]', 'all_on');
     if (isOff) pick('[data-act="all_off"],[data-act="off"],[data-pad-key="master_off"],[data-pad-key="btn_power"],[data-pad-key="center_off"]', 'all_off');
     if (!target) pick('[data-rotary-knob="cap"]', 'knob_center');
     if (!target) pick('.mbx-hit', 'surface');
 
-    var isContinuous = (p.bri !== null || p.kelvin !== null || p.hue !== null || p.sat !== null || isFreeTurn || isPushTurn);
-    var contVal = p.hue !== null ? p.hue : (p.kelvin !== null ? p.kelvin : (p.sat !== null ? p.sat : (p.bri !== null ? p.bri : null)));
+    var isCornerOnRotary = Boolean(isRotaryHw && target && !isPushTurn && !isFreeTurn && !isShort && !isDouble && !isLong && !rotEl.contains(target) && target !== rotEl && !(target.closest && target.closest('[data-k0-surfaces="1"]')));
+    var rotDir = 'cw';
+    var persistG = _mbxEnsureLayer(svgEl, 'data-mbx-kin-persist');
+    var transG = _mbxEnsureLayer(svgEl, 'data-mbx-kin-transient');
+    while (transG.firstChild) transG.removeChild(transG.firstChild);
 
-    // Stamp deterministic surface/value state on <svg> for live UX and test assertions
-    svgEl.setAttribute('data-mbx-live-active-surface', targetKey || 'surface');
-    svgEl.setAttribute('data-mbx-live-seq', String(p.eventId || Date.now()));
-    if (contVal !== null) svgEl.setAttribute('data-mbx-live-value', String(contVal));
-    if (isPushTurn) svgEl.setAttribute('data-mbx-push-turn', '1');
-    else svgEl.removeAttribute('data-mbx-push-turn');
-
-    // Flash physical LED indicator if present on the base SVG
+    // Physical LED pinhole flash helper
     var ledEl = svgEl.querySelector('[data-led-indicator="1"]');
-    if (ledEl) {
+    var flashLed = function (col, ms) {
+      if (!ledEl) return;
+      if (st.ledT) clearTimeout(st.ledT);
       ledEl.setAttribute('data-mbx-led-flash', '1');
-      ledEl.setAttribute('fill', isOff ? '#f59e0b' : (isPushTurn ? '#38bdf8' : '#10b981'));
+      ledEl.setAttribute('fill', col);
+      st.ledT = setTimeout(function () {
+        ledEl.removeAttribute('data-mbx-led-flash');
+        ledEl.setAttribute('fill', '#475569');
+      }, ms || 280);
+    };
+
+    var setKnobTransform = function (el, theta, scale, shadow) {
+      var c = _mbxBaseCenter(el);
+      el.setAttribute('transform', 'rotate(' + theta.toFixed(1) + ' ' + c.cx.toFixed(1) + ' ' + c.cy.toFixed(1) + ')');
+      el.style.transformOrigin = c.cx.toFixed(1) + 'px ' + c.cy.toFixed(1) + 'px';
+      el.style.transition = 'transform 170ms cubic-bezier(0.22,1,0.36,1), filter 150ms ease';
+      el.style.transform = 'rotate(' + theta.toFixed(1) + 'deg) scale(' + scale + ')';
+      el.style.filter = shadow ? 'brightness(0.88) drop-shadow(0 0 2px rgba(15,23,42,0.55))' : '';
+      svgEl.setAttribute('data-mbx-kin-theta', String(Number(theta.toFixed(1))));
+      svgEl.setAttribute('data-mbx-live-angle', String(Math.round(theta)));
+      svgEl.setAttribute('data-mbx-kin-plunger-scale', String(scale));
+    };
+
+    // Archetype A & B: Rotary Dial / Puck / Outer Ring
+    if (rotEl && !isCornerOnRotary && (isPushTurn || isFreeTurn || isShort || isDouble || isLong || ((isOn || isOff) && !isK6Outer && p.zone <= 1))) {
+      var rc = _mbxBaseCenter(rotEl);
+      var rimR = rc.b ? Math.min(rc.b.width, rc.b.height) * 0.50 + 3 : 56;
+      if (isPushTurn) {
+        var kp = p.kelvinPct !== null ? p.kelvinPct : 50;
+        var dK = p.cmd === 'temperature_up' ? 10 : (p.cmd === 'temperature_down' ? -10 : (st.lastKelv !== null ? (kp - st.lastKelv) : ((kp - 50) * 0.6)));
+        if (dK === 0) dK = -10;
+        st.lastKelv = kp;
+        st.thetaDeg += dK * 2.6;
+        rotDir = dK >= 0 ? 'cw' : 'ccw';
+        setKnobTransform(rotEl, st.thetaDeg, 0.92, true);
+        svgEl.setAttribute('data-mbx-push-turn', '1');
+        svgEl.setAttribute('data-mbx-kin-mode', 'push_turn');
+        svgEl.setAttribute('data-mbx-kin-dir', rotDir);
+        var arcColP = rotDir === 'cw' ? '#38bdf8' : '#f59e0b';
+        var arcP = document.createElementNS(ns, 'path');
+        arcP.setAttribute('d', _mbxArcPath(rc.cx, rc.cy, rimR, rotDir === 'cw' ? -30 : 30, rotDir === 'cw' ? 65 : -65));
+        arcP.setAttribute('fill', 'none'); arcP.setAttribute('stroke', arcColP); arcP.setAttribute('stroke-width', '3.2'); arcP.setAttribute('stroke-linecap', 'round');
+        arcP.setAttribute('data-mbx-kin-arc', '1');
+        transG.appendChild(arcP);
+        var badge = document.createElementNS(ns, 'text');
+        badge.setAttribute('x', rc.cx.toFixed(1)); badge.setAttribute('y', String(Math.max(12, rc.cy - rimR - 4).toFixed(1)));
+        badge.setAttribute('text-anchor', 'middle'); badge.setAttribute('fill', arcColP); badge.setAttribute('font-size', '7.2'); badge.setAttribute('font-weight', '900');
+        badge.setAttribute('data-mbx-kin-badge', 'push_turn');
+        badge.textContent = (rotDir === 'cw' ? '⬇↻ ' : '⬇↺ ') + 'PUSH+TURN';
+        transG.appendChild(badge);
+        flashLed(arcColP, 320);
+        if (st.pushT) clearTimeout(st.pushT);
+        st.pushT = setTimeout(function () {
+          setKnobTransform(rotEl, st.thetaDeg, 1, false);
+          svgEl.removeAttribute('data-mbx-push-turn');
+        }, 900);
+      } else if (isFreeTurn) {
+        var bp = p.bri !== null ? p.bri : (p.kelvinPct !== null ? p.kelvinPct : (p.sat !== null ? p.sat : 50));
+        var dB = 0;
+        if (p.hue !== null && isK6Outer) {
+          dB = st.lastHue !== null ? ((p.hue - st.lastHue + 540) % 360 - 180) / 3 : 12;
+          st.lastHue = p.hue;
+        } else if (p.cmd === 'brightness_up' || p.cmd === 'temperature_up') dB = 10;
+        else if (p.cmd === 'brightness_down' || p.cmd === 'temperature_down') dB = -10;
+        else if (p.bri !== null) {
+          dB = st.lastBri !== null ? (p.bri - st.lastBri) : ((p.bri - 50) * 0.6);
+          if (dB === 0) dB = 6;
+          st.lastBri = p.bri;
+        } else {
+          dB = 12;
+        }
+        st.thetaDeg += dB * 2.6;
+        rotDir = dB >= 0 ? 'cw' : 'ccw';
+        setKnobTransform(rotEl, st.thetaDeg, 1, false);
+        svgEl.removeAttribute('data-mbx-push-turn');
+        svgEl.setAttribute('data-mbx-kin-mode', 'turn');
+        svgEl.setAttribute('data-mbx-kin-dir', rotDir);
+        var arcColF = rotDir === 'cw' ? '#0ea5e9' : '#fbbf24';
+        var arcF = document.createElementNS(ns, 'path');
+        arcF.setAttribute('d', _mbxArcPath(rc.cx, rc.cy, rimR, rotDir === 'cw' ? -25 : 25, rotDir === 'cw' ? 58 : -58));
+        arcF.setAttribute('fill', 'none'); arcF.setAttribute('stroke', arcColF); arcF.setAttribute('stroke-width', '2.6'); arcF.setAttribute('stroke-linecap', 'round');
+        arcF.setAttribute('data-mbx-kin-arc', '1');
+        transG.appendChild(arcF);
+        var dirTxt = document.createElementNS(ns, 'text');
+        dirTxt.setAttribute('x', rc.cx.toFixed(1)); dirTxt.setAttribute('y', String(Math.max(4, rc.cy - rimR - 9).toFixed(1)));
+        dirTxt.setAttribute('text-anchor', 'middle'); dirTxt.setAttribute('fill', arcColF); dirTxt.setAttribute('font-size', '9.5'); dirTxt.setAttribute('font-weight', '900');
+        dirTxt.textContent = rotDir === 'cw' ? '↻' : '↺';
+        transG.appendChild(dirTxt);
+        flashLed('#10b981', 260);
+      } else if (isDouble) {
+        setKnobTransform(rotEl, st.thetaDeg, 0.91, true);
+        flashLed('#38bdf8', 120);
+        if (st.pressT) clearTimeout(st.pressT);
+        setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 110);
+        setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 0.91, true); flashLed('#38bdf8', 140); }, 190);
+        st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 360);
+      } else if (isLong) {
+        setKnobTransform(rotEl, st.thetaDeg, 0.90, true);
+        var hArc = document.createElementNS(ns, 'path');
+        hArc.setAttribute('d', _mbxArcPath(rc.cx, rc.cy, rimR, 0, 300));
+        hArc.setAttribute('fill', 'none'); hArc.setAttribute('stroke', '#f59e0b'); hArc.setAttribute('stroke-width', '3'); hArc.setAttribute('stroke-linecap', 'round');
+        hArc.setAttribute('data-mbx-kin-hold-arc', '1');
+        transG.appendChild(hArc);
+        flashLed('#f59e0b', 750);
+        if (st.pressT) clearTimeout(st.pressT);
+        st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 750);
+      } else {
+        setKnobTransform(rotEl, st.thetaDeg, 0.91, true);
+        flashLed(isOff ? '#f59e0b' : '#10b981', 220);
+        if (st.pressT) clearTimeout(st.pressT);
+        st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 180);
+      }
+      if (isK6Outer) {
+        var face = svgEl.querySelector('[data-rotary-face="stationary"]');
+        if (face) face.style.transform = 'rotate(0deg)';
+        var halo = svgEl.querySelector('[data-status-led-bar="1"], [data-k6-halo="1"]');
+        if (halo) {
+          var hCol = p.hue !== null ? ('hsl(' + p.hue + ',100%,50%)') : (p.kelvin !== null ? (p.kelvin >= 4500 ? '#bae6fd' : '#fdba74') : '#ff8c1a');
+          halo.setAttribute('stroke', hCol);
+          halo.setAttribute('data-mbx-halo-color', hCol);
+        }
+      }
     }
 
-    // Update rotary dial angle and K5/K6 12h orange LED readout when present
-    var knobEl = svgEl.querySelector('[data-rotary-dial="1"]') || svgEl.querySelector('[data-rotary-knob="ring"]') || svgEl.querySelector('[data-rotary-knob="cap"]');
-    if (knobEl && (isContinuous || p.cmd.indexOf('brightness_') === 0 || p.cmd.indexOf('temperature_') === 0)) {
-      var prevAng = Number(svgEl.__mbxLiveAngle || 0);
-      var nextAng = prevAng;
-      if (p.hue !== null) nextAng = p.hue;
-      else if (p.bri !== null) nextAng = Math.round((p.bri / 100) * 270 - 135);
-      else if (p.kelvin !== null) nextAng = Math.round(((p.kelvin - 2700) / 3800) * 270 - 135);
-      else if (p.cmd === 'brightness_up' || p.cmd === 'temperature_up') nextAng = prevAng + 15;
-      else if (p.cmd === 'brightness_down' || p.cmd === 'temperature_down') nextAng = prevAng - 15;
-      else nextAng = prevAng + 30;
-      if (nextAng === prevAng) nextAng = prevAng + 15;
-      svgEl.__mbxLiveAngle = nextAng;
-      svgEl.setAttribute('data-mbx-live-angle', String(nextAng));
-      try {
-        var kb = (typeof knobEl.getBBox === 'function') ? knobEl.getBBox() : null;
-        var kcx = (kb && kb.width > 0) ? (kb.x + kb.width / 2) : 100;
-        var kcy = (kb && kb.height > 0) ? (kb.y + kb.height / 2) : 100;
-        knobEl.setAttribute('transform', 'rotate(' + nextAng + ' ' + kcx + ' ' + kcy + ')');
-        knobEl.style.transformOrigin = kcx + 'px ' + kcy + 'px';
-        knobEl.style.transition = 'transform 180ms cubic-bezier(0.22,1,0.36,1)';
-        knobEl.style.transform = 'rotate(' + nextAng + 'deg)' + (isPushTurn ? ' scale(0.95)' : '');
-      } catch (_) {}
-    } else if (knobEl && (isShort || isDouble || isLong)) {
-      knobEl.style.transformOrigin = '100px 100px';
-      knobEl.style.transform = isLong ? 'scale(0.92)' : 'scale(0.96)';
-    }
-
+    // Update K5/K6 LED readout + FUT100 7-segment LCD
     if (typeof mlrsSyncK6DigitalDisplay === 'function' && (svgEl.querySelector('[data-k6-digits="1"]') || svgEl.querySelector('[data-k6-digital-screen="1"]'))) {
       if (isOff) mlrsSyncK6DigitalDisplay(svgEl, { on: false });
       else if (p.scene > 0) mlrsSyncK6DigitalDisplay(svgEl, { on: true, mode: 'scene', value: p.scene });
@@ -8202,114 +8370,187 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       else if (p.hue !== null) mlrsSyncK6DigitalDisplay(svgEl, { on: true, mode: 'hue', value: p.hue });
       else if (p.zone > 0) mlrsSyncK6DigitalDisplay(svgEl, { on: true, mode: 'zone', value: p.zone });
     }
-
-    // Draw high-contrast highlight + pulse ring + continuous live thumb reticle inside reusable overlay layer
-    var ns = 'http://www.w3.org/2000/svg';
-    var fx = svgEl.querySelector('[data-mbx-live-fx="1"]');
-    if (!fx) {
-      fx = document.createElementNS(ns, 'g');
-      fx.setAttribute('data-mbx-live-fx', '1');
-      fx.setAttribute('pointer-events', 'none');
-      svgEl.appendChild(fx);
+    var seg7 = svgEl.querySelector('[data-seven-seg="1"]');
+    if (seg7) {
+      if (isOff) seg7.textContent = 'OFF';
+      else if (p.scene > 0) seg7.textContent = 'S' + p.scene;
+      else if (p.mode !== null && p.mode !== '') seg7.textContent = 'M' + p.mode;
+      else if (p.bri !== null) seg7.textContent = 'b' + p.bri;
+      else if (p.zone > 0) seg7.textContent = 'Z' + p.zone;
     }
-    while (fx.firstChild) fx.removeChild(fx.firstChild);
 
-    var vb = (svgEl.getAttribute('viewBox') || '0 0 200 200').split(/[\s,]+/).map(Number);
-    var vbx = vb[0] || 0, vby = vb[1] || 0, vbw = vb[2] || 200, vbh = vb[3] || 200;
-    var cx = vbx + vbw / 2, cy = vby + vbh / 2, rx = 18, bb = null;
-    if (target && typeof target.getBBox === 'function') {
-      try {
-        var b = target.getBBox();
-        if (b && b.width > 0 && b.height > 0) {
-          bb = b;
-          cx = b.x + b.width / 2;
-          cy = b.y + b.height / 2;
-          rx = Math.max(10, Math.min(48, Math.max(b.width, b.height) * 0.52));
+    // Archetype C: Persistent Capacitive Touch Slider Thumb + Lit Fill (supports segmented bar union bboxes on B5/Y1..Y3)
+    var sliderKind = (!isRotaryHw || isK6Outer) ? (p.bri !== null ? 'brightness' : (p.kelvinPct !== null ? 'kelvin' : (p.sat !== null ? 'saturation' : ''))) : '';
+    if (!isRotaryHw && sliderKind && target) {
+      var sb = null;
+      try { sb = target.getBBox(); } catch (_) {}
+      // Merge sibling tick rects (e.g. B5 11-bar stack, Y1..Y3 22-bar stack) into one continuous bar bbox
+      if (sb && sb.height < 8 && sb.width <= 26) {
+        var actName = target.getAttribute('data-act') || sliderKind;
+        var zAttr = target.getAttribute('data-zone');
+        var siblings = svgEl.querySelectorAll('[data-act="' + actName + '"]');
+        var minX = sb.x, minY = sb.y, maxX = sb.x + sb.width, maxY = sb.y + sb.height;
+        for (var si = 0; si < siblings.length; si++) {
+          var se = siblings[si];
+          if (zAttr && se.getAttribute('data-zone') !== zAttr) continue;
+          try {
+            var sbb = se.getBBox();
+            if (sbb.width > 0 && Math.abs(sbb.x - sb.x) < 12) {
+              minX = Math.min(minX, sbb.x); minY = Math.min(minY, sbb.y);
+              maxX = Math.max(maxX, sbb.x + sbb.width); maxY = Math.max(maxY, sbb.y + sbb.height);
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    var strokeCol = isOff ? '#f59e0b' : (isPushTurn ? '#0284c7' : '#10b981');
-    if (bb) {
-      var box = document.createElementNS(ns, 'rect');
-      box.setAttribute('x', String(bb.x - 2));
-      box.setAttribute('y', String(bb.y - 2));
-      box.setAttribute('width', String(bb.width + 4));
-      box.setAttribute('height', String(bb.height + 4));
-      box.setAttribute('rx', String(Math.min(14, Math.min(bb.width, bb.height) * 0.35)));
-      box.setAttribute('fill', isOff ? 'rgba(245,158,11,0.18)' : (isPushTurn ? 'rgba(56,189,248,0.20)' : 'rgba(16,185,129,0.20)'));
-      box.setAttribute('stroke', strokeCol);
-      box.setAttribute('stroke-width', '2.4');
-      box.setAttribute('data-mbx-live-hl', '1');
-      fx.appendChild(box);
-
-      // Continuous touch slider / color wheel reticle thumb
-      if (isContinuous && (p.hue !== null || p.bri !== null || p.kelvin !== null || p.sat !== null)) {
-        var tx = cx, ty = cy;
-        if (p.hue !== null && Math.abs(bb.width - bb.height) < Math.max(bb.width, bb.height) * 0.35) {
-          var rad = (p.hue - 90) * Math.PI / 180;
-          var wr = Math.min(bb.width, bb.height) * 0.38;
-          tx = cx + Math.cos(rad) * wr;
-          ty = cy + Math.sin(rad) * wr;
-        } else {
-          var norm = p.bri !== null ? p.bri / 100 : (p.sat !== null ? p.sat / 100 : (p.kelvin !== null ? Math.max(0, Math.min(1, (p.kelvin - 2700) / 3800)) : 0.5));
-          if (bb.width >= bb.height) tx = bb.x + norm * bb.width;
-          else ty = bb.y + (1 - norm) * bb.height;
-        }
-        var thumb = document.createElementNS(ns, 'circle');
-        thumb.setAttribute('cx', String(tx.toFixed(1)));
-        thumb.setAttribute('cy', String(ty.toFixed(1)));
-        thumb.setAttribute('r', '5.5');
-        thumb.setAttribute('fill', p.kelvin !== null ? '#fde047' : '#38bdf8');
-        thumb.setAttribute('stroke', '#0f172a');
-        thumb.setAttribute('stroke-width', '1.8');
-        thumb.setAttribute('data-mbx-live-thumb', '1');
-        fx.appendChild(thumb);
+        sb = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+      }
+      var hasExplicit = target.hasAttribute('data-track-x1');
+      var x1, y1, x2, y2;
+      if (hasExplicit) {
+        x1 = Number(target.getAttribute('data-track-x1')); y1 = Number(target.getAttribute('data-track-y1'));
+        x2 = Number(target.getAttribute('data-track-x2')); y2 = Number(target.getAttribute('data-track-y2'));
+      } else if (sb && sb.width > 0 && sb.height > 0) {
+        var barLen = Math.max(sb.width, sb.height);
+        var pad = Math.min(3, barLen * 0.05);
+        if (sb.width >= sb.height) { x1 = sb.x + pad; x2 = sb.x + sb.width - pad; y1 = y2 = sb.y + sb.height / 2; }
+        else { x1 = x2 = sb.x + sb.width / 2; y1 = sb.y + sb.height - pad; y2 = sb.y + pad; }
+      }
+      if (x1 !== undefined && !isNaN(x1)) {
+        var pct = sliderKind === 'brightness' ? p.bri : (sliderKind === 'kelvin' ? p.kelvinPct : p.sat);
+        var frac = Math.max(0, Math.min(1, pct / 100));
+        var tx = x1 + (x2 - x1) * frac, ty = y1 + (y2 - y1) * frac;
+        var fillCol = sliderKind === 'kelvin' ? (pct >= 50 ? '#7dd3fc' : '#fbbf24') : (sliderKind === 'saturation' ? ('hsl(' + (st.lastHue !== null ? st.lastHue : 330) + ',' + Math.max(15, pct) + '%,55%)') : '#fde047');
+        var oldFill = persistG.querySelector('[data-mbx-slider-fill="' + sliderKind + '"]');
+        if (oldFill) oldFill.remove();
+        var oldTh = persistG.querySelector('[data-mbx-slider-thumb="' + sliderKind + '"]');
+        if (oldTh) oldTh.remove();
+        var fLine = document.createElementNS(ns, 'line');
+        fLine.setAttribute('x1', x1.toFixed(1)); fLine.setAttribute('y1', y1.toFixed(1));
+        fLine.setAttribute('x2', tx.toFixed(1)); fLine.setAttribute('y2', ty.toFixed(1));
+        fLine.setAttribute('stroke', fillCol); fLine.setAttribute('stroke-width', '3.6'); fLine.setAttribute('stroke-linecap', 'round'); fLine.setAttribute('opacity', '0.88');
+        fLine.setAttribute('data-mbx-slider-fill', sliderKind);
+        persistG.appendChild(fLine);
+        var th = document.createElementNS(ns, 'circle');
+        th.setAttribute('cx', tx.toFixed(1)); th.setAttribute('cy', ty.toFixed(1)); th.setAttribute('r', '5.2');
+        th.setAttribute('fill', fillCol); th.setAttribute('stroke', '#ffffff'); th.setAttribute('stroke-width', '2');
+        th.setAttribute('style', 'filter:drop-shadow(0 1px 2px rgba(15,23,42,0.55));');
+        th.setAttribute('data-mbx-slider-thumb', sliderKind);
+        th.setAttribute('data-thumb-x', tx.toFixed(1)); th.setAttribute('data-thumb-y', ty.toFixed(1)); th.setAttribute('data-thumb-pct', String(pct));
+        persistG.appendChild(th);
+        flashLed(fillCol, 280);
       }
     }
-    if (!ledEl) {
-      var vLed = document.createElementNS(ns, 'circle');
-      vLed.setAttribute('cx', String(vbx + vbw / 2));
-      vLed.setAttribute('cy', String(vby + Math.max(8, vbh * 0.055)));
-      vLed.setAttribute('r', '3.6');
-      vLed.setAttribute('fill', strokeCol);
-      vLed.setAttribute('data-mbx-led-flash', '1');
-      fx.appendChild(vLed);
+
+    // Archetype D: Persistent Color Wheel Touch Loupe Puck (also handles linear RGB bars on FUT100/Y3)
+    if (p.hue !== null && target && !isRotaryHw) {
+      st.lastHue = p.hue;
+      var wb = null;
+      try { wb = target.getBBox(); } catch (_) {}
+      if (wb && wb.height < 6 && wb.width <= 26) {
+        var hsib = svgEl.querySelectorAll('[data-act="hue"]');
+        var hminX = wb.x, hminY = wb.y, hmaxX = wb.x + wb.width, hmaxY = wb.y + wb.height;
+        for (var hi = 0; hi < hsib.length; hi++) {
+          try {
+            var hbb = hsib[hi].getBBox();
+            if (hbb.width > 0 && Math.abs(hbb.x - wb.x) < 12) {
+              hminX = Math.min(hminX, hbb.x); hminY = Math.min(hminY, hbb.y);
+              hmaxX = Math.max(hmaxX, hbb.x + hbb.width); hmaxY = Math.max(hmaxY, hbb.y + hbb.height);
+            }
+          } catch (_) {}
+        }
+        wb = { x: hminX, y: hminY, width: hmaxX - hminX, height: hmaxY - hminY };
+      } else if (wb && wb.width <= 20 && wb.height <= 20) {
+        // Merge discrete hue dot rings (e.g. FUT095 8-dot circle) into one full wheel bbox
+        var hsibD = svgEl.querySelectorAll('[data-act="hue"]');
+        if (hsibD.length >= 4) {
+          var dminX = wb.x, dminY = wb.y, dmaxX = wb.x + wb.width, dmaxY = wb.y + wb.height;
+          for (var di = 0; di < hsibD.length; di++) {
+            try {
+              var dbb = hsibD[di].getBBox();
+              if (dbb.width > 0) {
+                dminX = Math.min(dminX, dbb.x); dminY = Math.min(dminY, dbb.y);
+                dmaxX = Math.max(dmaxX, dbb.x + dbb.width); dmaxY = Math.max(dmaxY, dbb.y + dbb.height);
+              }
+            } catch (_) {}
+          }
+          wb = { x: dminX, y: dminY, width: dmaxX - dminX, height: dmaxY - dminY };
+        }
+      }
+      var isLinearRgb = wb && !target.hasAttribute('data-wheel-cx') && (wb.width > wb.height * 2.2 || wb.height > wb.width * 2.2);
+      var lx, ly;
+      if (isLinearRgb) {
+        var hFrac = Math.max(0, Math.min(1, p.hue / 359));
+        if (wb.width >= wb.height) { lx = wb.x + 3 + hFrac * Math.max(1, wb.width - 6); ly = wb.y + wb.height / 2; }
+        else { lx = wb.x + wb.width / 2; ly = wb.y + 3 + hFrac * Math.max(1, wb.height - 6); }
+      } else {
+        var wcx, wcy, wr;
+        var aOff = Number(target.getAttribute('data-wheel-angle-offset') || 232);
+        var wDir = Number(target.getAttribute('data-wheel-dir') || -1);
+        if (target.hasAttribute('data-wheel-cx')) {
+          wcx = Number(target.getAttribute('data-wheel-cx')); wcy = Number(target.getAttribute('data-wheel-cy')); wr = Number(target.getAttribute('data-wheel-r'));
+        } else if (wb && wb.width > 0 && wb.height > 0) {
+          wcx = wb.x + wb.width / 2; wcy = wb.y + wb.height / 2; wr = Math.min(wb.width, wb.height) * 0.40;
+        }
+        if (wcx !== undefined && wr > 0) {
+          var rad = (((aOff + wDir * p.hue) - 90) * Math.PI) / 180;
+          lx = wcx + Math.cos(rad) * wr; ly = wcy + Math.sin(rad) * wr;
+        }
+      }
+      if (lx !== undefined && !isNaN(lx)) {
+        var hsl = 'hsl(' + p.hue + ', 100%, 50%)';
+        var oldLp = persistG.querySelector('[data-mbx-wheel-loupe="1"]');
+        if (oldLp) oldLp.remove();
+        var lp = document.createElementNS(ns, 'circle');
+        lp.setAttribute('cx', lx.toFixed(1)); lp.setAttribute('cy', ly.toFixed(1)); lp.setAttribute('r', '5.8');
+        lp.setAttribute('fill', hsl); lp.setAttribute('stroke', '#ffffff'); lp.setAttribute('stroke-width', '2.1');
+        lp.setAttribute('style', 'filter:drop-shadow(0 1px 2.5px rgba(15,23,42,0.65));');
+        lp.setAttribute('data-mbx-wheel-loupe', '1');
+        lp.setAttribute('data-loupe-x', lx.toFixed(1)); lp.setAttribute('data-loupe-y', ly.toFixed(1)); lp.setAttribute('data-loupe-hue', String(p.hue));
+        persistG.appendChild(lp);
+        flashLed(hsl, 280);
+      }
     }
-    var ring = document.createElementNS(ns, 'circle');
-    ring.setAttribute('cx', String(cx));
-    ring.setAttribute('cy', String(cy));
-    ring.setAttribute('r', String(rx));
-    ring.setAttribute('fill', 'none');
-    ring.setAttribute('stroke', isOff ? '#fbbf24' : '#06b6d4');
-    ring.setAttribute('stroke-width', '2.8');
-    ring.setAttribute('data-mbx-live-pulse', '1');
-    var animR = document.createElementNS(ns, 'animate');
-    animR.setAttribute('attributeName', 'r');
-    animR.setAttribute('from', String(Math.max(4, rx * 0.55)));
-    animR.setAttribute('to', String(rx * 1.55));
-    animR.setAttribute('dur', '0.65s');
-    animR.setAttribute('fill', 'freeze');
-    var animO = document.createElementNS(ns, 'animate');
-    animO.setAttribute('attributeName', 'opacity');
-    animO.setAttribute('from', '0.95');
-    animO.setAttribute('to', '0');
-    animO.setAttribute('dur', '0.65s');
-    animO.setAttribute('fill', 'freeze');
-    ring.appendChild(animR);
-    ring.appendChild(animO);
-    fx.appendChild(ring);
 
-    if (svgEl.__mbxLiveFxTimer) clearTimeout(svgEl.__mbxLiveFxTimer);
-    var holdMs = Number(opts.holdMs || 1400);
-    svgEl.__mbxLiveFxTimer = setTimeout(function () {
-      try {
-        while (fx.firstChild) fx.removeChild(fx.firstChild);
-        if (ledEl) ledEl.removeAttribute('data-mbx-led-flash');
-      } catch (_) {}
-      svgEl.__mbxLiveFxTimer = null;
-    }, holdMs);
+    // Archetype E: Contour-Exact 3D Mechanical Depression on Discrete Button / Rocker / K0S Quadrant
+    var isDiscreteBtn = (!sliderKind && p.hue === null && !isPushTurn && !isFreeTurn && !isShort && !isDouble && !isLong && (!isRotaryHw || isCornerOnRotary || isK6Outer));
+    if (isDiscreteBtn && target && target !== rotEl) {
+      if (st.btnEl && st.btnEl !== target) {
+        st.btnEl.removeAttribute('data-mbx-btn-pressed');
+        st.btnEl.style.transform = '';
+        st.btnEl.style.filter = '';
+      }
+      var bc = _mbxBaseCenter(target);
+      target.style.transformOrigin = bc.cx.toFixed(1) + 'px ' + bc.cy.toFixed(1) + 'px';
+      target.style.transition = 'transform 95ms ease-out, filter 95ms ease-out';
+      target.style.transform = 'translateY(1.4px) scale(0.95)';
+      target.style.filter = 'brightness(0.84) drop-shadow(0 0 1.4px rgba(15,23,42,0.48))';
+      target.setAttribute('data-mbx-btn-pressed', '1');
+      st.btnEl = target;
+      flashLed(isOff ? '#f59e0b' : '#10b981', 280);
+      if (st.btnT) clearTimeout(st.btnT);
+      st.btnT = setTimeout(function () {
+        if (st.btnEl === target) {
+          target.removeAttribute('data-mbx-btn-pressed');
+          target.style.transform = '';
+          target.style.filter = '';
+          st.btnEl = null;
+        }
+      }, Number(opts.pressMs || 320));
+    }
 
-    return { matched: Boolean(target), targetKey: targetKey, humanText: humanText, zone: p.zone, activeSurface: targetKey || 'surface' };
+    // Clear brief transient arcs/badges after holdMs
+    if (transG.firstChild) {
+      if (st.trT) clearTimeout(st.trT);
+      st.trT = setTimeout(function () {
+        while (transG.firstChild) transG.removeChild(transG.firstChild);
+      }, Number(opts.holdMs || 1400));
+    }
+
+    var humanText = describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw && !isCornerOnRotary, dir: rotDir });
+    svgEl.setAttribute('data-mbx-live-active-surface', targetKey || 'surface');
+    svgEl.setAttribute('data-mbx-live-seq', String(p.eventId || Date.now()));
+    var contVal = p.hue !== null ? p.hue : (p.kelvin !== null ? p.kelvin : (p.sat !== null ? p.sat : (p.bri !== null ? p.bri : null)));
+    if (contVal !== null) svgEl.setAttribute('data-mbx-live-value', String(contVal));
+    return { matched: Boolean(target), targetKey: targetKey, humanText: humanText, zone: p.zone, activeSurface: targetKey || 'surface', thetaDeg: st.thetaDeg, dir: rotDir };
   }
 
   function getModelMirrorSurfaces(modelId) {
@@ -8374,16 +8615,16 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return out;
   }
 
-  function formatEventPill(ev, lang) {
+  function formatEventPill(ev, lang, ctx) {
     var zh = String(lang || '').toLowerCase().startsWith('zh');
     var p = _mbxNormalizeRfPkt(ev);
-    var desc = describeRfPacketHuman(ev, lang);
-    var parts = ['🟢 ' + (zh ? '实时射频' : 'Live RF')];
+    var desc = describeRfPacketHuman(ev, lang, ctx);
+    var parts = [zh ? '实时射频' : 'Live RF'];
     if (p.hex) parts.push(p.hex);
     parts.push(desc);
     if (p.eventId > 0) parts.push('seq ' + p.eventId);
     parts.push(zh ? '刚刚' : 'just now');
-    return parts.join(' · ');
+    return '🟢 ' + parts.join(' · ');
   }
 
   function attachLiveMirror(cfg) {
@@ -8392,7 +8633,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var lastId = -1;
     var timer = null;
     var filterHex = cfg.filterHex ? String(cfg.filterHex).toUpperCase().replace(/^0X/, '0x') : '';
-    var pollMs = Math.max(250, Number(cfg.pollMs || 500));
+    var pollMs = Math.max(150, Number(cfg.pollMs || 200));
     var handleList = function (data) {
       if (!alive || !data) return;
       var latest = Number(data.latest_event_id || 0);
@@ -8409,8 +8650,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         var evHex = String(ev.hex_id || '').toUpperCase().replace(/^0X/, '0x');
         if (filterHex && evHex && evHex !== filterHex) continue;
         var sv = typeof cfg.getSvgEl === 'function' ? cfg.getSvgEl() : (cfg.container && cfg.container.querySelector ? cfg.container.querySelector('svg') : null);
-        var res = applyLiveRfPacketToSvg(sv, ev, { lang: cfg.lang, holdMs: cfg.holdMs || 1600 });
-        var pill = formatEventPill(ev, cfg.lang);
+        var res = applyLiveRfPacketToSvg(sv, ev, { modelId: cfg.modelId, lang: cfg.lang, holdMs: cfg.holdMs || 1400 });
+        var pill = formatEventPill(ev, cfg.lang, { modelId: cfg.modelId, dir: res.dir });
         if (typeof cfg.onEvent === 'function') cfg.onEvent(ev, res, pill);
       }
       if (latest > lastId) lastId = latest;
@@ -8443,6 +8684,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     attachLiveMirror: attachLiveMirror,
     applyPacket: applyLiveRfPacketToSvg,
     getModelMirrorSurfaces: getModelMirrorSurfaces,
+    describeRfPacketHuman: describeRfPacketHuman,
     formatEventPill: formatEventPill
   };
 

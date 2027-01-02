@@ -312,6 +312,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function buildDynamicFaciaArtwork(", "function buildDynamicFaciaArtwork(){return '';}"),
             ("function buildAiPromptForLayout(", "function buildAiPromptForLayout(){return '';}"),
             ("function renderDynamicStencilThemeSvg(", "function renderDynamicStencilThemeSvg(id,lm){var x=lm&&lm.gx||0,y=lm&&lm.gy||0,w=lm&&lm.gw||200,h=lm&&lm.gh||200;return '<rect x=\"'+x+'\" y=\"'+y+'\" width=\"'+w+'\" height=\"'+h+'\" fill=\"#0f172a\"/>';}"),
+            ("function getCutStickerSheet(", "function getCutStickerSheet(){return null;}"),
+            ("function renderCutStickerSheetSvg(", "function renderCutStickerSheetSvg(){return '';}"),
+            ("function getModelHardwareTruth(", "function getModelHardwareTruth(x){var r=typeof x==='string'?(MODELS.find(function(y){return y.id===x;})||FACTORY_MODELS[0]):(x||FACTORY_MODELS[0]),m=resolveBaseModel(r)||r;return{silentZoneLatchPads:Boolean(m.silentZoneLatchPads),zones:Number(m.zones||1),proto:String(m.proto||'fut089')};}"),
         ]
         for hdr, stb in cat_stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
@@ -337,6 +340,11 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = text.replace("'🎡 色温触控环模式'", "'🎡 CCT Ring'")
         text = text.replace("'🎨 彩光滑条模式'", "'🎨 RGB Slider'")
         text = text.replace("'🎡 色温滑条模式'", "'🎡 CCT Slider'")
+        # Strip long desc prose inside the 3 remaining ESP32 core presets (keeps id, tier, name & pad configs intact)
+        text = re.sub(r"desc:'[^']{25,}'", "desc:''", text)
+        text = re.sub(r'desc:"[^"]{25,}"', 'desc:""', text)
+        text = re.sub(r"sub:'[^']{22,}'", "sub:''", text)
+        text = re.sub(r"note:'[^']{20,}'", "note:''", text)
         text = strip_svg_noise(text)
         text = collapse_svg_template_ws(text)
 
@@ -489,6 +497,8 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function openReplacePhysicalRemoteModal(", "function openReplacePhysicalRemoteModal(){return null;}"),
             ("function openStudioDayZeroResetModal(", "function openStudioDayZeroResetModal(){return null;}"),
             ("function openLiveRfSniffModal(", "function openLiveRfSniffModal(){return null;}"),
+            ("function mlrsEnsureLiveStudioInventory(", "function mlrsEnsureLiveStudioInventory(){return Promise.resolve({});}"),
+            ("function openRemoteSetupInspector(", "function openRemoteSetupInspector(){return null;}"),
             ("function mountShowcaseTour(", "function mountShowcaseTour(){return null;}"),
             ("function openSampleRemotesBrowser(", "function openSampleRemotesBrowser(){return null;}"),
             ("function installMlrs3dVirtualRemoteDock(", "function installMlrs3dVirtualRemoteDock(){}"),
@@ -532,9 +542,12 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = re.sub(r"\.w22-(?:conc|fork|path|ql)[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w2[45679]-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.w30-?[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
-        text = re.sub(r"\.w(?:3[4-9]|4[0-9]|5[0-7])-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.w(?:3[4-9]|4[0-9]|5[0-9]|6[0-9])-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = re.sub(r"\.mlrs-qr-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.mlrs-(?:doc|ga|rep|wb|3d|sc)-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
         text = re.sub(r"\.mlrs-tour-[a-z0-9_-]*[^{]*\{[^}]*\}", "", text)
+        text = text.replace(" !important", "!important")
+        text = strip_svg_noise(text)
 
         # Slice openDeviceRecommenderWizard up to mountWorkflowLauncher (nested template literals!)
         rw_s = text.find("function openDeviceRecommenderWizard(")
@@ -686,7 +699,7 @@ def verify_studio_vm_load(js_bytes: bytes, label: str):
 def compress_gzip_best(payload: bytes) -> bytes:
     try:
         import zopfli.gzip as zgzip
-        return zgzip.compress(payload, numiterations=15)
+        return zgzip.compress(payload, numiterations=40)
     except Exception:
         return gzip.compress(payload, compresslevel=9, mtime=0)
 

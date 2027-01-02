@@ -635,8 +635,8 @@ uint32_t RemoteRegistry::injectTestEvent(
   const RegisteredRemote* rp = find(deviceId);
   emitResolvedEvent(rp, deviceId, groupId, remoteTypeName, action, gesture.length() ? gesture : "single", value, false);
   lastSeen.source = "test_inject";
-  if (brightness >= 0) lastSeen.brightness = brightness;
-  if (kelvin >= 0) lastSeen.kelvin = kelvin;
+  if (brightness >= 0) lastSeen.brightness = (brightness > 100) ? (int16_t)constrain((int)roundf((constrain((int)brightness, 0, 255) / 255.0f) * 100.0f), 0, 100) : (int16_t)constrain((int)brightness, 0, 100);
+  if (kelvin >= 0) lastSeen.kelvin = (kelvin >= 1500) ? (int16_t)constrain((int)roundf(((kelvin - 2700.0f) / 3800.0f) * 100.0f), 0, 100) : ((kelvin > 100) ? (int16_t)constrain((int)roundf(((370.0f - kelvin) / (370.0f - 153.0f)) * 100.0f), 0, 100) : (int16_t)constrain((int)kelvin, 0, 100));
   if (hue >= 0) lastSeen.hue = hue;
   if (saturation >= 0) lastSeen.saturation = saturation;
   if (mode >= 0) lastSeen.mode = mode;
@@ -811,10 +811,11 @@ void RemoteRegistry::handlePacket(uint16_t deviceId, uint8_t groupId, const Stri
     action = result["command"].as<const char*>();
   } else if (result.containsKey("brightness")) {
     action = "brightness";
-    value = fromVirtual ? (int32_t)(result["brightness"] | 0) : max((int32_t)26, (int32_t)(result["brightness"] | 26));
+    value = fromVirtual ? constrain((int)(result["brightness"] | 0), 0, 100) : constrain((int)(result["brightness"] | 0), 0, 255);
   } else if (result.containsKey("level")) {
     action = "brightness";
-    value = result["level"] | 0;
+    int32_t lvl = constrain((int)(result["level"] | 0), 0, 100);
+    value = fromVirtual ? lvl : (int32_t)roundf((lvl / 100.0f) * 255.0f);
   } else if (result.containsKey("hue")) {
     action = "hue";
     value = result["hue"] | 0;
@@ -1093,10 +1094,23 @@ void RemoteRegistry::emitResolvedEvent(
   lastSeen.hue = -1;
   lastSeen.saturation = -1;
   lastSeen.mode = -1;
-  if (action == "brightness" || action == "level") {
+  if (action == "brightness") {
+    int32_t briPct = (!fromVirtual || value > 100)
+      ? (int32_t)roundf((constrain((int)value, 0, 255) / 255.0f) * 100.0f)
+      : constrain((int)value, 0, 100);
+    lastSeen.brightness = (int16_t)constrain((int)briPct, 0, 100);
+  } else if (action == "level") {
     lastSeen.brightness = (int16_t)constrain((int)value, 0, 100);
   } else if (action == "color_temp" || action == "kelvin") {
-    lastSeen.kelvin = (value > 100) ? (int16_t)constrain((int)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f), 0, 100) : (int16_t)constrain((int)value, 0, 100);
+    int32_t kelvPct;
+    if (value >= 1500) {
+      kelvPct = (int32_t)roundf(((value - 2700.0f) / 3800.0f) * 100.0f);
+    } else if (value > 100) {
+      kelvPct = (int32_t)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f);
+    } else {
+      kelvPct = value;
+    }
+    lastSeen.kelvin = (int16_t)constrain((int)kelvPct, 0, 100);
   } else if (action == "hue") {
     lastSeen.hue = (int16_t)((value % 360 + 360) % 360);
   } else if (action == "saturation") {

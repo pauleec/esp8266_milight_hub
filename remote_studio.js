@@ -13261,6 +13261,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let closed = false;
     let pollTimer = null;
     let lastProcessedSeq = -1;
+    let lastEvtId = -1;
     let detectedHex = w47bNormHex(opts.initialHex || (targetRem && targetRem.linked_hex_id) || '');
     let detectedProto = String(opts.initialProto || (targetRem && targetRem.remote_type) || 'fut089').toLowerCase();
     let observedMaxZone = Math.max(0, Number(opts.initialZone || 0));
@@ -13270,6 +13271,48 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     let modelTouched = false;
     let showAll = false;
     let customName = String((targetRem && targetRem.name) || '');
+    let nameDirtyByUser = Boolean(targetRem && targetRem.name && !/^[A-Z0-9-]+\s+Remote$/i.test(String(targetRem.name).trim()));
+    let lastEvBri = null, lastEvKelv = null, rotaryStepCount = 0, rotaryCadenceDetected = false;
+    let lastRenderedModel = '';
+    let lastRenderedNarrowKey = '';
+    let lastRenderedShowAll = false;
+    let signalCount = 0;
+
+    const syncAutoNameForModel = (modId) => {
+      if (!modId) return;
+      if (!nameDirtyByUser || !customName || /^[A-Z0-9-]+\s+Remote$/i.test(customName.trim())) {
+        customName = `${modId} Remote`;
+        const nmEl = dlg.querySelector('#w47bSniffNameInp');
+        if (nmEl && nmEl.value !== customName) nmEl.value = customName;
+      }
+    };
+
+    const getOrderedShells = () => {
+      const base = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone || 1, showAll);
+      let list = base.narrowed.slice();
+      if (rotaryCadenceDetected && !showAll) {
+        const rotOrder = { K0: 0, K1: 1, K0S: 2, K5: 3, K6: 4, FUT087: 5, S1: 6, S2: 7 };
+        const extra = (base.allNonSpi || []).filter(m => rotOrder[String(m.id).toUpperCase()] !== undefined && !list.some(x => String(x.id).toUpperCase() === String(m.id).toUpperCase()));
+        list = extra.concat(list);
+        list.sort((a, b) => {
+          const ra = rotOrder[String(a.id).toUpperCase()];
+          const rb = rotOrder[String(b.id).toUpperCase()];
+          if (ra !== undefined && rb !== undefined) return ra - rb;
+          if (ra !== undefined) return -1;
+          if (rb !== undefined) return 1;
+          return 0;
+        });
+      }
+      return { narrowed: list, allNonSpi: base.allNonSpi };
+    };
+
+    const renderBareStageSvg = (modId) => {
+      const Cat = root.MiBoxerCatalog;
+      if (Cat && typeof Cat.renderModelSvg === 'function') {
+        try { return Cat.renderModelSvg(modId, { size: 'full', facia: null }); } catch (_) {}
+      }
+      return w47bRenderBareThumbSvg(modId, `w69_sn_mir_${modId}`);
+    };
 
     document.querySelectorAll('[data-w47b-sniff-modal="1"]').forEach(el => el.remove());
     const bd = document.createElement('div');
@@ -13294,36 +13337,114 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     const applyPacket = (ev) => {
       if (!ev || typeof ev !== 'object') return false;
       const d = (ev.d && typeof ev.d === 'object') ? ev.d : ev;
+      const u = (ev.u && typeof ev.u === 'object') ? ev.u : ev;
       const hx = w47bNormHex(d.hex_id || d.hex || d.di || d.device_id || ev.hex_id || ev.device_id);
       if (!hx) return false;
-      const seqNum = typeof ev.seq === 'number' ? ev.seq : (lastProcessedSeq + 1);
-      if (seqNum <= lastProcessedSeq) return false;
+      const rawSeq = ev.event_id !== undefined ? Number(ev.event_id) : (typeof ev.seq === 'number' ? ev.seq : (lastProcessedSeq + 1));
+      if (rawSeq <= lastProcessedSeq) return false;
       const isMockActive = Boolean(opts.sniffOverride || (typeof window !== 'undefined' && window.__MLRS_W47B_SNIFF_MOCK));
       if (!isMockActive && /^0x(3D|4BB)/i.test(hx)) {
-        lastProcessedSeq = seqNum;
+        lastProcessedSeq = rawSeq;
+        if (ev.event_id !== undefined) lastEvtId = Math.max(lastEvtId, rawSeq);
         return false;
       }
-      if (!isMockActive && lastProcessedSeq < 0) {
-        lastProcessedSeq = seqNum;
+      if (!isMockActive && lastProcessedSeq < 0 && !ev.__forceImmediate) {
+        lastProcessedSeq = rawSeq;
+        if (ev.event_id !== undefined) lastEvtId = Math.max(lastEvtId, rawSeq);
         return false;
       }
-      lastProcessedSeq = seqNum;
+      lastProcessedSeq = rawSeq;
+      if (ev.event_id !== undefined) lastEvtId = Math.max(lastEvtId, rawSeq);
       const pr = String(d.rt || ev.remote_type || ev.protocol || d.device_type || detectedProto || 'fut089').toLowerCase();
-      const gz = Math.max(1, Number(d.gi !== undefined ? d.gi : (ev.group_id !== undefined ? ev.group_id : (ev.group !== undefined ? ev.group : 1))));
-      const CatSn = root.MiBoxerCatalog;
-      const humanCmd = (CatSn && typeof CatSn.describeRfPacketHuman === 'function')
-        ? CatSn.describeRfPacketHuman(ev, zh ? 'zh-CN' : 'en')
-        : (zh ? `分区 ${gz} 信号响应` : `Zone ${gz} Signal`);
+      const gzRaw = d.gi !== undefined ? d.gi : (ev.group_id !== undefined ? ev.group_id : (ev.group !== undefined ? ev.group : 0));
+      const gz = Math.max(0, Number(gzRaw) || 0);
+      // Track behavioral rotary cadence: >=3 small continuous steps on zone 0 or 1
+      const briRaw = u.brightness !== undefined ? u.brightness : (ev.brightness !== undefined ? ev.brightness : (ev.level !== undefined ? ev.level : null));
+      const bri = (briRaw !== null && briRaw !== undefined && briRaw !== '' && !isNaN(Number(briRaw))) ? Math.round(Number(briRaw) > 100 ? (Number(briRaw) / 255) * 100 : Number(briRaw)) : null;
+      const kelRaw = u.kelvin !== undefined ? u.kelvin : (ev.kelvin !== undefined ? ev.kelvin : (ev.color_temp !== undefined ? ev.color_temp : null));
+      const kel = (kelRaw !== null && kelRaw !== undefined && kelRaw !== '' && !isNaN(Number(kelRaw))) ? (Number(kelRaw) >= 1500 ? Math.round(((Number(kelRaw) - 2700) / 3800) * 100) : (Number(kelRaw) > 100 ? Math.round(((370 - Number(kelRaw)) / (370 - 153)) * 100) : Math.round(Number(kelRaw)))) : null;
+      if (hx === detectedHex || !detectedHex) {
+        if (gz <= 1 && bri !== null && lastEvBri !== null) {
+          const db = Math.abs(bri - lastEvBri);
+          if (db > 0 && db <= 14) rotaryStepCount++;
+        }
+        if (gz <= 1 && kel !== null && lastEvKelv !== null) {
+          const dk = Math.abs(kel - lastEvKelv);
+          if (dk > 0 && dk <= 14) rotaryStepCount++;
+        }
+        const actLow = String(ev.command || ev.action || '').toLowerCase();
+        if (gz <= 1 && (actLow === 'brightness_up' || actLow === 'brightness_down' || actLow === 'temperature_up' || actLow === 'temperature_down' || actLow === 'rotary_turn_free' || actLow === 'rotary_turn_pushed')) {
+          rotaryStepCount += 1;
+        }
+        if (rotaryStepCount >= 3) rotaryCadenceDetected = true;
+      } else {
+        rotaryStepCount = 0;
+        lastEvBri = null;
+        lastEvKelv = null;
+        rotaryCadenceDetected = false;
+      }
+      if (bri !== null) lastEvBri = bri;
+      if (kel !== null) lastEvKelv = kel;
+      signalCount++;
       detectedHex = hx;
       detectedProto = pr;
-      observedMaxZone = Math.max(observedMaxZone, gz);
-      lastCmd = humanCmd;
+      observedMaxZone = Math.max(observedMaxZone, gz || 1);
       if (!modelTouched) {
-        const nar = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone, false).narrowed;
-        if (nar[0]) selectedModel = String(nar[0].id).toUpperCase();
+        const nar = getOrderedShells().narrowed;
+        if (nar[0]) {
+          selectedModel = String(nar[0].id).toUpperCase();
+        }
       }
-      if (!customName) customName = `${selectedModel || 'Remote'} Remote`;
+      syncAutoNameForModel(selectedModel);
+      const CatSn = root.MiBoxerCatalog;
+      lastCmd = (CatSn && typeof CatSn.describeRfPacketHuman === 'function')
+        ? CatSn.describeRfPacketHuman(ev, zh ? 'zh-CN' : 'en', { modelId: selectedModel })
+        : (zh ? `按键响应` : `Button Pressed`);
       return ev;
+    };
+
+    const updateSniffTelemetry = (ev) => {
+      if (closed) return;
+      const ord = getOrderedShells();
+      const narrowKey = ord.narrowed.map(m => m.id).join(',') + (rotaryCadenceDetected ? '|rot' : '');
+      const needsFullRebuild = !dlg.querySelector('[data-w69-sniff-stage="1"]')
+        || selectedModel !== lastRenderedModel
+        || narrowKey !== lastRenderedNarrowKey
+        || showAll !== lastRenderedShowAll;
+      if (needsFullRebuild) {
+        renderSniff(ev);
+        return;
+      }
+      const stageSvg = dlg.querySelector('[data-w69-sniff-stage="1"] svg');
+      const CatSn2 = root.MiBoxerCatalog;
+      let res = null;
+      if (ev && stageSvg && CatSn2 && typeof CatSn2.applyLiveRfPacketToSvg === 'function') {
+        try {
+          res = CatSn2.applyLiveRfPacketToSvg(stageSvg, ev, { modelId: selectedModel, lang: zh ? 'zh-CN' : 'en', holdMs: 1400 });
+          if (res && res.humanText) lastCmd = res.humanText;
+        } catch (_) {}
+      }
+      const heardTxt = detectedHex
+        ? (zh ? `实时信号 (${signalCount}) · 点击匹配外观` : `Live Signal (${signalCount}) · tap your matching remote`)
+        : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
+      const tele = dlg.querySelector('[data-w47b-sniff-telemetry="1"]');
+      if (tele) {
+        tele.classList.toggle('heard', Boolean(detectedHex));
+        const sp0 = tele.querySelector('[data-w69-tele-hdr="1"]');
+        if (sp0) sp0.textContent = heardTxt;
+        const sp1 = tele.querySelector('[data-w69-tele-badge="1"]');
+        if (sp1) {
+          sp1.textContent = detectedHex ? (zh ? '已验证' : 'VERIFIED') : 'LISTENING';
+          if (detectedHex) sp1.setAttribute('data-w52-sniff-verified', '1');
+        }
+      }
+      const pill = dlg.querySelector('[data-w69-sniff-telemetry="1"]');
+      if (pill) pill.textContent = lastCmd || (zh ? '等待物理射频操作…' : 'Move your physical remote to watch it respond live');
+      const hxEl = dlg.querySelector('#w47bSniffHexInp');
+      if (hxEl && document.activeElement !== hxEl && detectedHex) hxEl.value = detectedHex;
+      const prEl = dlg.querySelector('[data-w69-sniff-proto="1"]');
+      if (prEl) prEl.value = detectedProto;
+      syncAutoNameForModel(selectedModel);
     };
 
     const renderSniff = (lastPacketForMirror) => {
@@ -13331,40 +13452,50 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
       const keepFocusId = (activeEl && (activeEl.id === 'w47bSniffHexInp' || activeEl.id === 'w47bSniffNameInp')) ? activeEl.id : '';
       const keepSelStart = keepFocusId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
-      const { narrowed, allNonSpi } = mlrsAutoNarrowShellsForRf(detectedProto, observedMaxZone || 1, showAll);
+      const { narrowed, allNonSpi } = getOrderedShells();
       if (!selectedModel && narrowed[0]) selectedModel = String(narrowed[0].id).toUpperCase();
+      syncAutoNameForModel(selectedModel);
+      lastRenderedModel = selectedModel;
+      lastRenderedNarrowKey = narrowed.map(m => m.id).join(',') + (rotaryCadenceDetected ? '|rot' : '');
+      lastRenderedShowAll = showAll;
       const heardTxt = detectedHex
-        ? (zh ? `实时信号已感应：${lastCmd || '按键响应'} — 点击匹配外观` : `Live Signal: ${lastCmd || 'Button Pressed'} — tap your matching remote`)
+        ? (zh ? `实时信号 (${signalCount}) · 点击匹配外观` : `Live Signal (${signalCount}) · tap your matching remote`)
         : (zh ? '正在监听 2.4 GHz 射频... 请按下实体遥控器任意按键' : 'Listening on 2.4 GHz RF... Press any button on your remote');
-      const mirrorSvgHtml = selectedModel ? w47bRenderBareThumbSvg(selectedModel, `w52_sn_mir_${selectedModel}`) : '';
+      const stageSvgHtml = selectedModel ? renderBareStageSvg(selectedModel) : '';
       const shellsHtml = narrowed.map(m => {
         const up = String(m.id).toUpperCase();
         const isSel = up === selectedModel;
         const svg = w47bRenderBareThumbSvg(up, `w47b_sn_${up}`);
         const zN = Number(m.zones || 1);
         const hType = /panel|b[0-8]|t[1-4]|u[1-3]|m4|k4|esr|push/i.test(up) ? 'Wall Panel' : (/^k[0-356]|^s[12]|fut087/i.test(up) ? 'Rotary / Puck' : 'Handheld');
+        const rotBadge = (rotaryCadenceDetected && /^(K0|K1)$/i.test(up))
+          ? `<div data-w69-rotary-badge="1" style="font-size:9px;font-weight:900;color:#0284c7;background:rgba(14,165,233,.14);border-radius:999px;padding:1px 5px;margin-top:2px;">${zh ? '✨ 检测到旋钮转动' : '✨ Rotary Turn Detected'}</div>`
+          : '';
         return `<button type="button" class="w47b-shell-card ${isSel ? 'sel' : ''}" data-w47b-shell="${w47bEsc(up)}">
           <div class="w47b-shell-thumb">${svg || `<span>${w47bEsc(up)}</span>`}</div>
           <div style="font-size:11px;font-weight:900;line-height:1.1;">${w47bEsc(up)}</div>
           <div style="font-size:9.5px;opacity:.75;">${zN}-Zone ${hType}</div>
+          ${rotBadge}
         </button>`;
       }).join('');
+      const stageH = (typeof window !== 'undefined' && window.innerWidth >= 600) ? 190 : 168;
       dlg.innerHTML = `
         <div class="w22-hdr">
           <h3>${isLinkMode ? (zh ? '📡 关联实体 2.4 GHz 遥控器' : '📡 Link Physical Remote') : (zh ? '📡 实时抓包识别遥控器' : '📡 Sniff a Physical Remote Now')}</h3>
           <button type="button" class="w22-x" data-w47b-close="1" aria-label="Close">✕</button>
         </div>
-        <div class="w22-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="w22-body" style="display:flex;flex-direction:column;gap:9px;">
           <div class="w47b-tele ${detectedHex ? 'heard' : ''}" data-w47b-sniff-telemetry="1">
-            <span style="min-width:0;line-height:1.25;">${w47bEsc(heardTxt)}</span>
-            <span style="font-size:10px;opacity:.85;flex-shrink:0;" ${detectedHex ? 'data-w52-sniff-verified="1"' : ''}>${detectedHex ? (zh ? '已验证' : 'VERIFIED') : 'LISTENING'}</span>
+            <span data-w69-tele-hdr="1" style="min-width:0;line-height:1.25;">${w47bEsc(heardTxt)}</span>
+            <span data-w69-tele-badge="1" style="font-size:10px;opacity:.85;flex-shrink:0;" ${detectedHex ? 'data-w52-sniff-verified="1"' : ''}>${detectedHex ? (zh ? '已验证' : 'VERIFIED') : 'LISTENING'}</span>
           </div>
-          ${mirrorSvgHtml ? `<div data-w52-sniff-mirror="1" style="display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;border:1px solid rgba(14,165,233,.28);background:rgba(14,165,233,.06);">
-            <div style="width:76px;height:86px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(15,23,42,.08);padding:4px;">${mirrorSvgHtml}</div>
-            <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">
-              <div style="font-size:12.5px;font-weight:900;">${w47bEsc(selectedModel)}</div>
-              <div style="font-size:11px;opacity:.82;">${detectedHex ? (zh ? `实时响应已确认：${lastCmd}` : `Live Response Verified: ${lastCmd}`) : (zh ? '按压实体按键可实时同步亮起预览' : 'Press buttons on your remote to watch it light up live')}</div>
+          ${stageSvgHtml ? `<div data-w52-sniff-mirror="1" style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:14px;border:1px solid rgba(14,165,233,.28);background:rgba(14,165,233,.06);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:12.5px;font-weight:900;">${w47bEsc(selectedModel)}${detectedHex ? ` · <span style="font-family:monospace;font-size:11px;opacity:.8;">${w47bEsc(detectedHex)}</span>` : ''}</strong>
+              <span style="font-size:10px;font-weight:800;opacity:.72;">${zh ? '出厂裸机实时镜像' : 'Live Physical Mirror'}</span>
             </div>
+            <div data-w69-sniff-stage="1" style="width:100%;height:${stageH}px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(15,23,42,.08);padding:6px;box-sizing:border-box;overflow:hidden;">${stageSvgHtml}</div>
+            <div data-w69-sniff-telemetry="1" style="min-height:28px;padding:4px 10px;border-radius:9px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;">${w47bEsc(lastCmd || (zh ? '操作实体遥控器即可看到按键/旋钮真实动作' : 'Move your physical remote to watch it respond live'))}</div>
           </div>` : ''}
           <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:800;">
             <span>${zh ? '遥控器名称' : 'Remote Name'}</span>
@@ -13379,7 +13510,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               </label>
               <label style="display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:700;">
                 <span>${zh ? '协议' : 'Protocol'}</span>
-                <input type="text" value="${w47bEsc(detectedProto)}" readonly style="min-height:38px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);font-family:monospace;font-size:14px;opacity:.8;box-sizing:border-box;"/>
+                <input type="text" data-w69-sniff-proto="1" value="${w47bEsc(detectedProto)}" readonly style="min-height:38px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);font-family:monospace;font-size:14px;opacity:.8;box-sizing:border-box;"/>
               </label>
             </div>
           </details>
@@ -13402,6 +13533,15 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           </div>
         </div>`;
 
+      const stageSvgMounted = dlg.querySelector('[data-w69-sniff-stage="1"] svg');
+      if (stageSvgMounted) {
+        stageSvgMounted.style.maxWidth = '100%';
+        stageSvgMounted.style.maxHeight = '100%';
+        stageSvgMounted.style.width = 'auto';
+        stageSvgMounted.style.height = '100%';
+        stageSvgMounted.style.overflow = 'visible';
+      }
+
       dlg.querySelectorAll('[data-w47b-close="1"]').forEach(b => {
         b.onclick = () => {
           const cb = b.textContent.includes('Back') || b.textContent.includes('返回') ? opts.onBackToGuidedStart : null;
@@ -13412,11 +13552,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const hxInp = dlg.querySelector('#w47bSniffHexInp');
       if (hxInp) hxInp.oninput = (e) => { detectedHex = w47bNormHex(e.target.value) || e.target.value.trim(); };
       const nmInp = dlg.querySelector('#w47bSniffNameInp');
-      if (nmInp) nmInp.oninput = (e) => { customName = e.target.value; };
+      if (nmInp) nmInp.oninput = (e) => { customName = e.target.value; nameDirtyByUser = true; };
       const saBtn = dlg.querySelector('[data-w47b-sniff-show-all="1"]');
       if (saBtn) saBtn.onclick = () => { showAll = !showAll; renderSniff(); };
       dlg.querySelectorAll('[data-w47b-shell]').forEach(b => {
-        b.onclick = () => { selectedModel = b.getAttribute('data-w47b-shell'); modelTouched = true; renderSniff(); };
+        b.onclick = () => {
+          selectedModel = b.getAttribute('data-w47b-shell');
+          modelTouched = true;
+          syncAutoNameForModel(selectedModel);
+          renderSniff();
+        };
       });
       const buildMeta = () => {
         const hx = w47bNormHex(detectedHex) || '0x' + Math.floor(0x5100 + Math.random() * 0x2E00).toString(16).toUpperCase();
@@ -13475,32 +13620,57 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         }
       }
       if (lastPacketForMirror) {
-        const mirSvg = dlg.querySelector('[data-w52-sniff-mirror="1"] svg');
+        const mirSvg = dlg.querySelector('[data-w69-sniff-stage="1"] svg');
         const CatSn2 = root.MiBoxerCatalog;
         if (mirSvg && CatSn2 && typeof CatSn2.applyLiveRfPacketToSvg === 'function') {
-          try { CatSn2.applyLiveRfPacketToSvg(mirSvg, lastPacketForMirror, { lang: zh ? 'zh-CN' : 'en', holdMs: 1600 }); } catch (_) {}
+          try {
+            const mr = CatSn2.applyLiveRfPacketToSvg(mirSvg, lastPacketForMirror, { modelId: selectedModel, lang: zh ? 'zh-CN' : 'en', holdMs: 1400 });
+            if (mr && mr.humanText) {
+              const pEl = dlg.querySelector('[data-w69-sniff-telemetry="1"]');
+              if (pEl) pEl.textContent = mr.humanText;
+            }
+          } catch (_) {}
         }
       }
     };
 
     const pollOnce = async () => {
-      if (closed) return;
+      if (closed || (typeof document !== 'undefined' && document.hidden)) return;
       const mock = opts.sniffOverride || (typeof window !== 'undefined' && window.__MLRS_W47B_SNIFF_MOCK) || null;
       if (mock) {
         const data = typeof mock === 'function' ? mock() : mock;
-        const ev = data && data.last_seen ? data.last_seen : data;
+        const ev = data && data.events ? data.events : (data && data.last_seen ? data.last_seen : data);
         if (Array.isArray(ev)) {
-          let lastPkt = null;
-          ev.forEach(item => { const r = applyPacket(item); if (r) lastPkt = r; });
-          if (lastPkt) renderSniff(lastPkt);
+          ev.forEach(item => { const r = applyPacket(item); if (r) updateSniffTelemetry(r); });
         } else {
           const r = applyPacket(ev);
-          if (r) renderSniff(r);
+          if (r) updateSniffTelemetry(r);
         }
         return;
       }
       try {
+        const sinceArg = lastEvtId < 0 ? 0 : lastEvtId;
         let res = null;
+        if (plat === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
+          res = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'events', since: sinceArg }).catch(() => null);
+        } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
+          res = await window.homebridge.request('/plumbing-doctor', { op: 'events', since: sinceArg }).catch(() => null);
+        }
+        if (res && Array.isArray(res.events)) {
+          const latest = Number(res.latest_event_id || 0);
+          if (lastEvtId < 0) {
+            lastEvtId = latest;
+            if (lastProcessedSeq < 0) lastProcessedSeq = latest;
+            return;
+          }
+          res.events.forEach(item => {
+            const r = applyPacket(item);
+            if (r) updateSniffTelemetry(r);
+          });
+          if (latest > lastEvtId) lastEvtId = latest;
+          return;
+        }
+        // Fallback to legacy sniff endpoint
         if (plat === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
           res = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'sniff' }).catch(() => null);
         } else if (plat === 'hb' && typeof window !== 'undefined' && window.homebridge && typeof window.homebridge.request === 'function') {
@@ -13508,15 +13678,16 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         }
         if (res && res.last_seen) {
           const r = applyPacket(res.last_seen);
-          if (r) renderSniff(r);
+          if (r) updateSniffTelemetry(r);
         }
       } catch (_) {}
     };
 
     const onCustomSniffRf = (ev) => {
       if (closed || !ev || !ev.detail) return;
-      const r = applyPacket(ev.detail);
-      if (r) renderSniff(r);
+      const d = Object.assign({ __forceImmediate: true }, ev.detail);
+      const r = applyPacket(d);
+      if (r) updateSniffTelemetry(r);
     };
     if (typeof window !== 'undefined') window.addEventListener('mlrs-live-rf', onCustomSniffRf);
     const origCleanupSniff = cleanup;
@@ -13527,7 +13698,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
     renderSniff();
     pollOnce();
-    pollTimer = setInterval(pollOnce, 450);
+    pollTimer = setInterval(pollOnce, 180);
     return bd;
   }
 
