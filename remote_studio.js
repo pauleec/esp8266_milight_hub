@@ -14846,16 +14846,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           }
         }
         const isK0SurfRec = /^K0(-B|-W)?$/i.test(String(activeRec.id || ''));
+        const isK1SurfRec = /^K1(-B|-W)?$/i.test(String(activeRec.id || ''));
         const surfNames = {
           scene_1: zh ? '场景 1（左上）' : 'Scene 1 (Top-Left)',
           scene_2: zh ? '场景 2（右上）' : 'Scene 2 (Top-Right)',
           scene_3: zh ? '场景 3（左下）' : 'Scene 3 (Bottom-Left)',
           scene_4: zh ? '场景 4（右下）' : 'Scene 4 (Bottom-Right)',
-          rotary_turn_free: isK0SurfRec ? (zh ? '↻ 旋转旋钮（亮度）' : '↻ Rotate Knob (Brightness)') : (zh ? '○↻ 轻转调节' : '○↻ No-Push Turn'),
-          rotary_turn_pushed: isK0SurfRec ? (zh ? '⏱↻ 长按3秒(灯闪)→旋转（色温）' : '⏱↻ Hold Center 3s (LED Blinks) -> Rotate (Color Temp)') : (zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn'),
-          rotary_push_1x: isK0SurfRec ? (zh ? '● 短按中心旋钮（开/关）' : '● Center Knob Press (ON / OFF)') : (zh ? '👆 单击 1×' : '👆 Short Push 1×'),
+          rotary_turn_free: (isK0SurfRec || isK1SurfRec) ? (zh ? '↻ 旋转旋钮（亮度）' : '↻ Rotate Knob (Brightness)') : (zh ? '○↻ 轻转调节' : '○↻ No-Push Turn'),
+          rotary_turn_pushed: isK1SurfRec ? (zh ? '⏱↻ 开灯长按3秒→旋转（色温）' : '⏱↻ Hold 3s while ON -> Rotate (Color Temp)') : (isK0SurfRec ? (zh ? '⏱↻ 长按3秒(灯闪)→旋转（色温）' : '⏱↻ Hold Center 3s (LED Blinks) -> Rotate (Color Temp)') : (zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn')),
+          rotary_push_1x: (isK0SurfRec || isK1SurfRec) ? (zh ? '● 短按中心旋钮（开/关）' : '● Center Knob Press (ON / OFF)') : (zh ? '👆 单击 1×' : '👆 Short Push 1×'),
           rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
-          rotary_hold: isK0SurfRec ? (zh ? '⏱ 关灯下长按中心（夜灯）' : '⏱ Center Knob Hold while OFF (Night Light)') : (zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'),
+          rotary_hold: isK1SurfRec ? (zh ? '⏱ 关灯长按3秒（夜灯）' : '⏱ Hold 3s while OFF (Night Light)') : (isK0SurfRec ? (zh ? '⏱ 关灯下长按中心（夜灯）' : '⏱ Center Knob Hold while OFF (Night Light)') : (zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s')),
           bri_bar: zh ? '🎚️ 亮度滑条 (bri_bar)' : '🎚️ Brightness Slider (bri_bar)',
           cct_bar: zh ? '🌡️ 色温滑条 (cct_bar)' : '🌡️ Kelvin Slider (cct_bar)',
           sat_bar: zh ? '💧 饱和度滑条 (sat_bar)' : '💧 Saturation Slider (sat_bar)',

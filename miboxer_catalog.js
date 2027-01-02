@@ -1625,11 +1625,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
       <rect x="12" y="12" width="176" height="176" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
       ${topSpec(22, 14, 156, p)}
       <circle data-cct-blink-led="1" data-led-indicator="1" cx="100" cy="28" r="2.8" fill="#475569" pointer-events="none"/>
-      ${clockBezelTicks(100, 96, 54, 59, p.keyStr)}
+      ${clockBezelTicks(100, 96, 54, 58, p.keyStr, 'data-k0-cal-guide="1" opacity="0" style="transition:opacity 180ms ease"')}
       <g data-rotary-knob="cap" data-rotary-dial="1" data-pad-key="knob_center" data-act="knob_center" data-label="K1 Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 96px;transition:transform 0.12s ease-out;">
-        <title>K1 Knob — Short: ON/OFF · Turn: Bri · Hold(ON): 3s CCT · Hold(OFF): Night</title>
-        <circle cx="100" cy="96" r="52" fill="${p.key}" stroke="${p.keyStr}" stroke-width="2.2"/>
-        <rect data-knob-notch="1" x="98.4" y="46.5" width="3.2" height="9" rx="1.6" fill="#0284c7" pointer-events="none"/>
+        <title>K1 Knob — Short: ON/OFF · Turn: Bri · Hold 3s(ON): CCT · Hold 3s(OFF): Night</title>
+        <circle cx="100" cy="96" r="51" fill="${p.key}" stroke="${p.keyStr}" stroke-width="2.2"/>
+        <rect data-knob-notch="1" x="98.4" y="47.5" width="3.2" height="9" rx="1.6" fill="#0284c7" pointer-events="none"/>
         ${iecPowerIcon(100, 97.5, 13, p.b ? '#e2e8f0' : '#0f172a', 2.5, 0.96)}
       </g>
       <text x="100" y="174" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
@@ -6077,7 +6077,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       K5:     { t: 'outer', m: ['brightness','cct'],                           temp: 'none',          night: true,  wrap: false, sleep: 3000, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
       K0S:    { t: 'cap',   m: ['brightness','cct'],                           temp: 'short_press',   night: true,  wrap: false, detentsPerRev: 30, degPerStep: 12.0, degPerPct: 2.4 },
       K0:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 30, degPerStep: 12.0, degPerPct: 2.4 },
-      K1:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      K1:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 30, degPerStep: 12.0, degPerPct: 2.4 },
       K2:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
       K3:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: false, wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
       FUT087: { t: 'cap',   m: ['brightness'],                                 temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 }
@@ -6090,7 +6090,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   }
   function getRotaryDetentsPerRev(id) {
     var exact = String(id || '').toUpperCase().replace(/-B$|-W$/,'');
-    if (exact === 'K0' || exact === 'K0S') return 30;
+    if (exact === 'K0' || exact === 'K0S' || exact === 'K1') return 30;
     var p = _getRotaryProfile(id);
     return (p && p.detentsPerRev) ? Number(p.detentsPerRev) : (MIBOXER_ROTARY_PROFILES.detentsPerRev || 24);
   }
@@ -8082,8 +8082,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (scene > 0 && (!cmd || cmd === 'button_press')) cmd = longPress ? 'save_scene' : 'scene';
     var mode = u.mode !== undefined ? u.mode : (packet.mode !== undefined ? packet.mode : null);
     var evId = Number(packet.event_id !== undefined ? packet.event_id : (packet.seq !== undefined ? packet.seq : 0)) || 0;
+    var ageMs = (packet.age_ms !== undefined && packet.age_ms !== null && packet.age_ms !== '' && !isNaN(Number(packet.age_ms))) ? Math.max(0, Number(packet.age_ms)) : null;
     var hex = _mbxNormHexDisplay(d.hex_id || d.hex || packet.hex_id || packet.hex || (packet.device_id ? ('0x' + Number(packet.device_id).toString(16).toUpperCase().padStart(4, '0')) : ''));
-    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, longPress: longPress, mode: mode, v2Dec: v2Dec, rfSeq: rfSeq, rawCmd: rawCmd, rawArg: rawArg, rawGrp: rawGrp, eventId: evId, hex: hex, source: String(packet.source || '') };
+    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, longPress: longPress, mode: mode, v2Dec: v2Dec, rfSeq: rfSeq, rawCmd: rawCmd, rawArg: rawArg, rawGrp: rawGrp, eventId: evId, ageMs: ageMs, hex: hex, source: String(packet.source || '') };
   }
 
   function describeRfPacketHuman(packet, lang, ctx) {
@@ -8092,12 +8093,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var p = _mbxNormalizeRfPkt(packet);
     var mId = String(ctx.modelId || '').toUpperCase();
     var isK0Face = /^K0(-B|-W)?$/i.test(mId);
+    var isK1Face = /^K1(-B|-W)?$/i.test(mId);
+    var isHoldCctRot = isK0Face || isK1Face;
     var isRot = Boolean(ctx.isRotary || /^(K[01356]|S[12]|FUT087)(-B|-W)?$/i.test(mId));
     var dir = ctx.dir || (p.cmd === 'brightness_up' || p.cmd === 'temperature_up' ? 'cw' : (p.cmd === 'brightness_down' || p.cmd === 'temperature_down' ? 'ccw' : ''));
     var zLbl = p.zone > 0 ? (zh ? ('分区 ' + p.zone + ' ') : ('Zone ' + p.zone + ' ')) : (zh ? '总控 ' : 'Master ');
     var isExplicitPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn');
-    var isK0CctTurn = (isK0Face && !isExplicitPushTurn && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
-    var isPushTurn = isExplicitPushTurn || (!isK0Face && isRot && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isK0CctTurn = (isHoldCctRot && !isExplicitPushTurn && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isPushTurn = isExplicitPushTurn || (!isHoldCctRot && isRot && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
     var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRot && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down')));
     if (p.scene > 0 || p.cmd === 'scene' || p.cmd === 'scene_recall' || p.cmd === 'save_scene' || p.cmd === 'scene_save') {
       var sn = p.scene > 0 ? p.scene : 1;
@@ -8144,11 +8147,11 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (p.sat !== null) return '━●━━ ' + (zh ? ('饱和度滑条 · ' + p.sat + '%') : ('Saturation Slider · ' + p.sat + '%'));
     if (p.mode !== null && p.mode !== '') return '▣ ' + zLbl + (zh ? ('模式 ' + p.mode) : ('Mode ' + p.mode));
     if (p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on') {
-      if (isRot && p.zone <= 1 && mId === 'K0') return zh ? '● 中心旋钮短按 · 开' : '● Center Knob Pressed · ON';
+      if (isRot && p.zone <= 1 && isHoldCctRot) return zh ? '● 中心旋钮短按 · 开' : '● Center Knob Pressed · ON';
       return p.zone > 0 ? ('▣ ' + zLbl + (zh ? 'ON 按下' : 'ON Pressed')) : (zh ? '▣ 总控全开 (ON) 按下' : '▣ Master All ON Pressed');
     }
     if (p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off') {
-      if (isRot && p.zone <= 1 && mId === 'K0') return zh ? '● 中心旋钮短按 · 关' : '● Center Knob Pressed · OFF';
+      if (isRot && p.zone <= 1 && isHoldCctRot) return zh ? '● 中心旋钮短按 · 关' : '● Center Knob Pressed · OFF';
       return p.zone > 0 ? ('▣ ' + zLbl + (zh ? 'OFF 按下' : 'OFF Pressed')) : (zh ? '▣ 总控全关 (OFF) 按下' : '▣ Master All OFF Pressed');
     }
     if (p.cmd === 'toggle') return isRot ? (zh ? '● 中心旋钮短按 · 切换' : '● Center Knob Pressed · Toggle') : ('▣ ' + zLbl + (zh ? '开关切换' : 'Toggle Pressed'));
@@ -8190,7 +8193,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
   var _MBX_KNOB_CAL_PREFIX = 'mlrs_knob_cal_v1:';
   var _MBX_DEFAULT_DEG_PER_PCT = 2.4;
-  var _MBX_DEFAULT_DEG_PER_STEP = 12.0; // K0/K0S 30 detents/rev verified live on 0x5C7F
+  var _MBX_DEFAULT_DEG_PER_STEP = 12.0; // K0/K0S/K1 30 detents/rev verified live on 0x5C7F
 
   function isRotaryModel(modelId) {
     return /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|K5|K6|FUT087|S1|S2)(-B|-W)?$/i.test(String(modelId || '').trim());
@@ -8247,13 +8250,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   }
 
   function _mbxEnsureKinState(svgEl, calKey, modelId) {
-    var mId = modelId || (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0' ? 'K0' : (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0s' ? 'K0S' : ''));
+    var mId = modelId || (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0' ? 'K0' : (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0s' ? 'K0S' : (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k1-layout') === 'k1' ? 'K1' : '')));
     var defDps = mId ? getRotaryDegPerStep(mId) : _MBX_DEFAULT_DEG_PER_STEP;
     var defDpp = mId ? getRotaryDegPerPct(mId) : _MBX_DEFAULT_DEG_PER_PCT;
     var st = svgEl.__mbxKinState || (svgEl.__mbxKinState = {
       thetaDeg: 0, degPerPct: defDpp, degPerStep: defDps,
       lastBri: null, lastKelv: null, lastHue: null, lastSat: null, lastVal: null,
       pendingBriDelta: 0, pendingKelvDelta: 0,
+      emaStepsPerPkt: 1.0, lastMidValSteps: 1, inRailFastAcc: 0, lastTurnTs: 0, lastTurnDir: 0,
       lastV2Dec: '', lastV2Ts: 0, lastRfSeq: null, lastRfSeqTs: 0,
       endStopCount: 0, lastEndStopSig: '', lastEndStopTs: 0,
       armedZero: false, scaleCalStart: null, calActive: false, calClicks: 0, calStartVal: null, calLastVal: null,
@@ -8304,6 +8308,11 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     st.userRotated = true;
     st.pendingBriDelta = 0;
     st.pendingKelvDelta = 0;
+    st.inRailFastAcc = 0;
+    st.emaStepsPerPkt = 1.0;
+    st.lastMidValSteps = 1;
+    st.lastTurnTs = 0;
+    st.lastTurnDir = 0;
     st.endStopCount = 0;
     svgEl.removeAttribute('data-mbx-endstop-drift');
     var rotEl = _mbxGetRotaryEl(svgEl);
@@ -8389,13 +8398,16 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var isK6Outer = Boolean(outerRingEl);
     var isRotaryHw = Boolean(rotEl);
     var isK0Face = svgEl.getAttribute('data-k0-layout') === 'k0' || /^K0(-B|-W)?$/i.test(String(opts.modelId || ''));
+    var isK1Face = svgEl.getAttribute('data-k1-layout') === 'k1' || /^K1(-B|-W)?$/i.test(String(opts.modelId || ''));
+    var isHoldCctRot = isK0Face || isK1Face;
     var effScene = p.scene > 0 ? p.scene : ((isK0Face && p.mode !== null && p.mode !== '' && Number(p.mode) >= 1 && Number(p.mode) <= 4) ? Number(p.mode) : 0);
 
     // Strict hardware rf_seq burst-repeat dedupe (NEVER drop a distinct rf_seq, even at 0%/100% rails!)
     var nowDedTs = Date.now();
+    var hwTs = (p.ageMs !== null) ? (nowDedTs - p.ageMs) : nowDedTs;
     var seqSteps = 1;
     if (p.rfSeq !== null) {
-      if (st.lastRfSeq !== null && st.lastRfSeq === p.rfSeq && (nowDedTs - st.lastRfSeqTs) < 1000) {
+      if (st.lastRfSeq !== null && st.lastRfSeq === p.rfSeq && Math.abs(hwTs - st.lastRfSeqTs) < 1000) {
         return {
           matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
           humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
@@ -8404,13 +8416,20 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           calClicks: st.calClicks, calActive: st.calActive, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
         };
       }
-      if (st.lastRfSeq !== null && (nowDedTs - st.lastRfSeqTs) < 2500) {
+      if (st.lastRfSeq !== null) {
+        var gapMs = Math.max(0, hwTs - st.lastRfSeqTs);
         var rawDiff = (p.rfSeq - st.lastRfSeq) & 0xFF;
-        if (rawDiff >= 1 && rawDiff <= 12) seqSteps = rawDiff;
+        if (gapMs <= 120000 && rawDiff >= 1 && rawDiff <= 6) {
+          seqSteps = rawDiff;
+        } else if (gapMs <= 5000 && rawDiff >= 1 && rawDiff <= 12) {
+          seqSteps = rawDiff;
+        } else {
+          seqSteps = 1;
+        }
       }
       st.lastRfSeq = p.rfSeq;
-      st.lastRfSeqTs = nowDedTs;
-    } else if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec && (nowDedTs - st.lastV2Ts) < 750) {
+      st.lastRfSeqTs = hwTs;
+    } else if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec && Math.abs(hwTs - st.lastV2Ts) < 750) {
       return {
         matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
         humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
@@ -8419,7 +8438,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         calClicks: st.calClicks, calActive: st.calActive, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
       };
     }
-    if (p.v2Dec) { st.lastV2Dec = p.v2Dec; st.lastV2Ts = nowDedTs; }
+    if (p.v2Dec) { st.lastV2Dec = p.v2Dec; st.lastV2Ts = hwTs; }
 
     var target = null, targetKey = '';
     var pick = function (sel, key) {
@@ -8429,8 +8448,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var isOn = p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on';
     var isOff = p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off';
     var isExplicitPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn');
-    var isK0CctTurn = (isK0Face && !isExplicitPushTurn && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
-    var isPushTurn = isExplicitPushTurn || (!isK0Face && isRotaryHw && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isK0CctTurn = (isHoldCctRot && !isExplicitPushTurn && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isPushTurn = isExplicitPushTurn || (!isHoldCctRot && isRotaryHw && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
     var isFreeTurn = isK0CctTurn || (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRotaryHw && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down' || (isK6Outer && (p.kelvinPct !== null || p.hue !== null || p.sat !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')))));
     var isDouble = (p.cmd === 'rotary_push_2x' || p.cmd === 'double_click' || p.gesture === 'double');
     var isLong = (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || (p.gesture === 'long' && effScene === 0));
@@ -8607,6 +8626,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           dB = -5;
           deltaDeg = hasSeq ? (-seqSteps * st.degPerStep) : (dB * st.degPerPct);
         } else if (bp !== null) {
+          var dtMs = st.lastTurnTs ? Math.max(1, hwTs - st.lastTurnTs) : 9999;
+          st.lastTurnTs = hwTs;
+          if (dtMs > 15000) {
+            st.inRailFastAcc = 0;
+            st.emaStepsPerPkt = 1.0;
+            st.lastMidValSteps = 1;
+          }
           var pendKey = isK0CctTurn ? 'pendingKelvDelta' : 'pendingBriDelta';
           if (prevB === null) {
             dB = (bp >= 50) ? 5 : -5;
@@ -8616,13 +8642,18 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             st[pendKey] = (bp > 1 && bp < 99) ? deltaDeg : 0;
           } else if (bp === prevB) {
             st[pendKey] = 0;
-            if (hasSeq && bp >= 99) {
-              dB = 5;
-              deltaDeg = seqSteps * st.degPerStep;
-              isRailHit = true;
-            } else if (hasSeq && bp <= 1) {
-              dB = -5;
-              deltaDeg = -seqSteps * st.degPerStep;
+            if (hasSeq && (bp >= 99 || bp <= 1)) {
+              var rDir = bp >= 99 ? 1 : -1;
+              if (st.lastTurnDir && st.lastTurnDir !== rDir) st.inRailFastAcc = 0;
+              st.lastTurnDir = rDir;
+              var railSteps = seqSteps;
+              if (dtMs >= 50 && dtMs <= 125) {
+                if (st.emaStepsPerPkt >= 1.45) st.inRailFastAcc += (st.emaStepsPerPkt - 1.0);
+                else if (dtMs >= 70 && dtMs <= 120) st.inRailFastAcc += (dtMs <= 105 ? 0.34 : 0.26);
+                while (st.inRailFastAcc >= 1.0) { railSteps += 1; st.inRailFastAcc -= 1.0; }
+              }
+              dB = rDir * 5;
+              deltaDeg = rDir * railSteps * st.degPerStep;
               isRailHit = true;
             } else {
               dB = 0;
@@ -8634,9 +8665,20 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               if ((dB > 0) !== (st[pendKey] > 0)) st.thetaDeg -= 2 * st[pendKey];
               st[pendKey] = 0;
             }
+            var dirS = dB > 0 ? 1 : -1;
+            if (st.lastTurnDir && st.lastTurnDir !== dirS) st.inRailFastAcc = 0;
+            st.lastTurnDir = dirS;
             var valSteps = Math.max(1, Math.round(Math.abs(dB) / 5));
+            if (((bp === 100 && prevB > 90 && prevB < 100) || (bp === 0 && prevB > 0 && prevB < 10)) && dtMs >= 50 && dtMs <= 125 && (st.lastMidValSteps >= 2 || st.emaStepsPerPkt >= 1.45)) {
+              valSteps = Math.max(valSteps, 2);
+            }
+            if (prevB >= 5 && prevB <= 95 && bp >= 5 && bp <= 95) {
+              st.lastMidValSteps = valSteps;
+              if (dtMs >= 50 && dtMs <= 125) st.emaStepsPerPkt = st.emaStepsPerPkt * 0.6 + valSteps * 0.4;
+              else if (dtMs > 160 && valSteps === 1) st.emaStepsPerPkt = st.emaStepsPerPkt * 0.5 + 1.0 * 0.5;
+            }
             var detents = hasSeq ? Math.max(seqSteps, valSteps) : valSteps;
-            deltaDeg = (dB > 0 ? 1 : -1) * detents * st.degPerStep;
+            deltaDeg = dirS * detents * st.degPerStep;
           }
           if (isK0CctTurn) st.lastKelv = bp;
           else if (p.bri !== null) st.lastBri = p.bri;
@@ -8942,6 +8984,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         { id: 'rotary_turn_pushed', label: 'Hold Center 3s (LED Blinks) -> Rotate (Color Temp)', kind: 'rotary', sampleEvent: { command: 'kelvin', kelvin: 4800, group_id: 1 } },
         { id: 'rotary_push_1x', label: 'Center Knob Press (ON / OFF)', kind: 'button', sampleEvent: { command: 'rotary_push_1x', gesture: 'short', state: 'ON', group_id: 1 } },
         { id: 'rotary_hold', label: 'Center Knob Hold while OFF (Night Light)', kind: 'button', sampleEvent: { command: 'rotary_hold', gesture: 'long', group_id: 1 } }
+      ];
+    }
+    if (m.layout === 'k1') {
+      return [
+        { id: 'rotary_turn_free', label: 'Rotate Knob (Brightness)', kind: 'rotary', sampleEvent: { command: 'brightness', brightness: 68, group_id: 1 } },
+        { id: 'rotary_turn_pushed', label: 'Hold 3s while ON -> Rotate (Color Temp)', kind: 'rotary', sampleEvent: { command: 'kelvin', kelvin: 4800, group_id: 1 } },
+        { id: 'rotary_push_1x', label: 'Center Knob Press (ON / OFF)', kind: 'button', sampleEvent: { command: 'rotary_push_1x', gesture: 'short', state: 'ON', group_id: 1 } },
+        { id: 'rotary_hold', label: 'Hold 3s while OFF (Night Light)', kind: 'button', sampleEvent: { command: 'rotary_hold', gesture: 'long', group_id: 1 } }
       ];
     }
     var svg = '';

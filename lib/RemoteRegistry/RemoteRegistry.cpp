@@ -600,7 +600,12 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
     const auto& ev = recentRing[(start + i) % RING_CAP];
     if (ev.seq > sinceId) matchCount++;
   }
-  size_t skip = (matchCount > 28) ? (matchCount - 28) : 0;
+#ifdef ESP32
+  static constexpr size_t MAX_EVENTS_PER_RESP = 48;
+#else
+  static constexpr size_t MAX_EVENTS_PER_RESP = 28;
+#endif
+  size_t skip = (matchCount > MAX_EVENTS_PER_RESP) ? (matchCount - MAX_EVENTS_PER_RESP) : 0;
   for (size_t i = 0; i < ringCount; i++) {
     const auto& ev = recentRing[(start + i) % RING_CAP];
     if (ev.seq <= sinceId) continue;

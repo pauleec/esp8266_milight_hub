@@ -242,6 +242,19 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             count=1,
         )
         # Clear EXCLUDED_SPI_MODELS entries in embedded ESP32 flash copy (SPI models are out-of-scope)
+        # Clear unused k6HueCalibration & k6DisplayFormats tables on ESP32 (k6HueToColor stays intact)
+        text = re.sub(
+            r"k6DisplayFormats:\s*\{[^\n]*\},",
+            "k6DisplayFormats: {},",
+            text,
+            count=1,
+        )
+        text = re.sub(
+            r"k6HueCalibration:\s*\[[\s\S]*?\],",
+            "k6HueCalibration: [],",
+            text,
+            count=1,
+        )
         text = re.sub(
             r"const EXCLUDED_SPI_MODELS = \{[\s\S]*?\n  \};",
             "const EXCLUDED_SPI_MODELS = {};",
@@ -346,10 +359,13 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = text.replace("'🎨 彩光滑条模式'", "'🎨 RGB Slider'")
         text = text.replace("'🎡 色温滑条模式'", "'🎡 CCT Slider'")
         # Strip long desc prose inside the 3 remaining ESP32 core presets (keeps id, tier, name & pad configs intact)
-        text = re.sub(r"desc:'[^']{25,}'", "desc:''", text)
-        text = re.sub(r'desc:"[^"]{25,}"', 'desc:""', text)
+        text = re.sub(r"desc:\s*'[^']{25,}'", "desc:''", text)
+        text = re.sub(r'desc:\s*"[^"]{25,}"', 'desc:""', text)
+        text = re.sub(r"physicalNote:\s*'[^']{20,}'", "physicalNote:''", text)
+        text = re.sub(r'physicalNote:\s*"[^"]{20,}"', 'physicalNote:""', text)
         text = re.sub(r"sub:'[^']{22,}'", "sub:''", text)
         text = re.sub(r"note:'[^']{20,}'", "note:''", text)
+        text = text.replace(' font-family="Inter,system-ui,sans-serif"', '')
         # Drop dead rotary motif artwork block (STENCIL_DYNAMIC_THEMES is [] on ESP32)
         text, motif_ok = replace_js_function_with_stub(
             text,
@@ -850,11 +866,12 @@ def verify_catalog_vm_load(js_bytes: bytes, label: str):
         "if (!M || typeof M.mountKnobCalibrationBar !== 'function' || typeof M.startHalfTurnScale !== 'function' || typeof M.lockHalfTurnScale !== 'function') {\n"
         "  throw new Error('CATALOG_VM_FAIL: missing MiBoxerLivePhysicalMirror calibration methods');\n"
         "}\n"
-        "for (const id of ['K0','K0S','FUT089','B8','K6']) {\n"
+        "for (const id of ['K0','K0S','K1','FUT089','B8','K6']) {\n"
         "  const svg = C.renderModelSvg(id, { size: 'full', facia: null });\n"
         "  if (!svg || !svg.includes('<svg')) throw new Error('CATALOG_VM_FAIL: empty svg for ' + id);\n"
-        "  if (id === 'K0' && (!svg.includes('data-rotary-dial=\"1\"') || !svg.includes('data-led-indicator=\"1\"'))) throw new Error('CATALOG_VM_FAIL: K0 missing dial or LED');\n"
+        "  if ((id === 'K0' || id === 'K1') && (!svg.includes('data-rotary-dial=\"1\"') || !svg.includes('data-led-indicator=\"1\"'))) throw new Error('CATALOG_VM_FAIL: ' + id + ' missing dial or LED');\n"
         "}\n"
+        "if (M.getRotaryDetentsPerRev('K0') !== 30 || M.getRotaryDetentsPerRev('K0S') !== 30 || M.getRotaryDetentsPerRev('K1') !== 30) throw new Error('CATALOG_VM_FAIL: K0/K0S/K1 must be 30 detents');\n"
         "console.log('CATALOG_VM_GATE_OK models=' + C.MODELS.length);\n"
     )
     try:
