@@ -374,6 +374,14 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         )
         if motif_ok:
             print("[pack_studio_assets] Stripped dead rotary motif artwork block")
+        # Clear CUT_LABEL_ZONES_BY_ID on ESP32 (getCutStickerSheet is stubbed & web2 has 0 stencilCutZones refs)
+        text, clz_ok = replace_js_function_with_stub(
+            text,
+            "const CUT_LABEL_ZONES_BY_ID = {",
+            "const CUT_LABEL_ZONES_BY_ID = {};",
+        )
+        if clz_ok:
+            print("[pack_studio_assets] Cleared CUT_LABEL_ZONES_BY_ID")
         # Clear ROOM_PANEL_THEMES on ESP32 (0 refs in remote_studio/web2)
         text, rpt_ok = replace_js_function_with_stub(
             text,
@@ -869,7 +877,8 @@ def verify_catalog_vm_load(js_bytes: bytes, label: str):
         "for (const id of ['K0','K0S','K1','FUT089','B8','K6']) {\n"
         "  const svg = C.renderModelSvg(id, { size: 'full', facia: null });\n"
         "  if (!svg || !svg.includes('<svg')) throw new Error('CATALOG_VM_FAIL: empty svg for ' + id);\n"
-        "  if ((id === 'K0' || id === 'K1') && (!svg.includes('data-rotary-dial=\"1\"') || !svg.includes('data-led-indicator=\"1\"'))) throw new Error('CATALOG_VM_FAIL: ' + id + ' missing dial or LED');\n"
+        "  if ((id === 'K0' || id === 'K0S' || id === 'K1') && (!svg.includes('data-rotary-dial=\"1\"') || !svg.includes('data-led-indicator=\"1\"') || !svg.includes('data-led-hidden-rest=\"1\"') || !svg.includes('<rect data-led-indicator=\"1\"') && !svg.includes('data-cct-blink-led=\"1\" data-led-indicator=\"1\" data-led-hidden-rest=\"1\"'))) throw new Error('CATALOG_VM_FAIL: ' + id + ' missing dial or hidden-rest rect LED');\n"
+        "  if ((id === 'K0' || id === 'K0S' || id === 'K1') && svg.includes('data-knob-notch')) throw new Error('CATALOG_VM_FAIL: ' + id + ' must not contain data-knob-notch');\n"
         "}\n"
         "if (M.getRotaryDetentsPerRev('K0') !== 30 || M.getRotaryDetentsPerRev('K0S') !== 30 || M.getRotaryDetentsPerRev('K1') !== 30) throw new Error('CATALOG_VM_FAIL: K0/K0S/K1 must be 30 detents');\n"
         "console.log('CATALOG_VM_GATE_OK models=' + C.MODELS.length);\n"

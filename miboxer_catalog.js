@@ -1570,7 +1570,7 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
           <circle cx="100" cy="100" r="51" fill="url(#k0k_${u})" stroke="${knobEdge}" stroke-width="0.9"/>
           ${iecPowerIcon(100, 100.5, 7.2, pwrStroke, 1.85, knobB ? 0.16 : 0.95, 34, 0.04)}
         </g>
-        <circle data-led-indicator="1" cx="81" cy="121" r="3" fill="#151618" stroke="#3a3d42" stroke-width="0.6" pointer-events="none"/>
+        <rect data-led-indicator="1" data-led-hidden-rest="1" data-led-rest-fill="${isWhiteK0 ? '#cbd5e1' : '#1f2124'}" data-led-rest-opacity="${isWhiteK0 ? '0.12' : '0.05'}" x="95" y="26.1" width="10" height="5.8" rx="2.9" fill="${isWhiteK0 ? '#cbd5e1' : '#1f2124'}" opacity="${isWhiteK0 ? '0.12' : '0.05'}" pointer-events="none"/>
         ${knobBadgeSvg}
         <text x="100" y="175" text-anchor="middle" fill="${brandCol}" font-size="8.2" font-weight="600" letter-spacing="0.4" font-family="Inter,system-ui,sans-serif" pointer-events="none">MiBOXER®</text>
       </svg>`;
@@ -1624,12 +1624,11 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k1-layout="k1">
       <rect x="12" y="12" width="176" height="176" rx="10" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
       ${topSpec(22, 14, 156, p)}
-      <circle data-cct-blink-led="1" data-led-indicator="1" cx="100" cy="28" r="2.8" fill="#475569" pointer-events="none"/>
+      <rect data-cct-blink-led="1" data-led-indicator="1" data-led-hidden-rest="1" data-led-rest-fill="${p.b ? '#1f2124' : '#cbd5e1'}" data-led-rest-opacity="${p.b ? '0.05' : '0.12'}" x="95" y="26.1" width="10" height="5.8" rx="2.9" fill="${p.b ? '#1f2124' : '#cbd5e1'}" opacity="${p.b ? '0.05' : '0.12'}" pointer-events="none"/>
       ${clockBezelTicks(100, 96, 54, 58, p.keyStr, 'data-k0-cal-guide="1" opacity="0" style="transition:opacity 180ms ease"')}
       <g data-rotary-knob="cap" data-rotary-dial="1" data-pad-key="knob_center" data-act="knob_center" data-label="K1 Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 96px;transition:transform 0.12s ease-out;">
         <title>K1 Knob — Short: ON/OFF · Turn: Bri · Hold 3s(ON): CCT · Hold 3s(OFF): Night</title>
         <circle cx="100" cy="96" r="51" fill="${p.key}" stroke="${p.keyStr}" stroke-width="2.2"/>
-        <rect data-knob-notch="1" x="98.4" y="47.5" width="3.2" height="9" rx="1.6" fill="#0284c7" pointer-events="none"/>
         ${iecPowerIcon(100, 97.5, 13, p.b ? '#e2e8f0' : '#0f172a', 2.5, 0.96)}
       </g>
       <text x="100" y="174" text-anchor="middle" fill="${p.mut}" font-size="8.5" font-weight="800">MiBOXER®</text>
@@ -4622,7 +4621,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               { key: 'scene_4', def: 'Scene 4', num: '4', bx: 126, by: 156 }
             ];
             cornerSvg = `<g data-k0-collar-legend="1" data-k0-scene-stencil="1"${glowAttrR}>` +
-              `<circle data-led-indicator="1" cx="100" cy="24" r="2.8" fill="${darkPreview ? LUM_CORE : '#94a3b8'}" stroke="${skirtSub}" stroke-width="0.7" pointer-events="none"/>` +
+              `<rect data-led-indicator="1" data-led-hidden-rest="1" data-led-rest-fill="${darkPreview ? '#1f2124' : '#cbd5e1'}" data-led-rest-opacity="${darkPreview ? '0.05' : '0.12'}" x="95" y="26.1" width="10" height="5.8" rx="2.9" fill="${darkPreview ? '#1f2124' : '#cbd5e1'}" opacity="${darkPreview ? '0.05' : '0.12'}" pointer-events="none"/>` +
               k0ScCorners.map((kc) => {
                 const pc = pads[kc.key] || {};
                 const lbl = mlrsSmartShortLabel(pc.label || kc.def, 10);
@@ -5640,7 +5639,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   }
 
   function _mbxEnsureLedIndicator(svgStr) {
-    if (!svgStr || svgStr.indexOf('data-led-indicator="1"') >= 0) return svgStr;
+    if (!svgStr || svgStr.indexOf('data-led-indicator="1"') >= 0 || svgStr.indexOf("data-led-indicator='1'") >= 0) return svgStr;
     const vb = svgStr.match(/viewBox="([0-9.\-]+)[\s,]+([0-9.\-]+)[\s,]+([0-9.\-]+)[\s,]+([0-9.\-]+)"/);
     const vx = vb ? Number(vb[1]) : 0, vy = vb ? Number(vb[2]) : 0;
     const vw = vb ? Number(vb[3]) : 124, vh = vb ? Number(vb[4]) : 200;
@@ -6376,7 +6375,21 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       }
       var blinkLed = svgEl.querySelector('[data-cct-blink-led="1"]');
       if (blinkLed) {
-        blinkLed.setAttribute('fill', state.cctBlink ? '#f59e0b' : (state.isOn ? '#38bdf8' : '#94a3b8'));
+        if (blinkLed.getAttribute('data-led-hidden-rest') === '1') {
+          if (state.cctBlink) {
+            blinkLed.style.transition = 'none';
+            blinkLed.setAttribute('fill', '#ff2a2a');
+            blinkLed.setAttribute('opacity', '1');
+            blinkLed.style.filter = 'drop-shadow(0 0 5px #ff1f1f) drop-shadow(0 0 10px rgba(239,68,68,0.78))';
+          } else {
+            blinkLed.style.transition = 'opacity 180ms ease-out,filter 180ms ease-out';
+            blinkLed.setAttribute('fill', blinkLed.getAttribute('data-led-rest-fill') || '#1f2124');
+            blinkLed.setAttribute('opacity', blinkLed.getAttribute('data-led-rest-opacity') || '0.05');
+            blinkLed.style.filter = '';
+          }
+        } else {
+          blinkLed.setAttribute('fill', state.cctBlink ? '#f59e0b' : (state.isOn ? '#38bdf8' : '#94a3b8'));
+        }
         blinkLed.setAttribute('data-cct-blinking', state.cctBlink ? '1' : '0');
       }
       if (isK5 || isK6) {
@@ -8510,18 +8523,28 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var transG = _mbxEnsureLayer(svgEl, 'data-mbx-kin-transient');
     while (transG.firstChild) transG.removeChild(transG.firstChild);
 
-    // Physical LED pinhole flash helper
+    // Physical RF indicator LED flash helper (hidden-until-lit red lens)
     var ledEl = svgEl.querySelector('[data-led-indicator="1"]');
-    var ledRestFill = isK0Face || svgEl.getAttribute('data-k0-layout') === 'k0s' ? '#151618' : '#475569';
-    var flashLed = function (col, ms) {
+    var ledHiddenRest = Boolean(ledEl && ledEl.getAttribute('data-led-hidden-rest') === '1');
+    var ledRestFill = (ledEl && ledEl.getAttribute('data-led-rest-fill')) || (isK0Face || svgEl.getAttribute('data-k0-layout') === 'k0s' ? '#1f2124' : '#475569');
+    var ledRestOpacity = (ledEl && ledEl.getAttribute('data-led-rest-opacity')) || '0.05';
+    var _mbxFlashLed = function (col, ms) {
       if (!ledEl) return;
+      var fCol = col || '#ff2a2a';
       if (st.ledT) clearTimeout(st.ledT);
+      ledEl.style.transition = 'none';
       ledEl.setAttribute('data-mbx-led-flash', '1');
-      ledEl.setAttribute('fill', col);
+      ledEl.setAttribute('fill', fCol);
+      ledEl.setAttribute('opacity', '1');
+      ledEl.style.filter = 'drop-shadow(0 0 5px #ff1f1f) drop-shadow(0 0 10px rgba(239,68,68,0.78))';
       st.ledT = setTimeout(function () {
+        ledEl.style.transition = 'opacity 180ms ease-out,filter 180ms ease-out';
         ledEl.removeAttribute('data-mbx-led-flash');
         ledEl.setAttribute('fill', ledRestFill);
-      }, ms || 280);
+        if (ledHiddenRest) ledEl.setAttribute('opacity', ledRestOpacity);
+        else ledEl.removeAttribute('opacity');
+        ledEl.style.filter = '';
+      }, ms || 240);
     };
 
     var setKnobTransform = function (el, theta, scale, shadow) {
@@ -8576,7 +8599,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             }
           }
           setKnobTransform(rotEl, st.thetaDeg, 0.92, true);
-          flashLed('#38bdf8', 220);
+          _mbxFlashLed('#ff2a2a', 240);
           if (st.pushT) clearTimeout(st.pushT);
           st.pushT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); svgEl.removeAttribute('data-mbx-push-turn'); }, 700);
         } else {
@@ -8601,7 +8624,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           badge.setAttribute('data-mbx-kin-badge', 'push_turn');
           badge.textContent = (rotDir === 'cw' ? '⬇↻ ' : '⬇↺ ') + 'PUSH+TURN';
           transG.appendChild(badge);
-          flashLed(arcColP, 320);
+          _mbxFlashLed('#ff2a2a', 240);
           if (st.pushT) clearTimeout(st.pushT);
           st.pushT = setTimeout(function () {
             setKnobTransform(rotEl, st.thetaDeg, 1, false);
@@ -8710,7 +8733,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               }
             }
           }
-          flashLed(isK0CctTurn ? '#38bdf8' : '#10b981', 160);
+          _mbxFlashLed('#ff2a2a', 240);
         } else {
           if (!isRailHit) { st.endStopCount = 0; svgEl.removeAttribute('data-mbx-endstop-drift'); }
           st.thetaDeg += deltaDeg;
@@ -8727,18 +8750,18 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           arcF.setAttribute('data-mbx-kin-arc', '1');
           transG.appendChild(arcF);
           var dirTxt = document.createElementNS(ns, 'text');
-          dirTxt.setAttribute('x', rc.cx.toFixed(1)); dirTxt.setAttribute('y', String(Math.max(4, rc.cy - rimR - 9).toFixed(1)));
+          dirTxt.setAttribute('x', (rc.cx + (rotDir === 'cw' ? rimR * 0.88 : -rimR * 0.88)).toFixed(1)); dirTxt.setAttribute('y', (rc.cy - rimR * 0.66).toFixed(1));
           dirTxt.setAttribute('text-anchor', 'middle'); dirTxt.setAttribute('fill', arcColF); dirTxt.setAttribute('font-size', '9.5'); dirTxt.setAttribute('font-weight', '900');
           dirTxt.textContent = rotDir === 'cw' ? '↻' : '↺';
           transG.appendChild(dirTxt);
-          flashLed(isK0CctTurn ? arcColF : '#10b981', isK0CctTurn ? 320 : 260);
+          _mbxFlashLed('#ff2a2a', 240);
         }
       } else if (isDouble) {
         setKnobTransform(rotEl, st.thetaDeg, 0.91, true);
-        flashLed('#38bdf8', 120);
+        _mbxFlashLed('#ff2a2a', 120);
         if (st.pressT) clearTimeout(st.pressT);
         setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 110);
-        setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 0.91, true); flashLed('#38bdf8', 140); }, 190);
+        setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 0.91, true); _mbxFlashLed('#ff2a2a', 140); }, 190);
         st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 360);
       } else if (isLong) {
         setKnobTransform(rotEl, st.thetaDeg, 0.90, true);
@@ -8747,12 +8770,12 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         hArc.setAttribute('fill', 'none'); hArc.setAttribute('stroke', '#f59e0b'); hArc.setAttribute('stroke-width', '3'); hArc.setAttribute('stroke-linecap', 'round');
         hArc.setAttribute('data-mbx-kin-hold-arc', '1');
         transG.appendChild(hArc);
-        flashLed('#f59e0b', 750);
+        _mbxFlashLed('#ff2a2a', 750);
         if (st.pressT) clearTimeout(st.pressT);
         st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 750);
       } else {
         setKnobTransform(rotEl, st.thetaDeg, 0.91, true);
-        flashLed(isOff ? '#f59e0b' : '#10b981', 220);
+        _mbxFlashLed('#ff2a2a', 240);
         if (st.pressT) clearTimeout(st.pressT);
         st.pressT = setTimeout(function () { setKnobTransform(rotEl, st.thetaDeg, 1, false); }, 180);
       }
@@ -8843,7 +8866,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         th.setAttribute('data-mbx-slider-thumb', sliderKind);
         th.setAttribute('data-thumb-x', tx.toFixed(1)); th.setAttribute('data-thumb-y', ty.toFixed(1)); th.setAttribute('data-thumb-pct', String(pct));
         persistG.appendChild(th);
-        flashLed(fillCol, 280);
+        _mbxFlashLed('#ff2a2a', 240);
       }
     }
 
@@ -8913,7 +8936,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         lp.setAttribute('data-mbx-wheel-loupe', '1');
         lp.setAttribute('data-loupe-x', lx.toFixed(1)); lp.setAttribute('data-loupe-y', ly.toFixed(1)); lp.setAttribute('data-loupe-hue', String(p.hue));
         persistG.appendChild(lp);
-        flashLed(hsl, 280);
+        _mbxFlashLed('#ff2a2a', 240);
       }
     }
 
@@ -8941,7 +8964,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       if (brkEl) brkEl.setAttribute('stroke', '#ffffff');
       if (numEl) numEl.setAttribute('fill', '#ffffff');
       st.btnEl = target;
-      flashLed(p.longPress ? '#f59e0b' : (isOff ? '#f59e0b' : '#10b981'), p.longPress ? 550 : 280);
+      _mbxFlashLed('#ff2a2a', p.longPress ? 550 : 240);
       if (st.btnT) clearTimeout(st.btnT);
       st.btnT = setTimeout(function () {
         if (st.btnEl === target) {
