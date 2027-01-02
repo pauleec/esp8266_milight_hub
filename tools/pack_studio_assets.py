@@ -317,6 +317,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function getCutStickerSheet(", "function getCutStickerSheet(){return null;}"),
             ("function renderCutStickerSheetSvg(", "function renderCutStickerSheetSvg(){return '';}"),
             ("function getModelHardwareTruth(", "function getModelHardwareTruth(x){var r=typeof x==='string'?(MODELS.find(function(y){return y.id===x;})||FACTORY_MODELS[0]):(x||FACTORY_MODELS[0]),m=resolveBaseModel(r)||r;return{silentZoneLatchPads:Boolean(m.silentZoneLatchPads),zones:Number(m.zones||1),proto:String(m.proto||'fut089')};}"),
+            ("function armKnobZero(", "function armKnobZero(){return false;}"),
+            ("function startHalfTurnScale(", "function startHalfTurnScale(){return null;}"),
+            ("function lockHalfTurnScale(", "function lockHalfTurnScale(){return {ok:false};}"),
         ]
         for hdr, stb in cat_stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)
@@ -378,6 +381,14 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             fi_blk = text[fi_s:fi_e]
             text = text[:fi_s] + "const FACIA_ICONS = {};\n" + text[fi_e:]
             print(f"[pack_studio_assets] Cleared FACIA_ICONS on ESP32 ({len(fi_blk)} B -> 24 B)")
+        # Slim FACIA_FONTS to 1 clean default on ESP32 (HA/HB keep full font picker)
+        text, ff_ok = replace_js_function_with_stub(
+            text,
+            "const FACIA_FONTS = {",
+            "const FACIA_FONTS={sans:{name:'Sans',stack:'Inter,system-ui,sans-serif'}};",
+        )
+        if ff_ok:
+            print("[pack_studio_assets] Slimmed FACIA_FONTS to sans on ESP32")
         # Slim SLIDER_GRAPHICS labels on ESP32 (keeps all keys valid)
         sg_s = text.find("const SLIDER_GRAPHICS = {")
         sg_e = text.find("\n  const ROOM_PANEL_THEMES =", sg_s) if sg_s >= 0 else -1

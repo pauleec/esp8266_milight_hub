@@ -2626,7 +2626,7 @@ void MiLightHttpServer::handleRemoteEvents(RequestContext& request) {
     sinceId = (uint32_t)strtoul(sArg.c_str(), nullptr, 10);
   }
 #ifdef ESP32
-  DynamicJsonDocument doc(10240);
+  DynamicJsonDocument doc(14336);
 #else
   DynamicJsonDocument doc(4096);
 #endif

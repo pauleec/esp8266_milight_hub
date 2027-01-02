@@ -6073,20 +6073,32 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       return '#ef4444';
     },
     models: {
-      K6:     { t: 'outer', m: ['brightness','cct','hue','saturation','mode'], temp: 'none',          night: true,  wrap: true,  sleep: 3000 },
-      K5:     { t: 'outer', m: ['brightness','cct'],                           temp: 'none',          night: true,  wrap: false, sleep: 3000 },
-      K0S:    { t: 'cap',   m: ['brightness','cct'],                           temp: 'short_press',   night: true,  wrap: false },
-      K0:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false },
-      K1:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false },
-      K2:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false },
-      K3:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: false, wrap: false },
-      FUT087: { t: 'cap',   m: ['brightness'],                                 temp: 'long_press_on', night: true,  wrap: false }
+      K6:     { t: 'outer', m: ['brightness','cct','hue','saturation','mode'], temp: 'none',          night: true,  wrap: true,  sleep: 3000, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      K5:     { t: 'outer', m: ['brightness','cct'],                           temp: 'none',          night: true,  wrap: false, sleep: 3000, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      K0S:    { t: 'cap',   m: ['brightness','cct'],                           temp: 'short_press',   night: true,  wrap: false, detentsPerRev: 30, degPerStep: 12.0, degPerPct: 2.4 },
+      K0:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 30, degPerStep: 12.0, degPerPct: 2.4 },
+      K1:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      K2:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      K3:     { t: 'cap',   m: ['brightness','cct'],                           temp: 'long_press_on', night: false, wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 },
+      FUT087: { t: 'cap',   m: ['brightness'],                                 temp: 'long_press_on', night: true,  wrap: false, detentsPerRev: 24, degPerStep: 15.0, degPerPct: 3.0 }
     }
   };
   function _getRotaryProfile(id) {
     var k = String(id || '').toUpperCase().replace(/-B$|-W$|S$/,'');
     var exact = String(id || '').toUpperCase();
     return MIBOXER_ROTARY_PROFILES.models[exact] || MIBOXER_ROTARY_PROFILES.models[k] || null;
+  }
+  function getRotaryDetentsPerRev(id) {
+    var exact = String(id || '').toUpperCase().replace(/-B$|-W$/,'');
+    if (exact === 'K0' || exact === 'K0S') return 30;
+    var p = _getRotaryProfile(id);
+    return (p && p.detentsPerRev) ? Number(p.detentsPerRev) : (MIBOXER_ROTARY_PROFILES.detentsPerRev || 24);
+  }
+  function getRotaryDegPerStep(id) {
+    return 360 / getRotaryDetentsPerRev(id);
+  }
+  function getRotaryDegPerPct(id) {
+    return getRotaryDegPerStep(id) / 5.0;
   }
   function attachCircularRotaryTwist(svgEl, opts) {
     if (!svgEl || typeof svgEl.querySelector !== 'function') return null;
@@ -6099,7 +6111,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (!rotEl) return null;
     var faceEl = svgEl.querySelector('[data-rotary-face="stationary"]');
     if (faceEl) faceEl.style.transform = 'rotate(0deg)';
-    var stepDeg = 360 / (MIBOXER_ROTARY_PROFILES.detentsPerRev || 24);
+    var stepDeg = getRotaryDegPerStep(mc);
     var deg = Number(svgEl.getAttribute('data-rotary-angle') || 0) || 0;
     var acc = 0, active = false, twisting = false, pid = null, x0 = 0, y0 = 0, lx = 0, ly = 0, la = 0, supT = null;
     var isKFaceBtn = function (t) { return isOuter && faceEl && t && faceEl.contains(t) && t.closest && t.closest('.mbx-hit'); };
@@ -8177,8 +8189,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   }
 
   var _MBX_KNOB_CAL_PREFIX = 'mlrs_knob_cal_v1:';
-  var _MBX_DEFAULT_DEG_PER_PCT = 3.0;
-  var _MBX_DEFAULT_DEG_PER_STEP = 15.0; // 24 detents/rev default
+  var _MBX_DEFAULT_DEG_PER_PCT = 2.4;
+  var _MBX_DEFAULT_DEG_PER_STEP = 12.0; // K0/K0S 30 detents/rev verified live on 0x5C7F
 
   function isRotaryModel(modelId) {
     return /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|K5|K6|FUT087|S1|S2)(-B|-W)?$/i.test(String(modelId || '').trim());
@@ -8197,54 +8209,66 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     return (zh ? '旋钮指向 ' : 'Knob Pointer: ') + hr + ':' + mnStr + ' (' + signStr + ')';
   }
 
-  function getKnobCalibration(key) {
+  function getKnobCalibration(key, modelId) {
     var k = String(key || '').trim();
-    if (!k) return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP };
-    try {
-      var raw = typeof localStorage !== 'undefined' ? localStorage.getItem(_MBX_KNOB_CAL_PREFIX + k) : null;
-      if (raw) {
-        var obj = JSON.parse(raw);
-        if (obj && typeof obj === 'object') {
-          var dpp = Number(obj.degPerPct);
-          if (!(dpp >= 1.2 && dpp <= 12.0)) dpp = _MBX_DEFAULT_DEG_PER_PCT;
-          var dps = Number(obj.degPerStep);
-          if (!(dps >= 5.0 && dps <= 45.0)) dps = _MBX_DEFAULT_DEG_PER_STEP;
-          return { thetaDeg: Number(obj.thetaDeg) || 0, degPerPct: dpp, degPerStep: dps, updatedAt: Number(obj.updatedAt) || 0 };
+    var mId = modelId || (/^model:/i.test(k) ? k.slice(6) : 'K0');
+    var dps = getRotaryDegPerStep(mId);
+    var dpp = getRotaryDegPerPct(mId);
+    var theta = 0;
+    var upd = 0;
+    if (k) {
+      try {
+        var raw = typeof localStorage !== 'undefined' ? localStorage.getItem(_MBX_KNOB_CAL_PREFIX + k) : null;
+        if (raw) {
+          var obj = JSON.parse(raw);
+          if (obj && typeof obj === 'object') {
+            theta = Number(obj.thetaDeg) || 0;
+            upd = Number(obj.updatedAt) || 0;
+          }
         }
-      }
-    } catch (_) {}
-    return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP };
+      } catch (_) {}
+    }
+    return { thetaDeg: theta, degPerPct: dpp, degPerStep: dps, v: 2, updatedAt: upd };
   }
 
-  function saveKnobCalibration(key, patch) {
+  function saveKnobCalibration(key, patch, modelId) {
     var k = String(key || '').trim();
-    var prev = getKnobCalibration(k);
+    var mId = modelId || (/^model:/i.test(k) ? k.slice(6) : 'K0');
+    var prev = getKnobCalibration(k, mId);
     var next = {
       thetaDeg: patch && patch.thetaDeg !== undefined ? Number(patch.thetaDeg) || 0 : prev.thetaDeg,
-      degPerPct: patch && patch.degPerPct !== undefined ? Math.max(1.2, Math.min(12.0, Number(patch.degPerPct) || _MBX_DEFAULT_DEG_PER_PCT)) : prev.degPerPct,
-      degPerStep: patch && patch.degPerStep !== undefined ? Math.max(5.0, Math.min(45.0, Number(patch.degPerStep) || _MBX_DEFAULT_DEG_PER_STEP)) : prev.degPerStep,
+      v: 2,
       updatedAt: Date.now()
     };
     if (k && typeof localStorage !== 'undefined') {
       try { localStorage.setItem(_MBX_KNOB_CAL_PREFIX + k, JSON.stringify(next)); } catch (_) {}
     }
-    return next;
+    return { thetaDeg: next.thetaDeg, degPerPct: prev.degPerPct, degPerStep: prev.degPerStep, v: 2, updatedAt: next.updatedAt };
   }
 
-  function _mbxEnsureKinState(svgEl, calKey) {
+  function _mbxEnsureKinState(svgEl, calKey, modelId) {
+    var mId = modelId || (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0' ? 'K0' : (svgEl && svgEl.getAttribute && svgEl.getAttribute('data-k0-layout') === 'k0s' ? 'K0S' : ''));
+    var defDps = mId ? getRotaryDegPerStep(mId) : _MBX_DEFAULT_DEG_PER_STEP;
+    var defDpp = mId ? getRotaryDegPerPct(mId) : _MBX_DEFAULT_DEG_PER_PCT;
     var st = svgEl.__mbxKinState || (svgEl.__mbxKinState = {
-      thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP,
+      thetaDeg: 0, degPerPct: defDpp, degPerStep: defDps,
       lastBri: null, lastKelv: null, lastHue: null, lastSat: null, lastVal: null,
+      pendingBriDelta: 0, pendingKelvDelta: 0,
       lastV2Dec: '', lastV2Ts: 0, lastRfSeq: null, lastRfSeqTs: 0,
       endStopCount: 0, lastEndStopSig: '', lastEndStopTs: 0,
       armedZero: false, scaleCalStart: null, calActive: false, calClicks: 0, calStartVal: null, calLastVal: null,
-      calKey: '', calLoaded: false,
+      calKey: '', calLoaded: false, modelId: mId,
       pushT: null, pressT: null, ledT: null, trT: null, btnEl: null, btnT: null
     });
+    if (mId) {
+      st.modelId = mId;
+      st.degPerStep = defDps;
+      st.degPerPct = defDpp;
+    }
     if (calKey && (!st.calLoaded || st.calKey !== calKey)) {
       st.calKey = calKey;
       st.calLoaded = true;
-      var saved = getKnobCalibration(calKey);
+      var saved = getKnobCalibration(calKey, mId || st.modelId);
       st.degPerPct = saved.degPerPct;
       st.degPerStep = saved.degPerStep;
       if (!st.userRotated) st.thetaDeg = saved.thetaDeg;
@@ -8278,6 +8302,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var st = _mbxEnsureKinState(svgEl, opts.remoteKey || '');
     st.thetaDeg = Number(thetaDeg) || 0;
     st.userRotated = true;
+    st.pendingBriDelta = 0;
+    st.pendingKelvDelta = 0;
     st.endStopCount = 0;
     svgEl.removeAttribute('data-mbx-endstop-drift');
     var rotEl = _mbxGetRotaryEl(svgEl);
@@ -8286,7 +8312,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       svgEl.setAttribute('data-mbx-calibrated-zero', '1');
     }
     if (opts.persist !== false && (opts.remoteKey || st.calKey)) {
-      saveKnobCalibration(opts.remoteKey || st.calKey, { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep });
+      saveKnobCalibration(opts.remoteKey || st.calKey, { thetaDeg: st.thetaDeg }, st.modelId);
     }
     return { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep };
   }
@@ -8353,7 +8379,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     }
     var ns = 'http://www.w3.org/2000/svg';
     var calKey = opts.remoteKey || (p.hex ? ('rf:' + p.hex) : (opts.modelId ? ('model:' + String(opts.modelId).toUpperCase()) : ''));
-    var st = _mbxEnsureKinState(svgEl, calKey);
+    var st = _mbxEnsureKinState(svgEl, calKey, opts.modelId);
     if (opts.degPerPct !== undefined && Number(opts.degPerPct) >= 1.2 && Number(opts.degPerPct) <= 12.0) {
       st.degPerPct = Number(opts.degPerPct);
     }
@@ -8378,7 +8404,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           calClicks: st.calClicks, calActive: st.calActive, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
         };
       }
-      if (st.lastRfSeq !== null) {
+      if (st.lastRfSeq !== null && (nowDedTs - st.lastRfSeqTs) < 2500) {
         var rawDiff = (p.rfSeq - st.lastRfSeq) & 0xFF;
         if (rawDiff >= 1 && rawDiff <= 12) seqSteps = rawDiff;
       }
@@ -8410,7 +8436,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var isLong = (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || (p.gesture === 'long' && effScene === 0));
     var isShort = (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short');
 
-    if (p.cmd && p.cmd !== 'button_press') {
+    if (isK0CctTurn) {
+      pick('[data-pad-key="rotary_turn_pushed"],[data-rotary-dial="1"]', 'rotary_turn_pushed');
+    } else if (p.cmd && p.cmd !== 'button_press') {
       pick('[data-surface-id="' + p.cmd + '"]', p.cmd);
       pick('[data-pad-key="' + p.cmd + '"]', p.cmd);
       pick('[data-act="' + p.cmd + '"]', p.cmd);
@@ -8418,8 +8446,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (effScene > 0) {
       pick('[data-surface-id="scene_' + effScene + '"],[data-pad-key="scene_' + effScene + '"],[data-scene="' + effScene + '"],[data-act="scene_' + effScene + '"]', 'scene_' + effScene);
     }
-    if (isPushTurn) pick('[data-pad-key="rotary_turn_pushed"],[data-rotary-dial="1"]', 'rotary_turn_pushed');
-    if (isFreeTurn) pick('[data-pad-key="rotary_turn_free"],[data-rotary-ring="1"],[data-rotary-dial="1"]', 'rotary_turn_free');
+    if (isPushTurn || isK0CctTurn) pick('[data-pad-key="rotary_turn_pushed"],[data-rotary-dial="1"]', 'rotary_turn_pushed');
+    if (isFreeTurn && !isK0CctTurn) pick('[data-pad-key="rotary_turn_free"],[data-rotary-ring="1"],[data-rotary-dial="1"]', 'rotary_turn_free');
     if (isDouble) pick('[data-pad-key="rotary_push_2x"],[data-rotary-dial="1"]', 'rotary_push_2x');
     if (isLong) pick('[data-pad-key="rotary_hold"],[data-act="night_mode"],[data-act="night"],[data-rotary-dial="1"]', 'rotary_hold');
     if (isShort) pick('[data-pad-key="rotary_push_1x"],[data-rotary-knob="cap"]', 'rotary_push_1x');
@@ -8579,10 +8607,15 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           dB = -5;
           deltaDeg = hasSeq ? (-seqSteps * st.degPerStep) : (dB * st.degPerPct);
         } else if (bp !== null) {
+          var pendKey = isK0CctTurn ? 'pendingKelvDelta' : 'pendingBriDelta';
           if (prevB === null) {
             dB = (bp >= 50) ? 5 : -5;
-            deltaDeg = hasSeq ? ((bp >= 50 ? 1 : -1) * st.degPerStep) : (dB * st.degPerPct);
+            deltaDeg = hasSeq
+              ? ((bp >= 99) ? seqSteps : ((bp <= 1) ? -seqSteps : (bp >= 50 ? 1 : -1))) * st.degPerStep
+              : (dB * st.degPerPct);
+            st[pendKey] = (bp > 1 && bp < 99) ? deltaDeg : 0;
           } else if (bp === prevB) {
+            st[pendKey] = 0;
             if (hasSeq && bp >= 99) {
               dB = 5;
               deltaDeg = seqSteps * st.degPerStep;
@@ -8597,7 +8630,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
             }
           } else {
             dB = bp - prevB;
-            deltaDeg = hasSeq ? ((dB >= 0 ? 1 : -1) * seqSteps * st.degPerStep) : (dB * st.degPerPct);
+            if (st[pendKey]) {
+              if ((dB > 0) !== (st[pendKey] > 0)) st.thetaDeg -= 2 * st[pendKey];
+              st[pendKey] = 0;
+            }
+            var valSteps = Math.max(1, Math.round(Math.abs(dB) / 5));
+            var detents = hasSeq ? Math.max(seqSteps, valSteps) : valSteps;
+            deltaDeg = (dB > 0 ? 1 : -1) * detents * st.degPerStep;
           }
           if (isK0CctTurn) st.lastKelv = bp;
           else if (p.bri !== null) st.lastBri = p.bri;
@@ -8839,14 +8878,15 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     // Archetype E: Contour-Exact 3D Mechanical Depression on Discrete Button / Rocker / K0S Quadrant
     var isDiscreteBtn = (!sliderKind && p.hue === null && !isPushTurn && !isFreeTurn && !isShort && !isDouble && !isLong && (!isRotaryHw || isCornerOnRotary || isK6Outer));
     if (isDiscreteBtn && target && target !== rotEl) {
+      var cornerRestCol = (svgEl.getAttribute('data-k0-variant') === 'white' || /^K0S?-W$/i.test(String(opts.modelId || ''))) ? '#334155' : '#aeb4bc';
       if (st.btnEl && st.btnEl !== target) {
         st.btnEl.removeAttribute('data-mbx-btn-pressed');
         st.btnEl.style.transform = '';
         st.btnEl.style.filter = '';
         var prevBrk = st.btnEl.querySelector('[data-corner-bracket]');
         var prevNum = st.btnEl.querySelector('[data-corner-num]');
-        if (prevBrk && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevBrk.setAttribute('stroke', '#aeb4bc');
-        if (prevNum && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevNum.setAttribute('fill', '#aeb4bc');
+        if (prevBrk && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevBrk.setAttribute('stroke', cornerRestCol);
+        if (prevNum && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevNum.setAttribute('fill', cornerRestCol);
       }
       var bc = _mbxBaseCenter(target);
       target.style.transformOrigin = bc.cx.toFixed(1) + 'px ' + bc.cy.toFixed(1) + 'px';
@@ -8866,8 +8906,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           target.removeAttribute('data-mbx-btn-pressed');
           target.style.transform = '';
           target.style.filter = '';
-          if (brkEl && target.getAttribute('data-quadrant-active') !== '1') brkEl.setAttribute('stroke', '#aeb4bc');
-          if (numEl && target.getAttribute('data-quadrant-active') !== '1') numEl.setAttribute('fill', '#aeb4bc');
+          if (brkEl && target.getAttribute('data-quadrant-active') !== '1') brkEl.setAttribute('stroke', cornerRestCol);
+          if (numEl && target.getAttribute('data-quadrant-active') !== '1') numEl.setAttribute('fill', cornerRestCol);
           st.btnEl = null;
         }
       }, Number(opts.pressMs || 360));
@@ -9038,14 +9078,19 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var zh = String(cfg.lang || '').toLowerCase().startsWith('zh');
     var getSvg = function () { return typeof cfg.getSvgEl === 'function' ? cfg.getSvgEl() : null; };
     var getKey = function () { return String(cfg.remoteKey || ('model:' + modelId.toUpperCase())); };
-    var savedInit = getKnobCalibration(getKey());
-    var panelOpen = false;
+    var savedInit = getKnobCalibration(getKey(), modelId);
     var dragCleanup = null;
     var flashT = null;
+    var scope = (host.closest && host.closest('[role="dialog"], [data-live-physical-mirror-modal], [data-w47b-sniff-modal], .mlrs-live-fp-card')) || host.parentElement;
+    if (scope && typeof scope.querySelectorAll === 'function') {
+      scope.querySelectorAll('[data-knob-cal-bar="1"]').forEach(function (dup) {
+        if (dup.parentElement && dup.parentElement !== host) dup.parentElement.innerHTML = '';
+      });
+    }
     if (typeof document !== 'undefined' && !document.getElementById('mbxKnobCalCss')) {
       var stCss = document.createElement('style');
       stCss.id = 'mbxKnobCalCss';
-      stCss.textContent = '.mkc{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}.mkc-r{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.mkc-p{font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(14,165,233,.12);color:#0369a1;border:1px solid rgba(14,165,233,.32);white-space:nowrap}.mkc-z{min-height:42px;padding:6px 12px;border-radius:10px;border:1.5px solid #0284c7;background:#0284c7;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-m{min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(2,132,199,.45);background:#fff;color:#0369a1;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-e{display:none;padding:7px 10px;border-radius:10px;border:1px solid rgba(245,158,11,.55);background:rgba(254,243,199,.92);color:#78350f;font-size:11px;font-weight:700;line-height:1.35}.mkc-ok{display:none;padding:6px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(209,250,229,.92);color:#065f46;font-size:11px;font-weight:800;line-height:1.35}.mkc-pn{display:none;flex-direction:column;gap:7px;padding:9px 10px;border-radius:11px;border:1px solid rgba(2,132,199,.32);background:rgba(240,249,255,.94);color:#0c4a6e;font-size:11px;line-height:1.4}.mkc-b{min-height:36px;padding:4px 9px;border-radius:8px;border:1px solid rgba(2,132,199,.4);background:#fff;color:#0369a1;font-size:11px;font-weight:800;cursor:pointer}.mkc-b.pri{border-color:#0284c7;background:#0284c7;color:#fff}.mkc-c{min-width:38px;padding:4px}.mkc-d{border-top:1px dashed rgba(2,132,199,.3);padding-top:6px}';
+      stCss.textContent = '.mkc{display:flex;flex-direction:column;gap:4px;width:100%;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}.mkc-r{display:flex;align-items:center;justify-content:space-between;gap:6px}.mkc-p{font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(14,165,233,.12);color:#0369a1;border:1px solid rgba(14,165,233,.32);white-space:nowrap}.mkc-z{min-height:40px;padding:5px 12px;border-radius:10px;border:1.5px solid #0284c7;background:#0284c7;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-h{font-size:10.5px;color:#475569;line-height:1.25;text-align:center}.mkc-ok{display:none;padding:5px 9px;border-radius:9px;border:1px solid rgba(16,185,129,.45);background:rgba(209,250,229,.92);color:#065f46;font-size:11px;font-weight:800}.mkc-e{display:none;padding:6px 9px;border-radius:9px;border:1px solid rgba(245,158,11,.55);background:rgba(254,243,199,.92);color:#78350f;font-size:11px;font-weight:700;line-height:1.3}';
       document.head.appendChild(stCss);
     }
     var wrap = document.createElement('div');
@@ -9054,46 +9099,18 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     wrap.innerHTML =
       '<div class="mkc-r">' +
         '<span data-knob-cal-readout="1" class="mkc-p">🧭 ' + formatClockAngle(savedInit.thetaDeg, cfg.lang) + '</span>' +
-        '<div style="display:flex;gap:6px;align-items:center;">' +
-          '<button type="button" data-knob-cal-zero-btn="1" class="mkc-z">🎯 ' + (zh ? '对齐 12 点' : 'Align 12:00') + '</button>' +
-          '<button type="button" data-knob-cal-more-btn="1" class="mkc-m">' + (zh ? '更多校准 ▾' : 'More Calibrate ▾') + '</button>' +
-        '</div>' +
+        '<button type="button" data-knob-cal-zero-btn="1" class="mkc-z">🎯 ' + (zh ? '对齐 12 点' : 'Align 12:00') + '</button>' +
       '</div>' +
+      '<div class="mkc-h" data-knob-cal-hint="1">' + (zh ? '拖动旋钮或轻点「对齐 12 点」匹配指针方向' : 'Drag knob or tap Align 12:00 to match your dial') + '</div>' +
       '<div data-knob-cal-toast="1" class="mkc-ok"></div>' +
-      '<div data-knob-cal-endstop="1" class="mkc-e">' + (zh ? '已到达端位。若指针偏移，请点击「对齐 12 点」重新对齐（不发射射频）。' : 'Reached end-stop. If the physical knob drifted, tap Align 12:00 to re-align (no RF sent).') + '</div>' +
-      '<div data-knob-cal-panel="1" class="mkc-pn">' +
-        '<div data-knob-cal-hint="1" style="font-weight:700">' + (zh ? '拖动虚拟旋钮或点选钟点快速对齐（零射频）。' : 'Drag the virtual knob or tap a clock position to match (zero RF).') + '</div>' +
-        '<div class="mkc-r" style="justify-content:flex-start">' +
-          '<button type="button" data-knob-cal-set-now="1" class="mkc-b pri">' + (zh ? '设为 12:00' : 'Set 12:00 Now') + '</button>' +
-          '<button type="button" data-knob-cal-clock="0" class="mkc-b mkc-c">12</button>' +
-          '<button type="button" data-knob-cal-clock="90" class="mkc-b mkc-c">3</button>' +
-          '<button type="button" data-knob-cal-clock="180" class="mkc-b mkc-c">6</button>' +
-          '<button type="button" data-knob-cal-clock="270" class="mkc-b mkc-c">9</button>' +
-        '</div>' +
-        '<div class="mkc-d" data-knob-cal-scale-box="1">' +
-          '<div style="font-weight:800;color:#0369a1;margin-bottom:4px">' + (zh ? '半圈刻度校准 (12:00 → 6:00)' : 'Half-Turn Scale Calibration (12:00 → 6:00)') + '</div>' +
-          '<div data-knob-cal-status="1" style="font-size:11px;font-weight:700;margin-bottom:5px;color:#0c4a6e;">' + (zh ? '当前步进：' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/格' : 'Current step: ' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click') + '</div>' +
-          '<div class="mkc-r" style="justify-content:flex-start">' +
-            '<button type="button" data-knob-cal-scale-start="1" class="mkc-b">' + (zh ? '1. 从 12:00 开始' : '1. Start at 12:00') + '</button>' +
-            '<button type="button" data-knob-cal-scale-lock="1" class="mkc-b pri">' + (zh ? '2. 锁定 6:00 (180°)' : '2. Lock at 6:00 (180°)') + '</button>' +
-            '<span data-knob-cal-rate="1" style="font-size:10.5px;font-weight:800;font-family:monospace">' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click</span>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
+      '<div data-knob-cal-endstop="1" class="mkc-e">' + (zh ? '已到达端位。若指针偏移，请拖动旋钮或轻点「对齐 12 点」。' : 'Reached end-stop. Drag knob or tap Align 12:00 to re-align.') + '</div>';
     host.innerHTML = '';
     host.appendChild(wrap);
 
     var readoutEl = wrap.querySelector('[data-knob-cal-readout="1"]');
     var zeroBtn = wrap.querySelector('[data-knob-cal-zero-btn="1"]');
-    var moreBtn = wrap.querySelector('[data-knob-cal-more-btn="1"]');
-    var panelEl = wrap.querySelector('[data-knob-cal-panel="1"]');
     var toastEl = wrap.querySelector('[data-knob-cal-toast="1"]');
     var endstopEl = wrap.querySelector('[data-knob-cal-endstop="1"]');
-    var statusEl = wrap.querySelector('[data-knob-cal-status="1"]');
-    var rateEl = wrap.querySelector('[data-knob-cal-rate="1"]');
-    var setNowBtn = wrap.querySelector('[data-knob-cal-set-now="1"]');
-    var scStartBtn = wrap.querySelector('[data-knob-cal-scale-start="1"]');
-    var scLockBtn = wrap.querySelector('[data-knob-cal-scale-lock="1"]');
 
     var setGuideVisible = function (on) {
       var sv = getSvg();
@@ -9104,43 +9121,40 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       else sv.removeAttribute('data-mbx-cal-guide-open');
     };
 
-    var showToast = function (msg, isWarn) {
+    var showToast = function (msg) {
       if (!toastEl) return;
       if (flashT) clearTimeout(flashT);
       toastEl.textContent = msg;
-      toastEl.className = isWarn ? 'mkc-e' : 'mkc-ok';
       toastEl.style.display = 'block';
-      flashT = setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2400);
+      flashT = setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2000);
     };
 
     var updateUi = function (info) {
       var sv = getSvg();
       var st = sv && sv.__mbxKinState ? sv.__mbxKinState : null;
-      var saved = getKnobCalibration(getKey());
+      var saved = getKnobCalibration(getKey(), modelId);
       var deg = (info && info.thetaDeg !== undefined) ? info.thetaDeg : (st ? st.thetaDeg : saved.thetaDeg);
-      var dps = (info && info.degPerStep !== undefined) ? info.degPerStep : (st ? st.degPerStep : saved.degPerStep);
-      var clicks = (info && info.calClicks !== undefined) ? info.calClicks : (st ? st.calClicks : 0);
-      var calAct = (info && info.calActive !== undefined) ? info.calActive : (st ? st.calActive : false);
       if (readoutEl) readoutEl.textContent = '🧭 ' + formatClockAngle(deg, cfg.lang);
-      if (rateEl) rateEl.textContent = Number(dps || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click';
-      if (statusEl && calAct) {
-        statusEl.style.color = '#0369a1';
-        statusEl.textContent = zh
-          ? ('请将实体旋钮拧半圈到 6:00... (已检测到 ' + clicks + ' 格)')
-          : ('Twist physical knob half a turn to 6:00... (' + clicks + (clicks === 1 ? ' click heard)' : ' clicks heard)'));
-      }
     };
 
-    var bindDragToMatch = function (on) {
+    var bindDirectDrag = function () {
       if (dragCleanup) { dragCleanup(); dragCleanup = null; }
-      if (!on) return;
       var sv = getSvg();
       if (!sv) return;
       var dial = sv.querySelector('[data-rotary-dial="1"], [data-rotary-knob="cap"]');
       if (!dial) return;
-      var dragging = false;
+      var down = false, dragged = false, x0 = 0, y0 = 0, suppressUntil = 0;
+      var onDown = function (ev) {
+        if (ev.button !== undefined && ev.button !== 0) return;
+        down = true; dragged = false; x0 = ev.clientX; y0 = ev.clientY;
+      };
       var onMove = function (ev) {
-        if (!dragging) return;
+        if (!down) return;
+        if (!dragged) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) <= 4) return;
+          dragged = true;
+          setGuideVisible(true);
+        }
         ev.preventDefault();
         ev.stopPropagation();
         var r = dial.getBoundingClientRect();
@@ -9150,30 +9164,40 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         updateUi(res);
         if (typeof cfg.onChange === 'function') cfg.onChange(res);
       };
-      var onUp = function () { dragging = false; };
-      var onDown = function (ev) {
-        if (!panelOpen) return;
-        dragging = true;
-        ev.preventDefault();
-        ev.stopPropagation();
-        onMove(ev);
+      var onUp = function () {
+        if (!down) return;
+        down = false;
+        if (dragged) {
+          dragged = false;
+          suppressUntil = Date.now() + 200;
+          setGuideVisible(false);
+          if (endstopEl) endstopEl.style.display = 'none';
+        }
+      };
+      var onClickCap = function (ev) {
+        if (Date.now() < suppressUntil) { ev.preventDefault(); ev.stopPropagation(); }
       };
       dial.addEventListener('pointerdown', onDown, true);
+      dial.addEventListener('click', onClickCap, true);
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
       dragCleanup = function () {
         dial.removeEventListener('pointerdown', onDown, true);
+        dial.removeEventListener('click', onClickCap, true);
         window.removeEventListener('pointermove', onMove, true);
         window.removeEventListener('pointerup', onUp, true);
       };
     };
 
     var syncInitial = getSvg();
-    if (syncInitial && Math.abs(savedInit.thetaDeg) > 0.1) {
-      setKnobAngle(syncInitial, savedInit.thetaDeg, { remoteKey: getKey(), persist: false });
+    if (syncInitial) {
+      _mbxEnsureKinState(syncInitial, getKey(), modelId);
+      if (Math.abs(savedInit.thetaDeg) > 0.1) {
+        setKnobAngle(syncInitial, savedInit.thetaDeg, { remoteKey: getKey(), persist: false });
+      }
     }
+    bindDirectDrag();
 
-    // 1-Tap Immediate Align 12:00 (zero RF, zero physical press required!)
     if (zeroBtn) zeroBtn.onclick = function () {
       var sv = getSvg();
       if (sv) {
@@ -9187,78 +9211,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         if (typeof cfg.onChange === 'function') cfg.onChange(res);
       }
       if (endstopEl) endstopEl.style.display = 'none';
-      showToast(zh ? '✅ 已对齐 12:00!' : '✅ Aligned to 12:00!', false);
-    };
-
-    if (moreBtn) moreBtn.onclick = function () {
-      panelOpen = !panelOpen;
-      if (panelEl) panelEl.style.display = panelOpen ? 'flex' : 'none';
-      moreBtn.textContent = panelOpen ? (zh ? '收起校准 ▴' : 'Hide Calibrate ▴') : (zh ? '更多校准 ▾' : 'More Calibrate ▾');
-      setGuideVisible(panelOpen);
-      bindDragToMatch(panelOpen);
-    };
-
-    if (setNowBtn) setNowBtn.onclick = function () {
-      var sv = getSvg();
-      if (sv) {
-        if (sv.__mbxKinState) sv.__mbxKinState.armedZero = false;
-        sv.removeAttribute('data-mbx-zero-armed');
-        var res = setKnobAngle(sv, 0, { remoteKey: getKey(), persist: true, markZeroed: true });
-        updateUi(res);
-        if (typeof cfg.onChange === 'function') cfg.onChange(res);
-      }
-      if (endstopEl) endstopEl.style.display = 'none';
-      showToast(zh ? '✅ 已对齐 12:00!' : '✅ Aligned to 12:00!', false);
-    };
-
-    wrap.querySelectorAll('[data-knob-cal-clock]').forEach(function (btn) {
-      btn.onclick = function () {
-        var deg = Number(btn.getAttribute('data-knob-cal-clock') || 0);
-        var sv = getSvg();
-        if (sv) {
-          if (sv.__mbxKinState) sv.__mbxKinState.armedZero = false;
-          sv.removeAttribute('data-mbx-zero-armed');
-          var res = setKnobAngle(sv, deg, { remoteKey: getKey(), persist: true, markZeroed: deg === 0 });
-          updateUi(res);
-          if (typeof cfg.onChange === 'function') cfg.onChange(res);
-        }
-        if (endstopEl) endstopEl.style.display = 'none';
-      };
-    });
-
-    if (scStartBtn) scStartBtn.onclick = function () {
-      var sv = getSvg();
-      if (sv) {
-        var info = startHalfTurnScale(sv, getKey());
-        sv.__mbxKinState.onCalProgress = function (pi) { updateUi(pi); };
-        setGuideVisible(true);
-        updateUi({ thetaDeg: 0, calActive: true, calClicks: info ? info.calClicks : 0 });
-      }
-    };
-
-    if (scLockBtn) scLockBtn.onclick = function () {
-      var sv = getSvg();
-      if (!sv) return;
-      var res = lockHalfTurnScale(sv, getKey());
-      if (!res || !res.ok) {
-        if (statusEl) {
-          statusEl.style.color = '#92400e';
-          statusEl.textContent = zh
-            ? '请先转动实体旋钮至少 2 格，再点击锁定 6:00。'
-            : 'Turn your physical knob at least 2 clicks before tapping Lock at 6:00.';
-        }
-        showToast(zh ? '请先转动实体旋钮至少 2 格' : 'Turn your physical knob at least 2 clicks first', true);
-        return;
-      }
-      if (statusEl) {
-        statusEl.style.color = '#065f46';
-        statusEl.textContent = zh
-          ? ('✅ 已保存 ' + res.degPerStep.toFixed(1) + '°/格 (' + res.calClicks + ' 格 = 180°)')
-          : ('✅ Saved ' + res.degPerStep.toFixed(1) + '°/click (' + res.calClicks + ' clicks = 180°)');
-      }
-      showToast(zh ? ('✅ 已保存 ' + res.degPerStep.toFixed(1) + '°/格') : ('✅ Saved ' + res.degPerStep.toFixed(1) + '°/click'), false);
-      updateUi({ thetaDeg: 180, degPerStep: res.degPerStep, calActive: false, calClicks: 0 });
-      if (typeof cfg.onChange === 'function') cfg.onChange(res);
+      showToast(zh ? '✅ 已对齐 12:00' : '✅ Aligned to 12:00');
     };
 
     return {
@@ -9267,7 +9220,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       destroy: function () {
         if (flashT) clearTimeout(flashT);
         setGuideVisible(false);
-        bindDragToMatch(false);
+        if (dragCleanup) { dragCleanup(); dragCleanup = null; }
       }
     };
   }
@@ -9279,6 +9232,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     describeRfPacketHuman: describeRfPacketHuman,
     formatEventPill: formatEventPill,
     isRotaryModel: isRotaryModel,
+    getRotaryDetentsPerRev: getRotaryDetentsPerRev,
+    getRotaryDegPerStep: getRotaryDegPerStep,
     formatClockAngle: formatClockAngle,
     getKnobCalibration: getKnobCalibration,
     saveKnobCalibration: saveKnobCalibration,

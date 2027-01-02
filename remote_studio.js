@@ -15812,7 +15812,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           const _MirSv = root.MiBoxerLivePhysicalMirror;
           if (_MirSv && typeof _MirSv.getKnobCalibration === 'function' && _MirSv.isRotaryModel(activeRec.id)) {
             const _cKeySv = (promotedRemote && promotedRemote.hex) ? ('rf:' + w47bNormHex(promotedRemote.hex)) : ('model:' + String(activeRec.id || '').toUpperCase());
-            savedTryOutResult.virtRem.knobCalibration = _MirSv.getKnobCalibration(_cKeySv);
+            savedTryOutResult.virtRem.knobCalibration = _MirSv.getKnobCalibration(_cKeySv, activeRec.id);
           }
           if (scRefs.length) savedTryOutResult.virtRem.smartScenes = scRefs;
           if (typeof saveVirtualTryOutRemote === 'function') saveVirtualTryOutRemote(savedTryOutResult.virtRem);
@@ -16709,9 +16709,12 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   }
   function w553CleanDisplayName(rawName, rawObj) {
     const s = String(rawName || '').trim();
-    const stripped = s.replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, '').trim();
+    const stripped = s
+      .replace(/^(?:Amazon\s+Alexa\s+Smart\s+Home\s*\(Bulk\s+Group\)\s*)?\[Alexa\]\s*/i, '')
+      .replace(/^(?:milight[-_\s]*hub|miboxer[-_\s]*hub)[\s:\-_]+/i, '')
+      .trim();
     const eid = String((rawObj && (rawObj.entity_id || rawObj.id)) || '');
-    const wasHubPrefixed = (stripped.length > 0 && stripped !== s) || /^light\.milight_hub_/i.test(eid) || Boolean(rawObj && (rawObj.isMiBoxer || rawObj.is_miboxer_light || rawObj.source === 'miboxer_hub'));
+    const wasHubPrefixed = (stripped.length > 0 && stripped !== s && !/\[Alexa\]/i.test(s)) || /^light\.milight_hub_/i.test(eid) || Boolean(rawObj && (rawObj.isMiBoxer || rawObj.is_miboxer_light || rawObj.source === 'miboxer_hub'));
     return { name: stripped || s, wasHubPrefixed };
   }
   function mlrsClassifyApplianceVisual(device, zh) {
@@ -16728,7 +16731,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       return { kind: 'cover', category: 'blinds', emoji: '🪟', typeLabel: 'Blind', typeLabelZh: '窗帘', continuous: true, isMiBoxer: false };
     }
     if (dom === 'gate' || devClass === 'gate') return { kind: 'gate', category: 'switches', emoji: '⛩️', typeLabel: 'Gate', typeLabelZh: '大门', continuous: false, isMiBoxer: false };
-    if (dom === 'fan' || (/\b(fan|ceiling fan|exhaust fan|exhaust)\b/.test(hay) && !/\b(light|lamp|bulb|led|strip)\b/.test(nm))) {
+    if (dom === 'fan' || (dom !== 'light' && /\b(fan|ceiling fan|exhaust fan|exhaust)\b/.test(hay) && !/\b(light|lamp|bulb|led|strip)\b/.test(nm))) {
       const hasSpeedAttr = Boolean(
         d.speed !== undefined
         || (d.attributes && (d.attributes.percentage !== undefined || d.attributes.speed_list !== undefined || d.attributes.preset_modes !== undefined))
@@ -16842,33 +16845,98 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     });
   }
   function w552DedupeDevices(list, zh) {
-    const out = [];
-    const seenIds = new Map();
-    const seenMbxName = new Map();
+    const fanDevIds = new Set();
+    (Array.isArray(list) ? list : []).forEach((it) => {
+      if (!it || typeof it !== 'object') return;
+      const eid0 = w553CanonKey(it).toLowerCase();
+      if (eid0.startsWith('fan.') && it.device_id) fanDevIds.add(String(it.device_id));
+    });
+    const normalized = [];
     (Array.isArray(list) ? list : []).forEach((item, idx) => {
       const n = w552NormalizeInventoryDevice(item, idx, zh);
       if (!n) return;
-      const idk = w553CanonKey(n).toLowerCase();
-      if (idk && seenIds.has(idk)) {
-        const prev = seenIds.get(idk);
-        if (n.isMiBoxer) prev.isMiBoxer = true;
-        if (n.device_id !== undefined && prev.device_id === undefined) prev.device_id = n.device_id;
-        if (n.group_id !== undefined && prev.group_id === undefined) prev.group_id = n.group_id;
-        return;
+      const eidL = w553CanonKey(n).toLowerCase();
+      const domL = eidL.includes('.') ? eidL.split('.')[0] : String(n.kind || '').toLowerCase();
+      // Sibling fan light kit (e.g. Tuya light.living_room_fan named "Fan" on same device_id as fan.living_room_fan)
+      if (domL === 'light' && /^fan$/i.test(String(n.name || '').trim())) {
+        const sharesFan = Boolean(n.device_id && fanDevIds.has(String(n.device_id)));
+        const uidLight = /light$/i.test(String(n.unique_id || '')) || /fan/i.test(eidL);
+        if (sharesFan || uidLight) {
+          n.name = zh ? '风扇灯' : 'Fan Light';
+          n.kind = 'light';
+          n.category = 'lights';
+          n.emoji = '💡';
+          n.typeLabel = 'Fan Light';
+          n.typeLabelZh = '风扇灯';
+        }
       }
-      // Deduplicate HA MQTT light.milight_hub_* against direct RF Hub /gateways aliases by cleaned name + kind
-      if (n.isMiBoxer) {
-        const nk = `${String(n.name || '').toLowerCase()}::${n.kind}`;
-        if (seenMbxName.has(nk)) {
-          const prev = seenMbxName.get(nk);
-          prev.isMiBoxer = true;
-          if (n.device_id !== undefined && prev.device_id === undefined) prev.device_id = n.device_id;
-          if (n.group_id !== undefined && prev.group_id === undefined) prev.group_id = n.group_id;
+      normalized.push(n);
+    });
+    const _isGhostDev = (d) => {
+      const stL = String(d.state || '').toLowerCase();
+      const isRestored = Boolean(d.restored || (d.attributes && d.attributes.restored));
+      return isRestored && (stL === 'unavailable' || stL === 'unknown');
+    };
+    const _scoreDev = (d) => {
+      let s = 0;
+      const stL = String(d.state || '').toLowerCase();
+      if (stL && stL !== 'unavailable' && stL !== 'unknown') s += 100;
+      if (!Boolean(d.restored || (d.attributes && d.attributes.restored))) s += 40;
+      if (d.unique_id) s += 10;
+      if (d.device_id) s += 5;
+      if (/_\d+$/.test(w553CanonKey(d))) s += 2;
+      if (d.attributes && typeof d.attributes === 'object') s += Math.min(20, Object.keys(d.attributes).length);
+      return s;
+    };
+    const _mergeInto = (keep, drop) => {
+      if (drop.isMiBoxer) keep.isMiBoxer = true;
+      if (drop.device_id !== undefined && keep.device_id === undefined) keep.device_id = drop.device_id;
+      if (drop.group_id !== undefined && keep.group_id === undefined) keep.group_id = drop.group_id;
+      if (drop.unique_id && !keep.unique_id) keep.unique_id = drop.unique_id;
+    };
+    const out = [];
+    const seenIds = new Map();
+    const seenUids = new Map();
+    const seenBaseEids = new Map();
+    const seenMbxName = new Map();
+    const seenDomName = new Map();
+    // Process higher-score (live, registered) devices first so ghosts collapse into live ones
+    normalized.sort((a, b) => _scoreDev(b) - _scoreDev(a));
+    normalized.forEach((n) => {
+      const idk = w553CanonKey(n).toLowerCase();
+      const domL = idk.includes('.') ? idk.split('.')[0] : String(n.kind || '').toLowerCase();
+      const baseEid = idk.replace(/_\d+$/, '');
+      const uidK = n.unique_id ? String(n.unique_id).toLowerCase() : '';
+      const nmK = `${domL}::${String(n.name || '').trim().toLowerCase()}`;
+      if (idk && seenIds.has(idk)) { _mergeInto(seenIds.get(idk), n); return; }
+      if (uidK && seenUids.has(uidK)) { _mergeInto(seenUids.get(uidK), n); return; }
+      if (idk && baseEid && seenBaseEids.has(baseEid)) {
+        const prevB = seenBaseEids.get(baseEid);
+        const sameDevB = Boolean(n.device_id && prevB.device_id && String(n.device_id) === String(prevB.device_id));
+        const oneGhostB = _isGhostDev(n) || _isGhostDev(prevB) || /^(unavailable|unknown)$/i.test(String(n.state || ''));
+        if (String(prevB.name || '').trim().toLowerCase() === String(n.name || '').trim().toLowerCase() && (sameDevB || oneGhostB)) {
+          _mergeInto(prevB, n);
           return;
         }
+      }
+      if (n.isMiBoxer) {
+        const nk = `${String(n.name || '').toLowerCase()}::${n.kind}`;
+        if (seenMbxName.has(nk)) { _mergeInto(seenMbxName.get(nk), n); return; }
         seenMbxName.set(nk, n);
       }
+      if (seenDomName.has(nmK)) {
+        const prevN = seenDomName.get(nmK);
+        const sameDev = Boolean(n.device_id && prevN.device_id && String(n.device_id) === String(prevN.device_id));
+        const oneGhost = _isGhostDev(n) || _isGhostDev(prevN) || /^(unavailable|unknown)$/i.test(String(n.state || ''));
+        if (sameDev || oneGhost) {
+          _mergeInto(prevN, n);
+          return;
+        }
+      }
       if (idk) seenIds.set(idk, n);
+      if (uidK) seenUids.set(uidK, n);
+      if (baseEid && !seenBaseEids.has(baseEid)) seenBaseEids.set(baseEid, n);
+      if (!seenDomName.has(nmK)) seenDomName.set(nmK, n);
       out.push(n);
     });
     return w553DisambiguateDuplicates(out, zh);
