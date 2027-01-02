@@ -552,6 +552,15 @@ void RemoteRegistry::serializeLastSeen(JsonObject obj) const {
     obj["label"] = lastSeen.label;
   }
   obj["value"] = lastSeen.value;
+  if (lastSeen.rfSeq >= 0) obj["rf_seq"] = lastSeen.rfSeq;
+  if (lastSeen.rawCmd >= 0) obj["raw_cmd"] = lastSeen.rawCmd;
+  if (lastSeen.rawArg >= 0) obj["raw_arg"] = lastSeen.rawArg;
+  if (lastSeen.rawGrp >= 0) obj["raw_grp"] = lastSeen.rawGrp;
+  if (lastSeen.sceneId > 0) {
+    obj["scene_id"] = lastSeen.sceneId;
+    obj["scene"] = lastSeen.sceneId;
+  }
+  if (lastSeen.longPress || lastSeen.sceneId > 0) obj["long_press"] = lastSeen.longPress;
   obj["v2_dec"] = lastSeen.v2Dec;
   obj["source"] = lastSeen.source;
   obj["raw"] = lastSeen.rawJson;
@@ -586,9 +595,16 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
   JsonArray arr = obj.createNestedArray("events");
   uint32_t now = millis();
   size_t start = (ringCount < RING_CAP) ? 0 : ringHead;
+  size_t matchCount = 0;
+  for (size_t i = 0; i < ringCount; i++) {
+    const auto& ev = recentRing[(start + i) % RING_CAP];
+    if (ev.seq > sinceId) matchCount++;
+  }
+  size_t skip = (matchCount > 28) ? (matchCount - 28) : 0;
   for (size_t i = 0; i < ringCount; i++) {
     const auto& ev = recentRing[(start + i) % RING_CAP];
     if (ev.seq <= sinceId) continue;
+    if (skip > 0) { skip--; continue; }
     JsonObject eo = arr.createNestedObject();
     char hb[10];
     snprintf(hb, sizeof(hb), "0x%04X", ev.deviceId);
@@ -608,6 +624,15 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
     if (ev.hue >= 0) eo["hue"] = ev.hue;
     if (ev.saturation >= 0) eo["saturation"] = ev.saturation;
     if (ev.mode >= 0) eo["mode"] = ev.mode;
+    if (ev.rfSeq >= 0) eo["rf_seq"] = ev.rfSeq;
+    if (ev.rawCmd >= 0) eo["raw_cmd"] = ev.rawCmd;
+    if (ev.rawArg >= 0) eo["raw_arg"] = ev.rawArg;
+    if (ev.rawGrp >= 0) eo["raw_grp"] = ev.rawGrp;
+    if (ev.sceneId > 0) {
+      eo["scene_id"] = ev.sceneId;
+      eo["scene"] = ev.sceneId;
+    }
+    if (ev.longPress || ev.sceneId > 0) eo["long_press"] = ev.longPress;
     if (ev.segment > 0) {
       eo["segment"] = ev.segment;
       eo["segments_total"] = ev.segmentsTotal;
@@ -617,6 +642,42 @@ void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) cons
     eo["source"] = ev.source;
     eo["age_ms"] = (now >= ev.timestampMs) ? (now - ev.timestampMs) : 0;
   }
+}
+
+bool RemoteRegistry::checkAndRecordRfSeq(uint16_t deviceId, const String& remoteTypeName, int16_t rfSeq, uint32_t nowMs) {
+  if (rfSeq < 0) return false;
+  uint32_t pHash = 2166136261u;
+  for (size_t i = 0; i < remoteTypeName.length(); i++) {
+    pHash ^= (uint8_t)tolower((unsigned char)remoteTypeName[i]);
+    pHash *= 16777619u;
+  }
+  uint8_t seqB = static_cast<uint8_t>(rfSeq & 0xFF);
+  for (size_t i = 0; i < SEQ_DEDUPE_CAP; i++) {
+    SeqDedupeSlot& s = seqDedupeSlots[i];
+    if (s.valid && s.devId == deviceId && s.protoHash == pHash && s.rfSeq == seqB) {
+      if ((nowMs - s.tsMs) < 750) {
+        return true; // Exact hardware burst repeat
+      }
+      s.tsMs = nowMs;
+      return false;
+    }
+  }
+  for (size_t i = 0; i < SEQ_DEDUPE_CAP; i++) {
+    SeqDedupeSlot& s = seqDedupeSlots[i];
+    if (s.valid && s.devId == deviceId && s.protoHash == pHash) {
+      s.rfSeq = seqB;
+      s.tsMs = nowMs;
+      return false;
+    }
+  }
+  SeqDedupeSlot& dst = seqDedupeSlots[seqDedupeNext % SEQ_DEDUPE_CAP];
+  seqDedupeNext = (seqDedupeNext + 1) % SEQ_DEDUPE_CAP;
+  dst.devId = deviceId;
+  dst.protoHash = pHash;
+  dst.rfSeq = seqB;
+  dst.tsMs = nowMs;
+  dst.valid = true;
+  return false;
 }
 
 uint32_t RemoteRegistry::injectTestEvent(
@@ -630,16 +691,30 @@ uint32_t RemoteRegistry::injectTestEvent(
   int16_t kelvin,
   int16_t hue,
   int16_t saturation,
-  int16_t mode
+  int16_t mode,
+  int16_t rfSeq,
+  int16_t rawCmd,
+  int16_t rawArg,
+  int16_t rawGrp,
+  uint8_t sceneId,
+  bool longPress,
+  bool* outDeduped
 ) {
+  if (outDeduped) *outDeduped = false;
+  if (rfSeq >= 0 && checkAndRecordRfSeq(deviceId, remoteTypeName, rfSeq, millis())) {
+    if (outDeduped) *outDeduped = true;
+    return lastSeen.seq;
+  }
   const RegisteredRemote* rp = find(deviceId);
-  emitResolvedEvent(rp, deviceId, groupId, remoteTypeName, action, gesture.length() ? gesture : "single", value, false);
+  String effGest = gesture.length() ? gesture : (longPress ? "long" : "single");
+  emitResolvedEvent(rp, deviceId, groupId, remoteTypeName, action, effGest, value, false, "", 0, 0, "", "", rfSeq, rawCmd, rawArg, rawGrp, sceneId, longPress);
   lastSeen.source = "test_inject";
   if (brightness >= 0) lastSeen.brightness = (brightness > 100) ? (int16_t)constrain((int)roundf((constrain((int)brightness, 0, 255) / 255.0f) * 100.0f), 0, 100) : (int16_t)constrain((int)brightness, 0, 100);
   if (kelvin >= 0) lastSeen.kelvin = (kelvin >= 1500) ? (int16_t)constrain((int)roundf(((kelvin - 2700.0f) / 3800.0f) * 100.0f), 0, 100) : ((kelvin > 100) ? (int16_t)constrain((int)roundf(((370.0f - kelvin) / (370.0f - 153.0f)) * 100.0f), 0, 100) : (int16_t)constrain((int)kelvin, 0, 100));
   if (hue >= 0) lastSeen.hue = hue;
   if (saturation >= 0) lastSeen.saturation = saturation;
   if (mode >= 0) lastSeen.mode = mode;
+  if (sceneId > 0) lastSeen.value = sceneId;
   size_t idx = (ringHead + RING_CAP - 1) % RING_CAP;
   recentRing[idx] = lastSeen;
   return lastSeen.seq;
@@ -847,28 +922,50 @@ void RemoteRegistry::handlePacket(uint16_t deviceId, uint8_t groupId, const Stri
     }
   }
 
-  uint32_t actHash = 2166136261u;
-  for (size_t i = 0; i < action.length(); i++) {
-    actHash ^= (uint8_t)action[i];
-    actHash *= 16777619u;
+  int16_t rfSeq = result.containsKey("_rf_seq") ? static_cast<int16_t>(result["_rf_seq"] | -1) : -1;
+  int16_t rawCmd = result.containsKey("_raw_cmd") ? static_cast<int16_t>(result["_raw_cmd"] | -1) : -1;
+  int16_t rawArg = result.containsKey("_raw_arg") ? static_cast<int16_t>(result["_raw_arg"] | -1) : -1;
+  int16_t rawGrp = result.containsKey("_raw_grp") ? static_cast<int16_t>(result["_raw_grp"] | -1) : -1;
+  uint8_t sceneId = 0;
+  bool longPress = false;
+  if (action == "scene" || action == "scene_recall" || action == "save_scene" || action == "scene_save") {
+    sceneId = static_cast<uint8_t>(result["scene_id"] | (result["scene"] | 0));
+    if (sceneId == 0 && rawArg >= 0 && rawArg <= 3) sceneId = static_cast<uint8_t>(rawArg + 1);
+    longPress = (action == "save_scene" || action == "scene_save" || (result["long_press"] | false));
+    action = longPress ? "save_scene" : "scene";
+    if (sceneId > 0) value = sceneId;
   }
+
   uint32_t now = millis();
-  uint32_t sig = ((uint32_t)deviceId << 16) ^ ((uint32_t)groupId << 8) ^ actHash ^ ((uint32_t)(value & 0xFF) << 1);
   bool isSlider = (action == "hue" || action == "brightness" || action == "saturation" || action == "color_temp" || action == "kelvin");
-  // 95ms single-burst RF dedup allows rapid human double/triple taps (140ms-360ms apart) right through!
-  uint32_t dedupWindow = isSlider ? 65 : 95;
-  if (!fromVirtual && sig == lastDedupSig && (now - lastDedupMs < dedupWindow)) {
-    return;
+  if (!fromVirtual) {
+    if (rfSeq >= 0) {
+      if (checkAndRecordRfSeq(deviceId, remoteTypeName, rfSeq, now)) {
+        return;
+      }
+    } else {
+      uint32_t actHash = 2166136261u;
+      for (size_t i = 0; i < action.length(); i++) {
+        actHash ^= (uint8_t)action[i];
+        actHash *= 16777619u;
+      }
+      uint32_t sig = ((uint32_t)deviceId << 16) ^ ((uint32_t)groupId << 8) ^ actHash ^ ((uint32_t)(value & 0xFF) << 1);
+      // 95ms single-burst RF dedup allows rapid human double/triple taps (140ms-360ms apart) right through!
+      uint32_t dedupWindow = isSlider ? 65 : 95;
+      if (sig == lastDedupSig && (now - lastDedupMs < dedupWindow)) {
+        return;
+      }
+      lastDedupSig = sig;
+      lastDedupMs = now;
+    }
   }
-  lastDedupSig = sig;
-  lastDedupMs = now;
 
   String v2DecStr = result["v2_dec"] | "";
   const RegisteredRemote* r = find(deviceId);
 
   // Unregistered remotes still update lastSeen immediately so Auto-Detect & Live Sniffer see them
   if (r == nullptr) {
-    emitResolvedEvent(nullptr, deviceId, groupId, remoteTypeName, action, "single", value, fromVirtual, "", 0, 0, "", v2DecStr);
+    emitResolvedEvent(nullptr, deviceId, groupId, remoteTypeName, action, longPress ? "long" : "single", value, fromVirtual, "", 0, 0, "", v2DecStr, rfSeq, rawCmd, rawArg, rawGrp, sceneId, longPress);
     return;
   }
 
@@ -1059,7 +1156,7 @@ void RemoteRegistry::handlePacket(uint16_t deviceId, uint8_t groupId, const Stri
   }
 
   // Continuous analog sliders/wheels execute immediately
-  emitResolvedEvent(r, deviceId, groupId, remoteTypeName, action, "single", value, fromVirtual, "", 0, 0, "", v2DecStr);
+  emitResolvedEvent(r, deviceId, groupId, remoteTypeName, action, longPress ? "long" : "single", value, fromVirtual, "", 0, 0, "", v2DecStr, rfSeq, rawCmd, rawArg, rawGrp, sceneId, longPress);
 }
 
 void RemoteRegistry::emitResolvedEvent(
@@ -1075,7 +1172,13 @@ void RemoteRegistry::emitResolvedEvent(
   uint8_t segment,
   uint8_t segmentsTotal,
   const String& segLabel,
-  const String& v2Dec
+  const String& v2Dec,
+  int16_t rfSeq,
+  int16_t rawCmd,
+  int16_t rawArg,
+  int16_t rawGrp,
+  uint8_t sceneId,
+  bool longPress
 ) {
   uint32_t now = millis();
   lastSeen.seq++;
@@ -1094,6 +1197,12 @@ void RemoteRegistry::emitResolvedEvent(
   lastSeen.hue = -1;
   lastSeen.saturation = -1;
   lastSeen.mode = -1;
+  lastSeen.rfSeq = rfSeq;
+  lastSeen.rawCmd = rawCmd;
+  lastSeen.rawArg = rawArg;
+  lastSeen.rawGrp = rawGrp;
+  lastSeen.sceneId = sceneId;
+  lastSeen.longPress = longPress;
   if (action == "brightness") {
     int32_t briPct = (!fromVirtual || value > 100)
       ? (int32_t)roundf((constrain((int)value, 0, 255) / 255.0f) * 100.0f)

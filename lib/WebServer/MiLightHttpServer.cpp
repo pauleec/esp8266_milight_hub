@@ -2625,18 +2625,22 @@ void MiLightHttpServer::handleRemoteEvents(RequestContext& request) {
   if (sArg.length() > 0) {
     sinceId = (uint32_t)strtoul(sArg.c_str(), nullptr, 10);
   }
+#ifdef ESP32
+  DynamicJsonDocument doc(10240);
+#else
   DynamicJsonDocument doc(4096);
+#endif
   JsonObject obj = doc.to<JsonObject>();
   RemoteRegistry::instance().serializeEventsSince(sinceId, obj);
   String out;
-  out.reserve(1024);
+  out.reserve(2048);
   serializeJson(doc, out);
   server.sendHeader("Connection", "close");
   sendHttpJson(200, out.c_str());
 }
 
 void MiLightHttpServer::handleRemoteEventsInject() {
-  StaticJsonDocument<384> doc;
+  StaticJsonDocument<512> doc;
   String body = server.arg("plain");
   if (body.length() > 0) {
     deserializeJson(doc, body);
@@ -2667,9 +2671,17 @@ void MiLightHttpServer::handleRemoteEventsInject() {
   int16_t hue = doc.containsKey("hue") ? (int16_t)(doc["hue"] | -1) : -1;
   int16_t sat = doc.containsKey("saturation") ? (int16_t)(doc["saturation"] | -1) : -1;
   int16_t md = doc.containsKey("mode") ? (int16_t)(doc["mode"] | -1) : -1;
-  uint32_t evId = RemoteRegistry::instance().injectTestEvent(devId, String(rt), gid, String(cmd), String(gest), val, bri, kel, hue, sat, md);
-  char resp[64];
-  snprintf(resp, sizeof(resp), "{\"ok\":true,\"event_id\":%lu}", (unsigned long)evId);
+  int16_t rfSeq = doc.containsKey("rf_seq") ? (int16_t)(doc["rf_seq"] | -1) : -1;
+  int16_t rawCmd = doc.containsKey("raw_cmd") ? (int16_t)(doc["raw_cmd"] | -1) : -1;
+  int16_t rawArg = doc.containsKey("raw_arg") ? (int16_t)(doc["raw_arg"] | -1) : -1;
+  int16_t rawGrp = doc.containsKey("raw_grp") ? (int16_t)(doc["raw_grp"] | -1) : -1;
+  uint8_t sceneId = doc.containsKey("scene_id") ? (uint8_t)(doc["scene_id"] | 0) : (doc.containsKey("scene") ? (uint8_t)(doc["scene"] | 0) : 0);
+  bool longPress = doc["long_press"] | false;
+  bool deduped = false;
+  uint32_t evId = RemoteRegistry::instance().injectTestEvent(devId, String(rt), gid, String(cmd), String(gest), val, bri, kel, hue, sat, md, rfSeq, rawCmd, rawArg, rawGrp, sceneId, longPress, &deduped);
+  char resp[160];
+  snprintf(resp, sizeof(resp), "{\"ok\":true,\"event_id\":%lu,\"deduped\":%s,\"rf_seq\":%d,\"scene_id\":%u,\"long_press\":%s}",
+    (unsigned long)evId, deduped ? "true" : "false", (int)rfSeq, (unsigned)sceneId, longPress ? "true" : "false");
   server.sendHeader("Connection", "close");
   sendHttpJson(200, resp);
 }

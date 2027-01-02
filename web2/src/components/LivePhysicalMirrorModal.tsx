@@ -117,6 +117,7 @@ export const LivePhysicalMirrorModal: React.FC<LivePhysicalMirrorModalProps> = (
       pollMs: 200,
       lang: isZh ? "zh-CN" : "en",
       onCalibrated: (info: any) => { calCtrlRef.current?.update?.(info); },
+      onCalProgress: (info: any) => { calCtrlRef.current?.update?.(info); },
       onEndStopDrift: () => { calCtrlRef.current?.showEndStopDrift?.(); },
       onEvent: (_ev: any, res: any, pillText: string) => {
         setPill(pillText);

@@ -1075,7 +1075,9 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
 
   if (isFromRxSniffer) {
 #ifdef ESP32
-    static uint32_t s_lastV2Sig = 0xFFFFFFFF;
+    static uint16_t s_lastV2Dev = 0;
+    static uint8_t s_lastV2Proto = 0xFF;
+    static int16_t s_lastV2Seq = -1;
     static uint32_t s_lastV2Ms = 0;
     static uint32_t s_lastFut090Sig = 0xFFFFFFFF;
     static uint32_t s_lastFut090Ms = 0;
@@ -1093,12 +1095,15 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
       uint8_t dec[9];
       memcpy(dec, packet, 9);
       V2RFEncoding::decodeV2Packet(dec);
-      uint32_t sig = ((uint32_t)bulbId.deviceId << 16) | ((uint32_t)dec[6] << 8) | ((uint32_t)(dec[4] & 0x7F) ^ dec[5]);
+      uint8_t protoB = static_cast<uint8_t>(remoteConfig.type);
+      uint8_t seqB = dec[6];
       uint32_t nowMs = millis();
-      if (sig == s_lastV2Sig && (nowMs - s_lastV2Ms < 110)) {
+      if (bulbId.deviceId == s_lastV2Dev && protoB == s_lastV2Proto && static_cast<int16_t>(seqB) == s_lastV2Seq && (nowMs - s_lastV2Ms < 750)) {
         return;
       }
-      s_lastV2Sig = sig;
+      s_lastV2Dev = bulbId.deviceId;
+      s_lastV2Proto = protoB;
+      s_lastV2Seq = static_cast<int16_t>(seqB);
       s_lastV2Ms = nowMs;
     }
     g_rxPacketsDecoded++;
@@ -1110,6 +1115,11 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
       uint8_t d9[9];
       memcpy(d9, packet, 9);
       V2RFEncoding::decodeV2Packet(d9);
+      result["_raw_p0"] = d9[0];
+      result["_raw_cmd"] = d9[4];
+      result["_raw_arg"] = d9[5];
+      result["_rf_seq"] = d9[6];
+      result["_raw_grp"] = d9[7];
       char v2Hex[96];
       snprintf(v2Hex, sizeof(v2Hex), "raw=%02X%02X%02X%02X%02X%02X%02X%02X%02X dec=%02X:%02X:%02X%02X:%02X:%02X:%02X:%02X:%02X",
         packet[0], packet[1], packet[2], packet[3], packet[4], packet[5], packet[6], packet[7], packet[8],
@@ -1146,7 +1156,8 @@ void processDecodedPacket(uint8_t* packet, const MiLightRemoteConfig& config, bo
             slot.fromMasterGroup0 = (bulbId.groupId == 0);
             StaticJsonDocument<192> cleanDoc;
             for (JsonPair kv : result) {
-              if (strcmp(kv.key().c_str(), "v2_dec") != 0) {
+              const char* k = kv.key().c_str();
+              if (strcmp(k, "v2_dec") != 0 && strcmp(k, "_rf_seq") != 0 && strcmp(k, "_raw_cmd") != 0 && strcmp(k, "_raw_arg") != 0 && strcmp(k, "_raw_grp") != 0 && strcmp(k, "_raw_p0") != 0) {
                 cleanDoc[kv.key()] = kv.value();
               }
             }

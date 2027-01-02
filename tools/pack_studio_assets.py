@@ -347,13 +347,59 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         text = re.sub(r'desc:"[^"]{25,}"', 'desc:""', text)
         text = re.sub(r"sub:'[^']{22,}'", "sub:''", text)
         text = re.sub(r"note:'[^']{20,}'", "note:''", text)
+        # Drop dead rotary motif artwork block (STENCIL_DYNAMIC_THEMES is [] on ESP32)
+        text, motif_ok = replace_js_function_with_stub(
+            text,
+            "if (skirtPrinted && dynTh && !o.stencilMode) {",
+            "/* motifs stripped on ESP32 */",
+        )
+        if motif_ok:
+            print("[pack_studio_assets] Stripped dead rotary motif artwork block")
+        # Clear ROOM_PANEL_THEMES on ESP32 (0 refs in remote_studio/web2)
+        text, rpt_ok = replace_js_function_with_stub(
+            text,
+            "const ROOM_PANEL_THEMES = {",
+            "const ROOM_PANEL_THEMES = {};",
+        )
+        if rpt_ok:
+            print("[pack_studio_assets] Cleared ROOM_PANEL_THEMES")
+        # Slim FACIA_THEMES to 4 core finishes on ESP32 (HA/HB keep all themes)
+        text, ft_ok = replace_js_function_with_stub(
+            text,
+            "const FACIA_THEMES = {",
+            "const FACIA_THEMES={pure_white:{name:'White',bg:'#f1f5f9',glass:'#fff',bezel:'#cbd5e1',padFill:'#f8fafc',padStroke:'#cbd5e1',ink:'#0f172a',subInk:'#64748b',accent:'#0284c7',mono:false},matte_black:{name:'Black',bg:'#0f1115',glass:'#171a21',bezel:'#2d3340',padFill:'#212631',padStroke:'#384152',ink:'#f8fafc',subInk:'#94a3b8',accent:'#38bdf8',mono:false},ink_bw:{name:'B&W Print',bg:'#fff',glass:'#fff',bezel:'#0f172a',padFill:'#fff',padStroke:'#0f172a',ink:'#000',subInk:'#334155',accent:'#000',mono:true},reverse_bw:{name:'White on Black',bg:'#000',glass:'#09090b',bezel:'#fff',padFill:'#121215',padStroke:'#d4d4d8',ink:'#fff',subInk:'#a1a1aa',accent:'#fff',mono:true}};",
+        )
+        if ft_ok:
+            print("[pack_studio_assets] Slimmed FACIA_THEMES to 4 core finishes")
+        # Clear FACIA_ICONS to empty object on ESP32 (HA/HB keep full icon library)
+        fi_s = text.find("const FACIA_ICONS = {")
+        fi_e = text.find("\n  const FACIA_FONTS =", fi_s) if fi_s >= 0 else -1
+        if fi_s >= 0 and fi_e > fi_s:
+            fi_blk = text[fi_s:fi_e]
+            text = text[:fi_s] + "const FACIA_ICONS = {};\n" + text[fi_e:]
+            print(f"[pack_studio_assets] Cleared FACIA_ICONS on ESP32 ({len(fi_blk)} B -> 24 B)")
+        # Slim SLIDER_GRAPHICS labels on ESP32 (keeps all keys valid)
+        sg_s = text.find("const SLIDER_GRAPHICS = {")
+        sg_e = text.find("\n  const ROOM_PANEL_THEMES =", sg_s) if sg_s >= 0 else -1
+        if sg_s >= 0 and sg_e > sg_s:
+            sg_blk = text[sg_s:sg_e]
+            sg_slim = re.sub(r"name:\s*'[^']*'", "name:''", sg_blk)
+            if len(sg_slim) < len(sg_blk):
+                text = text[:sg_s] + sg_slim + text[sg_e:]
+                print(f"[pack_studio_assets] Slimmed SLIDER_GRAPHICS labels ({len(sg_blk) - len(sg_slim)} B)")
+        # Shorten redundant long data-k0-rocker-geometry / data-k0-variant attrs on ESP32 copy only
+        text = text.replace('data-k0-variant="${isZone ? \'4z_split_rocker\' : \'4scene_split_rocker\'}" ', '')
+        text = text.replace('data-k0-rocker-geometry="split_top_bottom"', '')
+        text = text.replace('letter-spacing="0.4" font-family="Inter,system-ui,sans-serif"', '')
+        # Shorten verbose rf_latch prose inside getSamplePresetsForModel on ESP32
+        text = text.replace("rf_latch_scope: 'Zone-Scoped (latches to active zone)',", "rf_latch_scope: '',")
+        text = text.replace("rf_latch_warning: 'Physical Mi-Boxer multi-zone RF hardware latches shared sliders/wheel/mode keys to the last-selected zone (active group_id).'", "rf_latch_warning: ''")
+        text = text.replace("scopeNote: 'Zone-Scoped (latches to active zone)'", "scopeNote: ''")
         text = re.sub(r",?\s*regions:\s*\[[^\]]*\]", "", text)
+        text = re.sub(r",\s*partialStencilZones:\s*\{[^}]*\}", "", text)
+        text = re.sub(r",\s*altProtos:\s*\[[^\]]*\]", "", text)
         text = re.sub(r'\s*data-label="[^"]+"', "", text)
         text = re.sub(r'\s*title="[^"]{8,}"', "", text)
-        # Safely remove only strictly empty return filterTier([]) if-blocks using non-greedy no-brace-cross matching
-        text = re.sub(r"if \(m\.proto === 'fut020' \|\| m\.kind === 'dim' \|\| m\.kind === 'y1'\) \{[^{}]*(?:\{[^{}]*\}[^{}]*)*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
-        text = re.sub(r"if \(m\.layout === 'b0'\) \{\s*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
-        text = re.sub(r"if \(m\.kind === 'k6' \|\| m\.layout === 'k6' \|\| /\^K6\(-B\)\?/i\.test\(String\(m\.id \|\| ''\)\)\) \{\s*return filterTier\(\[\s*\]\);\s*\}", "", text, count=1)
         text = strip_svg_noise(text)
         text = collapse_svg_template_ws(text)
 
@@ -599,10 +645,53 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             text = text[:i18n_s] + i18n_stub + text[i18n_e + len("// [MLRS_NLS_I18N_END]"):]
             print(f"[pack_studio_assets] Replaced MLRS_NLS_I18N runtime with slim ESP32 shim ({i18n_e - i18n_s} B -> {len(i18n_stub)} B)")
 
-        # Stub buildPodOrderPayload on ESP32 if present (HA/HB-only Print-On-Demand checkout metadata)
+        # Stub buildPodOrderPayload & buildOneToOnePrintSvg on ESP32 (HA/HB-only Print-On-Demand checkout metadata)
         text, pod_ok = replace_js_function_with_stub(text, "function buildPodOrderPayload(", "function buildPodOrderPayload(){return {};}")
         if pod_ok:
             print("[pack_studio_assets] Stubbed function buildPodOrderPayload")
+        ps_s = text.find("function buildOneToOnePrintSvg(")
+        ps_e = text.find("function openPrintSheetWindow(", ps_s) if ps_s >= 0 else -1
+        if ps_s >= 0 and ps_e > ps_s:
+            text = text[:ps_s] + "function buildOneToOnePrintSvg(){return '';}\n  " + text[ps_e:]
+            print(f"[pack_studio_assets] Stubbed function buildOneToOnePrintSvg ({ps_e - ps_s} B)")
+        # Stub dead applyDynamicPresetContrastAndSync on ESP32 (STENCIL_DYNAMIC_THEMES is [] on ESP32)
+        ad_s = text.find("const applyDynamicPresetContrastAndSync = (presetId) => {")
+        ad_e = text.find("const pushUndo = () => {", ad_s) if ad_s >= 0 else -1
+        if ad_s >= 0 and ad_e > ad_s:
+            text = text[:ad_s] + "const applyDynamicPresetContrastAndSync=()=>{};\n    " + text[ad_e:]
+            print(f"[pack_studio_assets] Stubbed applyDynamicPresetContrastAndSync ({ad_e - ad_s} B)")
+        # Slice dead Print/POD/BG-upload handlers inside openFaciaDesigner (backing helpers are all stubbed on ESP32)
+        pe_s = text.find("// Print & Export")
+        pe_e = text.find("// Glow Everything / Clear Glow handlers", pe_s) if pe_s >= 0 else -1
+        if pe_s >= 0 and pe_e > pe_s:
+            text = text[:pe_s] + "/* Print/POD/BG handlers stripped on ESP32 */\n      " + text[pe_e:]
+            print(f"[pack_studio_assets] Stripped Print/POD/BG handlers ({pe_e - pe_s} B)")
+        # Slice dead WIP Draft handlers inside openFaciaDesigner (openWipDraftsManager is stubbed on ESP32)
+        wd_s = text.find("// Save & Resume Work-in-Progress (WIP) Draft handlers")
+        wd_e = text.find("const nameInp = backdrop.querySelector('#mlrsCustomModelName');", wd_s) if wd_s >= 0 else -1
+        if wd_s >= 0 and wd_e > wd_s:
+            text = text[:wd_s] + "/* WIP handlers stripped on ESP32 */\n      " + text[wd_e:]
+            print(f"[pack_studio_assets] Stripped WIP Draft handlers ({wd_e - wd_s} B)")
+        # Stub dead WIP auto-save helpers inside openFaciaDesigner
+        for _fn, _stb in [
+            ("function commitWipSnapshotNow(", "function commitWipSnapshotNow(){}"),
+            ("function scheduleWipAutoSave(", "function scheduleWipAutoSave(){}"),
+            ("function saveWipDraftRecord(", "function saveWipDraftRecord(){return{ok:false};}"),
+            ("function deleteWipDraftRecord(", "function deleteWipDraftRecord(){}"),
+            ("function loadWipDrafts(", "function loadWipDrafts(){return[];}"),
+            ("function saveStencilVersions(", "function saveStencilVersions(){}"),
+            ("function w23LivePublishActiveVersion(", "function w23LivePublishActiveVersion(){}"),
+            ("function loadStencilVersions(", "function loadStencilVersions(){return[];}"),
+        ]:
+            text, _ok = replace_js_function_with_stub(text, _fn, _stb)
+            if _ok:
+                print(f"[pack_studio_assets] Stubbed {_fn[:-1]}")
+        # Drop dead AI prompt generator textarea text / sunflower_auto preset note on ESP32 copy
+        text = text.replace("if (draft.bgImage.presetId === 'sunflower_auto')", "if (false)")
+        # Collapse leftover title="..." & aria-label="..." hints >= 18 chars in ESP32 remote_studio.js copy
+        text = re.sub(r'\s*title="[^"$]{18,}"', "", text)
+        text = re.sub(r'\s*aria-label="[^"$]{18,}"', "", text)
+        text = text.replace(": 0px", ":0").replace(":0px", ":0")
 
         marker = "// [CRYSTAL_SMART_DEVICE_PICKER_V1]"
         idx = text.find(marker)
@@ -676,7 +765,7 @@ def verify_studio_vm_load(js_bytes: bytes, label: str):
         "  document: {\n"
         "    createElement: () => ({ style: {}, setAttribute: noop, appendChild: noop, addEventListener: noop, classList: { add: noop, remove: noop, toggle: noop } }),\n"
         "    head: { appendChild: noop }, body: { appendChild: noop },\n"
-        "    documentElement: { style: {}, dataset: {} },\n"
+        "    documentElement: { style: {}, dataset: {}, getAttribute: () => null },\n"
         "    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],\n"
         "    addEventListener: noop, hidden: true\n"
         "  },\n"
@@ -708,6 +797,64 @@ def verify_studio_vm_load(js_bytes: bytes, label: str):
     print(f"[pack_studio_assets] {label}: {res.stdout.strip()}")
 
 
+def verify_catalog_vm_load(js_bytes: bytes, label: str):
+    """Execute packed miboxer_catalog.js in an isolated Node VM to verify catalog & live mirror APIs."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError(f"[pack_studio_assets] node not found; cannot run catalog VM load gate for {label}")
+    with tempfile.NamedTemporaryFile(suffix=".catcheck.js", delete=False) as tf:
+        tf.write(js_bytes)
+        tmp_path = Path(tf.name)
+    checker = (
+        "const fs = require('fs');\n"
+        "const vm = require('vm');\n"
+        "const code = fs.readFileSync(process.argv[1], 'utf8');\n"
+        "const noop = () => {};\n"
+        "const ctx = {\n"
+        "  addEventListener: noop, removeEventListener: noop, dispatchEvent: noop,\n"
+        "  document: {\n"
+        "    createElement: () => ({ style: {}, setAttribute: noop, appendChild: noop, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], classList: { add: noop, remove: noop, toggle: noop } }),\n"
+        "    createElementNS: () => ({ style: {}, setAttribute: noop, appendChild: noop, removeAttribute: noop }),\n"
+        "    head: { appendChild: noop }, body: { appendChild: noop },\n"
+        "    documentElement: { style: {}, dataset: {}, getAttribute: () => null },\n"
+        "    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],\n"
+        "    addEventListener: noop, hidden: true\n"
+        "  },\n"
+        "  navigator: { userAgent: 'node', vibrate: noop },\n"
+        "  location: { protocol: 'http:', host: '127.0.0.1', hostname: '127.0.0.1', port: '', pathname: '/', hash: '' },\n"
+        "  localStorage: { getItem: () => null, setItem: noop, removeItem: noop },\n"
+        "  sessionStorage: { getItem: () => null, setItem: noop },\n"
+        "  console, setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, clearInterval: noop,\n"
+        "  URL, URLSearchParams, CustomEvent: class {}, Event: class {},\n"
+        "  requestAnimationFrame: () => 0, cancelAnimationFrame: noop, performance: { now: () => 0 },\n"
+        "  matchMedia: () => ({ matches: false, addEventListener: noop })\n"
+        "};\n"
+        "ctx.window = ctx; ctx.globalThis = ctx; ctx.self = ctx;\n"
+        "vm.runInNewContext(code, ctx, { filename: process.argv[2] });\n"
+        "const C = ctx.MiBoxerCatalog, M = ctx.MiBoxerLivePhysicalMirror;\n"
+        "if (!C || !Array.isArray(C.MODELS) || C.MODELS.length < 80) throw new Error('CATALOG_VM_FAIL: MODELS length ' + (C && C.MODELS ? C.MODELS.length : 0));\n"
+        "for (const fn of ['renderModelSvg','getSamplePresetsForModel','applyLiveRfPacketToSvg','describeRfPacketHuman']) {\n"
+        "  if (typeof C[fn] !== 'function') throw new Error('CATALOG_VM_FAIL: missing MiBoxerCatalog.' + fn);\n"
+        "}\n"
+        "if (!M || typeof M.mountKnobCalibrationBar !== 'function' || typeof M.startHalfTurnScale !== 'function' || typeof M.lockHalfTurnScale !== 'function') {\n"
+        "  throw new Error('CATALOG_VM_FAIL: missing MiBoxerLivePhysicalMirror calibration methods');\n"
+        "}\n"
+        "for (const id of ['K0','K0S','FUT089','B8','K6']) {\n"
+        "  const svg = C.renderModelSvg(id, { size: 'full', facia: null });\n"
+        "  if (!svg || !svg.includes('<svg')) throw new Error('CATALOG_VM_FAIL: empty svg for ' + id);\n"
+        "  if (id === 'K0' && (!svg.includes('data-rotary-dial=\"1\"') || !svg.includes('data-led-indicator=\"1\"'))) throw new Error('CATALOG_VM_FAIL: K0 missing dial or LED');\n"
+        "}\n"
+        "console.log('CATALOG_VM_GATE_OK models=' + C.MODELS.length);\n"
+    )
+    try:
+        res = subprocess.run([node, "-e", checker, str(tmp_path), label], capture_output=True, text=True)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"[pack_studio_assets] Catalog VM load gate FAILED for {label}:\n{res.stdout}\n{res.stderr}")
+    print(f"[pack_studio_assets] {label}: {res.stdout.strip()}")
+
+
 def compress_gzip_best(payload: bytes) -> bytes:
     try:
         import zopfli.gzip as zgzip
@@ -719,6 +866,8 @@ def compress_gzip_best(payload: bytes) -> bytes:
 def pack_js(src_path: Path, header_path: Path, var_name: str, strip_ha_hb_workbench: bool = False, strip_certified_profiles: bool = False):
     raw = src_path.read_bytes()
     payload = minify_js_bytes(src_path, strip_ha_hb_workbench=strip_ha_hb_workbench, strip_certified_profiles=strip_certified_profiles)
+    if strip_certified_profiles:
+        verify_catalog_vm_load(payload, src_path.name)
     if strip_ha_hb_workbench:
         verify_studio_vm_load(payload, src_path.name)
     gz = compress_gzip_best(payload)

@@ -225,10 +225,13 @@ BulbId FUT089PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     result[GroupStateFieldNames::MODE] = arg + 1;
   } else if (command == 0x09) {
     // Scene recall (0x09) / 3s save (0x89): C1 (companion hex), K0, FUT089S
+    const uint8_t sceneId = (arg <= 3) ? static_cast<uint8_t>(arg + 1) : arg;
     result["button_id"] = rawCmdByte;
     result["argument"] = arg;
-    result[GroupStateFieldNames::COMMAND] = isHold ? "scene_save" : "scene_recall";
-    result["scene"] = arg + 1;
+    result[GroupStateFieldNames::COMMAND] = isHold ? "save_scene" : "scene";
+    result["scene_id"] = sceneId;
+    result["scene"] = sceneId;
+    result["long_press"] = isHold;
   } else if (command == 0x0A) {
     // C2 4-zone smart switch/plug timer keys (arg 0..4)
     static const char* kC2Timers[5] = { "timer_0p5h", "timer_1h", "timer_2h", "timer_4h", "timer_8h" };

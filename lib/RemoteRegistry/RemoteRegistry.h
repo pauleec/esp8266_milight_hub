@@ -85,6 +85,12 @@ struct LastSeenRemoteEvent {
   int16_t hue = -1;
   int16_t saturation = -1;
   int16_t mode = -1;
+  int16_t rfSeq = -1;
+  int16_t rawCmd = -1;
+  int16_t rawArg = -1;
+  int16_t rawGrp = -1;
+  uint8_t sceneId = 0;
+  bool longPress = false;
   String v2Dec;
   String source;
   String rawJson;
@@ -168,12 +174,19 @@ public:
     int16_t kelvin,
     int16_t hue,
     int16_t saturation,
-    int16_t mode
+    int16_t mode,
+    int16_t rfSeq = -1,
+    int16_t rawCmd = -1,
+    int16_t rawArg = -1,
+    int16_t rawGrp = -1,
+    uint8_t sceneId = 0,
+    bool longPress = false,
+    bool* outDeduped = nullptr
   );
 
   std::vector<RegisteredRemote> remotes;
   LastSeenRemoteEvent lastSeen;
-  static constexpr size_t RING_CAP = 16;
+  static constexpr size_t RING_CAP = 64;
   LastSeenRemoteEvent recentRing[RING_CAP];
   size_t ringHead = 0;
   size_t ringCount = 0;
@@ -198,8 +211,25 @@ private:
     uint8_t segment = 0,
     uint8_t segmentsTotal = 0,
     const String& segLabel = "",
-    const String& v2Dec = ""
+    const String& v2Dec = "",
+    int16_t rfSeq = -1,
+    int16_t rawCmd = -1,
+    int16_t rawArg = -1,
+    int16_t rawGrp = -1,
+    uint8_t sceneId = 0,
+    bool longPress = false
   );
+  bool checkAndRecordRfSeq(uint16_t deviceId, const String& remoteTypeName, int16_t rfSeq, uint32_t nowMs);
+  struct SeqDedupeSlot {
+    uint16_t devId = 0;
+    uint32_t protoHash = 0;
+    uint8_t rfSeq = 0;
+    uint32_t tsMs = 0;
+    bool valid = false;
+  };
+  static constexpr size_t SEQ_DEDUPE_CAP = 8;
+  SeqDedupeSlot seqDedupeSlots[SEQ_DEDUPE_CAP];
+  size_t seqDedupeNext = 0;
   uint8_t computeHueSegment(int32_t hueDeg, const SurfaceSegmentConfig& cfg, uint32_t stateKey);
   uint8_t computeLinearSegment(int32_t normPct, const SurfaceSegmentConfig& cfg, uint32_t stateKey);
 

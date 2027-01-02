@@ -1476,14 +1476,14 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     }
 
     // IEC 60417-5009 Standby Power Symbol: gap + straight vertical stem strictly at 12 o'clock
-    function iecPowerIcon(cx, cy, r, stroke, sw, op) {
-      const a = 30 * Math.PI / 180;
+    function iecPowerIcon(cx, cy, r, stroke, sw, op, gapDeg, stemBotMult) {
+      const a = (gapDeg === undefined ? 30 : gapDeg) * Math.PI / 180;
       const sx = (cx + r * Math.sin(a)).toFixed(2);
       const sy = (cy - r * Math.cos(a)).toFixed(2);
       const ex = (cx - r * Math.sin(a)).toFixed(2);
       const ey = (cy - r * Math.cos(a)).toFixed(2);
-      const yTop = (cy - r * 1.28).toFixed(2);
-      const yBot = (cy - r * 0.15).toFixed(2);
+      const yTop = (cy - r * 1.26).toFixed(2);
+      const yBot = (cy - r * (stemBotMult === undefined ? 0.15 : stemBotMult)).toFixed(2);
       return `<g data-iec-power="1" opacity="${op === undefined ? 1 : op}" pointer-events="none">`
         + `<path d="M ${sx} ${sy} A ${r} ${r} 0 1 1 ${ex} ${ey}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`
         + `<line data-power-stem="1" x1="${cx}" y1="${yTop}" x2="${cx}" y2="${yBot}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`
@@ -1491,8 +1491,8 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
     }
 
     // Stationary 12-tick clock bezel guide around rotary cavity (12/3/6/9 emphasized)
-    function clockBezelTicks(cx, cy, rIn, rOut, stroke) {
-      let s = '<g data-clock-bezel="1" pointer-events="none">';
+    function clockBezelTicks(cx, cy, rIn, rOut, stroke, extraAttr) {
+      let s = `<g data-clock-bezel="1"${extraAttr ? ' ' + extraAttr : ''} pointer-events="none">`;
       for (let i = 0; i < 12; i++) {
         const a = (i * 30 - 90) * Math.PI / 180;
         const maj = i % 3 === 0;
@@ -1505,30 +1505,28 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
 
     if(m.layout === 'k0'){
       const isZone = Boolean(m.zonesMode);
+      const isWhiteK0 = String(m.finish || '').toLowerCase() === 'white';
       const qBadges = (opts && opts.quadrantBadges) || {};
       const fPads = (opts && opts.facia && opts.facia.pads) || {};
       const escQ = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      const pads = isZone
-        ? [
-            { key:'zone_1', surfId:'zone_1', z:1, act:'zone', attr:'data-zone="1"', num:'1', lbl:'ZONE', title:'Zone 1 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:12, y:12, tx:36, ty:34, bx:52, by:50 },
-            { key:'zone_2', surfId:'zone_2', z:2, act:'zone', attr:'data-zone="2"', num:'2', lbl:'ZONE', title:'Zone 2 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:101, y:12, tx:164, ty:34, bx:148, by:50 },
-            { key:'zone_3', surfId:'zone_3', z:3, act:'zone', attr:'data-zone="3"', num:'3', lbl:'ZONE', title:'Zone 3 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:12, y:101, tx:36, ty:170, bx:52, by:150 },
-            { key:'zone_4', surfId:'zone_4', z:4, act:'zone', attr:'data-zone="4"', num:'4', lbl:'ZONE', title:'Zone 4 — Tap: Latch / Toggle · Turn Dial: Adjust Level', x:101, y:101, tx:164, ty:170, bx:148, by:150 }
-          ]
-        : [
-            { key:'scene_1', surfId:'scene_1', z:1, act:'scene_1', attr:'data-scene="1"', num:'1', lbl:'SCENE', title:'Scene 1 (Top-Left) — Tap: Recall · Hold 3s: Save', x:12, y:12, tx:36, ty:34, bx:52, by:50 },
-            { key:'scene_2', surfId:'scene_2', z:2, act:'scene_2', attr:'data-scene="2"', num:'2', lbl:'SCENE', title:'Scene 2 (Top-Right) — Tap: Recall · Hold 3s: Save', x:101, y:12, tx:164, ty:34, bx:148, by:50 },
-            { key:'scene_3', surfId:'scene_3', z:3, act:'scene_3', attr:'data-scene="3"', num:'3', lbl:'SCENE', title:'Scene 3 (Bottom-Left) — Tap: Recall · Hold 3s: Save', x:12, y:101, tx:36, ty:170, bx:52, by:150 },
-            { key:'scene_4', surfId:'scene_4', z:4, act:'scene_4', attr:'data-scene="4"', num:'4', lbl:'SCENE', title:'Scene 4 (Bottom-Right) — Tap: Recall · Hold 3s: Save', x:101, y:101, tx:164, ty:170, bx:148, by:150 }
-          ];
-      const troughStroke = p.b ? '#64748b' : '#94a3b8';
-      const troughFill = p.b ? 'rgba(15,23,42,0.52)' : 'rgba(203,213,225,0.48)';
-      const cornerTroughPath = (zNum) => {
-        if (zNum === 1) return 'M 18 46 L 18 26 A 8 8 0 0 1 26 18 L 54 18 A 8 8 0 0 1 62 26 L 62 34 A 8 8 0 0 1 54 42 L 34 42 A 8 8 0 0 0 26 46 Z';
-        if (zNum === 2) return 'M 182 46 L 182 26 A 8 8 0 0 0 174 18 L 146 18 A 8 8 0 0 0 138 26 L 138 34 A 8 8 0 0 0 146 42 L 166 42 A 8 8 0 0 1 174 46 Z';
-        if (zNum === 3) return 'M 18 154 L 18 174 A 8 8 0 0 0 26 182 L 54 182 A 8 8 0 0 0 62 174 L 62 166 A 8 8 0 0 0 54 158 L 34 158 A 8 8 0 0 1 26 154 Z';
-        return 'M 182 154 L 182 174 A 8 8 0 0 1 174 182 L 146 182 A 8 8 0 0 1 138 174 L 138 166 A 8 8 0 0 1 146 158 L 166 158 A 8 8 0 0 0 174 154 Z';
-      };
+      const silkCol = isWhiteK0 ? '#334155' : '#aeb4bc';
+      const brandCol = isWhiteK0 ? '#64748b' : '#9ea4ac';
+      const grooveFill = isWhiteK0 ? '#cbd5e1' : '#151618';
+      const grooveLip = isWhiteK0 ? '#f8fafc' : '#3a3d42';
+      const seamCol = isWhiteK0 ? '#cbd5e1' : '#18191c';
+      const pwrStroke = isWhiteK0 ? '#334155' : '#cfd4dc';
+      const bodyTop = isWhiteK0 ? '#f3f4f6' : '#2c2e31';
+      const bodyBot = isWhiteK0 ? '#e5e7eb' : '#252629';
+      const bodyEdge = isWhiteK0 ? '#d1d5db' : '#3f4247';
+      const knobTop = isWhiteK0 ? '#f8fafc' : '#323539';
+      const knobBot = isWhiteK0 ? '#e2e8f0' : '#282a2e';
+      const knobEdge = isWhiteK0 ? '#cbd5e1' : '#3f4348';
+      const pads = [
+        { key: isZone ? 'zone_1' : 'scene_1', surfId: isZone ? 'zone_1' : 'scene_1', z:1, act: isZone ? 'zone' : 'scene_1', attr: isZone ? 'data-zone="1"' : 'data-scene="1"', num:'1', title: isZone ? 'Zone 1 — Tap: Latch / Toggle' : 'Scene 1 (Top-Left) — Tap: Activate · Hold 3s: Save', x:4, y:4, w:95, h:95, cx:30, cy:27, bx:48, by:48 },
+        { key: isZone ? 'zone_2' : 'scene_2', surfId: isZone ? 'zone_2' : 'scene_2', z:2, act: isZone ? 'zone' : 'scene_2', attr: isZone ? 'data-zone="2"' : 'data-scene="2"', num:'2', title: isZone ? 'Zone 2 — Tap: Latch / Toggle' : 'Scene 2 (Top-Right) — Tap: Activate · Hold 3s: Save', x:101, y:4, w:95, h:95, cx:170, cy:27, bx:152, by:48 },
+        { key: isZone ? 'zone_3' : 'scene_3', surfId: isZone ? 'zone_3' : 'scene_3', z:3, act: isZone ? 'zone' : 'scene_3', attr: isZone ? 'data-zone="3"' : 'data-scene="3"', num:'3', title: isZone ? 'Zone 3 — Tap: Latch / Toggle' : 'Scene 3 (Bottom-Left) — Tap: Activate · Hold 3s: Save', x:4, y:101, w:95, h:95, cx:29, cy:174, bx:48, by:152 },
+        { key: isZone ? 'zone_4' : 'scene_4', surfId: isZone ? 'zone_4' : 'scene_4', z:4, act: isZone ? 'zone' : 'scene_4', attr: isZone ? 'data-zone="4"' : 'data-scene="4"', num:'4', title: isZone ? 'Zone 4 — Tap: Latch / Toggle' : 'Scene 4 (Bottom-Right) — Tap: Activate · Hold 3s: Save', x:101, y:101, w:95, h:95, cx:171, cy:174, bx:152, by:152 }
+      ];
       const padSvg = pads.map((pd) => {
         const isActiveQ = isZone && Number(az) === pd.z;
         const rawB = qBadges[pd.z] || qBadges[String(pd.z)] || (fPads[pd.key] && fPads[pd.key].label ? { name: fPads[pd.key].label, state: fPads[pd.key].stateText || '' } : null);
@@ -1537,78 +1535,44 @@ var MBX_SVG_NS = "http://www.w3.org/2000/svg";
         const qBgStroke = qIsOn ? '#6ee7b7' : (isActiveQ ? '#7dd3fc' : 'rgba(148,163,184,0.38)');
         const qStateCol = qIsOn ? '#d1fae5' : (isActiveQ ? '#bae6fd' : '#94a3b8');
         const badgeSvg = (isZone && rawB && (rawB.name || rawB.emoji || rawB.state))
-          ? `<g data-quadrant-badge="${pd.z}" data-qbadge-on="${qIsOn ? '1' : '0'}" pointer-events="none">
-              <rect data-qbadge-bg="1" x="${pd.bx - 33}" y="${pd.by - 12}" width="66" height="24" rx="6" fill="${qBgFill}" stroke="${qBgStroke}" stroke-width="${qIsOn ? '1.3' : '0.9'}"/>
-              <text data-qbadge-name="1" x="${pd.bx}" y="${pd.by - 2}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${escQ(((rawB.emoji ? rawB.emoji + ' ' : '') + String(rawB.name || '')).slice(0, 12))}</text>
-              <text data-qbadge-state="1" x="${pd.bx}" y="${pd.by + 7.5}" text-anchor="middle" fill="${qStateCol}" font-size="5.3" font-weight="700">${escQ(String(rawB.state || (isActiveQ ? 'ACTIVE' : '○ READY')).slice(0, 14))}</text>
-            </g>`
+          ? `<g data-quadrant-badge="${pd.z}" data-qbadge-on="${qIsOn ? '1' : '0'}" pointer-events="none"><rect data-qbadge-bg="1" x="${pd.bx - 33}" y="${pd.by - 12}" width="66" height="24" rx="6" fill="${qBgFill}" stroke="${qBgStroke}" stroke-width="${qIsOn ? '1.3' : '0.9'}"/><text data-qbadge-name="1" x="${pd.bx}" y="${pd.by - 2}" text-anchor="middle" fill="#f8fafc" font-size="6.4" font-weight="800">${escQ(((rawB.emoji ? rawB.emoji + ' ' : '') + String(rawB.name || '')).slice(0, 12))}</text><text data-qbadge-state="1" x="${pd.bx}" y="${pd.by + 7.5}" text-anchor="middle" fill="${qStateCol}" font-size="5.3" font-weight="700">${escQ(String(rawB.state || (isActiveQ ? 'ACTIVE' : '○ READY')).slice(0, 14))}</text></g>`
           : '';
-        const isLeft = pd.z % 2 === 1;
-        const isTop = pd.z <= 2;
-        const numX = isLeft ? 39 : 161;
-        const numY = isTop ? 33.5 : 173.5;
-        return `
-        <g class="mbx-hit" data-surface-id="${pd.surfId}" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer">
-          <title>${pd.title}</title>
-          <rect x="${pd.x}" y="${pd.y}" width="87" height="87" rx="8" fill="${isActiveQ ? 'rgba(56,189,248,0.16)' : 'transparent'}" stroke="${isActiveQ ? '#38bdf8' : 'none'}" stroke-width="${isActiveQ ? '2' : '0'}" pointer-events="all"/>
-          <path data-corner-trough="${pd.z}" d="${cornerTroughPath(pd.z)}" fill="${troughFill}" stroke="${isActiveQ ? '#38bdf8' : troughStroke}" stroke-width="1.2" opacity="0.92" pointer-events="none"/>
-          <text x="${numX}" y="${numY}" text-anchor="middle" fill="${isActiveQ ? (p.b ? '#e0f2fe' : '#0369a1') : p.txt}" font-size="11.5" font-weight="900" pointer-events="none">${pd.num}</text>
-          ${badgeSvg}
-        </g>`;
+        const brkD = `M ${pd.cx - 10} ${pd.cy} L ${pd.cx - 10} ${pd.cy + 6} L ${pd.cx + 10} ${pd.cy + 6} L ${pd.cx + 10} ${pd.cy}`;
+        return `<g class="mbx-hit" data-surface-id="${pd.surfId}" data-pad-key="${pd.key}" data-act="${pd.act}" ${pd.attr} data-quadrant-active="${isActiveQ ? '1' : '0'}" data-label="${isZone ? 'Zone ' + pd.z : 'Scene ' + pd.z}" style="cursor:pointer"><rect x="${pd.x}" y="${pd.y}" width="${pd.w}" height="${pd.h}" rx="11" fill="${isActiveQ ? 'rgba(255,255,255,0.06)' : 'transparent'}" stroke="none" pointer-events="all"/><path data-corner-bracket="${pd.z}" d="${brkD}" fill="none" stroke="${isActiveQ ? '#ffffff' : silkCol}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/><text data-corner-num="${pd.z}" x="${pd.cx}" y="${pd.cy + 2.4}" text-anchor="middle" fill="${isActiveQ ? '#ffffff' : silkCol}" font-size="10.2" font-weight="600" font-family="Inter,system-ui,sans-serif" pointer-events="none">${pd.num}</text>${badgeSvg}</g>`;
       }).join('');
       const knobB = (isZone && opts && opts.knobBadge) ? (typeof opts.knobBadge === 'string' ? { zone: az, text: opts.knobBadge } : opts.knobBadge) : null;
       const knobBadgeSvg = knobB
-        ? `<g data-k0s-knob-badge="1" pointer-events="none">
-            <defs><clipPath id="k0s_kb_${u}"><rect x="66" y="89" width="68" height="22" rx="6"/></clipPath></defs>
-            <rect x="65" y="88" width="70" height="24" rx="7" fill="rgba(12,27,46,0.92)" stroke="#38bdf8" stroke-width="1"/>
-            <g clip-path="url(#k0s_kb_${u})">
-              <text data-k0s-knob-badge-zone="1" x="100" y="96.8" text-anchor="middle" fill="#38bdf8" font-size="5.5" font-weight="800" letter-spacing="0.4">${escQ(knobB.header ? String(knobB.header).slice(0, 16) : ('Z' + String(knobB.zone || az) + ' KNOB'))}</text>
-              <text data-k0s-knob-badge-text="1" x="100" y="107.2" text-anchor="middle" fill="#f0f9ff" font-size="6.1" font-weight="800">${escQ(String(knobB.text || '').slice(0, 14))}</text>
-            </g>
-          </g>`
+        ? `<g data-k0s-knob-badge="1" pointer-events="none"><defs><clipPath id="k0s_kb_${u}"><rect x="66" y="89" width="68" height="22" rx="6"/></clipPath></defs><rect x="65" y="88" width="70" height="24" rx="7" fill="rgba(12,27,46,0.92)" stroke="#38bdf8" stroke-width="1"/><g clip-path="url(#k0s_kb_${u})"><text data-k0s-knob-badge-zone="1" x="100" y="96.8" text-anchor="middle" fill="#38bdf8" font-size="5.5" font-weight="800" letter-spacing="0.4">${escQ(knobB.header ? String(knobB.header).slice(0, 16) : ('Z' + String(knobB.zone || az) + ' KNOB'))}</text><text data-k0s-knob-badge-text="1" x="100" y="107.2" text-anchor="middle" fill="#f0f9ff" font-size="6.1" font-weight="800">${escQ(String(knobB.text || '').slice(0, 14))}</text></g></g>`
         : '';
-      const capFill = p.b ? '#2a3242' : '#e8edf4';
-      const capInner = p.b ? '#1e2533' : '#f8fafc';
-      const pwrStroke = p.b ? '#e2e8f0' : '#0f172a';
       return `<svg viewBox="0 0 200 200" width="${Math.round(200*sc)}" height="${Math.round(200*sc)}" data-k0-layout="${isZone ? 'k0s' : 'k0'}" data-k0-variant="${isZone ? '4z_split_rocker' : '4scene_split_rocker'}" data-k0-rocker-geometry="split_top_bottom">
         <defs>
-          <radialGradient id="k0cap_${u}" cx="38%" cy="32%" r="72%">
-            <stop offset="0%" stop-color="${p.b ? '#3b475c' : '#ffffff'}"/>
-            <stop offset="68%" stop-color="${capFill}"/>
-            <stop offset="100%" stop-color="${p.b ? '#151a24' : '#cbd5e1'}"/>
-          </radialGradient>
+          <linearGradient id="k0b_${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${bodyTop}"/><stop offset="100%" stop-color="${bodyBot}"/></linearGradient>
+          <linearGradient id="k0k_${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${knobTop}"/><stop offset="100%" stop-color="${knobBot}"/></linearGradient>
         </defs>
-        <rect x="8" y="8" width="184" height="184" rx="12" fill="${p.body}" stroke="${p.bezel}" stroke-width="2.2"/>
-        ${topSpec(20, 10, 160, p)}
-        <rect data-k0-rocker="top" x="12" y="12" width="176" height="86" rx="8" fill="${p.key}" fill-opacity="${p.b ? '0.42' : '0.84'}" stroke="${p.keyStr}" stroke-width="1.35"/>
-        <rect data-k0-rocker="bottom" x="12" y="102" width="176" height="86" rx="8" fill="${p.key}" fill-opacity="${p.b ? '0.42' : '0.84'}" stroke="${p.keyStr}" stroke-width="1.35"/>
+        <rect x="4" y="4" width="192" height="192" rx="15" fill="url(#k0b_${u})" stroke="${bodyEdge}" stroke-width="1.2"/>
         <g data-k0-midline-seam="1" pointer-events="none">
-          <line data-k0-seam="9h" x1="12" y1="100" x2="50" y2="100" stroke="${p.keyStr}" stroke-width="2"/>
-          <line data-k0-seam="3h" x1="150" y1="100" x2="188" y2="100" stroke="${p.keyStr}" stroke-width="2"/>
-          <line data-k0-vseam="12h" x1="100" y1="12" x2="100" y2="48" stroke="${p.keyStr}" stroke-width="0.9" opacity="0.45" stroke-dasharray="2.5 2.5"/>
-          <line data-k0-vseam="6h" x1="100" y1="152" x2="100" y2="188" stroke="${p.keyStr}" stroke-width="0.9" opacity="0.45" stroke-dasharray="2.5 2.5"/>
+          <line data-k0-seam="9h" x1="4" y1="100" x2="26" y2="100" stroke="${seamCol}" stroke-width="1.15"/>
+          <line data-k0-seam="3h" x1="174" y1="100" x2="196" y2="100" stroke="${seamCol}" stroke-width="1.15"/>
+          <rect data-k0-groove="left" x="26" y="97.4" width="23" height="5.2" rx="2.6" fill="${grooveFill}" stroke="${grooveLip}" stroke-width="0.45"/>
+          <rect data-k0-groove="right" x="151" y="97.4" width="23" height="5.2" rx="2.6" fill="${grooveFill}" stroke="${grooveLip}" stroke-width="0.45"/>
         </g>
-        <circle data-led-indicator="1" cx="100" cy="24" r="2.6" fill="#475569" stroke="${p.keyStr}" stroke-width="0.65" pointer-events="none"/>
         ${padSvg}
-        <circle cx="100" cy="100" r="51" fill="${p.b ? '#111620' : '#dbe3ec'}" stroke="${p.keyStr}" stroke-width="1.2" pointer-events="none"/>
-        ${clockBezelTicks(100, 100, 46.5, 50.5, p.keyStr)}
+        <circle cx="100" cy="100" r="52.2" fill="#121315" pointer-events="none"/>
+        ${clockBezelTicks(100, 100, 53.5, 56.5, silkCol, 'data-k0-cal-guide="1" opacity="0" style="transition:opacity 180ms ease"')}
         ${!isZone ? `<g data-k0-surfaces="1" pointer-events="none">
-          <rect class="mbx-hit" data-pad-key="rotary_turn_free" data-act="brightness" x="52" y="52" width="96" height="96" rx="48" fill="transparent" stroke="none"/>
-          <rect class="mbx-hit" data-pad-key="rotary_turn_pushed" data-act="kelvin" x="56" y="56" width="88" height="88" rx="44" fill="transparent" stroke="none"/>
+          <rect class="mbx-hit" data-pad-key="rotary_turn_free" data-act="brightness" x="50" y="50" width="100" height="100" rx="50" fill="transparent" stroke="none"/>
+          <rect class="mbx-hit" data-pad-key="rotary_turn_pushed" data-act="kelvin" x="54" y="54" width="92" height="92" rx="46" fill="transparent" stroke="none"/>
           <rect class="mbx-hit" data-pad-key="rotary_push_1x" data-act="on" x="66" y="66" width="68" height="68" rx="34" fill="transparent" stroke="none"/>
           <rect class="mbx-hit" data-pad-key="rotary_push_2x" data-act="double_click" x="68" y="68" width="64" height="64" rx="32" fill="transparent" stroke="none"/>
           <rect class="mbx-hit" data-pad-key="rotary_hold" data-act="night_mode" x="70" y="70" width="60" height="60" rx="30" fill="transparent" stroke="none"/>
         </g>` : ''}
-        <g data-rotary-knob="cap" data-rotary-dial="1" data-pad-key="knob_center" data-act="knob_center" data-label="Center Rotary Knob" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
-          <title>Center Rotary Knob — ${isZone ? 'Controls latched Zone (1–4) · Short: Toggle/Shift · Turn: Bri · Push+Turn: CCT' : 'Short: ON/OFF · Turn: Brightness · Push+Turn: CCT · 2x: Double-Push · Hold: Night'}</title>
-          <circle cx="101" cy="102" r="42.5" fill="rgba(0,0,0,0.2)" pointer-events="none"/>
-          <circle cx="100" cy="100" r="42.5" fill="url(#k0cap_${u})" stroke="${p.keyStr}" stroke-width="1.9"/>
-          <circle cx="100" cy="100" r="34.5" fill="${capInner}" stroke="${p.keyStr}" stroke-width="0.85" opacity="0.8" pointer-events="none"/>
-          <rect data-knob-notch="1" x="98.4" y="59.2" width="3.2" height="9" rx="1.6" fill="#0284c7" pointer-events="none"/>
-          ${iecPowerIcon(100, 101.5, 11.5, pwrStroke, 2.3, knobB ? 0.16 : 0.96)}
+        <g data-rotary-knob="cap" data-rotary-dial="1" data-pad-key="knob_center" data-act="knob_center" class="mbx-hit" style="cursor:grab;transform-origin:100px 100px;transition:transform 0.14s ease-out;">
+          <circle cx="100" cy="100" r="51" fill="url(#k0k_${u})" stroke="${knobEdge}" stroke-width="0.9"/>
+          ${iecPowerIcon(100, 100.5, 7.2, pwrStroke, 1.85, knobB ? 0.16 : 0.95, 34, 0.04)}
         </g>
+        <circle data-led-indicator="1" cx="81" cy="121" r="3" fill="#151618" stroke="#3a3d42" stroke-width="0.6" pointer-events="none"/>
         ${knobBadgeSvg}
-        <text x="100" y="182" text-anchor="middle" fill="${p.mut}" stroke="${p.glass}" stroke-width="2.6" paint-order="stroke" font-size="6.8" font-weight="800" letter-spacing="0.3" pointer-events="none">MiBOXER® ${isZone ? 'K0S' : 'K0'}</text>
+        <text x="100" y="175" text-anchor="middle" fill="${brandCol}" font-size="8.2" font-weight="600" letter-spacing="0.4" font-family="Inter,system-ui,sans-serif" pointer-events="none">MiBOXER®</text>
       </svg>`;
     }
 
@@ -8086,15 +8050,28 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var hue = (hueRaw !== undefined && hueRaw !== null && !isNaN(Number(hueRaw))) ? ((Math.round(Number(hueRaw)) % 360) + 360) % 360 : null;
     var satRaw = u.saturation !== undefined ? u.saturation : packet.saturation;
     var sat = (satRaw !== undefined && satRaw !== null && !isNaN(Number(satRaw))) ? Math.max(0, Math.min(100, Math.round(Number(satRaw)))) : null;
-    var scRaw = u.scene !== undefined ? u.scene : (packet.scene !== undefined ? packet.scene : null);
-    var scMatch = cmd.match(/^scene_?(\d)$/);
-    var scene = scRaw !== null ? Math.max(1, Math.min(4, Number(scRaw) || 1)) : (scMatch ? Number(scMatch[1]) : 0);
-    var mode = u.mode !== undefined ? u.mode : (packet.mode !== undefined ? packet.mode : null);
+    var scRaw = u.scene_id !== undefined ? u.scene_id : (packet.scene_id !== undefined ? packet.scene_id : (u.scene !== undefined ? u.scene : (packet.scene !== undefined ? packet.scene : null)));
+    var scMatch = cmd.match(/^(?:save_)?scene_?(\d)$/);
     var v2Dec = String(packet.v2_dec || d.v2_dec || u.v2_dec || '').trim();
+    var decBytes = null;
+    if (v2Dec) {
+      var decM = v2Dec.match(/dec=([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{4}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})/);
+      if (decM) {
+        decBytes = [parseInt(decM[1], 16), parseInt(decM[2], 16), parseInt(decM[3].slice(0,2), 16), parseInt(decM[3].slice(2,4), 16), parseInt(decM[4], 16), parseInt(decM[5], 16), parseInt(decM[6], 16), parseInt(decM[7], 16), parseInt(decM[8], 16)];
+      }
+    }
+    var rawCmd = (packet.raw_cmd !== undefined && packet.raw_cmd !== null && packet.raw_cmd !== '') ? Number(packet.raw_cmd) : (decBytes ? decBytes[4] : null);
+    var rawArg = (packet.raw_arg !== undefined && packet.raw_arg !== null && packet.raw_arg !== '') ? Number(packet.raw_arg) : (decBytes ? decBytes[5] : null);
+    var rfSeq = (packet.rf_seq !== undefined && packet.rf_seq !== null && packet.rf_seq !== '') ? (Number(packet.rf_seq) & 0xFF) : (decBytes ? decBytes[6] : null);
+    var rawGrp = (packet.raw_grp !== undefined && packet.raw_grp !== null && packet.raw_grp !== '') ? Number(packet.raw_grp) : (decBytes ? decBytes[7] : null);
+    var scene = scRaw !== null ? Math.max(1, Math.min(4, Number(scRaw) || 1)) : (scMatch ? Number(scMatch[1]) : ((rawCmd === 0x09 || rawCmd === 0x89) && rawArg !== null && rawArg >= 0 && rawArg <= 3 ? (rawArg + 1) : 0));
     var gesture = String(packet.gesture || u.gesture || '').toLowerCase();
+    var longPress = Boolean(packet.long_press || u.long_press || cmd === 'save_scene' || cmd === 'scene_save' || (rawCmd === 0x89) || (gesture === 'long' && scene > 0));
+    if (scene > 0 && (!cmd || cmd === 'button_press')) cmd = longPress ? 'save_scene' : 'scene';
+    var mode = u.mode !== undefined ? u.mode : (packet.mode !== undefined ? packet.mode : null);
     var evId = Number(packet.event_id !== undefined ? packet.event_id : (packet.seq !== undefined ? packet.seq : 0)) || 0;
     var hex = _mbxNormHexDisplay(d.hex_id || d.hex || packet.hex_id || packet.hex || (packet.device_id ? ('0x' + Number(packet.device_id).toString(16).toUpperCase().padStart(4, '0')) : ''));
-    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, mode: mode, v2Dec: v2Dec, eventId: evId, hex: hex, source: String(packet.source || '') };
+    return { zone: z, state: st, cmd: cmd, gesture: gesture, bri: bri, kelvin: kelvin, kelvinPct: kelvinPct, hue: hue, sat: sat, scene: scene, longPress: longPress, mode: mode, v2Dec: v2Dec, rfSeq: rfSeq, rawCmd: rawCmd, rawArg: rawArg, rawGrp: rawGrp, eventId: evId, hex: hex, source: String(packet.source || '') };
   }
 
   function describeRfPacketHuman(packet, lang, ctx) {
@@ -8102,11 +8079,26 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     ctx = ctx || {};
     var p = _mbxNormalizeRfPkt(packet);
     var mId = String(ctx.modelId || '').toUpperCase();
+    var isK0Face = /^K0(-B|-W)?$/i.test(mId);
     var isRot = Boolean(ctx.isRotary || /^(K[01356]|S[12]|FUT087)(-B|-W)?$/i.test(mId));
     var dir = ctx.dir || (p.cmd === 'brightness_up' || p.cmd === 'temperature_up' ? 'cw' : (p.cmd === 'brightness_down' || p.cmd === 'temperature_down' ? 'ccw' : ''));
     var zLbl = p.zone > 0 ? (zh ? ('分区 ' + p.zone + ' ') : ('Zone ' + p.zone + ' ')) : (zh ? '总控 ' : 'Master ');
-    var isPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn' || (isRot && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')));
+    var isExplicitPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn');
+    var isK0CctTurn = (isK0Face && !isExplicitPushTurn && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isPushTurn = isExplicitPushTurn || (!isK0Face && isRot && (p.kelvin !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
     var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRot && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down')));
+    if (p.scene > 0 || p.cmd === 'scene' || p.cmd === 'scene_recall' || p.cmd === 'save_scene' || p.cmd === 'scene_save') {
+      var sn = p.scene > 0 ? p.scene : 1;
+      if (p.longPress || p.cmd === 'save_scene' || p.cmd === 'scene_save') {
+        return zh ? ('▣ 场景 ' + sn + ' 长按保存') : ('▣ Scene ' + sn + ' Long-Hold (Save)');
+      }
+      return zh ? ('▣ 场景 ' + sn + ' 按键按下') : ('▣ Scene ' + sn + ' Pressed');
+    }
+    if (isK0CctTurn) {
+      var cwK = dir !== 'ccw';
+      var kTxtK = p.kelvin !== null ? ((p.kelvin >= 4500 ? (zh ? '冷白 ' : 'Cool ') : (zh ? '暖白 ' : 'Warm ')) + p.kelvin + 'K') : (cwK ? (zh ? '偏冷白' : 'Cooler') : (zh ? '偏暖白' : 'Warmer'));
+      return (cwK ? '↻ ' : '↺ ') + (zh ? ('色温' + (cwK ? '调冷' : '调暖') + ' · ' + kTxtK) : ('Color Temp ' + (cwK ? 'Cooler' : 'Warmer') + ' · ' + kTxtK));
+    }
     if (isPushTurn) {
       var cwP = dir !== 'ccw';
       var kTxt = p.kelvin !== null ? ((p.kelvin >= 4500 ? (zh ? '冷白 ' : 'Cool ') : (zh ? '暖白 ' : 'Warm ')) + p.kelvin + 'K') : (cwP ? (zh ? '偏冷白' : 'Cooler') : (zh ? '偏暖白' : 'Warmer'));
@@ -8122,7 +8114,6 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short') {
       return zh ? ('● 中心旋钮短按' + (p.state === 'off' ? ' · 关' : (p.state === 'on' ? ' · 开' : ''))) : ('● Center Knob Pressed' + (p.state === 'off' ? ' · OFF' : (p.state === 'on' ? ' · ON' : '')));
     }
-    if (p.scene > 0) return zh ? ('▣ 场景 ' + p.scene + ' 按键按下') : ('▣ Scene ' + p.scene + ' Pressed');
     if (p.cmd === 'night_mode' || p.cmd === 'night') return '▣ ' + zLbl + (zh ? '夜灯按键按下' : 'Night Light Pressed');
     if (p.cmd === 'set_white' || p.cmd === 'white_mode' || p.cmd === 'white') return '▣ ' + zLbl + (zh ? '白光按键按下' : 'White Mode Pressed');
     if (p.cmd === 'pair' || p.cmd === 'link') return '▣ ' + zLbl + (zh ? '配对键' : 'Link Signal');
@@ -8149,6 +8140,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       return p.zone > 0 ? ('▣ ' + zLbl + (zh ? 'OFF 按下' : 'OFF Pressed')) : (zh ? '▣ 总控全关 (OFF) 按下' : '▣ Master All OFF Pressed');
     }
     if (p.cmd === 'toggle') return isRot ? (zh ? '● 中心旋钮短按 · 切换' : '● Center Knob Pressed · Toggle') : ('▣ ' + zLbl + (zh ? '开关切换' : 'Toggle Pressed'));
+    if (p.rawCmd !== null && p.rawCmd >= 0 && (!p.cmd || p.cmd === 'button_press' || /^raw_btn_/.test(p.cmd))) {
+      return '▣ ' + (zh ? '未知射频 ' : 'Unknown RF ') + 'cmd=0x' + Number(p.rawCmd).toString(16).toUpperCase().padStart(2, '0') + ' arg=0x' + Number(p.rawArg || 0).toString(16).toUpperCase().padStart(2, '0');
+    }
     return p.zone > 0 ? ('▣ ' + zLbl + (zh ? '按键响应' : 'Button Pressed')) : (zh ? '▣ 遥控按键响应' : '▣ Button Pressed');
   }
 
@@ -8183,7 +8177,8 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   }
 
   var _MBX_KNOB_CAL_PREFIX = 'mlrs_knob_cal_v1:';
-  var _MBX_DEFAULT_DEG_PER_PCT = 3.0; // Derived from live 0x5C7F K0 forensics (15 deg/detent / 5% step)
+  var _MBX_DEFAULT_DEG_PER_PCT = 3.0;
+  var _MBX_DEFAULT_DEG_PER_STEP = 15.0; // 24 detents/rev default
 
   function isRotaryModel(modelId) {
     return /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|K5|K6|FUT087|S1|S2)(-B|-W)?$/i.test(String(modelId || '').trim());
@@ -8204,7 +8199,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
   function getKnobCalibration(key) {
     var k = String(key || '').trim();
-    if (!k) return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT };
+    if (!k) return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP };
     try {
       var raw = typeof localStorage !== 'undefined' ? localStorage.getItem(_MBX_KNOB_CAL_PREFIX + k) : null;
       if (raw) {
@@ -8212,11 +8207,13 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         if (obj && typeof obj === 'object') {
           var dpp = Number(obj.degPerPct);
           if (!(dpp >= 1.2 && dpp <= 12.0)) dpp = _MBX_DEFAULT_DEG_PER_PCT;
-          return { thetaDeg: Number(obj.thetaDeg) || 0, degPerPct: dpp, updatedAt: Number(obj.updatedAt) || 0 };
+          var dps = Number(obj.degPerStep);
+          if (!(dps >= 5.0 && dps <= 45.0)) dps = _MBX_DEFAULT_DEG_PER_STEP;
+          return { thetaDeg: Number(obj.thetaDeg) || 0, degPerPct: dpp, degPerStep: dps, updatedAt: Number(obj.updatedAt) || 0 };
         }
       }
     } catch (_) {}
-    return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT };
+    return { thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP };
   }
 
   function saveKnobCalibration(key, patch) {
@@ -8225,6 +8222,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var next = {
       thetaDeg: patch && patch.thetaDeg !== undefined ? Number(patch.thetaDeg) || 0 : prev.thetaDeg,
       degPerPct: patch && patch.degPerPct !== undefined ? Math.max(1.2, Math.min(12.0, Number(patch.degPerPct) || _MBX_DEFAULT_DEG_PER_PCT)) : prev.degPerPct,
+      degPerStep: patch && patch.degPerStep !== undefined ? Math.max(5.0, Math.min(45.0, Number(patch.degPerStep) || _MBX_DEFAULT_DEG_PER_STEP)) : prev.degPerStep,
       updatedAt: Date.now()
     };
     if (k && typeof localStorage !== 'undefined') {
@@ -8235,10 +8233,12 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
   function _mbxEnsureKinState(svgEl, calKey) {
     var st = svgEl.__mbxKinState || (svgEl.__mbxKinState = {
-      thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT,
+      thetaDeg: 0, degPerPct: _MBX_DEFAULT_DEG_PER_PCT, degPerStep: _MBX_DEFAULT_DEG_PER_STEP,
       lastBri: null, lastKelv: null, lastHue: null, lastSat: null, lastVal: null,
-      lastV2Dec: '', endStopCount: 0, lastEndStopSig: '', lastEndStopTs: 0,
-      armedZero: false, scaleCalStart: null, calKey: '', calLoaded: false,
+      lastV2Dec: '', lastV2Ts: 0, lastRfSeq: null, lastRfSeqTs: 0,
+      endStopCount: 0, lastEndStopSig: '', lastEndStopTs: 0,
+      armedZero: false, scaleCalStart: null, calActive: false, calClicks: 0, calStartVal: null, calLastVal: null,
+      calKey: '', calLoaded: false,
       pushT: null, pressT: null, ledT: null, trT: null, btnEl: null, btnT: null
     });
     if (calKey && (!st.calLoaded || st.calKey !== calKey)) {
@@ -8246,6 +8246,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       st.calLoaded = true;
       var saved = getKnobCalibration(calKey);
       st.degPerPct = saved.degPerPct;
+      st.degPerStep = saved.degPerStep;
       if (!st.userRotated) st.thetaDeg = saved.thetaDeg;
     }
     return st;
@@ -8285,9 +8286,9 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       svgEl.setAttribute('data-mbx-calibrated-zero', '1');
     }
     if (opts.persist !== false && (opts.remoteKey || st.calKey)) {
-      saveKnobCalibration(opts.remoteKey || st.calKey, { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct });
+      saveKnobCalibration(opts.remoteKey || st.calKey, { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep });
     }
-    return { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct };
+    return { thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep };
   }
 
   function armKnobZero(svgEl, remoteKey, onCalibrated) {
@@ -8302,37 +8303,46 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
   function startHalfTurnScale(svgEl, remoteKey) {
     if (!svgEl) return null;
     var st = _mbxEnsureKinState(svgEl, remoteKey || '');
-    st.scaleCalStart = st.lastVal !== null ? st.lastVal : (st.lastBri !== null ? st.lastBri : st.lastKelv);
+    st.calActive = true;
+    st.calClicks = 0;
+    st.calStartVal = st.lastVal !== null ? st.lastVal : (st.lastBri !== null ? st.lastBri : st.lastKelv);
+    st.calLastVal = st.calStartVal;
+    st.scaleCalStart = st.calStartVal;
     st.thetaDeg = 0;
     st.userRotated = true;
     var rotEl = _mbxGetRotaryEl(svgEl);
     if (rotEl) _mbxApplyKnobDom(svgEl, rotEl, 0, 1, false);
     svgEl.setAttribute('data-mbx-scale-cal-active', '1');
-    return { startVal: st.scaleCalStart };
+    return { startVal: st.calStartVal, calClicks: 0, calActive: true };
   }
 
   function lockHalfTurnScale(svgEl, remoteKey) {
     if (!svgEl) return null;
     var st = _mbxEnsureKinState(svgEl, remoteKey || '');
-    var curr = st.lastVal !== null ? st.lastVal : (st.lastBri !== null ? st.lastBri : st.lastKelv);
-    var start = st.scaleCalStart;
-    if (start === null || curr === null) {
-      st.scaleCalStart = null;
-      svgEl.removeAttribute('data-mbx-scale-cal-active');
-      return { ok: false, degPerPct: st.degPerPct };
+    if (st.calClicks < 2) {
+      return { ok: false, reason: 'need_clicks', calClicks: st.calClicks, degPerPct: st.degPerPct, degPerStep: st.degPerStep };
     }
-    var delta = Math.abs(curr - start);
-    var dpp = Math.max(1.2, Math.min(12.0, Number((180 / Math.max(5, delta)).toFixed(2))));
+    var dps = Math.max(5.0, Math.min(45.0, Number((180 / st.calClicks).toFixed(2))));
+    var curr = st.calLastVal !== null ? st.calLastVal : (st.lastVal !== null ? st.lastVal : (st.lastBri !== null ? st.lastBri : st.lastKelv));
+    var start = st.calStartVal;
+    var delta = (start !== null && curr !== null) ? Math.abs(curr - start) : 0;
+    var dpp = (delta >= 10)
+      ? Math.max(1.2, Math.min(12.0, Number((180 / delta).toFixed(2))))
+      : Math.max(1.2, Math.min(12.0, Number((dps / 5).toFixed(2))));
+    st.degPerStep = dps;
     st.degPerPct = dpp;
     st.thetaDeg = 180;
+    var clicks = st.calClicks;
+    st.calActive = false;
+    st.calClicks = 0;
     st.scaleCalStart = null;
     svgEl.removeAttribute('data-mbx-scale-cal-active');
     var rotEl = _mbxGetRotaryEl(svgEl);
     if (rotEl) _mbxApplyKnobDom(svgEl, rotEl, 180, 1, false);
     if (remoteKey || st.calKey) {
-      saveKnobCalibration(remoteKey || st.calKey, { thetaDeg: 180, degPerPct: dpp });
+      saveKnobCalibration(remoteKey || st.calKey, { thetaDeg: 180, degPerPct: dpp, degPerStep: dps });
     }
-    return { ok: true, degPerPct: dpp, startVal: start, endVal: curr, delta: delta };
+    return { ok: true, calClicks: clicks, degPerStep: dps, degPerPct: dpp, startVal: start, endVal: curr, delta: delta };
   }
 
   function applyLiveRfPacketToSvg(svgEl, packet, opts) {
@@ -8355,16 +8365,35 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var isK0Face = svgEl.getAttribute('data-k0-layout') === 'k0' || /^K0(-B|-W)?$/i.test(String(opts.modelId || ''));
     var effScene = p.scene > 0 ? p.scene : ((isK0Face && p.mode !== null && p.mode !== '' && Number(p.mode) >= 1 && Number(p.mode) <= 4) ? Number(p.mode) : 0);
 
-    // Deduplicate identical v2_dec RF burst retransmits (e.g. 2-3 frames ~125ms apart per physical detent)
-    if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec) {
+    // Strict hardware rf_seq burst-repeat dedupe (NEVER drop a distinct rf_seq, even at 0%/100% rails!)
+    var nowDedTs = Date.now();
+    var seqSteps = 1;
+    if (p.rfSeq !== null) {
+      if (st.lastRfSeq !== null && st.lastRfSeq === p.rfSeq && (nowDedTs - st.lastRfSeqTs) < 1000) {
+        return {
+          matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
+          humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
+          zone: p.zone, activeSurface: svgEl.getAttribute('data-mbx-live-active-surface') || '',
+          thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep,
+          calClicks: st.calClicks, calActive: st.calActive, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
+        };
+      }
+      if (st.lastRfSeq !== null) {
+        var rawDiff = (p.rfSeq - st.lastRfSeq) & 0xFF;
+        if (rawDiff >= 1 && rawDiff <= 12) seqSteps = rawDiff;
+      }
+      st.lastRfSeq = p.rfSeq;
+      st.lastRfSeqTs = nowDedTs;
+    } else if (p.v2Dec && st.lastV2Dec && p.v2Dec === st.lastV2Dec && (nowDedTs - st.lastV2Ts) < 750) {
       return {
         matched: true, deduped: true, targetKey: svgEl.getAttribute('data-mbx-live-active-surface') || '',
         humanText: describeRfPacketHuman(packet, opts.lang, { modelId: opts.modelId || '', isRotary: isRotaryHw }),
         zone: p.zone, activeSurface: svgEl.getAttribute('data-mbx-live-active-surface') || '',
-        thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
+        thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep,
+        calClicks: st.calClicks, calActive: st.calActive, dir: svgEl.getAttribute('data-mbx-kin-dir') || 'cw'
       };
     }
-    if (p.v2Dec) st.lastV2Dec = p.v2Dec;
+    if (p.v2Dec) { st.lastV2Dec = p.v2Dec; st.lastV2Ts = nowDedTs; }
 
     var target = null, targetKey = '';
     var pick = function (sel, key) {
@@ -8373,10 +8402,12 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     };
     var isOn = p.state === 'on' || p.cmd === 'on' || p.cmd === 'zone_on' || p.cmd === 'all_on';
     var isOff = p.state === 'off' || p.cmd === 'off' || p.cmd === 'zone_off' || p.cmd === 'all_off';
-    var isPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn' || (isRotaryHw && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')));
-    var isFreeTurn = (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRotaryHw && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down' || (isK6Outer && (p.kelvinPct !== null || p.hue !== null || p.sat !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')))));
+    var isExplicitPushTurn = (p.cmd === 'rotary_turn_pushed' || p.gesture === 'push_turn');
+    var isK0CctTurn = (isK0Face && !isExplicitPushTurn && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isPushTurn = isExplicitPushTurn || (!isK0Face && isRotaryHw && !isK6Outer && (p.kelvinPct !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down'));
+    var isFreeTurn = isK0CctTurn || (p.cmd === 'rotary_turn_free' || p.gesture === 'turn' || (isRotaryHw && (p.bri !== null || p.cmd === 'brightness_up' || p.cmd === 'brightness_down' || (isK6Outer && (p.kelvinPct !== null || p.hue !== null || p.sat !== null || p.cmd === 'temperature_up' || p.cmd === 'temperature_down')))));
     var isDouble = (p.cmd === 'rotary_push_2x' || p.cmd === 'double_click' || p.gesture === 'double');
-    var isLong = (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || p.gesture === 'long');
+    var isLong = (p.cmd === 'rotary_hold' || p.cmd === 'long_hold' || (p.gesture === 'long' && effScene === 0));
     var isShort = (p.cmd === 'rotary_push_1x' || p.cmd === 'short_click' || p.gesture === 'short');
 
     if (p.cmd && p.cmd !== 'button_press') {
@@ -8434,6 +8465,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
 
     // Physical LED pinhole flash helper
     var ledEl = svgEl.querySelector('[data-led-indicator="1"]');
+    var ledRestFill = isK0Face || svgEl.getAttribute('data-k0-layout') === 'k0s' ? '#151618' : '#475569';
     var flashLed = function (col, ms) {
       if (!ledEl) return;
       if (st.ledT) clearTimeout(st.ledT);
@@ -8441,7 +8473,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       ledEl.setAttribute('fill', col);
       st.ledT = setTimeout(function () {
         ledEl.removeAttribute('data-mbx-led-flash');
-        ledEl.setAttribute('fill', '#475569');
+        ledEl.setAttribute('fill', ledRestFill);
       }, ms || 280);
     };
 
@@ -8530,28 +8562,61 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           }, 900);
         }
       } else if (isFreeTurn) {
-        var bp = p.bri !== null ? p.bri : (p.kelvinPct !== null ? p.kelvinPct : (p.sat !== null ? p.sat : null));
+        var bp = isK0CctTurn ? p.kelvinPct : (p.bri !== null ? p.bri : (p.kelvinPct !== null ? p.kelvinPct : (p.sat !== null ? p.sat : null)));
         var dB = 0;
-        var prevB = st.lastBri;
+        var prevB = isK0CctTurn ? st.lastKelv : st.lastBri;
+        var hasSeq = (p.rfSeq !== null);
+        var isRailHit = false;
+        var deltaDeg = 0;
         if (p.hue !== null && isK6Outer) {
           dB = st.lastHue !== null ? ((p.hue - st.lastHue + 540) % 360 - 180) / 3 : 12;
           st.lastHue = p.hue;
-        } else if (p.cmd === 'brightness_up' || p.cmd === 'temperature_up') dB = 5;
-        else if (p.cmd === 'brightness_down' || p.cmd === 'temperature_down') dB = -5;
-        else if (p.bri !== null) {
-          dB = prevB !== null ? (p.bri - prevB) : ((p.bri - 50) * 0.5);
-          st.lastBri = p.bri;
-          st.lastVal = p.bri;
+          deltaDeg = dB * st.degPerPct;
+        } else if (p.cmd === 'brightness_up' || p.cmd === 'temperature_up') {
+          dB = 5;
+          deltaDeg = hasSeq ? (seqSteps * st.degPerStep) : (dB * st.degPerPct);
+        } else if (p.cmd === 'brightness_down' || p.cmd === 'temperature_down') {
+          dB = -5;
+          deltaDeg = hasSeq ? (-seqSteps * st.degPerStep) : (dB * st.degPerPct);
         } else if (bp !== null) {
-          dB = st.lastVal !== null ? (bp - st.lastVal) : ((bp - 50) * 0.5);
+          if (prevB === null) {
+            dB = (bp >= 50) ? 5 : -5;
+            deltaDeg = hasSeq ? ((bp >= 50 ? 1 : -1) * st.degPerStep) : (dB * st.degPerPct);
+          } else if (bp === prevB) {
+            if (hasSeq && bp >= 99) {
+              dB = 5;
+              deltaDeg = seqSteps * st.degPerStep;
+              isRailHit = true;
+            } else if (hasSeq && bp <= 1) {
+              dB = -5;
+              deltaDeg = -seqSteps * st.degPerStep;
+              isRailHit = true;
+            } else {
+              dB = 0;
+              deltaDeg = 0;
+            }
+          } else {
+            dB = bp - prevB;
+            deltaDeg = hasSeq ? ((dB >= 0 ? 1 : -1) * seqSteps * st.degPerStep) : (dB * st.degPerPct);
+          }
+          if (isK0CctTurn) st.lastKelv = bp;
+          else if (p.bri !== null) st.lastBri = p.bri;
           st.lastVal = bp;
         } else {
           dB = 5;
+          deltaDeg = seqSteps * st.degPerStep;
         }
-        if (prevB !== null && p.bri !== null && dB === 0) {
-          if (p.bri === 0 || p.bri === 100) {
+        if (st.calActive) {
+          st.calClicks += seqSteps;
+          if (bp !== null) st.calLastVal = bp;
+          var progInfo = { calActive: true, calClicks: st.calClicks, startVal: st.calStartVal, lastVal: st.calLastVal, thetaDeg: st.thetaDeg, degPerStep: st.degPerStep, degPerPct: st.degPerPct };
+          if (typeof opts.onCalProgress === 'function') { try { opts.onCalProgress(progInfo); } catch (_) {} }
+          if (typeof st.onCalProgress === 'function') { try { st.onCalProgress(progInfo); } catch (_) {} }
+        }
+        if (!hasSeq && prevB !== null && bp !== null && dB === 0) {
+          if (bp === 0 || bp === 100) {
             var nowB = Date.now();
-            var sigB = 'b:' + p.bri + ':' + (p.eventId || '');
+            var sigB = (isK0CctTurn ? 'k:' : 'b:') + bp + ':' + (p.eventId || '');
             if (sigB !== st.lastEndStopSig && (nowB - st.lastEndStopTs > 180 || p.eventId > 0)) {
               st.endStopCount++;
               st.lastEndStopSig = sigB;
@@ -8559,23 +8624,22 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
               if (st.endStopCount >= 3) {
                 svgEl.setAttribute('data-mbx-endstop-drift', '1');
                 if (typeof opts.onEndStopDrift === 'function') {
-                  try { opts.onEndStopDrift({ value: p.bri, count: st.endStopCount, kind: 'brightness' }); } catch (_) {}
+                  try { opts.onEndStopDrift({ value: bp, count: st.endStopCount, kind: isK0CctTurn ? 'kelvin' : 'brightness' }); } catch (_) {}
                 }
               }
             }
           }
-          flashLed('#10b981', 160);
+          flashLed(isK0CctTurn ? '#38bdf8' : '#10b981', 160);
         } else {
-          st.endStopCount = 0;
-          svgEl.removeAttribute('data-mbx-endstop-drift');
-          st.thetaDeg += dB * st.degPerPct;
+          if (!isRailHit) { st.endStopCount = 0; svgEl.removeAttribute('data-mbx-endstop-drift'); }
+          st.thetaDeg += deltaDeg;
           st.userRotated = true;
-          rotDir = dB >= 0 ? 'cw' : 'ccw';
+          rotDir = deltaDeg >= 0 ? 'cw' : 'ccw';
           setKnobTransform(rotEl, st.thetaDeg, 1, false);
           svgEl.removeAttribute('data-mbx-push-turn');
-          svgEl.setAttribute('data-mbx-kin-mode', 'turn');
+          svgEl.setAttribute('data-mbx-kin-mode', isK0CctTurn ? 'cct_turn' : 'turn');
           svgEl.setAttribute('data-mbx-kin-dir', rotDir);
-          var arcColF = rotDir === 'cw' ? '#0ea5e9' : '#fbbf24';
+          var arcColF = isK0CctTurn ? (rotDir === 'cw' ? '#38bdf8' : '#f59e0b') : (rotDir === 'cw' ? '#0ea5e9' : '#fbbf24');
           var arcF = document.createElementNS(ns, 'path');
           arcF.setAttribute('d', _mbxArcPath(rc.cx, rc.cy, rimR, rotDir === 'cw' ? -25 : 25, rotDir === 'cw' ? 58 : -58));
           arcF.setAttribute('fill', 'none'); arcF.setAttribute('stroke', arcColF); arcF.setAttribute('stroke-width', '2.6'); arcF.setAttribute('stroke-linecap', 'round');
@@ -8586,7 +8650,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           dirTxt.setAttribute('text-anchor', 'middle'); dirTxt.setAttribute('fill', arcColF); dirTxt.setAttribute('font-size', '9.5'); dirTxt.setAttribute('font-weight', '900');
           dirTxt.textContent = rotDir === 'cw' ? '↻' : '↺';
           transG.appendChild(dirTxt);
-          flashLed('#10b981', 260);
+          flashLed(isK0CctTurn ? arcColF : '#10b981', isK0CctTurn ? 320 : 260);
         }
       } else if (isDouble) {
         setKnobTransform(rotEl, st.thetaDeg, 0.91, true);
@@ -8779,24 +8843,34 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         st.btnEl.removeAttribute('data-mbx-btn-pressed');
         st.btnEl.style.transform = '';
         st.btnEl.style.filter = '';
+        var prevBrk = st.btnEl.querySelector('[data-corner-bracket]');
+        var prevNum = st.btnEl.querySelector('[data-corner-num]');
+        if (prevBrk && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevBrk.setAttribute('stroke', '#aeb4bc');
+        if (prevNum && st.btnEl.getAttribute('data-quadrant-active') !== '1') prevNum.setAttribute('fill', '#aeb4bc');
       }
       var bc = _mbxBaseCenter(target);
       target.style.transformOrigin = bc.cx.toFixed(1) + 'px ' + bc.cy.toFixed(1) + 'px';
       target.style.transition = 'transform 95ms ease-out, filter 95ms ease-out';
       target.style.transform = 'translateY(1.4px) scale(0.95)';
-      target.style.filter = 'brightness(0.84) drop-shadow(0 0 1.4px rgba(15,23,42,0.48))';
+      target.style.filter = isCornerOnRotary ? 'brightness(1.22)' : 'brightness(0.84) drop-shadow(0 0 1.4px rgba(15,23,42,0.48))';
       target.setAttribute('data-mbx-btn-pressed', '1');
+      var brkEl = target.querySelector('[data-corner-bracket]');
+      var numEl = target.querySelector('[data-corner-num]');
+      if (brkEl) brkEl.setAttribute('stroke', '#ffffff');
+      if (numEl) numEl.setAttribute('fill', '#ffffff');
       st.btnEl = target;
-      flashLed(isOff ? '#f59e0b' : '#10b981', 280);
+      flashLed(p.longPress ? '#f59e0b' : (isOff ? '#f59e0b' : '#10b981'), p.longPress ? 550 : 280);
       if (st.btnT) clearTimeout(st.btnT);
       st.btnT = setTimeout(function () {
         if (st.btnEl === target) {
           target.removeAttribute('data-mbx-btn-pressed');
           target.style.transform = '';
           target.style.filter = '';
+          if (brkEl && target.getAttribute('data-quadrant-active') !== '1') brkEl.setAttribute('stroke', '#aeb4bc');
+          if (numEl && target.getAttribute('data-quadrant-active') !== '1') numEl.setAttribute('fill', '#aeb4bc');
           st.btnEl = null;
         }
-      }, Number(opts.pressMs || 320));
+      }, Number(opts.pressMs || 360));
     }
 
     // Clear brief transient arcs/badges after holdMs
@@ -8812,7 +8886,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     svgEl.setAttribute('data-mbx-live-seq', String(p.eventId || Date.now()));
     var contVal = p.hue !== null ? p.hue : (p.kelvin !== null ? p.kelvin : (p.sat !== null ? p.sat : (p.bri !== null ? p.bri : null)));
     if (contVal !== null) svgEl.setAttribute('data-mbx-live-value', String(contVal));
-    return { matched: Boolean(target), targetKey: targetKey, humanText: humanText, zone: p.zone, activeSurface: targetKey || 'surface', thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, dir: rotDir };
+    return { matched: Boolean(target), targetKey: targetKey, humanText: humanText, zone: p.zone, scene: effScene, longPress: p.longPress, activeSurface: targetKey || 'surface', thetaDeg: st.thetaDeg, degPerPct: st.degPerPct, degPerStep: st.degPerStep, calClicks: st.calClicks, calActive: st.calActive, dir: rotDir };
   }
 
   function getModelMirrorSurfaces(modelId) {
@@ -8820,15 +8894,14 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     if (!m) return [];
     if (m.layout === 'k0' && !m.zonesMode) {
       return [
-        { id: 'scene_1', label: 'Scene 1 (Top-Left)', kind: 'button', sampleEvent: { command: 'scene_1', scene: 1, group_id: 1 } },
-        { id: 'scene_2', label: 'Scene 2 (Top-Right)', kind: 'button', sampleEvent: { command: 'scene_2', scene: 2, group_id: 1 } },
-        { id: 'scene_3', label: 'Scene 3 (Bottom-Left)', kind: 'button', sampleEvent: { command: 'scene_3', scene: 3, group_id: 1 } },
-        { id: 'scene_4', label: 'Scene 4 (Bottom-Right)', kind: 'button', sampleEvent: { command: 'scene_4', scene: 4, group_id: 1 } },
-        { id: 'rotary_turn_free', label: 'No-Push Turn', kind: 'rotary', sampleEvent: { command: 'rotary_turn_free', gesture: 'turn', brightness: 68, group_id: 1 } },
-        { id: 'rotary_turn_pushed', label: 'Push & Turn', kind: 'rotary', sampleEvent: { command: 'rotary_turn_pushed', gesture: 'push_turn', kelvin: 4800, group_id: 1 } },
-        { id: 'rotary_push_1x', label: 'Short Push 1x', kind: 'button', sampleEvent: { command: 'rotary_push_1x', gesture: 'short', state: 'ON', group_id: 1 } },
-        { id: 'rotary_push_2x', label: 'Double-Push 2x', kind: 'button', sampleEvent: { command: 'rotary_push_2x', gesture: 'double', group_id: 1 } },
-        { id: 'rotary_hold', label: 'Long-Hold 3s', kind: 'button', sampleEvent: { command: 'rotary_hold', gesture: 'long', group_id: 1 } }
+        { id: 'scene_1', label: 'Scene 1 (Top-Left)', kind: 'button', sampleEvent: { command: 'scene', scene_id: 1, group_id: 1, raw_cmd: 9, raw_arg: 0 } },
+        { id: 'scene_2', label: 'Scene 2 (Top-Right)', kind: 'button', sampleEvent: { command: 'scene', scene_id: 2, group_id: 1, raw_cmd: 9, raw_arg: 1 } },
+        { id: 'scene_3', label: 'Scene 3 (Bottom-Left)', kind: 'button', sampleEvent: { command: 'scene', scene_id: 3, group_id: 1, raw_cmd: 9, raw_arg: 2 } },
+        { id: 'scene_4', label: 'Scene 4 (Bottom-Right)', kind: 'button', sampleEvent: { command: 'scene', scene_id: 4, group_id: 1, raw_cmd: 9, raw_arg: 3 } },
+        { id: 'rotary_turn_free', label: 'Rotate Knob (Brightness)', kind: 'rotary', sampleEvent: { command: 'brightness', brightness: 68, group_id: 1 } },
+        { id: 'rotary_turn_pushed', label: 'Hold Center 3s (LED Blinks) -> Rotate (Color Temp)', kind: 'rotary', sampleEvent: { command: 'kelvin', kelvin: 4800, group_id: 1 } },
+        { id: 'rotary_push_1x', label: 'Center Knob Press (ON / OFF)', kind: 'button', sampleEvent: { command: 'rotary_push_1x', gesture: 'short', state: 'ON', group_id: 1 } },
+        { id: 'rotary_hold', label: 'Center Knob Hold while OFF (Night Light)', kind: 'button', sampleEvent: { command: 'rotary_hold', gesture: 'long', group_id: 1 } }
       ];
     }
     var svg = '';
@@ -8907,7 +8980,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         lastId = latest;
         return;
       }
-      var list = Array.isArray(data.events) ? data.events : [];
+      var list = Array.isArray(data.events) ? data.events.slice().sort(function (a, b) { return Number(a.event_id || a.seq || 0) - Number(b.event_id || b.seq || 0); }) : [];
       for (var i = 0; i < list.length; i++) {
         var ev = list[i];
         var eid = Number(ev.event_id || ev.seq || 0);
@@ -8922,6 +8995,7 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           lang: cfg.lang,
           holdMs: cfg.holdMs || 1400,
           onCalibrated: cfg.onCalibrated,
+          onCalProgress: cfg.onCalProgress,
           onEndStopDrift: cfg.onEndStopDrift
         });
         var pill = formatEventPill(ev, cfg.lang, { modelId: cfg.modelId, dir: res.dir });
@@ -8967,10 +9041,11 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     var savedInit = getKnobCalibration(getKey());
     var panelOpen = false;
     var dragCleanup = null;
+    var flashT = null;
     if (typeof document !== 'undefined' && !document.getElementById('mbxKnobCalCss')) {
       var stCss = document.createElement('style');
       stCss.id = 'mbxKnobCalCss';
-      stCss.textContent = '.mkc{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}.mkc-r{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.mkc-p{font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(14,165,233,.12);color:#0369a1;border:1px solid rgba(14,165,233,.32);white-space:nowrap}.mkc-z{min-height:44px;padding:6px 12px;border-radius:10px;border:1.5px solid #0284c7;background:#fff;color:#0369a1;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-e{display:none;padding:7px 10px;border-radius:10px;border:1px solid rgba(245,158,11,.55);background:rgba(254,243,199,.92);color:#78350f;font-size:11px;font-weight:700;line-height:1.35}.mkc-pn{display:none;flex-direction:column;gap:7px;padding:9px 10px;border-radius:11px;border:1px solid rgba(2,132,199,.32);background:rgba(240,249,255,.94);color:#0c4a6e;font-size:11px;line-height:1.4}.mkc-b{min-height:36px;padding:4px 9px;border-radius:8px;border:1px solid rgba(2,132,199,.4);background:#fff;color:#0369a1;font-size:11px;font-weight:800;cursor:pointer}.mkc-b.pri{border-color:#0284c7;background:#0284c7;color:#fff}.mkc-c{min-width:38px;padding:4px}.mkc-d{border-top:1px dashed rgba(2,132,199,.3);padding-top:6px}';
+      stCss.textContent = '.mkc{display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}.mkc-r{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.mkc-p{font-size:11px;font-weight:800;padding:5px 9px;border-radius:999px;background:rgba(14,165,233,.12);color:#0369a1;border:1px solid rgba(14,165,233,.32);white-space:nowrap}.mkc-z{min-height:42px;padding:6px 12px;border-radius:10px;border:1.5px solid #0284c7;background:#0284c7;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-m{min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid rgba(2,132,199,.45);background:#fff;color:#0369a1;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}.mkc-e{display:none;padding:7px 10px;border-radius:10px;border:1px solid rgba(245,158,11,.55);background:rgba(254,243,199,.92);color:#78350f;font-size:11px;font-weight:700;line-height:1.35}.mkc-ok{display:none;padding:6px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(209,250,229,.92);color:#065f46;font-size:11px;font-weight:800;line-height:1.35}.mkc-pn{display:none;flex-direction:column;gap:7px;padding:9px 10px;border-radius:11px;border:1px solid rgba(2,132,199,.32);background:rgba(240,249,255,.94);color:#0c4a6e;font-size:11px;line-height:1.4}.mkc-b{min-height:36px;padding:4px 9px;border-radius:8px;border:1px solid rgba(2,132,199,.4);background:#fff;color:#0369a1;font-size:11px;font-weight:800;cursor:pointer}.mkc-b.pri{border-color:#0284c7;background:#0284c7;color:#fff}.mkc-c{min-width:38px;padding:4px}.mkc-d{border-top:1px dashed rgba(2,132,199,.3);padding-top:6px}';
       document.head.appendChild(stCss);
     }
     var wrap = document.createElement('div');
@@ -8979,11 +9054,15 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
     wrap.innerHTML =
       '<div class="mkc-r">' +
         '<span data-knob-cal-readout="1" class="mkc-p">🧭 ' + formatClockAngle(savedInit.thetaDeg, cfg.lang) + '</span>' +
-        '<button type="button" data-knob-cal-zero-btn="1" class="mkc-z">🎯 ' + (zh ? '归零 12 点' : 'Zero 12 o\'clock') + '</button>' +
+        '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<button type="button" data-knob-cal-zero-btn="1" class="mkc-z">🎯 ' + (zh ? '对齐 12 点' : 'Align 12:00') + '</button>' +
+          '<button type="button" data-knob-cal-more-btn="1" class="mkc-m">' + (zh ? '更多校准 ▾' : 'More Calibrate ▾') + '</button>' +
+        '</div>' +
       '</div>' +
-      '<div data-knob-cal-endstop="1" class="mkc-e">' + (zh ? '已到达端位。若指针偏移，请点击「归零 12 点」重新对齐（不发射射频）。' : 'Reached end-stop. If the physical knob drifted, tap Zero 12 o\'clock to re-align (no RF sent).') + '</div>' +
+      '<div data-knob-cal-toast="1" class="mkc-ok"></div>' +
+      '<div data-knob-cal-endstop="1" class="mkc-e">' + (zh ? '已到达端位。若指针偏移，请点击「对齐 12 点」重新对齐（不发射射频）。' : 'Reached end-stop. If the physical knob drifted, tap Align 12:00 to re-align (no RF sent).') + '</div>' +
       '<div data-knob-cal-panel="1" class="mkc-pn">' +
-        '<div data-knob-cal-hint="1" style="font-weight:700">' + (zh ? '对准 12 点后按一下中心旋钮自动归零，或拖动/点选下方钟点（零射频）。' : 'Turn to 12 o\'clock and press center knob to auto-zero, or drag/tap a clock position (zero RF).') + '</div>' +
+        '<div data-knob-cal-hint="1" style="font-weight:700">' + (zh ? '拖动虚拟旋钮或点选钟点快速对齐（零射频）。' : 'Drag the virtual knob or tap a clock position to match (zero RF).') + '</div>' +
         '<div class="mkc-r" style="justify-content:flex-start">' +
           '<button type="button" data-knob-cal-set-now="1" class="mkc-b pri">' + (zh ? '设为 12:00' : 'Set 12:00 Now') + '</button>' +
           '<button type="button" data-knob-cal-clock="0" class="mkc-b mkc-c">12</button>' +
@@ -8991,34 +9070,65 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
           '<button type="button" data-knob-cal-clock="180" class="mkc-b mkc-c">6</button>' +
           '<button type="button" data-knob-cal-clock="270" class="mkc-b mkc-c">9</button>' +
         '</div>' +
-        '<details data-knob-cal-scale-details="1" class="mkc-d">' +
-          '<summary style="cursor:pointer;font-weight:800;color:#0369a1">' + (zh ? '转动角度不准？半圈校准 (12 → 6)' : 'Turn rate off? Calibrate half-turn (12 → 6)') + '</summary>' +
-          '<div class="mkc-r" style="justify-content:flex-start;margin-top:6px">' +
-            '<button type="button" data-knob-cal-scale-start="1" class="mkc-b">' + (zh ? '从 12:00 开始' : 'Start at 12:00') + '</button>' +
-            '<button type="button" data-knob-cal-scale-lock="1" class="mkc-b pri">' + (zh ? '锁定 6 点 (180°)' : 'Lock 6 o\'clock (180°)') + '</button>' +
-            '<span data-knob-cal-rate="1" style="font-size:10.5px;font-weight:800;font-family:monospace">' + savedInit.degPerPct.toFixed(1) + ' deg/%</span>' +
+        '<div class="mkc-d" data-knob-cal-scale-box="1">' +
+          '<div style="font-weight:800;color:#0369a1;margin-bottom:4px">' + (zh ? '半圈刻度校准 (12:00 → 6:00)' : 'Half-Turn Scale Calibration (12:00 → 6:00)') + '</div>' +
+          '<div data-knob-cal-status="1" style="font-size:11px;font-weight:700;margin-bottom:5px;color:#0c4a6e;">' + (zh ? '当前步进：' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/格' : 'Current step: ' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click') + '</div>' +
+          '<div class="mkc-r" style="justify-content:flex-start">' +
+            '<button type="button" data-knob-cal-scale-start="1" class="mkc-b">' + (zh ? '1. 从 12:00 开始' : '1. Start at 12:00') + '</button>' +
+            '<button type="button" data-knob-cal-scale-lock="1" class="mkc-b pri">' + (zh ? '2. 锁定 6:00 (180°)' : '2. Lock at 6:00 (180°)') + '</button>' +
+            '<span data-knob-cal-rate="1" style="font-size:10.5px;font-weight:800;font-family:monospace">' + Number(savedInit.degPerStep || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click</span>' +
           '</div>' +
-        '</details>' +
+        '</div>' +
       '</div>';
     host.innerHTML = '';
     host.appendChild(wrap);
 
     var readoutEl = wrap.querySelector('[data-knob-cal-readout="1"]');
     var zeroBtn = wrap.querySelector('[data-knob-cal-zero-btn="1"]');
+    var moreBtn = wrap.querySelector('[data-knob-cal-more-btn="1"]');
     var panelEl = wrap.querySelector('[data-knob-cal-panel="1"]');
+    var toastEl = wrap.querySelector('[data-knob-cal-toast="1"]');
     var endstopEl = wrap.querySelector('[data-knob-cal-endstop="1"]');
+    var statusEl = wrap.querySelector('[data-knob-cal-status="1"]');
     var rateEl = wrap.querySelector('[data-knob-cal-rate="1"]');
     var setNowBtn = wrap.querySelector('[data-knob-cal-set-now="1"]');
     var scStartBtn = wrap.querySelector('[data-knob-cal-scale-start="1"]');
     var scLockBtn = wrap.querySelector('[data-knob-cal-scale-lock="1"]');
 
+    var setGuideVisible = function (on) {
+      var sv = getSvg();
+      if (!sv) return;
+      var g = sv.querySelector('[data-k0-cal-guide="1"]');
+      if (g) g.setAttribute('opacity', on ? '0.78' : '0');
+      if (on) sv.setAttribute('data-mbx-cal-guide-open', '1');
+      else sv.removeAttribute('data-mbx-cal-guide-open');
+    };
+
+    var showToast = function (msg, isWarn) {
+      if (!toastEl) return;
+      if (flashT) clearTimeout(flashT);
+      toastEl.textContent = msg;
+      toastEl.className = isWarn ? 'mkc-e' : 'mkc-ok';
+      toastEl.style.display = 'block';
+      flashT = setTimeout(function () { if (toastEl) toastEl.style.display = 'none'; }, 2400);
+    };
+
     var updateUi = function (info) {
       var sv = getSvg();
       var st = sv && sv.__mbxKinState ? sv.__mbxKinState : null;
-      var deg = (info && info.thetaDeg !== undefined) ? info.thetaDeg : (st ? st.thetaDeg : getKnobCalibration(getKey()).thetaDeg);
-      var dpp = (info && info.degPerPct !== undefined) ? info.degPerPct : (st ? st.degPerPct : getKnobCalibration(getKey()).degPerPct);
+      var saved = getKnobCalibration(getKey());
+      var deg = (info && info.thetaDeg !== undefined) ? info.thetaDeg : (st ? st.thetaDeg : saved.thetaDeg);
+      var dps = (info && info.degPerStep !== undefined) ? info.degPerStep : (st ? st.degPerStep : saved.degPerStep);
+      var clicks = (info && info.calClicks !== undefined) ? info.calClicks : (st ? st.calClicks : 0);
+      var calAct = (info && info.calActive !== undefined) ? info.calActive : (st ? st.calActive : false);
       if (readoutEl) readoutEl.textContent = '🧭 ' + formatClockAngle(deg, cfg.lang);
-      if (rateEl) rateEl.textContent = Number(dpp || _MBX_DEFAULT_DEG_PER_PCT).toFixed(1) + ' deg/%';
+      if (rateEl) rateEl.textContent = Number(dps || _MBX_DEFAULT_DEG_PER_STEP).toFixed(1) + '°/click';
+      if (statusEl && calAct) {
+        statusEl.style.color = '#0369a1';
+        statusEl.textContent = zh
+          ? ('请将实体旋钮拧半圈到 6:00... (已检测到 ' + clicks + ' 格)')
+          : ('Twist physical knob half a turn to 6:00... (' + clicks + (clicks === 1 ? ' click heard)' : ' clicks heard)'));
+      }
     };
 
     var bindDragToMatch = function (on) {
@@ -9063,22 +9173,31 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
       setKnobAngle(syncInitial, savedInit.thetaDeg, { remoteKey: getKey(), persist: false });
     }
 
+    // 1-Tap Immediate Align 12:00 (zero RF, zero physical press required!)
     if (zeroBtn) zeroBtn.onclick = function () {
+      var sv = getSvg();
+      if (sv) {
+        if (sv.__mbxKinState) {
+          sv.__mbxKinState.armedZero = false;
+          sv.__mbxKinState.calActive = false;
+        }
+        sv.removeAttribute('data-mbx-zero-armed');
+        var res = setKnobAngle(sv, 0, { remoteKey: getKey(), persist: true, markZeroed: true });
+        updateUi(res);
+        if (typeof cfg.onChange === 'function') cfg.onChange(res);
+      }
+      if (endstopEl) endstopEl.style.display = 'none';
+      showToast(zh ? '✅ 已对齐 12:00!' : '✅ Aligned to 12:00!', false);
+    };
+
+    if (moreBtn) moreBtn.onclick = function () {
       panelOpen = !panelOpen;
       if (panelEl) panelEl.style.display = panelOpen ? 'flex' : 'none';
-      if (panelOpen && endstopEl) endstopEl.style.display = 'none';
-      var sv = getSvg();
-      if (panelOpen && sv) {
-        armKnobZero(sv, getKey(), function (res) {
-          panelOpen = false;
-          if (panelEl) panelEl.style.display = 'none';
-          bindDragToMatch(false);
-          updateUi(res);
-          if (typeof cfg.onChange === 'function') cfg.onChange(res);
-        });
-      }
+      moreBtn.textContent = panelOpen ? (zh ? '收起校准 ▴' : 'Hide Calibrate ▴') : (zh ? '更多校准 ▾' : 'More Calibrate ▾');
+      setGuideVisible(panelOpen);
       bindDragToMatch(panelOpen);
     };
+
     if (setNowBtn) setNowBtn.onclick = function () {
       var sv = getSvg();
       if (sv) {
@@ -9088,11 +9207,10 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         updateUi(res);
         if (typeof cfg.onChange === 'function') cfg.onChange(res);
       }
-      panelOpen = false;
-      if (panelEl) panelEl.style.display = 'none';
       if (endstopEl) endstopEl.style.display = 'none';
-      bindDragToMatch(false);
+      showToast(zh ? '✅ 已对齐 12:00!' : '✅ Aligned to 12:00!', false);
     };
+
     wrap.querySelectorAll('[data-knob-cal-clock]').forEach(function (btn) {
       btn.onclick = function () {
         var deg = Number(btn.getAttribute('data-knob-cal-clock') || 0);
@@ -9107,26 +9225,50 @@ Do NOT render any text, letters, numbers, logos, drop shadows, or perspective mo
         if (endstopEl) endstopEl.style.display = 'none';
       };
     });
+
     if (scStartBtn) scStartBtn.onclick = function () {
       var sv = getSvg();
       if (sv) {
-        startHalfTurnScale(sv, getKey());
-        updateUi({ thetaDeg: 0 });
+        var info = startHalfTurnScale(sv, getKey());
+        sv.__mbxKinState.onCalProgress = function (pi) { updateUi(pi); };
+        setGuideVisible(true);
+        updateUi({ thetaDeg: 0, calActive: true, calClicks: info ? info.calClicks : 0 });
       }
     };
+
     if (scLockBtn) scLockBtn.onclick = function () {
       var sv = getSvg();
-      if (sv) {
-        var res = lockHalfTurnScale(sv, getKey());
-        updateUi({ thetaDeg: 180, degPerPct: res ? res.degPerPct : _MBX_DEFAULT_DEG_PER_PCT });
-        if (typeof cfg.onChange === 'function') cfg.onChange(res);
+      if (!sv) return;
+      var res = lockHalfTurnScale(sv, getKey());
+      if (!res || !res.ok) {
+        if (statusEl) {
+          statusEl.style.color = '#92400e';
+          statusEl.textContent = zh
+            ? '请先转动实体旋钮至少 2 格，再点击锁定 6:00。'
+            : 'Turn your physical knob at least 2 clicks before tapping Lock at 6:00.';
+        }
+        showToast(zh ? '请先转动实体旋钮至少 2 格' : 'Turn your physical knob at least 2 clicks first', true);
+        return;
       }
+      if (statusEl) {
+        statusEl.style.color = '#065f46';
+        statusEl.textContent = zh
+          ? ('✅ 已保存 ' + res.degPerStep.toFixed(1) + '°/格 (' + res.calClicks + ' 格 = 180°)')
+          : ('✅ Saved ' + res.degPerStep.toFixed(1) + '°/click (' + res.calClicks + ' clicks = 180°)');
+      }
+      showToast(zh ? ('✅ 已保存 ' + res.degPerStep.toFixed(1) + '°/格') : ('✅ Saved ' + res.degPerStep.toFixed(1) + '°/click'), false);
+      updateUi({ thetaDeg: 180, degPerStep: res.degPerStep, calActive: false, calClicks: 0 });
+      if (typeof cfg.onChange === 'function') cfg.onChange(res);
     };
 
     return {
       update: updateUi,
       showEndStopDrift: function () { if (endstopEl) endstopEl.style.display = 'block'; },
-      destroy: function () { bindDragToMatch(false); }
+      destroy: function () {
+        if (flashT) clearTimeout(flashT);
+        setGuideVisible(false);
+        bindDragToMatch(false);
+      }
     };
   }
 

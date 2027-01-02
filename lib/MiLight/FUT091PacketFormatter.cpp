@@ -30,11 +30,13 @@ BulbId FUT091PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
     REMOTE_TYPE_FUT091
   );
 
-  uint8_t command = (packetCopy[V2_COMMAND_INDEX] & 0x7F);
+  uint8_t rawCmdByte = packetCopy[V2_COMMAND_INDEX];
+  uint8_t command = (rawCmdByte & 0x7F);
+  bool isHold = (rawCmdByte & 0x80) == 0x80;
   uint8_t arg = packetCopy[V2_ARGUMENT_INDEX];
 
   if (command == (uint8_t)FUT091Command::ON_OFF) {
-    if ((packetCopy[V2_COMMAND_INDEX] & 0x80) == 0x80) {
+    if (isHold) {
       result[GroupStateFieldNames::COMMAND] = MiLightCommandNames::NIGHT_MODE;
     } else if (arg < 5) { // Group is not reliably encoded in group byte. Extract from arg byte
       result[GroupStateFieldNames::STATE] = "ON";
@@ -49,8 +51,16 @@ BulbId FUT091PacketFormatter::parsePacket(const uint8_t *packet, JsonObject resu
   } else if (command == (uint8_t)FUT091Command::KELVIN) {
     uint8_t kelvin = V2PacketFormatter::fromv2scale(arg, KELVIN_SCALE_MAX, 2, false);
     result[GroupStateFieldNames::COLOR_TEMP] = Units::whiteValToMireds(kelvin, 100);
+  } else if (command == 0x09) {
+    const uint8_t sceneId = (arg <= 3) ? static_cast<uint8_t>(arg + 1) : arg;
+    result["button_id"] = rawCmdByte;
+    result["argument"] = arg;
+    result[GroupStateFieldNames::COMMAND] = isHold ? "save_scene" : "scene";
+    result["scene_id"] = sceneId;
+    result["scene"] = sceneId;
+    result["long_press"] = isHold;
   } else {
-    result["button_id"] = command;
+    result["button_id"] = rawCmdByte;
     result["argument"] = arg;
   }
 

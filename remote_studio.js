@@ -13414,11 +13414,36 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const narrowKey = ord.narrowed.map(m => m.id).join(',') + (rotaryCadenceDetected ? '|rot' : '');
       const needsFullRebuild = !dlg.querySelector('[data-w69-sniff-stage="1"]')
         || selectedModel !== lastRenderedModel
-        || narrowKey !== lastRenderedNarrowKey
         || showAll !== lastRenderedShowAll;
       if (needsFullRebuild) {
         renderSniff(ev);
         return;
+      }
+      if (narrowKey !== lastRenderedNarrowKey) {
+        lastRenderedNarrowKey = narrowKey;
+        const gridEl = dlg.querySelector('[data-w47b-sniff-shells="1"]');
+        if (gridEl) {
+          gridEl.innerHTML = ord.narrowed.map(m => {
+            const up = String(m.id).toUpperCase();
+            const isSel = up === selectedModel;
+            const svg = w47bRenderBareThumbSvg(up, `w47b_sn_${up}`);
+            const zN = Number(m.zones || 1);
+            const hType = /panel|b[0-8]|t[1-4]|u[1-3]|m4|k4|esr|push/i.test(up) ? 'Wall Panel' : (/^k[0-356]|^s[12]|fut087/i.test(up) ? 'Rotary / Puck' : 'Handheld');
+            const shellSub = /^K0(-B|-W)?$/i.test(up) ? (zh ? '4场景旋钮面板' : '4-Scene Rotary Panel') : `${zN}-Zone ${hType}`;
+            const rotBadge = (rotaryCadenceDetected && /^(K0|K1)$/i.test(up))
+              ? `<div data-w69-rotary-badge="1" style="font-size:9px;font-weight:900;color:#0284c7;background:rgba(14,165,233,.14);border-radius:999px;padding:1px 5px;margin-top:2px;">${zh ? '✨ 检测到旋钮转动' : '✨ Rotary Turn Detected'}</div>`
+              : '';
+            return `<button type="button" class="w47b-shell-card ${isSel ? 'sel' : ''}" data-w47b-shell="${w47bEsc(up)}"><div class="w47b-shell-thumb">${svg || `<span>${w47bEsc(up)}</span>`}</div><div style="font-size:11px;font-weight:900;line-height:1.1;">${w47bEsc(up)}</div><div style="font-size:9.5px;opacity:.75;">${w47bEsc(shellSub)}</div>${rotBadge}</button>`;
+          }).join('');
+          gridEl.querySelectorAll('[data-w47b-shell]').forEach(b => {
+            b.onclick = () => {
+              selectedModel = b.getAttribute('data-w47b-shell');
+              modelTouched = true;
+              syncAutoNameForModel(selectedModel);
+              renderSniff();
+            };
+          });
+        }
       }
       const stageSvg = dlg.querySelector('[data-w69-sniff-stage="1"] svg');
       const CatSn2 = root.MiBoxerCatalog;
@@ -13432,6 +13457,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             lang: zh ? 'zh-CN' : 'en',
             holdMs: 1400,
             onCalibrated: (ci) => { if (sniffCalCtrl) sniffCalCtrl.update(ci); },
+            onCalProgress: (pi) => { if (sniffCalCtrl) sniffCalCtrl.update(pi); },
             onEndStopDrift: () => { if (sniffCalCtrl) sniffCalCtrl.showEndStopDrift(); }
           });
           if (res && res.humanText) lastCmd = res.humanText;
@@ -13655,11 +13681,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const CatSn2 = root.MiBoxerCatalog;
         if (mirSvg && CatSn2 && typeof CatSn2.applyLiveRfPacketToSvg === 'function') {
           try {
-            const mr = CatSn2.applyLiveRfPacketToSvg(mirSvg, lastPacketForMirror, { modelId: selectedModel, lang: zh ? 'zh-CN' : 'en', holdMs: 1400 });
+            const mr = CatSn2.applyLiveRfPacketToSvg(mirSvg, lastPacketForMirror, {
+              modelId: selectedModel,
+              remoteKey: detectedHex ? ('rf:' + detectedHex) : ('model:' + String(selectedModel || 'K0').toUpperCase()),
+              lang: zh ? 'zh-CN' : 'en',
+              holdMs: 1400,
+              onCalibrated: (ci) => { if (sniffCalCtrl) sniffCalCtrl.update(ci); },
+              onCalProgress: (pi) => { if (sniffCalCtrl) sniffCalCtrl.update(pi); },
+              onEndStopDrift: () => { if (sniffCalCtrl) sniffCalCtrl.showEndStopDrift(); }
+            });
             if (mr && mr.humanText) {
               const pEl = dlg.querySelector('[data-w69-sniff-telemetry="1"]');
               if (pEl) pEl.textContent = mr.humanText;
             }
+            if (mr && sniffCalCtrl) sniffCalCtrl.update(mr);
           } catch (_) {}
         }
       }
@@ -13694,7 +13729,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             if (lastProcessedSeq < 0) lastProcessedSeq = latest;
             return;
           }
-          res.events.forEach(item => {
+          res.events.slice().sort((a, b) => Number(a.event_id || a.seq || 0) - Number(b.event_id || b.seq || 0)).forEach(item => {
             const r = applyPacket(item);
             if (r) updateSniffTelemetry(r);
           });
@@ -14810,16 +14845,17 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             opts._w30SurfacePads.rotary_hold = { targetPreset: `scene:${pickedScenes[0].id}`, label: shortFn(pickedScenes[0].name || pickedScenes[0].id, 12), aspect: 'scene' };
           }
         }
+        const isK0SurfRec = /^K0(-B|-W)?$/i.test(String(activeRec.id || ''));
         const surfNames = {
           scene_1: zh ? '场景 1（左上）' : 'Scene 1 (Top-Left)',
           scene_2: zh ? '场景 2（右上）' : 'Scene 2 (Top-Right)',
           scene_3: zh ? '场景 3（左下）' : 'Scene 3 (Bottom-Left)',
           scene_4: zh ? '场景 4（右下）' : 'Scene 4 (Bottom-Right)',
-          rotary_turn_free: zh ? '○↻ 轻转调节' : '○↻ No-Push Turn',
-          rotary_turn_pushed: zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn',
-          rotary_push_1x: zh ? '👆 单击 1×' : '👆 Short Push 1×',
+          rotary_turn_free: isK0SurfRec ? (zh ? '↻ 旋转旋钮（亮度）' : '↻ Rotate Knob (Brightness)') : (zh ? '○↻ 轻转调节' : '○↻ No-Push Turn'),
+          rotary_turn_pushed: isK0SurfRec ? (zh ? '⏱↻ 长按3秒(灯闪)→旋转（色温）' : '⏱↻ Hold Center 3s (LED Blinks) -> Rotate (Color Temp)') : (zh ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn'),
+          rotary_push_1x: isK0SurfRec ? (zh ? '● 短按中心旋钮（开/关）' : '● Center Knob Press (ON / OFF)') : (zh ? '👆 单击 1×' : '👆 Short Push 1×'),
           rotary_push_2x: zh ? '👆👆 双击 2×' : '👆👆 Double-Push 2×',
-          rotary_hold: zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s',
+          rotary_hold: isK0SurfRec ? (zh ? '⏱ 关灯下长按中心（夜灯）' : '⏱ Center Knob Hold while OFF (Night Light)') : (zh ? '⏱️ 长按 2 秒' : '⏱️ Long Hold 2s'),
           bri_bar: zh ? '🎚️ 亮度滑条 (bri_bar)' : '🎚️ Brightness Slider (bri_bar)',
           cct_bar: zh ? '🌡️ 色温滑条 (cct_bar)' : '🌡️ Kelvin Slider (cct_bar)',
           sat_bar: zh ? '💧 饱和度滑条 (sat_bar)' : '💧 Saturation Slider (sat_bar)',
@@ -16053,6 +16089,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               lang: zh ? 'zh-CN' : 'en',
               holdMs: 1500,
               onCalibrated: (ci) => { if (_w70SurfCalCtrl) _w70SurfCalCtrl.update(ci); },
+              onCalProgress: (pi) => { if (_w70SurfCalCtrl) _w70SurfCalCtrl.update(pi); },
               onEndStopDrift: () => { if (_w70SurfCalCtrl) _w70SurfCalCtrl.showEndStopDrift(); }
             });
             if (res && _w70SurfCalCtrl) _w70SurfCalCtrl.update(res);
@@ -16066,9 +16103,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             if (pill && res && res.humanText) {
               pill.textContent = (zh ? '实时: ' : 'Live: ') + res.humanText;
             }
-            const focusKey = (res && res.zone > 0 && dlg.querySelector(`[data-w30-mat-row="zone_${res.zone}"]`))
-              ? `zone_${res.zone}`
-              : (res && res.targetKey && dlg.querySelector(`[data-w30-mat-row="${res.targetKey}"]`) ? res.targetKey : '');
+            const focusKey = (res && res.targetKey && dlg.querySelector(`[data-w30-mat-row="${res.targetKey}"]`))
+              ? res.targetKey
+              : (res && res.zone > 0 && dlg.querySelector(`[data-w30-mat-row="zone_${res.zone}"]`) ? `zone_${res.zone}` : '');
             if (focusKey) {
               if (isK0sSurfLive && focusKey.startsWith('zone_')) {
                 const znHit = Number(focusKey.slice(5));
