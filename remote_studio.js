@@ -14886,17 +14886,26 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             ${surfKeys.map((sk, idx) => renderSurfRowHtml(sk, idx)).join('')}
           </div>`);
         bodyHtml = `<div data-concierge-step="surfaces" data-w30-surface-workshop="1" data-w49b-workflow-path="${activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'))}" style="display:flex;flex-direction:column;gap:8px;">
-          ${promotedRemote ? `<div class="w47b-promo-banner" data-w47b-promoted-banner="1">
-            <span title="${w47bEsc(promotedRemote.hex)} · ${w47bEsc(promotedRemote.protocol || 'fut089')}"><strong>${w47bEsc(promotedRemote.name || activeRec.id)}</strong> · ${zh ? '已关联网关遥控器' : 'Hub Remote Linked'}</span>
-            <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
-          </div>` : ''}
+          ${/* === ESP32_SKIP_START === */ (promotedRemote && promotedRemote.hex ? (() => {
+            const _hHost = String(opts.hubHost || (typeof window !== 'undefined' && window.__MLRS_HUB_HOST) || '192.168.7.121').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+            const _hProto = String(promotedRemote.protocol || promotedRemote.remote_type || 'fut089');
+            return `<div class="w47b-promo-banner" data-w47b-promoted-banner="1" data-rf-link-status="linked">
+            <span title="${w47bEsc(promotedRemote.hex)} · ${w47bEsc(_hProto)}">🟢 ${zh ? `已通过射频主机关联 (${w47bEsc(_hHost)} · ID ${w47bEsc(promotedRemote.hex)} · ${w47bEsc(_hProto)})` : `Linked via RF Hub (${w47bEsc(_hHost)} · ID ${w47bEsc(promotedRemote.hex)} · ${w47bEsc(_hProto)})`}</span>
+            <span style="display:inline-flex;gap:5px;flex-wrap:wrap;">
+              <a href="http://${w47bEsc(_hHost)}/#/remotes?mirror=${encodeURIComponent(promotedRemote.hex)}" target="_blank" rel="noopener" class="w24-depth-pill" style="text-decoration:none;" data-open-on-rf-hub="1">${zh ? '在射频主机打开 ↗' : 'Open on RF Hub ↗'}</a>
+              <button type="button" class="w24-depth-pill" data-w47b-change-shell="1">${zh ? '更换外壳' : 'Change Shell'}</button>
+            </span>
+          </div>`;
+          })() : `<div class="w47b-promo-banner" data-rf-link-status="virtual" style="background:rgba(148,163,184,.12);border-color:rgba(148,163,184,.4);color:inherit;">
+            <span>⚪ ${zh ? '虚拟 / 尚未关联实体射频 — 点击“关联实体”并按键确认' : 'Virtual / Not Linked to Physical RF Yet — Click "Link Physical" &amp; press remote'}</span>
+          </div>`) || /* === ESP32_SKIP_END === */ ''}
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(240,249,255,.88);border:1px solid rgba(2,132,199,.25);box-sizing:border-box;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
               <span style="font-size:11px;font-weight:800;color:#0c4a6e;">${activeRec.id} ${zh ? '实景交互测试' : 'Live Faceplate Test'}</span>
               <button type="button" class="w36-sound-pill" data-surfaces-sound-btn="1" data-cue-profile-btn="1" data-cue-zh="${zh ? '1' : '0'}" title="${zh ? '切换音效与触感震动' : 'Sound & Haptics settings'}">${pMeta.icon} ${pMeta.short} ▾</button>
             </div>
-            <div id="w34SurfLiveStage" data-w34-live-stage="1" style="width:100%;max-width:220px;height:206px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;"></div>
-            <div class="w36-live-hud" data-surfaces-live-hud="1" data-virtual-action-hud="1">🔊 ${isRotM ? (zh ? '点击面板分区或旋转拨盘实时测试' : 'Tap a quadrant or twist the dial to test') : (zh ? '点击分区、滑条、色环或按键实时测试' : 'Tap a zone, slider, wheel, or button to test')}</div>
+            <div id="w34SurfLiveStage" data-w34-live-stage="1" data-stencil-mode="${opts._w68StencilMode === 'custom' ? 'custom' : 'none'}" style="width:100%;max-width:220px;height:206px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;"></div>
+            <div class="w36-live-hud" data-surfaces-live-hud="1" data-virtual-action-hud="1">${/^K0(-B|-W)?$/i.test(activeRec.id) ? (zh ? '旋转旋钮、按住旋转或点击测试 — 或直接操作实体 K0 实时查看' : 'Twist knob, push+twist, or click to test — or move your physical K0 live') : (isRotM && !/^K0S/i.test(activeRec.id) ? (zh ? `旋转旋钮、按住旋转或点击测试 — 或直接操作实体 ${activeRec.id} 实时查看` : `Twist knob, push+twist, or click to test — or move your physical ${activeRec.id} live`) : (isRotM ? (zh ? '点击面板分区或旋转拨盘实时测试' : 'Tap a quadrant or twist the dial to test') : (zh ? '点击分区、滑条、色环或按键实时测试' : 'Tap a zone, slider, wheel, or button to test')))}</div>
           </div>
           <div class="w23-card" data-w30-surface-matrix="1" style="margin:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
@@ -14942,6 +14951,37 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               <span style="color:#334155;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;">${rw.target ? `${rw.target} · ` : ''}${rw.action}</span>
             </div>`).join('')}
           </div>
+          ${/* === ESP32_SKIP_START === */ (() => {
+            const _stKey = 'mlrs_w68_stencil_choice_' + String((vr && (vr.hexId || vr.hex)) || activeRec.id || 'draft').toUpperCase();
+            let _savedSt = null;
+            try { _savedSt = JSON.parse(localStorage.getItem(_stKey) || 'null'); } catch (_) {}
+            const _stMode = opts._w68StencilMode || (_savedSt && _savedSt.stencilMode) || 'none';
+            const _ordStatus = opts._w68OrderStatus || (_savedSt && _savedSt.stencilOrderStatus) || '';
+            const _isCustomSt = _stMode === 'custom';
+            return `<div data-w68-stencil-gate="1" data-stencil-mode="${_stMode}" style="display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:14px;background:rgba(248,250,252,.95);border:1.5px solid rgba(148,163,184,.38);">
+              <strong style="font-size:12.5px;color:#0f172a;">${zh ? '您想为这款遥控器创建贴膜，还是保持原厂外观？' : 'Would you like to create a stencil for this remote, or leave it as-is?'}</strong>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="w22-btn ${!_isCustomSt ? 'pri' : ''}" id="w68LeaveAsIsBtn" data-w68-stencil-choice="none" style="justify-content:flex-start;text-align:left;">
+                  <span>${!_isCustomSt ? '✓ ' : ''}${zh ? '保持原厂外观（不贴膜）' : 'Leave Remote As-Is (Factory Finish)'}</span>
+                </button>
+                <button type="button" class="w22-btn ${_isCustomSt ? 'pri' : ''}" id="w68BuildStencilBtn" data-w68-stencil-choice="custom" style="justify-content:flex-start;text-align:left;">
+                  <span>${_isCustomSt ? '✓ ' : ''}${zh ? '为这款遥控器创建并编辑贴膜' : 'Build &amp; Edit a Stencil for This Remote'}</span>
+                </button>
+              </div>
+              ${_ordStatus === 'ready_to_send' ? `<div data-w68-order-status="ready_to_send" style="padding:7px 9px;border-radius:10px;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);font-size:11.5px;font-weight:800;color:#065f46;">
+                Ready to electronically send — awaiting receipt of order and delivery time
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                  <button type="button" class="w24-filter-pill" id="w68DownloadSvgBtn">⬇ 1:1 mm SVG</button>
+                  <button type="button" class="w24-filter-pill" id="w68DownloadJsonBtn">⬇ Order Spec JSON</button>
+                  <button type="button" class="w24-filter-pill" id="w68RevertFactoryBtn">${zh ? '切回原厂外观' : 'Switch Back to Factory Finish (Leave As-Is)'}</button>
+                </div>
+              </div>` : (_isCustomSt ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="w22-btn" id="w68EditStencilDesignBtn">${zh ? '编辑贴膜文字与图标' : 'Edit Stencil Labels &amp; Icons'}</button>
+                <button type="button" class="w22-btn pri" id="w68SaveOrderReadyBtn" style="flex:1;">${zh ? '保存贴膜并标记可发送' : 'Save Stencil Order Ready'}</button>
+                <button type="button" class="w22-btn" id="w68RevertFactoryBtn">${zh ? '保持原厂外观' : 'Leave As-Is'}</button>
+              </div>` : '')}
+            </div>`;
+          })() || /* === ESP32_SKIP_END === */ ''}
           <div style="display:grid;grid-template-columns:1fr;gap:7px;width:100%;">
             <button type="button" class="w22-btn pri" id="w24ReadyQrBtn">✅ ${zh ? '确认并打开手机二维码 →' : 'Confirm & Open Mobile QR →'}</button>
             <button type="button" class="w22-btn" id="w33ConfirmEditBtns" data-w33-edit-buttons="1">✏️ ${zh ? '编辑按键与动作' : 'Edit Buttons & Actions'}</button>
@@ -15414,9 +15454,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const tdTryBtn = dlg.querySelector('#w22LaunchTryOutBtn');
       if (tdTryBtn) tdTryBtn.onclick = fastFinish;
       const w29FtrPri = dlg.querySelector('#w29FooterPrimaryBtn');
-      const actWfFtrClick = activeRec.workflowPath || (activeRec.stencilSupport === 'full' ? 'full_stencil' : (activeRec.stencilSupport === 'partial' ? 'cut_label_stencil' : 'ootb_locked'));
-      const ftrToSurfNow = actWfFtrClick === 'ootb_locked' || (matchRes.verdict === 'optional_native_fit') || /^(K0|K0S|K1|K2|K2S|K3|K3P|K3S|FUT087|K5|K6)(-B|-W)?$/i.test(activeRec.id);
-      if (w29FtrPri) w29FtrPri.onclick = ftrToSurfNow ? () => { visited.add('SURFACES'); step = 'SURFACES'; render(); } : launchDesigner;
+      if (w29FtrPri) w29FtrPri.onclick = () => { opts._w68StencilMode = 'none'; visited.add('SURFACES'); step = 'SURFACES'; render(); };
       const w30SurfBack = dlg.querySelector('#w30SurfBackBtn');
       if (w30SurfBack) w30SurfBack.onclick = () => { userPickedModel = true; step = 3; render(); };
       const w30SurfSave = dlg.querySelector('#w30SurfSaveBtn');
@@ -15655,7 +15693,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               continuousStateStore: w37GetSceneEngine(),
               quadrantBadges: opts._w34ZoneBadges || {},
               knobBadge: (isK0sSurfLive && typeof opts._w43BuildK0sKnobBadge === 'function') ? opts._w43BuildK0sKnobBadge(initAz) : null,
-              facia: isK0sSurfLive ? null : { enabled: true, sharedSurfaceMode: liveMzMode, pads: opts._w30SurfacePads || {} },
+              facia: (opts._w68StencilMode === 'custom') ? { enabled: true, sharedSurfaceMode: liveMzMode, pads: opts._w30SurfacePads || {} } : null,
               onZoneChange: (z, zMeta) => {
                 const zk = `zone_${z}`;
                 const sv = liveHost.querySelector('svg');
@@ -15800,41 +15838,54 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             }
             const linkedHexW52 = (promotedRemote && promotedRemote.hex) ? w47bNormHex(promotedRemote.hex) : '';
             if (linkedHexW52 || window.__MLRS_W52_RF_MOCK) {
-              let lastSeqW52 = -1;
+              let lastEvtIdW68 = -1;
               window.__mlrsW52SurfPollTimer = setInterval(async () => {
                 if (!liveHost.isConnected) {
                   clearInterval(window.__mlrsW52SurfPollTimer);
                   window.__mlrsW52SurfPollTimer = null;
                   return;
                 }
+                if (typeof document !== 'undefined' && document.hidden) return;
                 if (window.__MLRS_W52_RF_MOCK) {
                   const mp = typeof window.__MLRS_W52_RF_MOCK === 'function' ? window.__MLRS_W52_RF_MOCK() : window.__MLRS_W52_RF_MOCK;
-                  if (mp && (typeof mp.seq !== 'number' || mp.seq > lastSeqW52)) {
-                    if (typeof mp.seq === 'number') lastSeqW52 = mp.seq;
+                  const mid = Number((mp && (mp.event_id !== undefined ? mp.event_id : mp.seq)) || 0);
+                  if (mp && mid > lastEvtIdW68) {
+                    lastEvtIdW68 = mid;
                     applyW52SurfRf(mp);
                   }
                   return;
                 }
                 try {
                   const platW = opts.platform || 'ha';
+                  const sinceArg = lastEvtIdW68 < 0 ? 0 : lastEvtIdW68;
                   let r = null;
                   if (platW === 'ha' && opts.hass && typeof opts.hass.callApi === 'function') {
-                    r = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'sniff' }).catch(() => null);
+                    r = await opts.hass.callApi('POST', 'milight_remote_studio/plumbing_doctor', { op: 'events', since: sinceArg }).catch(() => null);
                   } else if (platW === 'hb' && window.homebridge && typeof window.homebridge.request === 'function') {
-                    r = await window.homebridge.request('/plumbing-doctor', { op: 'sniff' }).catch(() => null);
+                    r = await window.homebridge.request('/plumbing-doctor', { op: 'events', since: sinceArg }).catch(() => null);
                   }
-                  const ev = r && r.last_seen;
-                  if (ev && typeof ev.seq === 'number' && ev.seq > lastSeqW52) {
-                    const firstTick = lastSeqW52 < 0;
-                    lastSeqW52 = ev.seq;
-                    if (!firstTick) {
-                      const d0 = (ev.d && typeof ev.d === 'object') ? ev.d : ev;
-                      const hx0 = w47bNormHex(d0.hex_id || d0.hex || d0.di || ev.hex_id || ev.device_id);
-                      if (!linkedHexW52 || hx0 === linkedHexW52) applyW52SurfRf(ev);
+                  if (r && r.hub_host && !opts.hubHost) opts.hubHost = r.hub_host;
+                  if (r && Array.isArray(r.events)) {
+                    const latest = Number(r.latest_event_id || 0);
+                    if (lastEvtIdW68 < 0) {
+                      lastEvtIdW68 = latest;
+                    } else {
+                      r.events.forEach(ev => {
+                        const eid = Number(ev.event_id || ev.seq || 0);
+                        if (eid <= lastEvtIdW68) return;
+                        lastEvtIdW68 = eid;
+                        const hx0 = w47bNormHex(ev.hex_id || ev.device_id);
+                        if (!linkedHexW52 || hx0 === linkedHexW52) {
+                          applyW52SurfRf(ev);
+                          const rowHit = dlg.querySelector(`[data-w30-mat-row="${ev.command || ev.action || ''}"]`);
+                          if (rowHit) { rowHit.setAttribute('data-live-matched', '1'); setTimeout(() => { try { rowHit.removeAttribute('data-live-matched'); } catch (_) {} }, 1500); }
+                        }
+                      });
+                      if (latest > lastEvtIdW68) lastEvtIdW68 = latest;
                     }
                   }
                 } catch (_) {}
-              }, 550);
+              }, 500);
             }
           }
         }
@@ -16163,6 +16214,59 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       };
 
       // READY screen actions
+      /* === ESP32_SKIP_START === */
+      const _vrW68 = savedTryOutResult && savedTryOutResult.virtRem;
+      const _stKeyW68 = 'mlrs_w68_stencil_choice_' + String((_vrW68 && (_vrW68.hexId || _vrW68.hex)) || activeRec.id || 'draft').toUpperCase();
+      const _persistW68Choice = (stMode, ordStatus) => {
+        opts._w68StencilMode = stMode;
+        opts._w68OrderStatus = ordStatus || '';
+        const recW = { stencilMode: stMode, faciaEnabled: stMode === 'custom', stencilOrderStatus: ordStatus || null, model: activeRec.id, updatedAt: Date.now() };
+        try { localStorage.setItem(_stKeyW68, JSON.stringify(recW)); } catch (_) {}
+        if (_vrW68) {
+          _vrW68.stencilMode = stMode;
+          _vrW68.faciaEnabled = stMode === 'custom';
+          _vrW68.stencilOrderStatus = ordStatus || null;
+          if (stMode === 'none' && _vrW68.facia) _vrW68.facia.enabled = false;
+          if (typeof saveVirtualTryOutRemote === 'function') { try { saveVirtualTryOutRemote(_vrW68); } catch (_) {} }
+        }
+      };
+      const _w68Leave = dlg.querySelector('#w68LeaveAsIsBtn');
+      if (_w68Leave) _w68Leave.onclick = () => { _persistW68Choice('none', ''); render(); };
+      const _w68Revert = dlg.querySelector('#w68RevertFactoryBtn');
+      if (_w68Revert) _w68Revert.onclick = () => { _persistW68Choice('none', ''); render(); };
+      const _w68Build = dlg.querySelector('#w68BuildStencilBtn');
+      if (_w68Build) _w68Build.onclick = () => {
+        _persistW68Choice('custom', opts._w68OrderStatus || '');
+        if (/^K0(-B|-W)?$/i.test(activeRec.id)) render();
+        else launchDesigner();
+      };
+      const _w68EditDesign = dlg.querySelector('#w68EditStencilDesignBtn');
+      if (_w68EditDesign) _w68EditDesign.onclick = () => { launchDesigner(); };
+      const _w68SaveOrd = dlg.querySelector('#w68SaveOrderReadyBtn');
+      if (_w68SaveOrd) _w68SaveOrd.onclick = () => {
+        _persistW68Choice('custom', 'ready_to_send');
+        render();
+      };
+      const _w68Dl = (filename, content, mime) => {
+        try {
+          const blob = new Blob([content], { type: mime });
+          const u = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = u; a.download = filename; a.click();
+          setTimeout(() => URL.revokeObjectURL(u), 1000);
+        } catch (_) {}
+      };
+      const _w68DlSvg = dlg.querySelector('#w68DownloadSvgBtn');
+      if (_w68DlSvg) _w68DlSvg.onclick = () => {
+        const CatDl = root.MiBoxerCatalog;
+        const svgOut = (CatDl && CatDl.renderCapacitiveStencilSvg) ? CatDl.renderCapacitiveStencilSvg(activeRec.id, { enabled: true, pads: opts._w30SurfacePads || {} }, { size: 'full' }) : '';
+        _w68Dl(`${activeRec.id}_stencil_1to1mm.svg`, svgOut, 'image/svg+xml');
+      };
+      const _w68DlJson = dlg.querySelector('#w68DownloadJsonBtn');
+      if (_w68DlJson) _w68DlJson.onclick = () => {
+        const spec = { model: activeRec.id, stencilMode: 'custom', status: 'Ready to electronically send — awaiting receipt of order and delivery time', pads: opts._w30SurfacePads || {}, createdAt: new Date().toISOString() };
+        _w68Dl(`${activeRec.id}_stencil_order.json`, JSON.stringify(spec, null, 2), 'application/json');
+      };
+      /* === ESP32_SKIP_END === */
       const rqBtn = dlg.querySelector('#w24ReadyQrBtn');
       if (rqBtn) rqBtn.onclick = () => {
         const vr = savedTryOutResult && savedTryOutResult.virtRem;
@@ -32312,6 +32416,8 @@ span > button {
       { cat: 'scenes_stencils', icon: '🪟', en: 'Set Blind & Device Types (Roller, Venetian, Curtain)', zh: '设置窗帘与设备类型（卷帘 / 百叶 / 布帘）', descEn: 'Choose Roller (Up/Stop/Down or 0–100%), Venetian, or Curtain.', descZh: '选择卷帘（上/停/下或百分比）、百叶帘或对开布帘。', kw: 'blind roller venetian curtain shutter cover type tilt position', act: 'blind_types_manager' },
       { cat: 'scenes_stencils', icon: '🎛️', en: 'Edit Buttons, Knob, or Purpose on an Existing Remote', zh: '编辑已有遥控器的按键、旋钮或用途', descEn: 'Pick a remote to jump straight to buttons or settings.', descZh: '选择遥控器后直接打开按键映射或配置检查器。', kw: 'edit buttons knob purpose surfaces existing remote', act: 'edit_existing_remote' },
       { cat: 'scenes_stencils', icon: '🎨', en: 'Design & 1:1 Print Custom Stencil or K0S Cut-Label', zh: '设计与 1:1 打印定制贴膜或 K0S 标签', descEn: 'Customize overlays for full-panel remotes & K0/K0S dials.', descZh: '为全贴膜面板与 K0/K0S 旋钮设计夜光贴膜并打印。', kw: 'stencil facia cut label k0 k0s print 1:1', act: 'design_stencil' },
+      { cat: 'scenes_stencils', icon: '📖', en: 'K0 Pictorial Owner Guide', zh: 'K0 图文使用指南', descEn: 'Step-by-step live-verified Xiaohei guide for K0 setup & stencils.', descZh: '经过实机界面核验的 K0 绑定与贴膜图文指南。', kw: 'k0 guide owner manual xiaohei pictorial stencil', act: 'k0_owner_guide' },
+      { cat: 'care', icon: '🧪', en: 'Test Surface Mirror', zh: '测试按键旋钮镜像', descEn: 'Step through every physical control surface live on any remote.', descZh: '逐步测试任意遥控器的每个实体按键、旋钮与滑条动画。', kw: 'test surface mirror k0 live rf animation', act: 'test_surface_mirror' },
       { cat: 'scenes_stencils', icon: '📱', en: 'Share Phone / Tablet QR Web Remote Twin', zh: '分享手机 / 平板二维码虚拟遥控', descEn: 'Open an instant offline ISO-18004 QR for any remote.', descZh: '为任意遥控器生成离线二维码，扫码即控。', kw: 'qr share phone tablet web twin virtual', act: 'share_qr_twin' },
       { cat: 'hub_lights', icon: '💡', en: 'Pair Bulb, LED Strip, Wall Switch, or Dimmer', zh: '配对球泡、LED 灯带、开关或调光器', descEn: 'Launch guided 3-second pairing directly on your Hub.', descZh: '在主机上直接启动分步 3 秒配对向导。', kw: 'pair bulb led strip fut035 fut036 fut037 fut038 fut039 wl5 esr2 tri-c1 dimmer switch', act: 'hub_pair_lights' },
       { cat: 'hub_lights', icon: '🪄', en: 'Adopt Light on Old Remote, FUT100 Banks & Pixel Info', zh: '接管旧遥控灯具、FUT100 分组与幻彩说明', descEn: 'No power-cycle adopt, 01–99 bank mapper & pixel strip compatibility.', descZh: '免断电接管、01–99 组映射以及幻彩灯带兼容性说明。', kw: 'adopt old remote fut100 bank 99 spi b6 c6 c9 c10 pixel', act: 'hub_adopt_fut100_spi' },
@@ -32439,6 +32545,56 @@ span > button {
         if (typeof S.openRemoteDoctorSandbox === 'function') return S.openRemoteDoctorSandbox(enrichedOpts());
       }
       if (act === 'reset_day_zero' && typeof S.openStudioDayZeroResetModal === 'function') return S.openStudioDayZeroResetModal(enrichedOpts());
+      if (act === 'k0_owner_guide') {
+        const hostG = (typeof window !== 'undefined' && window.location && window.location.hostname) ? window.location.hostname : '192.168.6.196';
+        globalScope.open(`http://${hostG}:8588/guide/k0`, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'test_surface_mirror') {
+        const CatM = globalScope.MiBoxerCatalog;
+        const Mir = globalScope.MiBoxerLivePhysicalMirror;
+        const prevM = document.getElementById('w68TestMirrorBd');
+        if (prevM) prevM.remove();
+        const bdM = document.createElement('div');
+        bdM.id = 'w68TestMirrorBd';
+        bdM.style.cssText = 'position:fixed;inset:0;z-index:2147483643;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:14px;';
+        let selMid = 'K0';
+        let stepIdx = 0;
+        const txModels = (CatM && Array.isArray(CatM.MODELS)) ? CatM.MODELS.filter(m => m.deviceRole !== 'receiver_switch' && !/^CUST_/i.test(m.id)) : [{ id: 'K0' }];
+        const renderMir = () => {
+          const svgs = CatM ? CatM.renderModelSvg(selMid, { size: 'full', facia: null }) : '';
+          const surfs = (Mir && Mir.getModelMirrorSurfaces) ? Mir.getModelMirrorSurfaces(selMid) : [];
+          bdM.innerHTML = `<div role="dialog" aria-modal="true" style="width:min(420px,100%);border-radius:18px;background:#fff;color:#0f172a;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:10px;font-family:system-ui,sans-serif;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong>🧪 ${t('Test Surface Mirror', '测试按键旋钮镜像')}</strong>
+              <button type="button" id="w68MirClose" style="min-height:36px;min-width:36px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer;">✕</button>
+            </div>
+            <select id="w68MirModelSel" style="min-height:40px;border-radius:10px;border:1px solid #cbd5e1;padding:0 10px;font-size:14px;">
+              ${txModels.map(m => `<option value="${m.id}" ${m.id === selMid ? 'selected' : ''}>${m.id}</option>`).join('')}
+            </select>
+            <div id="w68MirStage" style="height:220px;display:flex;align-items:center;justify-content:center;background:#f1f5f9;border-radius:14px;overflow:hidden;">${svgs}</div>
+            <div id="w68MirPill" style="padding:7px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;font-weight:800;text-align:center;">${surfs.length} surfaces ready</div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="w68MirStepBtn" style="flex:1;min-height:42px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;">▶ ${t('Step Next Surface', '触发下一控制面')}</button>
+            </div>
+          </div>`;
+          bdM.querySelector('#w68MirClose').onclick = () => bdM.remove();
+          bdM.querySelector('#w68MirModelSel').onchange = (e) => { selMid = e.target.value; stepIdx = 0; renderMir(); };
+          bdM.querySelector('#w68MirStepBtn').onclick = () => {
+            if (!surfs.length || !Mir) return;
+            const sf = surfs[stepIdx % surfs.length];
+            stepIdx++;
+            const sv = bdM.querySelector('#w68MirStage svg');
+            Mir.applyPacket(sv, sf.sampleEvent, { lang: isZh ? 'zh-CN' : 'en' });
+            const pl = bdM.querySelector('#w68MirPill');
+            if (pl) pl.textContent = Mir.formatEventPill(Object.assign({ event_id: stepIdx, hex_id: '0xTEST' }, sf.sampleEvent), isZh ? 'zh-CN' : 'en');
+          };
+        };
+        renderMir();
+        bdM.onclick = (e) => { if (e.target === bdM) bdM.remove(); };
+        document.body.appendChild(bdM);
+        return bdM;
+      }
       if (act === 'spi_guide' && typeof openSpiPixelEducationModal === 'function') return openSpiPixelEducationModal({ isZh });
       if (typeof o.onAction === 'function') return o.onAction(act);
       if (typeof S.openGuidedRemoteConcierge === 'function') return S.openGuidedRemoteConcierge(enrichedOpts({ initialStep: 0 }));

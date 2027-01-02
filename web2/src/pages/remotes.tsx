@@ -1,4 +1,5 @@
 import { MobileRemotesCockpit } from "../components/MobileRemotesCockpit";
+import { LivePhysicalMirrorModal } from "../components/LivePhysicalMirrorModal";
 import { Day2GuidedRemoteSheet, Day2RemoteTab } from "@/components/remotes/day2-guided-remote-sheet";
 import { ReplaceRemoteModal } from "@/components/remotes/replace-remote-modal";
 import { useI18n } from "@/lib/i18n";
@@ -949,6 +950,28 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
     const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
     return (new URLSearchParams(hq).get("highlight") || "").toUpperCase();
   });
+  const [mirrorModal, setMirrorModal] = useState<{ open: boolean; model: string; hex: string; name: string; testMode: boolean }>({
+    open: false, model: "K0", hex: "", name: "", testMode: false,
+  });
+  useEffect(() => {
+    const syncMirrorHash = () => {
+      const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
+      const mr = (new URLSearchParams(hq).get("mirror") || "").trim();
+      if (!mr) return;
+      const hxNorm = mr.toUpperCase().replace(/^0X/, "0x");
+      const matched = remotes.find((x: any) => String(x.hex_id || "").toUpperCase().replace(/^0X/, "0x") === hxNorm);
+      setMirrorModal({
+        open: true,
+        model: String(matched?.visual_model || matched?.model || "K0"),
+        hex: hxNorm,
+        name: String(matched?.name || hxNorm),
+        testMode: false,
+      });
+    };
+    syncMirrorHash();
+    window.addEventListener("hashchange", syncMirrorHash);
+    return () => window.removeEventListener("hashchange", syncMirrorHash);
+  }, [remotes]);
   useEffect(() => {
     const syncHl = () => {
       const hq = window.location.hash.includes("?") ? window.location.hash.slice(window.location.hash.indexOf("?")) : "";
@@ -4152,6 +4175,15 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             }).catch(() => {});
           }}
         />
+        <LivePhysicalMirrorModal
+          open={mirrorModal.open}
+          onClose={() => setMirrorModal((p) => ({ ...p, open: false }))}
+          initialModel={mirrorModal.model}
+          initialHex={mirrorModal.hex}
+          remoteName={mirrorModal.name}
+          isZh={isZh}
+          testMode={mirrorModal.testMode}
+        />
       </div>
     );
   }
@@ -4251,6 +4283,42 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
               </Button>
               {hubToolsOpen && (
                 <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1.5 z-50 flex flex-col gap-0.5 text-[11.5px]">
+                  <button
+                    type="button"
+                    data-mlrs-live-mirror-btn="1"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-bold hover:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 cursor-pointer"
+                    onClick={() => {
+                      setHubToolsOpen(false);
+                      setMirrorModal({
+                        open: true,
+                        model: String(currentRemote?.visual_model || "K0"),
+                        hex: String(currentRemote?.hex_id || ""),
+                        name: String(currentRemote?.name || ""),
+                        testMode: false,
+                      });
+                    }}
+                  >
+                    📡 {isZh ? "实时物理镜像" : "Live Physical Mirror"}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-mlrs-test-mirror-btn="1"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg font-semibold hover:bg-sky-500/10 text-sky-800 dark:text-sky-200 cursor-pointer"
+                    onClick={() => {
+                      setHubToolsOpen(false);
+                      setMirrorModal({
+                        open: true,
+                        model: String(currentRemote?.visual_model || "K0"),
+                        hex: "",
+                        name: "",
+                        testMode: true,
+                      });
+                    }}
+                  >
+                    🧪 {isZh ? "测试按键旋钮镜像" : "Test Surface Mirror"}
+                  </button>
+
                   <button
                     type="button"
                     id="openRemoteDoctorBtn"
@@ -9934,6 +10002,15 @@ export default function RemotesPage({ embeddedOverview = false, onExpandChange }
             if (Array.isArray(d)) setRemotes(d);
           }).catch(() => {});
         }}
+      />
+      <LivePhysicalMirrorModal
+        open={mirrorModal.open}
+        onClose={() => setMirrorModal((p) => ({ ...p, open: false }))}
+        initialModel={mirrorModal.model}
+        initialHex={mirrorModal.hex}
+        remoteName={mirrorModal.name}
+        isZh={isZh}
+        testMode={mirrorModal.testMode}
       />
     </div>
   );

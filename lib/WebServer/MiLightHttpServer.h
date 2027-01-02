@@ -100,6 +100,8 @@ protected:
   void handleUpsertRemote(RequestContext& request);
   void handleDeleteRemote(RequestContext& request);
   void handleLastSeenRemote(RequestContext& request);
+  void handleRemoteEvents(RequestContext& request);
+  void handleRemoteEventsInject();
   void handleVirtualRemoteSend(RequestContext& request);
   void handleStudioMetaGet(RequestContext& request);
   void handleStudioMetaPost(RequestContext& request);

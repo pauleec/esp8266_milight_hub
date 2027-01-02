@@ -581,6 +581,70 @@ void RemoteRegistry::serializeLastSeen(JsonObject obj) const {
   }
 }
 
+void RemoteRegistry::serializeEventsSince(uint32_t sinceId, JsonObject obj) const {
+  obj["latest_event_id"] = lastSeen.seq;
+  JsonArray arr = obj.createNestedArray("events");
+  uint32_t now = millis();
+  size_t start = (ringCount < RING_CAP) ? 0 : ringHead;
+  for (size_t i = 0; i < ringCount; i++) {
+    const auto& ev = recentRing[(start + i) % RING_CAP];
+    if (ev.seq <= sinceId) continue;
+    JsonObject eo = arr.createNestedObject();
+    char hb[10];
+    snprintf(hb, sizeof(hb), "0x%04X", ev.deviceId);
+    eo["event_id"] = ev.seq;
+    eo["seq"] = ev.seq;
+    eo["device_id"] = ev.deviceId;
+    eo["hex_id"] = hb;
+    eo["device_type"] = ev.remoteType;
+    eo["remote_type"] = ev.remoteType;
+    eo["group_id"] = ev.groupId;
+    eo["command"] = ev.action;
+    eo["action"] = ev.action;
+    eo["gesture"] = ev.gesture;
+    eo["value"] = ev.value;
+    if (ev.brightness >= 0) eo["brightness"] = ev.brightness;
+    if (ev.kelvin >= 0) eo["kelvin"] = ev.kelvin;
+    if (ev.hue >= 0) eo["hue"] = ev.hue;
+    if (ev.saturation >= 0) eo["saturation"] = ev.saturation;
+    if (ev.mode >= 0) eo["mode"] = ev.mode;
+    if (ev.segment > 0) {
+      eo["segment"] = ev.segment;
+      eo["segments_total"] = ev.segmentsTotal;
+      if (ev.label.length() > 0) eo["label"] = ev.label;
+    }
+    if (ev.v2Dec.length() > 0) eo["v2_dec"] = ev.v2Dec;
+    eo["source"] = ev.source;
+    eo["age_ms"] = (now >= ev.timestampMs) ? (now - ev.timestampMs) : 0;
+  }
+}
+
+uint32_t RemoteRegistry::injectTestEvent(
+  uint16_t deviceId,
+  const String& remoteTypeName,
+  uint8_t groupId,
+  const String& action,
+  const String& gesture,
+  int32_t value,
+  int16_t brightness,
+  int16_t kelvin,
+  int16_t hue,
+  int16_t saturation,
+  int16_t mode
+) {
+  const RegisteredRemote* rp = find(deviceId);
+  emitResolvedEvent(rp, deviceId, groupId, remoteTypeName, action, gesture.length() ? gesture : "single", value, false);
+  lastSeen.source = "test_inject";
+  if (brightness >= 0) lastSeen.brightness = brightness;
+  if (kelvin >= 0) lastSeen.kelvin = kelvin;
+  if (hue >= 0) lastSeen.hue = hue;
+  if (saturation >= 0) lastSeen.saturation = saturation;
+  if (mode >= 0) lastSeen.mode = mode;
+  size_t idx = (ringHead + RING_CAP - 1) % RING_CAP;
+  recentRing[idx] = lastSeen;
+  return lastSeen.seq;
+}
+
 void RemoteRegistry::publishDiscovery() {
   if (!loaded) load();
 
@@ -1024,6 +1088,22 @@ void RemoteRegistry::emitResolvedEvent(
   lastSeen.segmentsTotal = segmentsTotal;
   lastSeen.label = segLabel;
   lastSeen.value = value;
+  lastSeen.brightness = -1;
+  lastSeen.kelvin = -1;
+  lastSeen.hue = -1;
+  lastSeen.saturation = -1;
+  lastSeen.mode = -1;
+  if (action == "brightness" || action == "level") {
+    lastSeen.brightness = (int16_t)constrain((int)value, 0, 100);
+  } else if (action == "color_temp" || action == "kelvin") {
+    lastSeen.kelvin = (value > 100) ? (int16_t)constrain((int)roundf(((370.0f - value) / (370.0f - 153.0f)) * 100.0f), 0, 100) : (int16_t)constrain((int)value, 0, 100);
+  } else if (action == "hue") {
+    lastSeen.hue = (int16_t)((value % 360 + 360) % 360);
+  } else if (action == "saturation") {
+    lastSeen.saturation = (int16_t)constrain((int)value, 0, 100);
+  } else if (action == "mode") {
+    lastSeen.mode = (int16_t)constrain((int)value, 0, 16);
+  }
   lastSeen.v2Dec = v2Dec;
   lastSeen.source = fromVirtual ? "virtual" : "rf";
 

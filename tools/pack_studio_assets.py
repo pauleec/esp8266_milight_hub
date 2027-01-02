@@ -228,6 +228,19 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
         if p_start >= 0 and p_end > p_start:
             text = text[:p_start] + "var CERTIFIED_HARDWARE_PHYSICS = {};\n  var CERTIFIED_REMOTE_PROFILES = {};\n  " + text[p_end:]
             print(f"[pack_studio_assets] Cleared CERTIFIED_HARDWARE_PHYSICS + CERTIFIED_REMOTE_PROFILES ({p_end - p_start} B)")
+        # Clear dead legacy procedural artwork presets on ESP32 (renderDynamicStencilThemeSvg/buildDynamicFaciaArtwork are already stubbed)
+        text = re.sub(
+            r"const STENCIL_DYNAMIC_THEMES = \[[\s\S]*?\n  \];",
+            "const STENCIL_DYNAMIC_THEMES = [];",
+            text,
+            count=1,
+        )
+        text = re.sub(
+            r"const FACIA_BG_GALLERY = STENCIL_DYNAMIC_THEMES\.map[\s\S]*?\n  \]\);",
+            "const FACIA_BG_GALLERY = [];",
+            text,
+            count=1,
+        )
         # Clear EXCLUDED_SPI_MODELS entries in embedded ESP32 flash copy (SPI models are out-of-scope)
         text = re.sub(
             r"const EXCLUDED_SPI_MODELS = \{[\s\S]*?\n  \};",
@@ -296,6 +309,9 @@ def minify_js_bytes(src_path: Path, strip_ha_hb_workbench: bool = False, strip_c
             ("function buildSceneInactiveActions(", "function buildSceneInactiveActions(){return [];}"),
             ("function formatSceneOffLabel(", "function formatSceneOffLabel(){return '';}"),
             ("function rankSniffCandidates(", "function rankSniffCandidates(){return [];}"),
+            ("function buildDynamicFaciaArtwork(", "function buildDynamicFaciaArtwork(){return '';}"),
+            ("function buildAiPromptForLayout(", "function buildAiPromptForLayout(){return '';}"),
+            ("function renderDynamicStencilThemeSvg(", "function renderDynamicStencilThemeSvg(id,lm){var x=lm&&lm.gx||0,y=lm&&lm.gy||0,w=lm&&lm.gw||200,h=lm&&lm.gh||200;return '<rect x=\"'+x+'\" y=\"'+y+'\" width=\"'+w+'\" height=\"'+h+'\" fill=\"#0f172a\"/>';}"),
         ]
         for hdr, stb in cat_stubs:
             text, ok = replace_js_function_with_stub(text, hdr, stb)

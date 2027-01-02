@@ -80,6 +80,11 @@ struct LastSeenRemoteEvent {
   uint8_t segment = 0;
   uint8_t segmentsTotal = 0;
   int32_t value = 0;
+  int16_t brightness = -1;
+  int16_t kelvin = -1;
+  int16_t hue = -1;
+  int16_t saturation = -1;
+  int16_t mode = -1;
   String v2Dec;
   String source;
   String rawJson;
@@ -151,10 +156,24 @@ public:
 
   void serializeRemotes(JsonArray arr) const;
   void serializeLastSeen(JsonObject obj) const;
+  void serializeEventsSince(uint32_t sinceId, JsonObject obj) const;
+  uint32_t injectTestEvent(
+    uint16_t deviceId,
+    const String& remoteTypeName,
+    uint8_t groupId,
+    const String& action,
+    const String& gesture,
+    int32_t value,
+    int16_t brightness,
+    int16_t kelvin,
+    int16_t hue,
+    int16_t saturation,
+    int16_t mode
+  );
 
   std::vector<RegisteredRemote> remotes;
   LastSeenRemoteEvent lastSeen;
-  static constexpr size_t RING_CAP = 8;
+  static constexpr size_t RING_CAP = 16;
   LastSeenRemoteEvent recentRing[RING_CAP];
   size_t ringHead = 0;
   size_t ringCount = 0;

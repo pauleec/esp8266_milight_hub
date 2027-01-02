@@ -172,6 +172,14 @@ void MiLightHttpServer::begin() {
     .on(HTTP_GET, std::bind(&MiLightHttpServer::handleLastSeenRemote, this, _1));
 
   server
+    .buildHandler("/api/remotes/events")
+    .on(HTTP_GET, std::bind(&MiLightHttpServer::handleRemoteEvents, this, _1))
+    .onSimple(HTTP_OPTIONS, [this](const UrlTokenBindings*) { sendHttpOptions(); });
+
+  server.on("/api/remotes/events/test_inject", HTTP_OPTIONS, [this]() { sendHttpOptions(); });
+  server.on("/api/remotes/events/test_inject", HTTP_POST, [this]() { handleRemoteEventsInject(); });
+
+  server
     .buildHandler("/api/remotes/virtual_send")
     .on(HTTP_POST, std::bind(&MiLightHttpServer::handleVirtualRemoteSend, this, _1));
 
@@ -2609,6 +2617,61 @@ void MiLightHttpServer::handleLastSeenRemote(RequestContext& request) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, APPLICATION_JSON, out.c_str());
+}
+
+void MiLightHttpServer::handleRemoteEvents(RequestContext& request) {
+  uint32_t sinceId = 0;
+  String sArg = server.arg("since");
+  if (sArg.length() > 0) {
+    sinceId = (uint32_t)strtoul(sArg.c_str(), nullptr, 10);
+  }
+  DynamicJsonDocument doc(4096);
+  JsonObject obj = doc.to<JsonObject>();
+  RemoteRegistry::instance().serializeEventsSince(sinceId, obj);
+  String out;
+  out.reserve(1024);
+  serializeJson(doc, out);
+  server.sendHeader("Connection", "close");
+  sendHttpJson(200, out.c_str());
+}
+
+void MiLightHttpServer::handleRemoteEventsInject() {
+  StaticJsonDocument<384> doc;
+  String body = server.arg("plain");
+  if (body.length() > 0) {
+    deserializeJson(doc, body);
+  }
+  uint16_t devId = 0;
+  if (doc["device_id"].is<const char*>()) {
+    const char* s = doc["device_id"];
+    devId = (uint16_t)strtoul(s, nullptr, 0);
+  } else {
+    devId = doc["device_id"] | 0;
+  }
+  if (devId == 0 && doc.containsKey("hex_id")) {
+    const char* hx = doc["hex_id"] | "";
+    if (hx && hx[0]) devId = (uint16_t)strtoul(hx, nullptr, 0);
+  }
+  if (devId == 0) {
+    server.sendHeader("Connection", "close");
+    sendHttpJson(400, "{\"ok\":false,\"error\":\"missing_device_id\"}");
+    return;
+  }
+  const char* rt = doc["device_type"] | (doc["remote_type"] | "fut089");
+  uint8_t gid = (uint8_t)(doc["group_id"] | 1);
+  const char* cmd = doc["command"] | (doc["action"] | "button_press");
+  const char* gest = doc["gesture"] | "single";
+  int32_t val = doc["value"] | -1;
+  int16_t bri = doc.containsKey("brightness") ? (int16_t)(doc["brightness"] | -1) : -1;
+  int16_t kel = doc.containsKey("kelvin") ? (int16_t)(doc["kelvin"] | -1) : -1;
+  int16_t hue = doc.containsKey("hue") ? (int16_t)(doc["hue"] | -1) : -1;
+  int16_t sat = doc.containsKey("saturation") ? (int16_t)(doc["saturation"] | -1) : -1;
+  int16_t md = doc.containsKey("mode") ? (int16_t)(doc["mode"] | -1) : -1;
+  uint32_t evId = RemoteRegistry::instance().injectTestEvent(devId, String(rt), gid, String(cmd), String(gest), val, bri, kel, hue, sat, md);
+  char resp[64];
+  snprintf(resp, sizeof(resp), "{\"ok\":true,\"event_id\":%lu}", (unsigned long)evId);
+  server.sendHeader("Connection", "close");
+  sendHttpJson(200, resp);
 }
 
 void MiLightHttpServer::handleVirtualRemoteSend(RequestContext& request) {
